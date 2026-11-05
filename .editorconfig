@@ -1,0 +1,22 @@
+# ktlint 与 IntelliJ 共同消费的格式口径（ktlint 门禁唯一配置出处）。
+# 口径原则：与 IDE 默认 Kotlin 风格保持一致，避免 IDE 重排版与门禁互相打架。
+root = true
+
+[*.{kt,kts}]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+
+# Kotlin 官方风格基线；尾逗号随 Kotlin 编码规范保留（多行参数/实参列表末位补逗号）
+ij_kotlin_code_style = official
+ij_kotlin_allow_trailing_comma = true
+ij_kotlin_allow_trailing_comma_on_call_site = true
+
+# import 布局：其余 import 按字典序在前，java./javax./kotlin. 依次垫后，组间不加空行
+ij_kotlin_imports_layout = *,java.,javax.,kotlin.
+
+# 通配符 import 为本仓既有习惯（域内 API 整包引用），不设白名单、直接关规则
+ktlint_standard_no-wildcard-imports = disabled

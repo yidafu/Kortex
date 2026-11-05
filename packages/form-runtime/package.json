@@ -1,0 +1,22 @@
+{
+  "name": "@kortex/form-runtime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stylexjs/stylex": "^0.19.1",
+    "@tanstack/react-form": "^1.33.5"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0"
+  }
+}

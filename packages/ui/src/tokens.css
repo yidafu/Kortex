@@ -1,0 +1,24 @@
+/* token 基线（样式只用 StyleX 原子样式 + token 变量，token 对齐原仓 docs/design/ui/assets/kortex.css；
+   完整令牌集随 UI 层落码回填，此处仅脚手架最小集） */
+:root {
+  color-scheme: light dark;
+  --kx-bg: #f7f8fa;
+  --kx-fg: #1f2329;
+  --kx-fg-muted: #646a73;
+  --kx-border: #e1e4e8;
+  --kx-primary: #2f66ff;
+  --kx-primary-strong: #2456d6;
+  --kx-hover: #eceef1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --kx-bg: #141619;
+    --kx-fg: #e8eaed;
+    --kx-fg-muted: #9aa0a6;
+    --kx-border: #2c2f33;
+    --kx-primary: #4d80ff;
+    --kx-primary-strong: #6b95ff;
+    --kx-hover: #1f2226;
+  }
+}

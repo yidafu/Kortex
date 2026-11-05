@@ -1,0 +1,113 @@
+# Kortex2 共享契约组件（spec-first，各域 spec 经相对 $ref 引用本文件）。
+# 成功信封 ApiEnvelope{code,message,data,traceId} 由平台信封 converter 包装，spec 不逐端点包裹
+# （"数据面"建模）；错误响应是真实线格式（GlobalExceptionHandler），以 ErrorEnvelope 落组件。
+# 空脚手架阶段即按原仓口径备齐平台级组件：分页参数 / 幂等键 / 标准错误响应。
+openapi: 3.1.0
+info:
+  title: Kortex2 共享契约组件
+  version: 0.1.0
+paths: {}
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7）
+      schema:
+        type: string
+        maxLength: 64
+    PageParam:
+      name: page
+      in: query
+      description: 页码，从 1 起（kortex-common 分页 DSL）
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        default: 1
+    SizeParam:
+      name: size
+      in: query
+      description: 页大小，平台硬约束 ≤200（kortex-common 分页 DSL）
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 200
+        default: 20
+  schemas:
+    FieldIssue:
+      type: object
+      description: 校验失败字段级明细单项（kortex-common FieldIssue 同构）
+      required:
+      - field
+      - message
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+    ErrorEnvelope:
+      type: object
+      description: 错误信封（与成功信封同构；code 五位 = 三位 HTTP 状态 + 段内序号，成功码 0；data 仅 42201 校验失败时承载字段明细；messageKey 为错误码稳定标识——FE i18n 检索键，成功信封不携带）
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: integer
+          format: int32
+          examples:
+          - 40101
+          - 42201
+          - 50001
+        message:
+          type: string
+        data:
+          type:
+          - array
+          - "null"
+          items:
+            "$ref": "#/components/schemas/FieldIssue"
+        traceId:
+          type: string
+        messageKey:
+          type: string
+          description: 错误码稳定标识（= ErrorCodes.MessageKeys 常量名）；缺失时 FE 回落 message 直显
+  responses:
+    Unauthorized:
+      description: 操作人透传头缺失或非法（40101/40102/40103）
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"
+    Forbidden:
+      description: 当前操作人角色不足（40302）
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"
+    NotFound:
+      description: 资源不存在（40401）
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"
+    ValidationError:
+      description: 请求参数校验失败（42201，data 承载字段明细）
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"
+    Conflict:
+      description: 状态冲突/乐观锁失败（40902）
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"
+    ServerError:
+      description: 平台内部错误（50001 兜底，traceId 透出）
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"

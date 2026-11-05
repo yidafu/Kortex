@@ -1,0 +1,36 @@
+{
+  "name": "@kortex/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kortex/api-client": "workspace:*",
+    "@kortex/i18n": "workspace:*",
+    "@kortex/ui": "workspace:*",
+    "@stylexjs/stylex": "^0.19.1",
+    "@tanstack/react-query": "^5.104.0",
+    "@tanstack/react-router": "^1.170.40",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "react-i18next": "^16.6.6"
+  },
+  "devDependencies": {
+    "@kortex/test-utils": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "jsdom": "^30.1.1",
+    "oxc-transform-react": "^0.157.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.1",
+    "vitest": "^4.1.11"
+  }
+}

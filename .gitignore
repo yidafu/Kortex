@@ -1,0 +1,26 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Kotlin / JVM 本地缓存
+.kotlin/
+*.class
+hs_err_pid*
+
+# 前端（pnpm / vite）
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# 本地环境（凭证不入库）
+.env
+.env.*
+local.sh
+
+# 编辑器与系统
+.idea/
+*.iml
+.vscode/
+.DS_Store

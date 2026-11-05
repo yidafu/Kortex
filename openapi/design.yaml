@@ -1,0 +1,36 @@
+# Kortex2 契约（spec-first，前后端唯一接口来源）。
+# 空脚手架（2026-11-05 用户裁定）：本文件仅含管线验证用最小探针端点，不携带表单契约内容。
+# 表单子系统契约随 M03 落码，经 tools/contract-gen/scripts/extract-form-slice.sh 从原仓
+# Kortex（openapi/design.yaml）一键重提（/forms*、/form-widgets* 路径 + schema $ref 闭包完整）；
+# 届时删除 /ping 探针并随提交重钉 contract-baseline tag。
+# 改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。
+openapi: 3.1.0
+info:
+  title: Kortex2 设计域 API
+  version: 0.1.0
+paths:
+  /ping:
+    get:
+      tags:
+      - Ping
+      operationId: ping
+      summary: 管线探针（空脚手架占位——双端代码生成 / 信封建模 / 门禁链路验证用）
+      responses:
+        "200":
+          description: 探针应答
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PingResponse"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+components:
+  schemas:
+    PingResponse:
+      type: object
+      required:
+      - message
+      properties:
+        message:
+          type: string
+          description: 探针应答文案

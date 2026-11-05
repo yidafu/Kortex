@@ -1,0 +1,10 @@
+{
+  "plugins": ["react", "typescript", "import"],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "import/default": "off"
+  },
+  "ignorePatterns": ["**/dist/**", "**/node_modules/**", "**/src/gen/**", "**/public/**"]
+}

@@ -1,0 +1,25 @@
+{
+  "name": "@kortex/form-designer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kortex/api-client": "workspace:*",
+    "@kortex/form-runtime": "workspace:*",
+    "@kortex/i18n": "workspace:*",
+    "@kortex/ui": "workspace:*",
+    "@stylexjs/stylex": "^0.19.1"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0"
+  }
+}

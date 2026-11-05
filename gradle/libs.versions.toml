@@ -1,0 +1,40 @@
+# Gradle 版本目录：Kortex2 锁定版本的唯一出处。
+# Spring Boot starters 及 boot BOM 供版的坐标（kotlin-reflect/postgresql/testcontainers 等）
+# 不在此钉版本，随 platform() 引 boot BOM 取版（Kortex2 无 spring-dependency-management 插件，
+# 纯 platform() 口径——Gradle 冲突消解自动取高版，quickjs-kt 协程钉版补丁随之退役，见 AGENTS.md）。
+[versions]
+kotlin = "2.4.10"
+springBoot = "4.1.2"
+exposed = "1.6.1"
+kotlinxSerializationJson = "1.12.0"
+# 生成 DTO 的时间载体：kotlinx.datetime.Instant 自带 @Serializable（java.time.Instant 在 kotlinx
+# serialization 无插件内置 serializer——编译实证），JVM 侧经 toKotlinInstant()/toJavaInstant() 互转
+kotlinxDatetime = "0.8.0"
+openapiGenerator = "7.25.0"
+# detekt 2.0 线按 Kotlin 2.4.x 编译（1.23.x 内嵌旧 Kotlin 会拒跑 2.4 项目）；插件 id 自 2.0 起为 dev.detekt。
+# 过渡姿态 ignoreFailures=true（AGENTS.md 技术栈口径），随首轮基线清账转硬门禁
+detekt = "2.0.0-alpha.6"
+
+[libraries]
+# Spring Boot BOM：非 boot 子工程经 platform() 引入，与 kortex-app 同源同版取 Spring 生态坐标
+spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
+# D21：Exposed 仅作运行时映射/查询 DSL，禁运行期建表；平台自有表变迁走 Exposed Migrations
+exposed-core = { module = "org.jetbrains.exposed:exposed-core", version.ref = "exposed" }
+exposed-jdbc = { module = "org.jetbrains.exposed:exposed-jdbc", version.ref = "exposed" }
+exposed-spring-boot4-starter = { module = "org.jetbrains.exposed:exposed-spring-boot4-starter", version.ref = "exposed" }
+exposed-json = { module = "org.jetbrains.exposed:exposed-json", version.ref = "exposed" }
+exposed-java-time = { module = "org.jetbrains.exposed:exposed-java-time", version.ref = "exposed" }
+# Exposed Migrations（2026-11-05 裁定，取代 Liquibase）：diff→SQL 生成（MigrationUtils）+ 自建薄 runner 执行
+exposed-migration-core = { module = "org.jetbrains.exposed:exposed-migration-core", version.ref = "exposed" }
+exposed-migration-jdbc = { module = "org.jetbrains.exposed:exposed-migration-jdbc", version.ref = "exposed" }
+# JSON 序列化统一 kotlinx.serialization（2026-11-05 裁定，取代 Jackson；插件随 Kotlin 钉版）
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
+kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-spring = { id = "org.jetbrains.kotlin.plugin.spring", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }
+openapi-generator = { id = "org.openapi.generator", version.ref = "openapiGenerator" }

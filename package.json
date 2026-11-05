@@ -1,0 +1,30 @@
+{
+  "name": "kortex-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @kortex/web dev",
+    "build": "pnpm --filter @kortex/web build",
+    "smoke:web": "pnpm run build && node tools/verify-web-build.mjs",
+    "lint": "oxlint -c oxlint.json .",
+    "fmt": "oxfmt .",
+    "fmt:check": "oxfmt --check .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "vitest run",
+    "contract:gen": "bash tools/contract-gen/scripts/gen.sh",
+    "contract:check": "pnpm run contract:gen && git diff --exit-code -- packages/api-client/src/gen",
+    "contract:breaking": "bash tools/contract-gen/scripts/check-breaking.sh"
+  },
+  "devDependencies": {
+    "@stylexjs/unplugin": "^0.19.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "openapi-typescript": "7.13.0",
+    "oxfmt": "^0.71.0",
+    "oxlint": "^1.86.0",
+    "puppeteer-core": "^24.43.1",
+    "typescript": "5.9.3",
+    "vitest": "^4.1.11"
+  },
+  "packageManager": "pnpm@10.34.5"
+}

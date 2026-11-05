@@ -1,0 +1,21 @@
+/* 全局基线（完整 token 对齐原仓 docs/design/ui/assets/kortex.css，随 UI 层落码回填） */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100vh;
+}
+
+body {
+  background: var(--kx-bg);
+  color: var(--kx-fg);
+  font-family:
+    -apple-system,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+}

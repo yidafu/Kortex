@@ -1,0 +1,15 @@
+# detekt 规则偏差（默认规则集 + 本文件偏差；理由随条目写明，不用 baseline 兜底）。
+# 过渡期 ignoreFailures=true（AGENTS.md 技术栈裁定），首轮清账后转硬门禁并收紧本文件。
+style:
+  MaxLineLength:
+    # 中文注释密度高（项目文档惯例），IDE 口径 140
+    maxLineLength: 140
+    excludeImportStatements: true
+complexity:
+  LongMethod:
+    # 脚手架过渡：随首域落码后的清账列车收紧
+    active: false
+  TooManyFunctions:
+    # 生成接口（kotlin-spring interfaceOnly）实现类的端点数由 spec 决定（FormsApi 21 端点），
+    # 不是设计熵——关掉，端点聚合随域内编排服务收口另议
+    active: false

@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: Kortex2
+  # 虚拟线程最大限度启用（JDK 25，2026-11-05 裁定）：WebMVC 请求处理全量 VT 承载；
+  # JEP 491 后 synchronized 不再 pin VT（quickjs-kt JNI / JDBC pinning 风险解除）；
+  # JFR jdk.VirtualThreadPinned 纳入压测留证随观测面落码
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    # 本地开发缺省 127.0.0.1:5432/kortex2；集成测试经 Testcontainers @ServiceConnection 注入
+    url: ${KORTEX_DATASOURCE_URL:jdbc:postgresql://127.0.0.1:5432/kortex2}
+    username: ${KORTEX_DATASOURCE_USERNAME:postgres}
+    password: ${KORTEX_DATASOURCE_PASSWORD:admin123}
+    hikari:
+      # VT 不解除连接池瓶颈：按 PG 会话预算独立设定（脚手架小值，压测期调优——AGENTS.md 环境坑）
+      maximum-pool-size: ${KORTEX_HIKARI_MAX_POOL:12}
+      minimum-idle: ${KORTEX_HIKARI_MIN_IDLE:2}
+
+kortex:
+  migration:
+    # 平台自有表变迁唯一通道（Exposed Migrations 自建薄 runner，2026-11-05 裁定取代 Liquibase）：
+    # 启动时按历史表顺序应用 classpath:migrations 目录全部 .sql 脚本，只增不改
+    enabled: ${KORTEX_MIGRATION_ENABLED:true}
+    locations: classpath:migrations

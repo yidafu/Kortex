@@ -1,0 +1,127 @@
+// 统一契约模块（承原仓 kortex-api 口径）：openapi/ 为前后端接口唯一来源（spec-first，架构规则 1），
+// 生成收口在本模块，域实现模块零插件配置，只实现本域生成接口。生成物不入库，每构建再生成。
+// JSON 序列化统一 kotlinx.serialization（2026-11-05 裁定）：serializationLibrary=kotlinx_serialization
+// 生成 @Serializable DTO（取代原仓 jackson 口径——落地验证点，见 AGENTS.md 技术栈）
+import org.openapitools.generator.gradle.plugin.tasks.GenerateTask
+
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.openapi.generator)
+}
+
+val domainApiBasePackages =
+    mapOf(
+        "design" to "dev.yidafu.kortex.design.api",
+    )
+
+// date-time 一律钉成 java.time.Instant（UTC 瞬时，与领域行载体一致）；自由形态对象
+// （type: object 无 properties）钉成 kotlinx JsonElement（kotlinx 侧对应 Jackson ObjectNode 的 JSON 树载体）。
+// 映射值须用短名 + importMappings 给出全限定名：带点号的值会被当 model 名 sanitize
+val openApiGenerateTasks =
+    domainApiBasePackages.map { (domain, basePackage) ->
+        tasks.register<GenerateTask>("openApiGenerate${domain.replaceFirstChar { it.uppercase() }}") {
+            generatorName.set("kotlin-spring")
+            inputSpec.set(rootProject.file("openapi/$domain.yaml").absolutePath)
+            outputDir.set(
+                layout.buildDirectory
+                    .dir("generated/openapi/$domain")
+                    .get()
+                    .asFile.absolutePath,
+            )
+            apiPackage.set("$basePackage.rest")
+            modelPackage.set("$basePackage.model")
+            cleanupOutput.set(true)
+            typeMappings.set(
+                mapOf(
+                    // date-time 钉 kotlinx.datetime.Instant（UTC 瞬时；自带 @Serializable——java.time.Instant
+                    // 在 kotlinx serialization 无插件内置 serializer，编译实证）；自由形态对象（type: object
+                    // 无 properties）钉 kotlinx JsonElement（对应原仓 Jackson ObjectNode 的 JSON 树载体）。
+                    // 映射值必须用短名，全限定名走 importMappings——带点号的值会被当 model 名 sanitize
+                    // 成 KotlinxdatetimeInstant（原仓同款坑）
+                    "DateTime" to "Instant",
+                    "object" to "JsonElement",
+                ),
+            )
+            importMappings.set(
+                mapOf(
+                    "JsonElement" to "kotlinx.serialization.json.JsonElement",
+                    "Instant" to "kotlinx.datetime.Instant",
+                ),
+            )
+            configOptions.set(
+                mapOf(
+                    "interfaceOnly" to "true",
+                    "skipDefaultInterface" to "true",
+                    "useTags" to "true",
+                    "useSpringBoot4" to "true",
+                    "useBeanValidation" to "true",
+                    "documentationProvider" to "none",
+                    // kotlin-spring 生成器 7.25 不支持 serializationLibrary=kotlinx_serialization（静默回退
+                    // Jackson 注解，落地实证）——经 additionalModelTypeAnnotations 给全部模型补 @Serializable，
+                    // 运行时由 KotlinSerializationJsonHttpMessageConverter 消费；生成物里的 Jackson 注解为
+                    // 编译期惰性标注（jackson-annotations compileOnly，converter 面无 Jackson，运行时被忽略）。
+                    // AGENTS.md 技术栈"kotlinx_serialization 生成"裁定的落地口径
+                    "serializationLibrary" to "kotlinx_serialization",
+                    "additionalModelTypeAnnotations" to "@kotlinx.serialization.Serializable",
+                    "enumPropertyNaming" to "UPPERCASE",
+                    "dateLibrary" to "java8",
+                ),
+            )
+            // 生成器附带的支撑类不要：DefaultExceptionHandler 与平台 GlobalExceptionHandler/信封语义冲突，
+            // ApiUtil/Exceptions 仅 skipDefaultInterface=false 场景使用；EnumConverterConfiguration 生成在
+            // org.openapitools.configuration（不在 dev.yidafu.kortex 组件扫描基包，运行时不装配）——随生成删除
+            doLast {
+                fileTree(outputDir.get())
+                    .matching {
+                        include(
+                            "**/ApiUtil.kt",
+                            "**/Exceptions.kt",
+                            "**/DefaultExceptionHandler.kt",
+                            "**/EnumConverterConfiguration.kt",
+                        )
+                    }.forEach { it.delete() }
+            }
+        }
+    }
+
+kotlin {
+    sourceSets {
+        getByName("main") {
+            domainApiBasePackages.keys.forEach { domain ->
+                kotlin.srcDir(layout.buildDirectory.dir("generated/openapi/$domain/src/main/kotlin"))
+            }
+        }
+    }
+}
+
+// 域任务串行执行：openapi-generator 在 daemon 进程内运行，多域并行挤爆 Metaspace（承原仓定式）
+openApiGenerateTasks.zipWithNext().forEach { (prev, next) ->
+    next.configure { mustRunAfter(prev) }
+}
+
+// 插件自带的裸名 openApiGenerate 是未配置 generatorName 的默认任务（裸跑即
+// "generator name must be specified"）：清空其动作，改造为域生成任务的聚合入口
+tasks.named("openApiGenerate") {
+    actions = emptyList()
+    dependsOn(openApiGenerateTasks)
+}
+
+tasks.named("compileKotlin") {
+    dependsOn(openApiGenerateTasks)
+}
+
+dependencies {
+    // 生成 DTO 为 @Serializable：serialization-json 必须以 api 传递给消费模块（编译期注解处理已由
+    // 本模块 kotlin-serialization 插件完成，消费侧只需运行时/类型面）；时间载体 kotlinx-datetime 同理
+    api(libs.kotlinx.serialization.json)
+    api(libs.kotlinx.datetime)
+    // 生成接口/模型的 jakarta 校验注解（版本随 boot BOM platform 传递约束）
+    implementation(platform(libs.spring.boot.dependencies))
+    compileOnly("jakarta.validation:jakarta.validation-api")
+    // 生成模型的 Jackson 注解（生成器固定输出，运行时被 kotlinx converter 忽略——仅编译期符号）
+    compileOnly("com.fasterxml.jackson.core:jackson-annotations")
+    // 生成的 controller 接口引用 Spring web 注解（@RequestMapping 等）——仅接口形态，运行时由域模块提供
+    compileOnly("org.springframework:spring-web")
+    compileOnly("org.springframework:spring-context")
+}

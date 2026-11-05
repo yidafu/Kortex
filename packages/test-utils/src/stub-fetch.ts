@@ -1,0 +1,76 @@
+/**
+ * stubFetch 请求桩（AGENTS.md 测试栈裁定：不引 MSW，自研轻桩）。
+ *
+ * 设计口径：全局替换 fetch，按登记路由应答；未登记请求直接抛错（请求桩不外发——
+ * 意外网络访问在测试里必须是错误而非静默）；记录全部调用供断言。
+ */
+
+export interface StubRequestRecord {
+  method: string;
+  url: string;
+  body?: unknown;
+}
+
+export interface StubResponse {
+  status?: number;
+  body?: unknown;
+}
+
+export type StubHandler = (url: string, init: RequestInit | undefined) => StubResponse | Promise<StubResponse>;
+
+export interface StubFetchHandle {
+  /** 全部已拦截请求（按序） */
+  calls: StubRequestRecord[];
+  /** 登记路由：method 精确匹配；path 支持字符串精确 / 前缀（结尾 *）/ RegExp */
+  on(method: string, path: string | RegExp, handler: StubHandler): void;
+  /** 恢复真实 fetch（afterEach 调用） */
+  restore(): void;
+}
+
+export function stubFetch(): StubFetchHandle {
+  const realFetch = globalThis.fetch;
+  const calls: StubRequestRecord[] = [];
+  const routes: Array<{ method: string; match: (url: string) => boolean; handler: StubHandler }> = [];
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const method = (init?.method ?? (typeof input !== "string" && !(input instanceof URL) ? input.method : "GET")).toUpperCase();
+    let body: unknown;
+    if (typeof init?.body === "string") {
+      try {
+        body = JSON.parse(init.body);
+      } catch {
+        body = init.body;
+      }
+    }
+    calls.push({ method, url, body });
+
+    const route = routes.find((r) => r.method === method && r.match(url));
+    if (route === undefined) {
+      throw new Error(`stubFetch: 未登记的请求 ${method} ${url}（请求桩不外发，请显式登记路由）`);
+    }
+    const result = await route.handler(url, init);
+    const status = result.status ?? 200;
+    const payload = result.body === undefined ? "null" : JSON.stringify(result.body);
+    return new Response(payload, {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof globalThis.fetch;
+
+  return {
+    calls,
+    on(method, path, handler) {
+      const match =
+        path instanceof RegExp
+          ? (url: string) => path.test(url)
+          : path.endsWith("*")
+            ? (url: string) => url.startsWith(path.slice(0, -1))
+            : (url: string) => url === path;
+      routes.push({ method: method.toUpperCase(), match, handler });
+    },
+    restore() {
+      globalThis.fetch = realFetch;
+    },
+  };
+}
