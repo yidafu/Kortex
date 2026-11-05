@@ -86,10 +86,10 @@ export TESTCONTAINERS_RYUK_DISABLED=true
 
 **原则（承原仓）：门禁是退出码语义——非零即红，无静默跳过；跳过门禁 = 未完成。**
 
-| 门禁 | 命令 | 口径 |
-|---|---|---|
-| 后端全链 | `./gradlew build` | 编译 + **ktlint**（.editorconfig 口径，`ktlint*Check` 并入 check 链，生成目录排除）+ **detekt**（`detektMain`/`detektTest` 挂 check 链，默认规则集 + config/detekt/detekt.yml 逐条理由偏差，不留 baseline）+ 单测/IT |
-| 前端全链 | `pnpm gate` | typecheck（TS7 工作区）→ oxlint → **oxfmt --check**（生成物目录排除）→ vitest → contract:check（重生成 + git diff --exit-code）→ contract:breaking（oasdiff vs tag contract-baseline，ERR 拦）→ smoke:web（产物级冒烟，唯一可信产物门禁） |
+| 门禁     | 命令              | 口径                                                                                                                                                                                                                                      |
+| -------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 后端全链 | `./gradlew build` | 编译 + **ktlint**（.editorconfig 口径，`ktlint*Check` 并入 check 链，生成目录排除）+ **detekt**（`detektMain`/`detektTest` 挂 check 链，默认规则集 + config/detekt/detekt.yml 逐条理由偏差，不留 baseline）+ 单测/IT                      |
+| 前端全链 | `pnpm gate`       | typecheck（TS7 工作区）→ oxlint → **oxfmt --check**（生成物目录排除）→ vitest → contract:check（重生成 + git diff --exit-code）→ contract:breaking（oasdiff vs tag contract-baseline，ERR 拦）→ smoke:web（产物级冒烟，唯一可信产物门禁） |
 
 - detekt 调优基线整体继承原仓 `config/detekt/detekt.yml`（批13 清账口径：真问题修代码、系统性误报逐条写理由调本文件）；Kortex2 侧新增偏差须随变更评审写明理由。
 - ktlint 14.2.0 承原仓：Gradle 侧零配置，格式口径唯一出处仓库根 `.editorconfig`；生成目录（/build/generated/）双工具（ktlint/detekt）均按绝对路径断言排除。
