@@ -28,9 +28,9 @@ export function HomePage() {
     <section {...stylex.props(styles.root)}>
       <h1 {...stylex.props(styles.title)}>{t(APP_TITLE)}</h1>
       <p {...stylex.props(styles.desc)}>
-        前后端脚手架就绪：契约管线（spec-first 双端生成 + oasdiff 门禁）、后端
-        Boot 4.1 + Kotlin 2.4 + Exposed 1.6 + Exposed Migrations + kotlinx.serialization、前端
-        Vite 8 + React 19 + React Compiler + StyleX + TanStack。域实现待落码。
+        前后端脚手架就绪：契约管线（spec-first 双端生成 + oasdiff 门禁）、后端 Boot 4.1 + Kotlin 2.4
+        + Exposed 1.6 + Exposed Migrations + kotlinx.serialization、前端 Vite 8 + React 19 + React
+        Compiler + StyleX + TanStack。域实现待落码。
       </p>
     </section>
   );

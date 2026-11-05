@@ -10,5 +10,7 @@ import org.springframework.boot.runApplication
 class Kortex2Application
 
 fun main(args: Array<String>) {
+    // Spring runApplication 只有 vararg 通道，数组展开不可避免（detekt SpreadOperator 误报，承原仓同款注记）
+    @Suppress("SpreadOperator")
     runApplication<Kortex2Application>(*args)
 }

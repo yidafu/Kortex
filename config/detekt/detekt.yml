@@ -1,15 +1,68 @@
-# detekt 规则偏差（默认规则集 + 本文件偏差；理由随条目写明，不用 baseline 兜底）。
-# 过渡期 ignoreFailures=true（AGENTS.md 技术栈裁定），首轮清账后转硬门禁并收紧本文件。
-style:
-  MaxLineLength:
-    # 中文注释密度高（项目文档惯例），IDE 口径 140
-    maxLineLength: 140
-    excludeImportStatements: true
+# detekt 静态质量分析配置（2026-11-05 继承原仓 Kortex config/detekt/detekt.yml 清账基线，随空脚手架
+# 直接以硬门禁落地——buildUponDefaultConfig = true，本文件只声明与默认规则集的偏差；detekt 2.0 起顶层
+# 键收紧，不存在的键直接报 invalid config——勿照 1.x 配置抄；阈值键名为 allowedComplexity/allowedLines
+# 等 2.0 命名）。格式类规则不在此开（detekt-formatting 未启用，格式口径收口 .editorconfig / ktlint）。
+#
+# 调优总原则（承原仓批13）：真问题修代码、系统性误报调本文件；不留 baseline 黑箱，
+# 每条偏差在此写明理由；Kortex2 侧新增偏差须随变更评审写明理由并清账。
 complexity:
-  LongMethod:
-    # 脚手架过渡：随首域落码后的清账列车收紧
-    active: false
   TooManyFunctions:
-    # 生成接口（kotlin-spring interfaceOnly）实现类的端点数由 spec 决定（FormsApi 21 端点），
-    # 不是设计熵——关掉，端点聚合随域内编排服务收口另议
+    # 独立函数多不是坏味道（一个 Controller 一个文件、一个文件一个组件的拆分纪律；生成接口实现类
+    # 的端点数由 spec 决定），文件级阈值噪音大
     active: false
+  CyclomaticComplexMethod:
+    # 14→25：本仓大量编排/解释器型函数（表单装配、条件联动求值、动态表 SQL 构建），圈复杂度下限
+    # 由业务 case 数决定而非可归约的纠缠。25 以上视为真实纠缠，强制拆分。
+    allowedComplexity: 25
+  LongMethod:
+    # 60→100：Spring 服务/编排函数按步骤分段（校验→落库→留痕→事件）在 60-99 行属常态，
+    # 强拆只会把顺序步骤拍平成参数透传链；100 以上强制提取。
+    allowedLines: 100
+    # 测试源集豁免：集成测试方法 arrange-act-assert 全场景聚合，拆分损害可读性
+    excludes: ["**/test/**"]
+  LongParameterList:
+    # 测试源集豁免（承原仓口径）：IT 造数辅助函数按业务字段平铺参数是 fixture 惯用形态，强改参数
+    # 对象只会加一层解包噪音；主代码不豁免（构造注入面保持收紧）。
+    excludes: ["**/test/**"]
+  LargeClass:
+    # 关闭理由：高内聚大形态（编译型迁移脚本集、防腐层单入口、动态表 DDL/查询网关）行数本身不构成
+    # 坏味道信号，按行数拆分会切断内聚边界（与 TooManyFunctions 同一判断）。若未来出现「多职责杂糅」
+    # 的超大类，应走设计评审而非本规则。
+    active: false
+
+style:
+  # 通配 import 为既有习惯（两侧口径与 ktlint/.editorconfig 对齐）
+  WildcardImport:
+    active: false
+  # 业务代码数字遍地（错误码/端点计数/超时秒数），默认规则的噪声大于信号
+  MagicNumber:
+    active: false
+  # 行宽口径归格式化工具（ktlint/.editorconfig），不属质量评估信号
+  MaxLineLength:
+    active: false
+  ReturnCount:
+    # 2→5：Kotlin 卫语句/早退链（return null 逐条判定）是解析型函数的主流风格，默认 2 与语言
+    # 惯用法冲突；保留 ≥6 的真实纠缠信号。（detekt 2.0 起 ReturnCount/ThrowsCount 归 style 规则集）
+    max: 5
+  ThrowsCount:
+    # 2→5：本平台错误处理模型 = 校验型服务函数逐分支抛独立业务错误码（40xxx 语义），每个 throw
+    # 对应一条独立校验规则；合并为参数化辅助函数会掩盖错误码与校验规则的对应关系。
+    max: 5
+  LoopWithTooManyJumpStatements:
+    # 1→2：数据清洗/分类循环中「跳过 continue ×2」（空值跳过 + 条件不满足跳过）是惯用形态，
+    # 提取不会降低理解成本；≥3 个跳转仍视为循环职责过多。
+    maxJumpCount: 2
+
+exceptions:
+  TooGenericExceptionCaught:
+    # 关闭理由：平台架构契约强制边界层统一 catch Exception——全局异常处理器兜底（任何未预期异常
+    # 转 50001 信封不穿透）、后续域内「分派任何异常走兜底均不阻塞流程」「唯一键冲突幂等判定（需先
+    # 捕 Exception 再按 SQLState 分型）」同源。收窄为具体异常类型会改变行为（漏捕即异常穿透），
+    # 对本仓为系统性误报。「不得丢异常」的信号由 SwallowedException（保持开启）承担。
+    active: false
+
+empty-blocks:
+  EmptyFunctionBlock:
+    # no-op 桩 override（测试 fake 的契约面、SPI 默认实现）是合理空块；非 override 的空块
+    # （如 contextLoads 冒烟测试）不豁免，逐点处理。
+    ignoreOverridden: true

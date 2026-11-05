@@ -13,7 +13,8 @@
     "test": "vitest run",
     "contract:gen": "bash tools/contract-gen/scripts/gen.sh",
     "contract:check": "pnpm run contract:gen && git diff --exit-code -- packages/api-client/src/gen",
-    "contract:breaking": "bash tools/contract-gen/scripts/check-breaking.sh"
+    "contract:breaking": "bash tools/contract-gen/scripts/check-breaking.sh",
+    "gate": "pnpm typecheck && pnpm lint && pnpm fmt:check && pnpm test && pnpm contract:check && pnpm contract:breaking && pnpm smoke:web"
   },
   "devDependencies": {
     "@stylexjs/unplugin": "^0.19.1",

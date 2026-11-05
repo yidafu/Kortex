@@ -12,8 +12,11 @@ kotlinxSerializationJson = "1.12.0"
 kotlinxDatetime = "0.8.0"
 openapiGenerator = "7.25.0"
 # detekt 2.0 线按 Kotlin 2.4.x 编译（1.23.x 内嵌旧 Kotlin 会拒跑 2.4 项目）；插件 id 自 2.0 起为 dev.detekt。
-# 过渡姿态 ignoreFailures=true（AGENTS.md 技术栈口径），随首轮基线清账转硬门禁
+# 硬门禁（2026-11-05 继承原仓批13 口径提前落地：config/detekt/detekt.yml 逐条偏差写理由，违规即 check 红）
 detekt = "2.0.0-alpha.6"
+# Kotlin 代码风格门禁（ktlint Gradle 插件，承原仓 14.2.0）：ktlint*Check 默认并入 check 任务链，
+# 格式口径统一收口仓库根 .editorconfig，Gradle 侧零配置
+ktlint = "14.2.0"
 
 [libraries]
 # Spring Boot BOM：非 boot 子工程经 platform() 引入，与 kortex-app 同源同版取 Spring 生态坐标
@@ -37,4 +40,5 @@ kotlin-spring = { id = "org.jetbrains.kotlin.plugin.spring", version.ref = "kotl
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
 detekt = { id = "dev.detekt", version.ref = "detekt" }
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint" }
 openapi-generator = { id = "org.openapi.generator", version.ref = "openapiGenerator" }

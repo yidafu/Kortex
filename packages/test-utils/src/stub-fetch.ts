@@ -16,7 +16,10 @@ export interface StubResponse {
   body?: unknown;
 }
 
-export type StubHandler = (url: string, init: RequestInit | undefined) => StubResponse | Promise<StubResponse>;
+export type StubHandler = (
+  url: string,
+  init: RequestInit | undefined,
+) => StubResponse | Promise<StubResponse>;
 
 export interface StubFetchHandle {
   /** 全部已拦截请求（按序） */
@@ -30,11 +33,14 @@ export interface StubFetchHandle {
 export function stubFetch(): StubFetchHandle {
   const realFetch = globalThis.fetch;
   const calls: StubRequestRecord[] = [];
-  const routes: Array<{ method: string; match: (url: string) => boolean; handler: StubHandler }> = [];
+  const routes: Array<{ method: string; match: (url: string) => boolean; handler: StubHandler }> =
+    [];
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    const method = (init?.method ?? (typeof input !== "string" && !(input instanceof URL) ? input.method : "GET")).toUpperCase();
+    const method = (
+      init?.method ?? (typeof input !== "string" && !(input instanceof URL) ? input.method : "GET")
+    ).toUpperCase();
     let body: unknown;
     if (typeof init?.body === "string") {
       try {

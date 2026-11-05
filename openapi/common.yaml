@@ -40,8 +40,8 @@ components:
       type: object
       description: 校验失败字段级明细单项（kortex-common FieldIssue 同构）
       required:
-      - field
-      - message
+        - field
+        - message
       properties:
         field:
           type: string
@@ -51,22 +51,22 @@ components:
       type: object
       description: 错误信封（与成功信封同构；code 五位 = 三位 HTTP 状态 + 段内序号，成功码 0；data 仅 42201 校验失败时承载字段明细；messageKey 为错误码稳定标识——FE i18n 检索键，成功信封不携带）
       required:
-      - code
-      - message
+        - code
+        - message
       properties:
         code:
           type: integer
           format: int32
           examples:
-          - 40101
-          - 42201
-          - 50001
+            - 40101
+            - 42201
+            - 50001
         message:
           type: string
         data:
           type:
-          - array
-          - "null"
+            - array
+            - "null"
           items:
             "$ref": "#/components/schemas/FieldIssue"
         traceId:

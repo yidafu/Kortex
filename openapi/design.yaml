@@ -12,7 +12,7 @@ paths:
   /ping:
     get:
       tags:
-      - Ping
+        - Ping
       operationId: ping
       summary: 管线探针（空脚手架占位——双端代码生成 / 信封建模 / 门禁链路验证用）
       responses:
@@ -29,7 +29,7 @@ components:
     PingResponse:
       type: object
       required:
-      - message
+        - message
       properties:
         message:
           type: string

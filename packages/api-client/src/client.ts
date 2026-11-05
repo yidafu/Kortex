@@ -10,12 +10,7 @@ export class ApiError extends Error {
   readonly code: number;
   readonly messageKey?: string;
 
-  constructor(
-    httpStatus: number,
-    code: number,
-    message: string,
-    messageKey?: string,
-  ) {
+  constructor(httpStatus: number, code: number, message: string, messageKey?: string) {
     super(message);
     this.name = "ApiError";
     this.httpStatus = httpStatus;
@@ -35,9 +30,17 @@ export function createKortexClient(baseUrl = "") {
     async onResponse({ response }) {
       const contentType = response.headers.get("content-type") ?? "";
       if (!contentType.includes("application/json")) return undefined;
-      const body: unknown = await response.clone().json().catch(() => undefined);
+      const body: unknown = await response
+        .clone()
+        .json()
+        .catch(() => undefined);
       if (body === null || typeof body !== "object" || !("code" in body)) return undefined;
-      const envelope = body as { code: number; message: string; data?: unknown; messageKey?: string };
+      const envelope = body as {
+        code: number;
+        message: string;
+        data?: unknown;
+        messageKey?: string;
+      };
       if (envelope.code !== 0) {
         throw new ApiError(response.status, envelope.code, envelope.message, envelope.messageKey);
       }

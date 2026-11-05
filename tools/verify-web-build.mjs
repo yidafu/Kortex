@@ -90,7 +90,10 @@ try {
   page.on("console", (msg) => {
     if (msg.type() === "error") consoleErrors.push(msg.text());
   });
-  await page.goto(`http://127.0.0.1:${PREVIEW_PORT}/`, { waitUntil: "networkidle2", timeout: 30000 });
+  await page.goto(`http://127.0.0.1:${PREVIEW_PORT}/`, {
+    waitUntil: "networkidle2",
+    timeout: 30000,
+  });
   await sleep(1500);
 
   const mounted = await page.evaluate(() => {

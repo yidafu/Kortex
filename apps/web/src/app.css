@@ -13,9 +13,5 @@ body,
 body {
   background: var(--kx-bg);
   color: var(--kx-fg);
-  font-family:
-    -apple-system,
-    "PingFang SC",
-    "Microsoft YaHei",
-    sans-serif;
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 }

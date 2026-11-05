@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.app
 
 import javax.sql.DataSource
+import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -8,7 +9,6 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
-import kotlin.test.assertTrue
 
 /**
  * 空脚手架装配 IT：Boot 4.1 + Kotlin 2.4 + Exposed 1.6 starter + VT + 迁移 runner（0 脚本）+ PG 真库

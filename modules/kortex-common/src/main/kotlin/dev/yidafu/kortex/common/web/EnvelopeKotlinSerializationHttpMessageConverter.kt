@@ -1,8 +1,6 @@
 package dev.yidafu.kortex.common.web
 
 import dev.yidafu.kortex.common.api.ApiEnvelope
-import java.lang.reflect.Type
-import java.nio.charset.StandardCharsets
 import kotlin.reflect.full.createType
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.nullable
@@ -28,12 +26,12 @@ import org.springframework.http.converter.KotlinSerializationStringHttpMessageCo
 class EnvelopeKotlinSerializationHttpMessageConverter(
     private val platformJson: Json,
 ) : KotlinSerializationStringHttpMessageConverter<Json>(
-    platformJson,
-    // Spring 7 重构后构造器不再自带默认媒体类型集（content negotiation 聚合会因空列表炸）——显式声明，
-    // 与 Boot 自动装配 kotlinx converter 的同款口径
-    MediaType.APPLICATION_JSON,
-    MediaType.parseMediaType("application/*+json"),
-) {
+        platformJson,
+        // Spring 7 重构后构造器不再自带默认媒体类型集（content negotiation 聚合会因空列表炸）——显式声明，
+        // 与 Boot 自动装配 kotlinx converter 的同款口径
+        MediaType.APPLICATION_JSON,
+        MediaType.parseMediaType("application/*+json"),
+    ) {
     // Spring 7 重构后的覆写点：框架已按声明类型解析 serializer 传入（本文不消费它），
     // 信封编码以运行时类型自解析——完全绕开声明类型/运行体断裂
     @Suppress("UNCHECKED_CAST")

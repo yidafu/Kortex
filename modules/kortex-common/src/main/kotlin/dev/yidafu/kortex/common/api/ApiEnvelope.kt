@@ -37,22 +37,18 @@ data class FieldIssue(
     val message: String,
 )
 
-/** 错误码段位（五位 = 三位 HTTP 状态 + 段内序号；随域落码在各自 api 包扩段内条目） */
-object ErrorCodes {
-    const val UNAUTHORIZED = 40101
-    const val NOT_FOUND = 40401
-    const val BAD_REQUEST = 40001
-    const val VALIDATION_FAILED = 42201
-    const val NOT_IMPLEMENTED = 50101
-    const val INTERNAL_ERROR = 50001
+/** 业务错误码（五位 = 三位 HTTP 状态 + 段内序号）+ messageKey（FE i18n 稳定检索键）；随域落码在各自 api 包扩段内条目 */
+data class ErrorCode(
+    val code: Int,
+    val messageKey: String,
+)
 
-    /** 错误码稳定标识（messageKey 常量名） */
-    object MessageKeys {
-        const val UNAUTHORIZED = "UNAUTHORIZED"
-        const val NOT_FOUND = "NOT_FOUND"
-        const val BAD_REQUEST = "BAD_REQUEST"
-        const val VALIDATION_FAILED = "VALIDATION_FAILED"
-        const val NOT_IMPLEMENTED = "NOT_IMPLEMENTED"
-        const val INTERNAL_ERROR = "INTERNAL_ERROR"
-    }
+/** 平台级错误码段位（域内错误码不在此扩——随域落码进各自 api 包，避免 common 膨胀） */
+object ErrorCodes {
+    val UNAUTHORIZED = ErrorCode(40101, "UNAUTHORIZED")
+    val NOT_FOUND = ErrorCode(40401, "NOT_FOUND")
+    val BAD_REQUEST = ErrorCode(40001, "BAD_REQUEST")
+    val VALIDATION_FAILED = ErrorCode(42201, "VALIDATION_FAILED")
+    val NOT_IMPLEMENTED = ErrorCode(50101, "NOT_IMPLEMENTED")
+    val INTERNAL_ERROR = ErrorCode(50001, "INTERNAL_ERROR")
 }
