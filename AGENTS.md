@@ -22,7 +22,7 @@ Kortex2 是对现有 Kortex（`/Users/yidafu/github/Kortex`，**只读参考仓�
 - `docs/design/tech/M07-业务单据.md` — 运行态数据读写（§12 自由表组为设计权威章节）
 - `docs/decisions.md` — 决策全文；表单相关关键决策：**D20**（组件类型注册表）、D34、D35、D40、D44
 - 原仓根 `AGENTS.md` 有 45KB，勿通读，按需 grep 表单相关条目
-- **本仓** `docs/design/表单域核心设计.md` — Kortex2 表单域落码设计权威（2026-11-06，P2/P4 依据）：系统性模式映射（后端 12 + 前端 7 项）、职责覆盖矩阵、rewrite-plan 分步取材对照；`docs/rewrite-plan.md` — 重写里程碑计划（P0–P6 步进纪律）
+- **本仓** `docs/design/表单域核心设计.md` — Kortex2 表单域落码设计权威（2026-11-06，P2/P3/P4/P6 依据）：系统性模式映射（后端 12 + 前端 7 + 运行态扩展点 8 项）、运行态写接管双载体（§4，裁定 R1–R3）、扩展点目录、职责覆盖矩阵、rewrite-plan 分步取材对照；`docs/rewrite-plan.md` — 重写里程碑计划（P0–P6 步进纪律）
 
 ## 技术栈（基线沿用原 Kortex，偏离处以裁定注明）
 
