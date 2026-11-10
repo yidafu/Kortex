@@ -24,3 +24,7 @@ local.sh
 *.iml
 .vscode/
 .DS_Store
+.review/
+docs/design/archive/
+docs/工单业务流程/_archive/
+.zcode/
