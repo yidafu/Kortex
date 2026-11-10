@@ -12,5 +12,12 @@
   "bracketSameLine": false,
   "arrowParens": "always",
   "endOfLine": "lf",
-  "ignorePatterns": ["**/dist/**", "**/node_modules/**", "**/src/gen/**"]
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "**/src/gen/**",
+    "website/**",
+    ".zcode/**",
+    ".review/**"
+  ]
 }

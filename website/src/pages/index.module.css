@@ -1,0 +1,298 @@
+/* 首页专属样式（CSS Module，不进全局命名空间）；
+   品牌色阶出处见 src/css/custom.css，此处仅首页布局面。 */
+
+/* ============ Hero ============ */
+.hero {
+  position: relative;
+  overflow: hidden;
+  padding: 5.5rem 0 4.5rem;
+  color: #fff;
+  background:
+    radial-gradient(900px 420px at 85% -10%, rgba(124, 58, 237, 0.4), transparent 60%),
+    radial-gradient(700px 380px at 8% 115%, rgba(59, 130, 246, 0.28), transparent 55%),
+    linear-gradient(160deg, #312e81 0%, #4338ca 55%, #4f46e5 100%);
+}
+:global(html[data-theme='dark']) .hero {
+  background:
+    radial-gradient(900px 420px at 85% -10%, rgba(124, 58, 237, 0.28), transparent 60%),
+    radial-gradient(700px 380px at 8% 115%, rgba(59, 130, 246, 0.16), transparent 55%),
+    linear-gradient(160deg, #1e1b4b 0%, #312e81 60%, #3730a3 100%);
+}
+/* 细网格底纹，径向遮罩淡出（装饰层，不吃事件） */
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 40%, #000 30%, transparent 75%);
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 40%, #000 30%, transparent 75%);
+  pointer-events: none;
+}
+.heroInner {
+  position: relative;
+  text-align: center;
+}
+.badge {
+  display: inline-block;
+  padding: 0.3rem 0.95rem;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 0.85rem;
+  letter-spacing: 0.02em;
+}
+.title {
+  margin: 1.1rem 0 0.6rem;
+  font-size: clamp(2.5rem, 6vw, 3.7rem);
+  font-weight: 800;
+  line-height: 1.15;
+}
+.titleAccent {
+  background: linear-gradient(90deg, #c7d2fe 0%, #ffffff 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+.tagline {
+  max-width: 640px;
+  margin: 0 auto;
+  font-size: 1.15rem;
+  color: rgba(255, 255, 255, 0.85);
+}
+.ctaRow {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  margin-top: 2.1rem;
+}
+.btnSolid {
+  background: #fff;
+  border: none;
+  color: #3730a3;
+  font-weight: 600;
+}
+.btnSolid:hover {
+  background: #eef2ff;
+  color: #312e81;
+}
+.btnGhost {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  color: #fff;
+  font-weight: 500;
+}
+.btnGhost:hover {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+/* —— Hero 数据条 —— */
+.stats {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 3rem;
+}
+.stat {
+  padding: 0 2.2rem;
+  text-align: center;
+}
+.stat + .stat {
+  border-left: 1px solid rgba(255, 255, 255, 0.22);
+}
+.statValue {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.statLabel {
+  margin-top: 0.15rem;
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* ============ 通用 Section ============ */
+.section {
+  padding: 3.6rem 0 0;
+}
+.sectionHeader {
+  text-align: center;
+  margin-bottom: 0.4rem;
+}
+.sectionTitle {
+  font-size: 1.65rem;
+  font-weight: 700;
+}
+.sectionDesc {
+  max-width: 680px;
+  margin: 0.4rem auto 0;
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.95rem;
+}
+
+/* ============ 卡片网格 ============ */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.25rem;
+  margin-top: 2rem;
+}
+.gridTwo {
+  grid-template-columns: repeat(2, 1fr);
+}
+.gridFour {
+  grid-template-columns: repeat(4, 1fr);
+}
+.card {
+  border: 1px solid var(--kx-border-subtle);
+  border-radius: 14px;
+  padding: 1.5rem;
+  background: var(--ifm-card-background-color, #fff);
+  transition:
+    transform 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+.card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(79, 70, 229, 0.45);
+  box-shadow: 0 8px 24px rgba(49, 46, 129, 0.1);
+}
+.iconWrap {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 1rem;
+  border-radius: 12px;
+  background: rgba(79, 70, 229, 0.1);
+  color: var(--ifm-color-primary);
+}
+html[data-theme='dark'] .iconWrap {
+  background: rgba(129, 140, 248, 0.16);
+  color: var(--ifm-color-primary-lighter);
+}
+.cardTitle {
+  margin-bottom: 0.5rem;
+  font-size: 1.06rem;
+  font-weight: 700;
+}
+.cardBody {
+  font-size: 0.92rem;
+  line-height: 1.75;
+  color: var(--ifm-color-emphasis-800);
+}
+
+/* ============ 域版图分组卡 ============ */
+.groupHead {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 0.9rem;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.groupName {
+  font-weight: 700;
+  font-size: 1rem;
+}
+.count {
+  margin-left: auto;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  background: var(--kx-surface-sunken);
+  border: 1px solid var(--kx-border-subtle);
+  font-size: 0.78rem;
+  color: var(--ifm-color-emphasis-700);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.chip {
+  display: inline-block;
+  padding: 0.26rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--kx-border-subtle);
+  background: var(--kx-surface-sunken);
+  font-size: 0.86rem;
+}
+
+/* ============ 技术栈徽章 ============ */
+.stackChips .chip {
+  padding: 0.34rem 0.85rem;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.82rem;
+}
+.contractLine {
+  margin-top: 1.8rem;
+  padding: 0.9rem 1.2rem;
+  border: 1px dashed var(--ifm-color-primary-lighter);
+  border-radius: 12px;
+  background: rgba(79, 70, 229, 0.05);
+  text-align: center;
+  font-size: 0.95rem;
+}
+html[data-theme='dark'] .contractLine {
+  background: rgba(129, 140, 248, 0.08);
+}
+
+/* ============ 当前状态步进卡 ============ */
+.stepNo {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1;
+  color: rgba(79, 70, 229, 0.28);
+  margin-bottom: 0.7rem;
+}
+html[data-theme='dark'] .stepNo {
+  color: rgba(129, 140, 248, 0.4);
+}
+
+/* ============ 底部 CTA ============ */
+.ctaBand {
+  margin: 4rem 0;
+  padding: 2.6rem 1.5rem;
+  border-radius: 18px;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(135deg, #312e81 0%, #4f46e5 100%);
+}
+:global(html[data-theme='dark']) .ctaBand {
+  background: linear-gradient(135deg, #26245e 0%, #4338ca 100%);
+}
+.ctaBandTitle {
+  font-size: 1.4rem;
+  font-weight: 700;
+  margin-bottom: 0.4rem;
+}
+.ctaBandDesc {
+  color: rgba(255, 255, 255, 0.8);
+  margin-bottom: 1.4rem;
+  font-size: 0.95rem;
+}
+
+/* ============ 响应式 ============ */
+@media (max-width: 996px) {
+  .hero {
+    padding: 4rem 0 3.5rem;
+  }
+  .grid,
+  .gridTwo,
+  .gridFour {
+    grid-template-columns: 1fr;
+  }
+  .stat {
+    padding: 0 1.2rem;
+  }
+}
