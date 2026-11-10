@@ -1,0 +1,1691 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · 审计检索（审计域）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-audit" class="au-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务） */
+        #k2-audit {
+          color-scheme: light dark;
+          --au-bg: light-dark(#f2f4f8, #13161c);
+          --au-surface: light-dark(#ffffff, #1d222b);
+          --au-surface2: light-dark(#f7f8fb, #242a36);
+          --au-border: light-dark(#e2e6ee, #2e3644);
+          --au-border2: light-dark(#c9d1e0, #3c4557);
+          --au-text: light-dark(#1d2434, #e8ecf4);
+          --au-muted: light-dark(#5f6b80, #98a3b8);
+          --au-primary: light-dark(#2e6be6, #5f8dff);
+          --au-primary-fg: #ffffff;
+          --au-primary-soft: light-dark(#e9f0fe, #223252);
+          --au-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --au-green: light-dark(#178a4c, #3ecf8e);
+          --au-green-soft: light-dark(#e4f6ec, #16342a);
+          --au-red: light-dark(#c73c3c, #ef6f66);
+          --au-red-soft: light-dark(#fdecec, #3c2224);
+          --au-amber: light-dark(#a96a08, #e0a84f);
+          --au-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --au-violet: light-dark(#6b4fd8, #a795f0);
+          --au-violet-soft: light-dark(#efecfd, #2b2745);
+          --au-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --au-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --au-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --au-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHei", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--au-text);
+          background: var(--au-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-audit {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-audit {
+          color-scheme: dark;
+        }
+        #k2-audit * {
+          box-sizing: border-box;
+        }
+        #k2-audit [hidden] {
+          display: none !important;
+        }
+        #k2-audit .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-audit .au-muted {
+          color: var(--au-muted);
+        }
+        #k2-audit button:focus-visible,
+        #k2-audit input:focus-visible,
+        #k2-audit summary:focus-visible {
+          outline: 2px solid var(--au-primary);
+          outline-offset: 2px;
+        }
+        #k2-audit .au-app {
+          position: relative;
+          border: 1px solid var(--au-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--au-bg);
+          box-shadow: var(--au-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3） */
+        #k2-audit .au-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--au-surface);
+          border-bottom: 1px solid var(--au-border);
+        }
+        #k2-audit .au-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-audit .au-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-audit .au-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--au-primary);
+          color: var(--au-primary-fg);
+        }
+        #k2-audit .au-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-audit .au-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-audit .au-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--au-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-audit .au-nav__part + .au-nav__part {
+          border-left: 1px solid var(--au-border);
+        }
+        #k2-audit .au-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-audit .au-nav__part:hover {
+          color: var(--au-text);
+          background: var(--au-surface2);
+        }
+        #k2-audit .au-nav__part.is-current {
+          color: var(--au-primary);
+          font-weight: 500;
+        }
+        #k2-audit .au-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--au-primary);
+        }
+        #k2-audit .au-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 224px;
+          background: var(--au-surface);
+          border: 1px solid var(--au-border);
+          border-radius: 12px;
+          box-shadow: var(--au-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-audit .au-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--au-muted);
+        }
+        #k2-audit .au-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--au-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-audit .au-navdrop button:hover {
+          background: var(--au-surface2);
+        }
+        #k2-audit .au-navdrop button[disabled] {
+          color: var(--au-muted);
+          cursor: default;
+        }
+        #k2-audit .au-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-audit .au-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--au-muted);
+        }
+        #k2-audit .au-flex {
+          flex: 1;
+        }
+        #k2-audit .au-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--au-muted);
+          cursor: pointer;
+        }
+        #k2-audit .au-bell:hover {
+          background: var(--au-surface2);
+          color: var(--au-text);
+        }
+        #k2-audit .au-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-audit .au-bell .au-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--au-red);
+        }
+        #k2-audit .au-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-audit .au-user .au-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--au-primary-soft);
+          color: var(--au-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-audit .au-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-audit .au-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--au-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 面包屑 / §9 稿面设施） */
+        #k2-audit .au-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-audit .au-crumbpath {
+          font-size: 12px;
+          color: var(--au-muted);
+        }
+        #k2-audit .au-crumbpath b {
+          color: var(--au-text);
+          font-weight: 500;
+        }
+        #k2-audit .au-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--au-muted);
+          background: var(--au-surface2);
+          border: 1px solid var(--au-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-audit .au-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--au-border);
+          border-radius: 6px;
+          background: var(--au-surface);
+          color: var(--au-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-audit .au-theme:hover {
+          background: var(--au-surface2);
+          color: var(--au-text);
+        }
+        #k2-audit .au-theme .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 页面变体页签（稿面 tab 面板体系，§9） */
+        #k2-audit .au-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--au-surface);
+          border-bottom: 1px solid var(--au-border);
+        }
+        #k2-audit .au-viewtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px 6px;
+          border: none;
+          background: transparent;
+          color: var(--au-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        #k2-audit .au-viewtab .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-audit .au-viewtab:hover {
+          color: var(--au-text);
+        }
+        #k2-audit .au-viewtab.is-active {
+          color: var(--au-primary);
+          border-bottom-color: var(--au-primary);
+          font-weight: 500;
+        }
+
+        /* 共享组件基线（§7） */
+        #k2-audit .au-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          min-height: 32px;
+          padding: 5px 14px;
+          border-radius: 6px;
+          border: 1px solid var(--au-border2);
+          background: var(--au-surface);
+          color: var(--au-text);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-audit .au-btn:hover {
+          background: var(--au-surface2);
+        }
+        #k2-audit .au-btn--sm {
+          min-height: 28px;
+          padding: 3px 10px;
+          font-size: 12px;
+        }
+        #k2-audit .au-btn--primary {
+          background: var(--au-primary);
+          border-color: var(--au-primary);
+          color: var(--au-primary-fg);
+        }
+        #k2-audit .au-btn--primary:hover {
+          background: var(--au-primary-deep);
+          border-color: var(--au-primary-deep);
+        }
+        #k2-audit .au-btn--danger {
+          background: var(--au-red);
+          border-color: var(--au-red);
+          color: var(--au-primary-fg);
+        }
+        #k2-audit .au-btn--danger:hover {
+          filter: brightness(0.92);
+        }
+        #k2-audit .au-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 12px;
+          border: 1px solid var(--au-border);
+          background: var(--au-surface2);
+          color: var(--au-muted);
+          white-space: nowrap;
+        }
+        #k2-audit .au-chip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-audit .au-chip--green {
+          background: var(--au-green-soft);
+          border-color: color-mix(in srgb, var(--au-green) 30%, transparent);
+          color: var(--au-green);
+        }
+        #k2-audit .au-chip--red {
+          background: var(--au-red-soft);
+          border-color: color-mix(in srgb, var(--au-red) 30%, transparent);
+          color: var(--au-red);
+        }
+        #k2-audit .au-chip--amber {
+          background: var(--au-amber-soft);
+          border-color: color-mix(in srgb, var(--au-amber) 30%, transparent);
+          color: var(--au-amber);
+        }
+        #k2-audit .au-chip--violet {
+          background: var(--au-violet-soft);
+          border-color: color-mix(in srgb, var(--au-violet) 30%, transparent);
+          color: var(--au-violet);
+        }
+        #k2-audit .au-chip--blue {
+          background: var(--au-primary-soft);
+          border-color: color-mix(in srgb, var(--au-primary) 30%, transparent);
+          color: var(--au-primary);
+        }
+        /* mono 键名胶囊族（§7：mono 12px · 1px 6px · 圆角 4 · 派生描边，键名/业务号 muted） */
+        #k2-audit .au-chip.au-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          padding: 1px 6px;
+          border-radius: 4px;
+          background: transparent;
+          border-color: color-mix(in srgb, var(--au-muted) 30%, transparent);
+          color: var(--au-muted);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-audit .au-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-audit .au-panel {
+          padding: 16px 24px 8px;
+        }
+        #k2-audit .au-block {
+          background: var(--au-surface);
+          border: 1px solid var(--au-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--au-shadow-card);
+        }
+        #k2-audit .au-block h3 {
+          margin: 0 0 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--au-border);
+          font-size: 14px;
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          flex-wrap: wrap;
+        }
+        #k2-audit .au-block h3 .lucide {
+          color: var(--au-primary);
+        }
+        #k2-audit .au-block__sub {
+          font-size: 12px;
+          color: var(--au-muted);
+          margin: -4px 0 10px;
+        }
+        #k2-audit .au-note {
+          font-size: 12px;
+          color: var(--au-muted);
+          background: var(--au-surface2);
+          border-radius: 6px;
+          padding: 6px 8px;
+        }
+        #k2-audit .au-row {
+          display: flex;
+          gap: 6px;
+          flex-wrap: wrap;
+          align-items: center;
+        }
+
+        /* P1 筛选栏（§10：1279 折行） */
+        #k2-audit .au-filter {
+          display: grid;
+          grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+          gap: 8px;
+          align-items: end;
+          background: var(--au-surface);
+          border: 1px solid var(--au-border);
+          border-radius: 10px;
+          padding: 10px 12px;
+          margin-bottom: 12px;
+          box-shadow: var(--au-shadow-card);
+        }
+        #k2-audit .au-fitem {
+          display: grid;
+          gap: 4px;
+        }
+        #k2-audit .au-flabel {
+          font-size: 12px;
+          color: var(--au-muted);
+          display: flex;
+          gap: 6px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+        #k2-audit .au-fctl {
+          min-height: 32px;
+          border: 1px solid var(--au-border);
+          border-radius: 6px;
+          background: var(--au-field);
+          display: flex;
+          align-items: center;
+          padding: 4px 10px;
+          font-size: 12.5px;
+          gap: 6px;
+        }
+
+        /* 数据表基线（§7：表头 surface-2 + 行 hover + 时间/数值列右对齐） */
+        #k2-audit table.au-tbl {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-audit table.au-tbl th {
+          text-align: left;
+          font-weight: 400;
+          color: var(--au-muted);
+          font-size: 12px;
+          padding: 6px 8px;
+          background: var(--au-surface2);
+          border-top: 1px solid var(--au-border);
+          border-bottom: 1px solid var(--au-border);
+          white-space: nowrap;
+        }
+        #k2-audit table.au-tbl td {
+          padding: 8px;
+          border-bottom: 1px solid var(--au-border);
+          vertical-align: top;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-audit table.au-tbl tbody tr:hover td {
+          background: var(--au-surface2);
+        }
+        #k2-audit table.au-tbl tr:last-child td {
+          border-bottom: none;
+        }
+        #k2-audit .au-tbl tr.is-clickable {
+          cursor: pointer;
+        }
+        #k2-audit .au-tbl--logs th:nth-child(5),
+        #k2-audit .au-tbl--logs td:nth-child(5) {
+          text-align: right;
+        }
+        #k2-audit .au-tbl--tasks th:nth-child(3),
+        #k2-audit .au-tbl--tasks td:nth-child(3) {
+          text-align: right;
+        }
+
+        /* L3 双栏分率（§5：7:5 主从联动 / 1:1 并列，一律 minmax 包裹） */
+        #k2-audit .au-duo {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-audit .au-duo--master {
+          grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        }
+        #k2-audit .au-stack {
+          display: grid;
+          gap: 12px;
+        }
+
+        /* 字段级变更行（fr 轨 minmax 包裹） */
+        #k2-audit .au-diff {
+          display: grid;
+          grid-template-columns: 170px 74px minmax(0, 1fr) minmax(0, 1fr) auto;
+          gap: 6px;
+          align-items: center;
+          padding: 6px 8px;
+          border: 1px solid var(--au-border);
+          border-radius: 6px;
+          margin-bottom: 6px;
+          font-size: 12px;
+          background: var(--au-surface);
+        }
+        #k2-audit .au-diff.is-add {
+          border-left: 3px solid var(--au-green);
+        }
+        #k2-audit .au-diff.is-upd {
+          border-left: 3px solid var(--au-primary);
+        }
+        #k2-audit .au-diff.is-del {
+          border-left: 3px solid var(--au-red);
+        }
+        #k2-audit .au-diff.is-sw {
+          border-left: 3px solid var(--au-violet);
+        }
+        #k2-audit .au-diff .au-val {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          overflow-wrap: anywhere;
+        }
+
+        /* 时间线 */
+        #k2-audit .au-tl {
+          display: grid;
+          margin-top: 4px;
+        }
+        #k2-audit .au-tl__item {
+          display: flex;
+          gap: 10px;
+          position: relative;
+          padding-bottom: 14px;
+        }
+        #k2-audit .au-tl__item::before {
+          content: "";
+          position: absolute;
+          left: 9px;
+          top: 20px;
+          bottom: 0;
+          width: 2px;
+          background: var(--au-border);
+        }
+        #k2-audit .au-tl__item:last-child::before {
+          display: none;
+        }
+        #k2-audit .au-tl__dot {
+          flex: none;
+          width: 20px;
+          height: 20px;
+          border-radius: 50%;
+          background: var(--au-surface2);
+          border: 2px solid var(--au-border2);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        #k2-audit .au-tl__dot.is-green {
+          border-color: var(--au-green);
+          color: var(--au-green);
+        }
+        #k2-audit .au-tl__dot.is-blue {
+          border-color: var(--au-primary);
+          color: var(--au-primary);
+        }
+        #k2-audit .au-tl__dot.is-amber {
+          border-color: var(--au-amber);
+          color: var(--au-amber);
+        }
+        #k2-audit .au-tl__body {
+          flex: 1;
+          min-width: 0;
+        }
+        #k2-audit .au-tl__head {
+          display: flex;
+          gap: 8px;
+          align-items: baseline;
+          flex-wrap: wrap;
+        }
+        #k2-audit .au-tl__time {
+          margin-left: auto;
+          font-size: 12px;
+          color: var(--au-muted);
+          font-variant-numeric: tabular-nums;
+        }
+
+        /* 详情内页签（P1/P2 tab = 内容区顶部内联，§4） */
+        #k2-audit .au-itabs {
+          display: flex;
+          gap: 4px;
+          border-bottom: 1px solid var(--au-border);
+          margin-bottom: 10px;
+          flex-wrap: wrap;
+        }
+        #k2-audit .au-itab {
+          border: none;
+          background: transparent;
+          padding: 6px 12px;
+          font-size: 12.5px;
+          color: var(--au-muted);
+          cursor: pointer;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+          font-family: inherit;
+        }
+        #k2-audit .au-itab.is-active {
+          color: var(--au-primary);
+          border-bottom-color: var(--au-primary);
+          font-weight: 500;
+        }
+
+        /* 详情弹层（浮层承载临时任务：详情查看，§5 禁则 5） */
+        #k2-audit .au-dialog {
+          border: 1px solid var(--au-border2);
+          border-radius: 10px;
+          overflow: hidden;
+          box-shadow: var(--au-shadow-card);
+        }
+        #k2-audit .au-dialog__bar {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+          padding: 10px 12px;
+          background: var(--au-surface2);
+          border-bottom: 1px solid var(--au-border);
+        }
+        #k2-audit .au-dialog__body {
+          padding: 12px;
+          background: var(--au-surface);
+        }
+        #k2-audit .au-kv {
+          display: flex;
+          gap: 14px;
+          flex-wrap: wrap;
+          font-size: 12.5px;
+          color: var(--au-muted);
+        }
+        #k2-audit .au-kv b {
+          color: var(--au-text);
+          font-weight: 500;
+        }
+
+        /* 底部状态栏（稿面注记 · 11px 豁免档 §9） */
+        #k2-audit .au-status {
+          display: flex;
+          gap: 14px;
+          align-items: center;
+          flex-wrap: wrap;
+          padding: 8px 24px;
+          background: var(--au-surface);
+          border-top: 1px solid var(--au-border);
+          font-size: 11px;
+          color: var(--au-muted);
+          margin-top: 10px;
+        }
+        #k2-audit .au-status .au-sep {
+          flex: 1;
+        }
+        #k2-audit .au-status .lucide {
+          width: 11px;
+          height: 11px;
+          vertical-align: -1px;
+        }
+
+        /* 响应式两档（§10：1279 P1 筛选折行；1023 桌面端提示 + 单列降级） */
+        #k2-audit .au-deskonly {
+          display: none;
+        }
+        @media (max-width: 1279px) {
+          #k2-audit .au-filter {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          #k2-audit .au-duo--master {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+        @media (max-width: 1023px) {
+          #k2-audit .au-deskonly {
+            display: flex;
+            position: absolute;
+            inset: 0;
+            z-index: 99;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--au-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-audit .au-deskonly .lucide {
+            width: 20px;
+            height: 20px;
+            color: var(--au-muted);
+          }
+          #k2-audit .au-duo,
+          #k2-audit .au-duo--master {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+      </style>
+
+      <header class="au-top">
+        <div class="au-brand">
+          <span class="au-logo"><i data-lucide="workflow"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="au-nav" aria-label="全局导航">
+          <button type="button" class="au-nav__part" data-part="exec" aria-expanded="false">
+            <i data-lucide="play"></i>执行
+          </button>
+          <button type="button" class="au-nav__part" data-part="design" aria-expanded="false">
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button
+            type="button"
+            class="au-nav__part is-current"
+            data-part="admin"
+            aria-expanded="false"
+          >
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="au-navdrop" id="au-navdrop" hidden>
+            <div data-navgroup="exec" hidden>
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design" hidden>
+              <h4>设计</h4>
+              <button type="button"><i data-lucide="layout-template"></i>表单设计器（C6）</button>
+              <button type="button" disabled>
+                <i data-lucide="git-fork"></i>流程设计器 · 二期
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled>
+                <i data-lucide="database"></i>字典与工单类型 · 二期
+              </button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员 · 二期</button>
+            </div>
+          </div>
+        </nav>
+        <span class="au-flex"></span>
+        <button type="button" class="au-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="au-dot"></span>
+        </button>
+        <div class="au-user">
+          <span class="au-ava">王</span>
+          <div>
+            <strong>王海</strong>
+            <span>配电运检中心</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="au-crumbar">
+        <span class="au-crumbpath" id="au-crumbpath">管理 / <b>操作日志检索</b></span>
+        <span class="au-proto" id="au-protochip">P1 列表 · L3 7:5 主从联动</span>
+        <span class="au-flex"></span>
+        <button type="button" class="au-theme" id="au-theme">
+          <i data-lucide="sun-moon"></i><span id="au-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <nav class="au-tabsbar" role="tablist" aria-label="功能面">
+        <button
+          type="button"
+          class="au-viewtab is-active"
+          data-role="search"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="filter"></i>操作日志检索
+        </button>
+        <button
+          type="button"
+          class="au-viewtab"
+          data-role="detail"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="file-text"></i>日志详情
+        </button>
+        <button
+          type="button"
+          class="au-viewtab"
+          data-role="timeline"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="history"></i>单据时间线
+        </button>
+        <button
+          type="button"
+          class="au-viewtab"
+          data-role="export"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="download"></i>导出与底座
+        </button>
+      </nav>
+
+      <!-- ① 检索（P1 · L3 7:5 主从联动：清单主 + 视角/链路从） -->
+      <div
+        class="au-panel"
+        data-panel="search"
+        data-crumb="管理 / 操作日志检索"
+        data-proto="P1 列表 · L3 7:5 主从联动"
+      >
+        <div class="au-filter">
+          <div class="au-fitem">
+            <span class="au-flabel">关键字 keyword</span>
+            <div class="au-fctl au-mono">XJ01-20261108-0001…</div>
+          </div>
+          <div class="au-fitem">
+            <span class="au-flabel">操作人 actorId → actor_key</span>
+            <div class="au-fctl">wanghai</div>
+          </div>
+          <div class="au-fitem">
+            <span class="au-flabel">类型 logType（四值）</span>
+            <div class="au-fctl"><i data-lucide="chevron-down"></i>DOCUMENT_OP</div>
+          </div>
+          <div class="au-fitem">
+            <span class="au-flabel">操作类型 opType <span class="au-chip">输入大写化</span></span>
+            <div class="au-fctl au-mono">WO_CREATE</div>
+          </div>
+          <div class="au-fitem">
+            <span class="au-flabel">时间范围 timeRange</span>
+            <div class="au-fctl"><i data-lucide="chevron-down"></i>近 7 天 → createdFrom</div>
+          </div>
+          <div class="au-fitem">
+            <button type="button" class="au-btn au-btn--primary">
+              <i data-lucide="search"></i>查询
+            </button>
+          </div>
+        </div>
+
+        <div class="au-row" style="margin-bottom: 8px">
+          <span class="au-chip au-chip--blue" id="au-scope-chip"
+            ><i data-lucide="eye"></i>数据视角：审计员视角 AUDITOR_FULL</span
+          >
+          <button type="button" class="au-btn au-btn--sm" id="au-scope-toggle">
+            <i data-lucide="refresh-cw"></i>切换视角（演示）
+          </button>
+          <span class="au-chip">分页钳制 page ≥ 1 · size 1..200（服务层）</span>
+          <span class="au-chip au-chip--green">查询一律不留痕（S1 读路径零写放大）</span>
+        </div>
+
+        <div class="au-duo au-duo--master">
+          <div class="au-block">
+            <h3><i data-lucide="list-checks"></i>op-logs 清单 · GET /audit/op-logs</h3>
+            <div class="au-block__sub">
+              排序 DESC(create_time, id) · pageSize 20 · placeholderData 保位（翻页不整块 Spinner）·
+              响应携 dataScope 回显
+            </div>
+            <table class="au-tbl au-tbl--logs">
+              <thead>
+                <tr>
+                  <th>类型</th>
+                  <th>内容</th>
+                  <th>关联单号</th>
+                  <th>操作人</th>
+                  <th>时间</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="is-clickable">
+                  <td><span class="au-chip au-mono">DOCUMENT_OP</span></td>
+                  <td>
+                    创建工单 · <span class="au-mono">WO_CREATE</span> · SUCCESS
+                    <div class="au-muted" style="font-size: 12px">trace 9f3c81a2…（前 8 位）</div>
+                  </td>
+                  <td class="au-mono">XJ01-20261108-000123</td>
+                  <td>王海 <span class="au-chip">APP</span></td>
+                  <td class="au-mono">11-08 09:12:03</td>
+                  <td><button type="button" class="au-btn au-btn--sm">详情</button></td>
+                </tr>
+                <tr class="is-clickable">
+                  <td><span class="au-chip au-mono">FORM_DATA</span></td>
+                  <td>
+                    表单数据变更（列级 diff） · <span class="au-mono">WO_UPDATE</span> · SUCCESS
+                    <div class="au-muted" style="font-size: 12px">
+                      kx_form_data_change 3 行 · COLUMN_UPDATE
+                    </div>
+                  </td>
+                  <td class="au-mono">XJ01-20261108-000118</td>
+                  <td>李敏</td>
+                  <td class="au-mono">11-08 10:24:11</td>
+                  <td><button type="button" class="au-btn au-btn--sm">详情</button></td>
+                </tr>
+                <tr class="is-clickable">
+                  <td><span class="au-chip au-mono">CONFIG</span></td>
+                  <td>
+                    分派规则更新 · <span class="au-mono">DISPATCH_RULE_UPDATE</span> · SUCCESS
+                    <div class="au-muted" style="font-size: 12px">
+                      前后值 512 截断 · changed 字面量模式
+                    </div>
+                  </td>
+                  <td class="au-mono">—（配置面无单号）</td>
+                  <td>赵倩 <span class="au-chip">后台</span></td>
+                  <td class="au-mono">11-08 11:02:47</td>
+                  <td><button type="button" class="au-btn au-btn--sm">详情</button></td>
+                </tr>
+                <tr class="is-clickable">
+                  <td><span class="au-chip au-mono">AUDIT_ACCESS</span></td>
+                  <td>
+                    导出留痕 · <span class="au-mono">AUDIT_EXPORT</span> · SUCCESS
+                    <div class="au-muted" style="font-size: 12px">
+                      同事务留痕 · afterCommit 生成
+                    </div>
+                  </td>
+                  <td class="au-mono">—</td>
+                  <td>审计员 chen</td>
+                  <td class="au-mono">11-08 11:30:02</td>
+                  <td><button type="button" class="au-btn au-btn--sm">详情</button></td>
+                </tr>
+                <tr class="is-clickable">
+                  <td><span class="au-chip au-mono">DOCUMENT_OP</span></td>
+                  <td>
+                    状态迁移 · <span class="au-mono">WO_DISPATCH</span> · FAILURE
+                    <div class="au-muted" style="font-size: 12px; color: var(--au-red)">
+                      失败原因：候选池为空（error_msg 唯一无脱敏通道）
+                    </div>
+                  </td>
+                  <td class="au-mono">XJ01-20261108-000134</td>
+                  <td>
+                    <span class="au-muted">SYSTEM</span>
+                    <span class="au-chip au-chip--violet">sys:dispatch</span>
+                  </td>
+                  <td class="au-mono">11-08 09:12:04</td>
+                  <td><button type="button" class="au-btn au-btn--sm">详情</button></td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="au-note" style="margin-top: 8px">
+              过滤参数族 9 承接项：keyword（business_key ∨ trace_id 模糊）· businessKey ·
+              actorId（参数名承契约，匹配列 = actor_key）· logType · opType · traceId ·
+              createdFrom/To（UTC 对齐）+ page/size；instanceId / taskId
+              两参随流程五列删已裁（§2-7）。
+            </div>
+          </div>
+
+          <div class="au-stack">
+            <div class="au-block">
+              <h3><i data-lucide="shield"></i>数据视角双档（服务端权威过滤，非鉴权）</h3>
+              <div class="au-block__sub">
+                每查必挂，收敛于单收口 participantScope · 缺位降级 = PARTICIPANT（安全缺省窄面）
+              </div>
+              <table class="au-tbl">
+                <thead>
+                  <tr>
+                    <th>档</th>
+                    <th>SQL 口径</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="au-chip au-mono">AUDITOR_FULL</span></td>
+                    <td>
+                      无附加条件（审计员 / ADMIN 全量 · AuditRolePort.isAuditor 判定端口化，缺位恒
+                      false）
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><span class="au-chip au-mono">PARTICIPANT</span></td>
+                    <td class="au-mono">
+                      business_key IN (SELECT business_key FROM kx_op_log WHERE actor_key = :viewer)
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="au-note" style="margin-top: 6px">
+                参与关系由日志自证（发起/经办留痕即参与）；子查询走 idx_op_log_actor_key index-only
+                scan（无界放大消除）；空子查询 = 条件恒假；越权与不存在同 40400 不区分（防枚举）。
+              </div>
+            </div>
+            <div class="au-block">
+              <h3><i data-lucide="zap"></i>traceId 链路串联</h3>
+              <div class="au-block__sub">
+                GET /audit/trace-logs/{traceId} · 时间正序 · 链路串联不截断
+              </div>
+              <div class="au-row">
+                <span class="au-chip au-mono">trace 9f3c81a2…（idx_op_log_trace）</span>
+                <span class="au-chip">WO_CREATE → WO_DISPATCH → WO_ACCEPT</span>
+              </div>
+              <div class="au-note" style="margin-top: 8px">
+                A1 起步三读端点：GET /audit/op-logs · GET /audit/op-logs/{id} · GET
+                /audit/trace-logs/{traceId}；后续批次 A4 data-changes ×2、A5 timeline、A6
+                export-tasks ×2（audit.yaml 携带 8 + 延后 3〔archive-batches 族 A7+〕+ 裁
+                4〔三代理端点 + handle-time〕）。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ② 详情（P2 · L1：880px Dialog 明细） -->
+      <div
+        class="au-panel"
+        data-panel="detail"
+        data-crumb="管理 / 日志详情"
+        data-proto="P2 详情 · L1"
+        hidden
+      >
+        <div class="au-dialog">
+          <div class="au-dialog__bar">
+            <strong>日志详情 · 880px Dialog（logId 驱动）</strong>
+            <span class="au-chip au-mono">GET /audit/op-logs/{id}</span>
+            <span class="au-chip au-mono">logId 881201</span>
+            <span class="au-chip">视角内方可读</span>
+            <span class="au-chip au-chip--red">越权 / 不存在 同 40400 → 框内 Empty 空态</span>
+          </div>
+          <div class="au-dialog__body">
+            <div class="au-row" style="margin-bottom: 10px">
+              <span class="au-chip au-mono">DOCUMENT_OP</span>
+              <span class="au-chip au-mono">opType = WO_UPDATE</span>
+              <span class="au-chip au-chip--green">op_result SUCCESS</span>
+              <span class="au-chip">duration_ms 恒空（写入口径未定，原仓同态）</span>
+            </div>
+            <div class="au-kv" style="margin-bottom: 12px">
+              <span>操作人 <b>李敏 (limin)</b></span>
+              <span>来源 <b>USER</b></span>
+              <span>来源系统 <b>—</b></span>
+              <span>业务键 <b class="au-mono">XJ01-20261108-000118</b></span>
+              <span>链路 <b class="au-mono">trace 4b8d77c1…</b></span>
+              <span>表单上下文 <b class="au-mono">equipment-inspection@v4</b></span>
+              <span>IP <b class="au-mono">10.2.8.31</b></span>
+            </div>
+
+            <div class="au-itabs" role="tablist" aria-label="明细面">
+              <button
+                type="button"
+                class="au-itab is-active"
+                data-dtab="fields"
+                role="tab"
+                aria-selected="true"
+              >
+                字段级变更明细（kx_op_detail）
+              </button>
+              <button
+                type="button"
+                class="au-itab"
+                data-dtab="data"
+                role="tab"
+                aria-selected="false"
+              >
+                表单数据变更（kx_form_data_change）
+              </button>
+              <button
+                type="button"
+                class="au-itab"
+                data-dtab="mask"
+                role="tab"
+                aria-selected="false"
+              >
+                脱敏与边界
+              </button>
+            </div>
+
+            <div data-dpanel="fields">
+              <div class="au-diff is-upd">
+                <span class="au-mono au-muted">device.phone</span>
+                <span class="au-chip">UPDATE</span>
+                <span class="au-val"
+                  >138****5678 <span class="au-chip au-chip--amber">masked</span></span
+                >
+                <span class="au-val"
+                  >139****2210 <span class="au-chip au-chip--amber">masked</span></span
+                >
+                <span class="au-muted">STRING</span>
+              </div>
+              <div class="au-diff is-upd">
+                <span class="au-mono au-muted">detail.rows[2].parts[0].qty</span>
+                <span class="au-chip">UPDATE</span>
+                <span class="au-val">2</span>
+                <span class="au-val">5</span>
+                <span class="au-muted">NUMBER</span>
+              </div>
+              <div class="au-diff is-add">
+                <span class="au-mono au-muted">attachments[0]</span>
+                <span class="au-chip">ADD</span>
+                <span class="au-val au-muted">（空）</span>
+                <span class="au-val">insulation-photo-03.jpg</span>
+                <span class="au-muted">FILE</span>
+              </div>
+              <div class="au-diff is-del">
+                <span class="au-mono au-muted">remark.old</span>
+                <span class="au-chip">REMOVE</span>
+                <span class="au-val">旧备注文本…</span>
+                <span class="au-val au-muted">（空）</span>
+                <span class="au-muted">STRING</span>
+              </div>
+              <div class="au-note" style="margin-top: 8px">
+                change_type 四值 ADD / UPDATE / REMOVE / SWITCH；value_type
+                由调用方声明（STRING/NUMBER/BOOLEAN/JSON/FILE/DATETIME…）；before/after 落库前脱敏 +
+                4000 截断（take(4000)+"…[truncated]"）；行级 masked = before ∨ after 任一侧掩码即
+                true。
+              </div>
+            </div>
+
+            <div data-dpanel="data" hidden>
+              <div class="au-diff is-upd">
+                <span class="au-mono au-muted">form_main.XJ01-…-000118.phone</span>
+                <span class="au-chip">COLUMN_UPDATE</span>
+                <span class="au-val">138****5678</span>
+                <span class="au-val">139****2210</span>
+                <span class="au-chip au-chip--amber">masked</span>
+              </div>
+              <div class="au-diff is-add">
+                <span class="au-mono au-muted">wo_inspection_item.row-7f2a.*</span>
+                <span class="au-chip">ROW_INSERT</span>
+                <span class="au-val au-muted">—</span>
+                <span class="au-val">逐列 after</span>
+                <span class="au-chip">parent_row_key null（主/子表行）</span>
+              </div>
+              <div class="au-diff is-sw">
+                <span class="au-mono au-muted">form_main.__main_row__</span>
+                <span class="au-chip">MAIN_ROW_SWITCH</span>
+                <span class="au-val">row-31c9</span>
+                <span class="au-val">row-7f2a</span>
+                <span class="au-chip">主记录切换记法</span>
+              </div>
+              <div class="au-diff is-del">
+                <span class="au-mono au-muted">wo_inspection_item.row-99d1.*</span>
+                <span class="au-chip">ROW_DELETE</span>
+                <span class="au-val">逐列 before</span>
+                <span class="au-val au-muted">—</span>
+                <span class="au-chip">孙表 parent_row_key 分组</span>
+              </div>
+              <div class="au-note" style="margin-top: 8px">
+                path 三段 = tableName.rowKey.columnName；row 级四态 ROW_INSERT / ROW_DELETE /
+                COLUMN_UPDATE / MAIN_ROW_SWITCH；<strong>无 value_type 列</strong>（2026-10-16
+                裁决以代码为准）；field_path 层级形如
+                detail.rows[2].parts[0].qty；idx_fdc_business_row (business_key, table_name,
+                row_key) 检索。
+              </div>
+            </div>
+
+            <div data-dpanel="mask" hidden>
+              <table class="au-tbl">
+                <thead>
+                  <tr>
+                    <th>内建键</th>
+                    <th>匹配</th>
+                    <th>掩码形态</th>
+                    <th>示例</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="au-mono">phone</td>
+                    <td class="au-mono">1[3-9]\d{9}</td>
+                    <td>保留前 3 后 4</td>
+                    <td class="au-mono">13812345678 → 138****5678</td>
+                  </tr>
+                  <tr>
+                    <td class="au-mono">email</td>
+                    <td>邮箱正则</td>
+                    <td>首字符 + *** + @域名</td>
+                    <td class="au-mono">zhang.san@example.com → z***@example.com</td>
+                  </tr>
+                  <tr>
+                    <td class="au-mono">all</td>
+                    <td>无条件命中</td>
+                    <td>全掩码占位</td>
+                    <td class="au-mono">任意 → ***</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="au-note" style="margin-top: 8px">
+                判定序（record 管线内、批量 INSERT 前）：null 直通 → 哨兵
+                <span class="au-mono">MASK_ALL_RULE_KEY __kx_mask_all__</span>
+                全掩（脱敏通道整体降级）→ 键空直存 → 内建键求值（异常 → *** + masked=true + failsafe
+                计数，宁掩勿漏不回滚业务事务）→ 未知键一律全掩（注册表不建 §6-3）。error_msg
+                为唯一无脱敏映射通道（调用方自净 + 500 截断）；config 类敏感字段沿用 "changed"
+                字面量模式。
+              </div>
+            </div>
+
+            <div class="au-note" style="margin-top: 10px">
+              <i data-lucide="lock"></i> 只追加脚注：三表零 UPDATE / DELETE（ArchUnit 守卫 +
+              REVOKE）；「修正」一律补记新日志（R5①）；明细上限 2,000 行/提交（M-10 裁定）；同事务
+              MANDATORY 写入——审计与业务变更原子，业务回滚审计零残留。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ③ 时间线（P2 · L3 1:1） -->
+      <div
+        class="au-panel"
+        data-panel="timeline"
+        data-crumb="管理 / 单据时间线"
+        data-proto="P2 详情 · L3 1:1"
+        hidden
+      >
+        <div class="au-row" style="margin-bottom: 10px">
+          <span class="au-chip au-chip--blue"
+            >GET /audit/timeline · businessKey = XJ01-20261108-000123</span
+          >
+          <span class="au-chip">两类条目：OP_LOG 动作行 + DATA_CHANGE（去噪裁定，无第三类）</span>
+          <span class="au-chip"
+            >MAX_PAGE_SIZE 200 · MAX_DEPTH 2,000（超限 42201 field=page，可缩页长续翻）</span
+          >
+        </div>
+        <div class="au-duo">
+          <div class="au-block">
+            <h3><i data-lucide="history"></i>时间线归并（time 升序 · tie-break refId 字典序）</h3>
+            <div class="au-tl">
+              <div class="au-tl__item">
+                <span class="au-tl__dot is-green"><i data-lucide="plus"></i></span>
+                <div class="au-tl__body">
+                  <div class="au-tl__head">
+                    <strong style="font-size: 12.5px">创建工单</strong
+                    ><span class="au-chip au-mono">WO_CREATE</span
+                    ><span class="au-chip">王海 · APP</span
+                    ><span class="au-tl__time">09:12:03</span>
+                  </div>
+                  <div class="au-muted" style="font-size: 12px">
+                    comment 投影：意见类 field_path 优先级 comment &gt; reason（同优先级取最早
+                    id）；commentAttachments 归集 file_key 数组
+                  </div>
+                </div>
+              </div>
+              <div class="au-tl__item">
+                <span class="au-tl__dot is-blue"><i data-lucide="corner-up-right"></i></span>
+                <div class="au-tl__body">
+                  <div class="au-tl__head">
+                    <strong style="font-size: 12.5px">自动分派</strong
+                    ><span class="au-chip au-mono">WO_DISPATCH</span
+                    ><span class="au-chip au-chip--violet">SYSTEM · sys:dispatch</span
+                    ><span class="au-tl__time">09:12:04</span>
+                  </div>
+                  <div class="au-muted" style="font-size: 12px">
+                    分派决策不并入时间线（§7-1 单源自洽——决策事实归分派域自有查询端点，并入 = 双账）
+                  </div>
+                </div>
+              </div>
+              <div class="au-tl__item">
+                <span class="au-tl__dot is-amber"><i data-lucide="settings-2"></i></span>
+                <div class="au-tl__body">
+                  <div class="au-tl__head">
+                    <strong style="font-size: 12.5px">字段变更 · 联系电话</strong
+                    ><span class="au-chip au-mono">DATA_CHANGE</span
+                    ><span class="au-chip">COLUMN_UPDATE</span
+                    ><span class="au-tl__time">10:24:11</span>
+                  </div>
+                  <div class="au-muted" style="font-size: 12px">
+                    138****5678 → 139****2210（masked）· form_main.XJ01-…-000118.phone
+                  </div>
+                </div>
+              </div>
+              <div class="au-tl__item">
+                <span class="au-tl__dot"><i data-lucide="timer"></i></span>
+                <div class="au-tl__body">
+                  <div class="au-tl__head">
+                    <strong style="font-size: 12.5px">待接单（当前）</strong
+                    ><span class="au-chip au-chip--amber">TTO 计时中</span
+                    ><span class="au-tl__time">进行中</span>
+                  </div>
+                  <div class="au-muted" style="font-size: 12px">
+                    total = countByBusinessKey（滤 FORM_DATA 主行）+ countDataChanges 两 count
+                    下推求和——FORM_DATA 主行不入条目亦不入计数
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="au-stack">
+            <div class="au-block">
+              <h3><i data-lucide="timer"></i>停留时长 durationMs</h3>
+              <div class="au-note">
+                语义承接原仓：本条留痕 − 同任务首个留痕（firstSeenByTask 按 taskId
+                取最早行，入参须时间正序）；无任务归属 / 基准即本条 / 基准在窗口外 →
+                <strong>null（不造零值冒充可读信息）</strong>。Kortex2 task_id 列已删（R1
+                流程五列裁）→ <strong>day-one 恒 null</strong>（锚点悬置，复活随分派域任务面落码联裁
+                §7-8）。
+              </div>
+            </div>
+            <div class="au-block">
+              <h3><i data-lucide="eye"></i>消费面</h3>
+              <div class="au-block__sub">
+                时间线无独立页——工单详情「处理动态」tab 消费（工作台读面）
+              </div>
+              <div class="au-row">
+                <span class="au-chip">use-audit-timeline 同构组件</span>
+                <span class="au-chip">field-changes-panel</span>
+                <span class="au-chip">truncated = total &gt; page×size → 「加载更多」可用性</span>
+              </div>
+              <div class="au-note" style="margin-top: 8px">
+                出参携 businessKey / total / page / size；分派结论 / 消息发送均不在时间线（原仓
+                2026-10-16 去噪口径承继——动作行 + 数据变更两类）。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ④ 导出与底座（P1 · L1 + L3 1:1 内嵌） -->
+      <div
+        class="au-panel"
+        data-panel="export"
+        data-crumb="管理 / 导出与底座"
+        data-proto="P1 列表 · L1 + L3 1:1 内嵌"
+        hidden
+      >
+        <div class="au-duo">
+          <div class="au-block">
+            <h3><i data-lucide="download"></i>导出任务 · ExportTaskButton</h3>
+            <div class="au-block__sub">
+              kx_audit_export_task · 统一导出底座（模式裁定后收窄为审计域自用）
+            </div>
+            <div
+              class="au-flow"
+              style="
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                flex-wrap: wrap;
+                margin-bottom: 10px;
+              "
+            >
+              <span class="au-chip">创建 POST · format 恒 CSV</span>
+              <span class="au-chip">同事务 AUDIT_ACCESS 留痕</span>
+              <span class="au-chip"
+                >afterCommit 单线程有界队列（容量 32，在途 33，饱和丢弃保持 PENDING）</span
+              >
+              <span class="au-chip">REQUIRES_NEW 状态迁移</span>
+            </div>
+            <table class="au-tbl au-tbl--tasks">
+              <thead>
+                <tr>
+                  <th>任务</th>
+                  <th>状态</th>
+                  <th>行数</th>
+                  <th>制品</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="au-mono">#8812 · op-logs 全量（近 7d）</td>
+                  <td><span class="au-chip au-chip--green">DONE</span></td>
+                  <td>4,213 / ROW_LIMIT 10,000</td>
+                  <td class="au-mono">kortex-audit-op-logs-8812.csv</td>
+                  <td>
+                    <button type="button" class="au-btn au-btn--sm au-btn--primary">
+                      <i data-lucide="download"></i>下载
+                    </button>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="au-mono">#8813 · CONFIG 面 30d</td>
+                  <td><span class="au-chip au-chip--blue">RUNNING</span></td>
+                  <td class="au-muted">轮询 2000ms</td>
+                  <td class="au-muted">object_key null = 未生成（下载 404 语义）</td>
+                  <td class="au-muted">—</td>
+                </tr>
+                <tr>
+                  <td class="au-mono">#8809 · 全域 90d</td>
+                  <td><span class="au-chip au-chip--red">FAILED</span></td>
+                  <td>10,000（截断如实标记）</td>
+                  <td class="au-muted" style="color: var(--au-red)">
+                    error_msg 512 · 失败必须到达用户（failToast）
+                  </td>
+                  <td class="au-muted">—</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="au-note" style="margin-top: 8px">
+              CSV = UTF-8 BOM + RFC4180 转义 · FETCH_SIZE 1000 分页拉取 · 可见性 = 创建人 ∪
+              审计员（越权同 40400 防枚举）；导出留痕本身是「审计的审计」；查询快照 query_json
+              幂等可复核（保留与否随 A2 落码定，缺省回退原形）。
+            </div>
+          </div>
+          <div class="au-block">
+            <h3><i data-lucide="database"></i>表模型与只追加三层保障</h3>
+            <div class="au-block__sub">五表 · 复合主键 (id, create_time) 分区预留建表即用</div>
+            <div class="au-row" style="margin-bottom: 8px">
+              <span class="au-chip au-mono">kx_op_log（主日志 · 流程五列删）</span>
+              <span class="au-chip au-mono">kx_op_detail</span>
+              <span class="au-chip au-mono">kx_form_data_change</span>
+              <span class="au-chip au-mono">kx_audit_export_task</span>
+              <span class="au-chip au-mono">kx_archive_batch（A7+）</span>
+            </div>
+            <table class="au-tbl">
+              <thead>
+                <tr>
+                  <th>层</th>
+                  <th>内容</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>应用层</td>
+                  <td>
+                    ArchUnit 只追加守卫（AuditAppendOnlyArchTest：三只追加表零 UPDATE/DELETE 调用面
+                    + Repository 命名守卫；infra/archive 唯一豁免包）
+                  </td>
+                </tr>
+                <tr>
+                  <td>数据库层</td>
+                  <td>
+                    REVOKE UPDATE, DELETE, TRUNCATE ON 三表 FROM :app_role（双账号前提：迁移 owner ≠
+                    应用运行账号；单账号开发态为声明位）
+                  </td>
+                </tr>
+                <tr>
+                  <td>存储层</td>
+                  <td>PG 按月 RANGE 分区留存（在线 12 个月 / 冷归档 3 年，A7+ 量触发）</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="au-note" style="margin-top: 8px">
+              配置键 kortex.audit.*：export.row-limit 10000 · export.queue-capacity 32 ·
+              export.artifact-dir ./data/audit-artifacts · archive.online-months 12 ·
+              archive.cold-months 36（重启生效）。常量位：DETAIL_LIMIT 2000 / VALUE_LIMIT 4000 /
+              MAX_PAGE_SIZE 200 / MAX_DEPTH 2000 / FETCH_SIZE 1000。
+            </div>
+          </div>
+        </div>
+        <div class="au-block" style="margin-top: 12px">
+          <h3><i data-lucide="alert-triangle"></i>错误码逐码（域段 4040x / 4090x）</h3>
+          <div class="au-row" style="margin-top: 6px">
+            <span class="au-chip au-chip--red au-mono"
+              >40400 AUDIT_LOG_NOT_FOUND（越权与不存在同码不区分——防枚举）</span
+            >
+            <span class="au-chip au-chip--red au-mono"
+              >40402 AUDIT_ARCHIVE_BATCH_NOT_FOUND（A7+）</span
+            >
+            <span class="au-chip au-chip--red au-mono"
+              >40900 AUDIT_ARCHIVE_BATCH_STATE（仅 DROPPED 可恢复）</span
+            >
+            <span class="au-chip au-chip--amber au-mono"
+              >42201 VALIDATION_FAILED（common 段复用：分页越界 / 翻页深度 &gt; 2000）</span
+            >
+          </div>
+          <div class="au-note" style="margin-top: 8px">
+            归档批 A7+（量触发）：分区滚动 + 批次台账（哈希链裁，批次级 sha256 已有）+
+            restore（json_populate_recordset 回灌 + setval 归位）；MSGARC
+            前缀外批登记位保留给消息域。record 观测点位：kortex.audit.write.duration（P99 &lt; 50ms
+            预算）· detail.count / truncated / masked / mask.failsafe。
+          </div>
+        </div>
+      </div>
+
+      <footer class="au-status">
+        <span><i data-lucide="book-open"></i>设计权威 审计域核心设计 §2-7 / §2-8 / §4</span>
+        <span><i data-lucide="database"></i>kx_op_log · kx_op_detail · kx_form_data_change</span>
+        <span><i data-lucide="lock"></i>log_type 四值收敛（R1 去流程化）</span>
+        <span><i data-lucide="search"></i>modules/kortex-audit（四层直挂 · 只追加）</span>
+        <span
+          ><i data-lucide="file-text"></i> 契约 openapi/audit.yaml（携带 8 + 延后 3 + 裁 4）</span
+        >
+        <span>A 系列步进 A1–A7+</span>
+        <span>log_type 四值：DOCUMENT_OP / FORM_DATA / CONFIG / AUDIT_ACCESS</span>
+        <span class="au-sep"></span>
+        <span>同事务 MANDATORY · 只追加三层 · 掩码 fail-safe 宁掩勿漏</span>
+        <span>查询一律不留痕</span>
+      </footer>
+
+      <div class="au-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="au-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-audit");
+          /* 视角页签（页面变体切换 + 面包屑/原型注记联动） */
+          var vtabs = Array.prototype.slice.call(root.querySelectorAll(".au-viewtab"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("au-crumbpath");
+          var protoEl = document.getElementById("au-protochip");
+          vtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              vtabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              panels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-role");
+              });
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
+              if (cur && crumbEl) {
+                var segs = cur.getAttribute("data-crumb").split(" / ");
+                crumbEl.innerHTML = "";
+                crumbEl.append(segs[0] + " / ");
+                var b = document.createElement("b");
+                b.textContent = segs[1];
+                crumbEl.append(b);
+              }
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+            });
+          });
+          /* 全局导航分区下拉（§3 三分区；点击分区开合、点外部关闭） */
+          var drop = document.getElementById("au-navdrop");
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".au-nav__part"));
+          var groups = drop ? drop.querySelectorAll("[data-navgroup]") : [];
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var willOpen = drop.hidden || p.getAttribute("aria-expanded") !== "true";
+              drop.hidden = !willOpen;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", willOpen && x === p ? "true" : "false");
+              });
+              if (willOpen) {
+                Array.prototype.forEach.call(groups, function (g) {
+                  g.hidden = g.getAttribute("data-navgroup") !== p.getAttribute("data-part");
+                });
+              }
+            });
+          });
+          document.addEventListener("click", function () {
+            if (drop) drop.hidden = true;
+            parts.forEach(function (x) {
+              x.setAttribute("aria-expanded", "false");
+            });
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && drop && !drop.hidden) {
+              drop.hidden = true;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", "false");
+              });
+            }
+          });
+          /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
+          var themeBtn = document.getElementById("au-theme");
+          var themeOrder = ["auto", "light", "dark"];
+          var themeLabel = { auto: "自动", light: "浅色", dark: "深色" };
+          if (themeBtn)
+            themeBtn.addEventListener("click", function () {
+              var cur = document.documentElement.dataset.theme || "auto";
+              var next = themeOrder[(themeOrder.indexOf(cur) + 1) % themeOrder.length];
+              if (next === "auto") delete document.documentElement.dataset.theme;
+              else document.documentElement.dataset.theme = next;
+              var label = document.getElementById("au-themelabel");
+              if (label) label.textContent = "主题：" + themeLabel[next];
+            });
+          /* 详情内页签（既有） */
+          var itabs = Array.prototype.slice.call(root.querySelectorAll(".au-itab[data-dtab]"));
+          var ipanels = Array.prototype.slice.call(root.querySelectorAll("[data-dpanel]"));
+          itabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              itabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              ipanels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-dpanel") !== t.getAttribute("data-dtab");
+              });
+            });
+          });
+          /* 数据视角切换演示（既有） */
+          var scopeBtn = document.getElementById("au-scope-toggle");
+          var scopeChip = document.getElementById("au-scope-chip");
+          var full = true;
+          if (scopeBtn)
+            scopeBtn.addEventListener("click", function () {
+              full = !full;
+              scopeChip.innerHTML = full
+                ? '<i data-lucide="eye"></i>数据视角：审计员视角 AUDITOR_FULL'
+                : '<i data-lucide="eye"></i>数据视角：我的视角 PARTICIPANT（business_key ∈ 本人留痕键集）';
+              if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+            });
+        })();
+      </script>
+    </div>
+
+    <script>
+      (function () {
+        function go() {
+          if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+        else go();
+        window.addEventListener("load", go);
+      })();
+    </script>
+  </body>
+</html>

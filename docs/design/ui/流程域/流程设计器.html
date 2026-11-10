@@ -1,0 +1,2371 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · 流程设计器 BPMN 画布（流程设计域）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-flow" class="fw-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务） */
+        #k2-flow {
+          color-scheme: light dark;
+          --fw-bg: light-dark(#f2f4f8, #13161c);
+          --fw-surface: light-dark(#ffffff, #1d222b);
+          --fw-surface2: light-dark(#f7f8fb, #242a36);
+          --fw-border: light-dark(#e2e6ee, #2e3644);
+          --fw-border2: light-dark(#c9d1e0, #3c4557);
+          --fw-text: light-dark(#1d2434, #e8ecf4);
+          --fw-muted: light-dark(#5f6b80, #98a3b8);
+          --fw-primary: light-dark(#2e6be6, #5f8dff);
+          --fw-primary-fg: #ffffff;
+          --fw-primary-soft: light-dark(#e9f0fe, #223252);
+          --fw-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --fw-green: light-dark(#178a4c, #3ecf8e);
+          --fw-green-soft: light-dark(#e4f6ec, #16342a);
+          --fw-red: light-dark(#c73c3c, #ef6f66);
+          --fw-red-soft: light-dark(#fdecec, #3c2224);
+          --fw-amber: light-dark(#a96a08, #e0a84f);
+          --fw-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --fw-violet: light-dark(#6b4fd8, #a795f0);
+          --fw-violet-soft: light-dark(#efecfd, #2b2745);
+          --fw-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --fw-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --fw-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --fw-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHei", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--fw-text);
+          background: var(--fw-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-flow {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-flow {
+          color-scheme: dark;
+        }
+        #k2-flow * {
+          box-sizing: border-box;
+        }
+        #k2-flow [hidden] {
+          display: none !important;
+        }
+        #k2-flow .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-flow .fw-muted {
+          color: var(--fw-muted);
+        }
+        #k2-flow button:focus-visible,
+        #k2-flow input:focus-visible,
+        #k2-flow summary:focus-visible {
+          outline: 2px solid var(--fw-primary);
+          outline-offset: 2px;
+        }
+        #k2-flow .fw-app {
+          position: relative;
+          border: 1px solid var(--fw-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--fw-bg);
+          box-shadow: var(--fw-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3） */
+        #k2-flow .fw-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--fw-surface);
+          border-bottom: 1px solid var(--fw-border);
+        }
+        #k2-flow .fw-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-flow .fw-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-flow .fw-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--fw-primary);
+          color: var(--fw-primary-fg);
+        }
+        #k2-flow .fw-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-flow .fw-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-flow .fw-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--fw-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-flow .fw-nav__part + .fw-nav__part {
+          border-left: 1px solid var(--fw-border);
+        }
+        #k2-flow .fw-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-flow .fw-nav__part:hover {
+          color: var(--fw-text);
+          background: var(--fw-surface2);
+        }
+        #k2-flow .fw-nav__part.is-current {
+          color: var(--fw-primary);
+          font-weight: 500;
+        }
+        #k2-flow .fw-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--fw-primary);
+        }
+        #k2-flow .fw-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 224px;
+          background: var(--fw-surface);
+          border: 1px solid var(--fw-border);
+          border-radius: 12px;
+          box-shadow: var(--fw-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-flow .fw-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--fw-muted);
+        }
+        #k2-flow .fw-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--fw-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-flow .fw-navdrop button:hover {
+          background: var(--fw-surface2);
+        }
+        #k2-flow .fw-navdrop button[disabled] {
+          color: var(--fw-muted);
+          cursor: default;
+        }
+        #k2-flow .fw-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-flow .fw-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--fw-muted);
+        }
+        #k2-flow .fw-flex {
+          flex: 1;
+        }
+        #k2-flow .fw-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--fw-muted);
+          cursor: pointer;
+        }
+        #k2-flow .fw-bell:hover {
+          background: var(--fw-surface2);
+          color: var(--fw-text);
+        }
+        #k2-flow .fw-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-flow .fw-bell .fw-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--fw-red);
+        }
+        #k2-flow .fw-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-flow .fw-user .fw-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--fw-primary-soft);
+          color: var(--fw-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-flow .fw-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-flow .fw-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--fw-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 面包屑 / §9 稿面设施） */
+        #k2-flow .fw-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-flow .fw-crumbpath {
+          font-size: 12px;
+          color: var(--fw-muted);
+        }
+        #k2-flow .fw-crumbpath b {
+          color: var(--fw-text);
+          font-weight: 500;
+        }
+        #k2-flow .fw-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--fw-muted);
+          background: var(--fw-surface2);
+          border: 1px solid var(--fw-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-flow .fw-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--fw-border);
+          border-radius: 6px;
+          background: var(--fw-surface);
+          color: var(--fw-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-flow .fw-theme:hover {
+          background: var(--fw-surface2);
+          color: var(--fw-text);
+        }
+        #k2-flow .fw-theme .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 会话上下文条（R14-i 画布稿工作台基底化：返回工作台 + 步骤条迷你态 §7 + 会话资产锚 R14-b） */
+        #k2-flow .fw-strip {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          height: 38px;
+          padding: 0 24px;
+          background: var(--fw-surface2);
+          border-bottom: 1px solid var(--fw-border);
+        }
+        #k2-flow .fw-strip__back {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--fw-border);
+          border-radius: 6px;
+          background: var(--fw-surface);
+          color: var(--fw-primary);
+          font-size: 12px;
+          cursor: pointer;
+          font-family: inherit;
+          white-space: nowrap;
+        }
+        #k2-flow .fw-strip__back:hover {
+          background: var(--fw-primary-soft);
+        }
+        #k2-flow .fw-strip__back .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-flow .fw-strip__steps {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 12px;
+          color: var(--fw-muted);
+          min-width: 0;
+          overflow: hidden;
+          white-space: nowrap;
+        }
+        #k2-flow .fw-strip__step {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+        }
+        #k2-flow .fw-strip__step .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-flow .fw-strip__step.is-done {
+          color: var(--fw-green);
+        }
+        #k2-flow .fw-strip__step.is-cur {
+          color: var(--fw-primary);
+          font-weight: 500;
+        }
+        #k2-flow .fw-strip__step .fw-step-warn {
+          color: var(--fw-amber);
+        }
+        #k2-flow .fw-strip__sep {
+          color: var(--fw-border2);
+        }
+        #k2-flow .fw-strip__meta {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          color: var(--fw-muted);
+          white-space: nowrap;
+        }
+
+        /* 页面变体页签（稿面 tab 面板体系，§9） */
+        #k2-flow .fw-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--fw-surface);
+          border-bottom: 1px solid var(--fw-border);
+        }
+        #k2-flow .fw-viewtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px 6px;
+          border: none;
+          background: transparent;
+          color: var(--fw-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        #k2-flow .fw-viewtab .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-flow .fw-viewtab:hover {
+          color: var(--fw-text);
+        }
+        #k2-flow .fw-viewtab.is-active {
+          color: var(--fw-primary);
+          border-bottom-color: var(--fw-primary);
+          font-weight: 500;
+        }
+
+        /* P3 设计器工具条 40px（§1.5/§4）：左右栏折叠钮内嵌两端（§5 约束 4 侧栏必可折叠） */
+        #k2-flow .fw-toolbar {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          height: 40px;
+          padding: 0 24px;
+          background: var(--fw-surface);
+          border-bottom: 1px solid var(--fw-border);
+        }
+        #k2-flow .fw-railtgl {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 28px;
+          height: 28px;
+          border: 1px solid var(--fw-border);
+          border-radius: 6px;
+          background: var(--fw-surface);
+          color: var(--fw-muted);
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-flow .fw-railtgl:hover {
+          background: var(--fw-surface2);
+          color: var(--fw-text);
+        }
+        #k2-flow .fw-railtgl .tgl-closed {
+          display: none;
+        }
+        #k2-flow.fw-lcollapsed #fw-lefttgl .tgl-open,
+        #k2-flow.fw-rcollapsed #fw-righttgl .tgl-open {
+          display: none;
+        }
+        #k2-flow.fw-lcollapsed #fw-lefttgl .tgl-closed,
+        #k2-flow.fw-rcollapsed #fw-righttgl .tgl-closed {
+          display: inline-flex;
+        }
+
+        /* 共享组件基线（§7） */
+        #k2-flow .fw-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          min-height: 32px;
+          padding: 5px 14px;
+          border-radius: 6px;
+          border: 1px solid var(--fw-border2);
+          background: var(--fw-surface);
+          color: var(--fw-text);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-flow .fw-btn:hover {
+          background: var(--fw-surface2);
+        }
+        #k2-flow .fw-btn--sm {
+          min-height: 28px;
+          padding: 3px 10px;
+          font-size: 12px;
+        }
+        #k2-flow .fw-btn--primary {
+          background: var(--fw-primary);
+          border-color: var(--fw-primary);
+          color: var(--fw-primary-fg);
+        }
+        #k2-flow .fw-btn--primary:hover {
+          background: var(--fw-primary-deep);
+          border-color: var(--fw-primary-deep);
+        }
+        #k2-flow .fw-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 12px;
+          border: 1px solid var(--fw-border);
+          background: var(--fw-surface2);
+          color: var(--fw-muted);
+          white-space: nowrap;
+        }
+        #k2-flow .fw-chip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-flow .fw-chip--green {
+          background: var(--fw-green-soft);
+          border-color: color-mix(in srgb, var(--fw-green) 30%, transparent);
+          color: var(--fw-green);
+        }
+        #k2-flow .fw-chip--red {
+          background: var(--fw-red-soft);
+          border-color: color-mix(in srgb, var(--fw-red) 30%, transparent);
+          color: var(--fw-red);
+        }
+        #k2-flow .fw-chip--amber {
+          background: var(--fw-amber-soft);
+          border-color: color-mix(in srgb, var(--fw-amber) 30%, transparent);
+          color: var(--fw-amber);
+        }
+        #k2-flow .fw-chip--violet {
+          background: var(--fw-violet-soft);
+          border-color: color-mix(in srgb, var(--fw-violet) 30%, transparent);
+          color: var(--fw-violet);
+        }
+        #k2-flow .fw-chip--blue {
+          background: var(--fw-primary-soft);
+          border-color: color-mix(in srgb, var(--fw-primary) 30%, transparent);
+          color: var(--fw-primary);
+        }
+        /* 草稿 / 未发布态（§6 状态映射：草稿 → muted 虚线） */
+        #k2-flow .fw-chip--muted {
+          background: var(--fw-surface2);
+          border-color: var(--fw-border2);
+          border-style: dashed;
+          color: var(--fw-muted);
+        }
+        /* mono 键名胶囊族（§7：mono 12px · 1px 6px · 圆角 4 · 派生描边，业务号 muted） */
+        #k2-flow .fw-chip.fw-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          padding: 1px 6px;
+          border-radius: 4px;
+          background: transparent;
+          border-color: color-mix(in srgb, var(--fw-muted) 30%, transparent);
+          color: var(--fw-muted);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-flow .fw-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-flow .fw-panel {
+          padding: 16px 24px 8px;
+        }
+        #k2-flow .fw-block {
+          background: var(--fw-surface);
+          border: 1px solid var(--fw-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--fw-shadow-card);
+        }
+        #k2-flow .fw-block h3 {
+          margin: 0 0 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--fw-border);
+          font-size: 14px;
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+        }
+        #k2-flow .fw-block h3 .lucide {
+          color: var(--fw-primary);
+        }
+        #k2-flow .fw-block__sub {
+          font-size: 12px;
+          color: var(--fw-muted);
+          margin: -4px 0 10px;
+        }
+        #k2-flow .fw-note {
+          font-size: 12px;
+          color: var(--fw-muted);
+          background: var(--fw-surface2);
+          border-radius: 6px;
+          padding: 6px 8px;
+        }
+        #k2-flow .fw-note--warn {
+          background: var(--fw-amber-soft);
+          color: var(--fw-amber);
+        }
+
+        /* P3 三栏原型级结构（§4 定式 216/1fr/296；palette 186→216 对齐定式） */
+        #k2-flow .fw-panel[data-panel="canvas"] {
+          --fw-railw: 296px;
+        }
+        #k2-flow .fw-p3 {
+          display: grid;
+          grid-template-columns: 216px minmax(0, 1fr) var(--fw-railw, 296px);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-flow .fw-p3.is-collapsed-left {
+          grid-template-columns: minmax(0, 1fr) var(--fw-railw, 296px);
+        }
+        #k2-flow .fw-p3.is-collapsed-left > .fw-side-l {
+          display: none;
+        }
+        #k2-flow .fw-p3.is-collapsed-right {
+          grid-template-columns: 216px minmax(0, 1fr);
+        }
+        #k2-flow .fw-p3.is-collapsed-right > .fw-side-r {
+          display: none;
+        }
+        #k2-flow .fw-p3.is-collapsed-left.is-collapsed-right {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        /* 调色板（左栏） */
+        #k2-flow .fw-palette {
+          background: var(--fw-surface);
+          border: 1px solid var(--fw-border);
+          border-radius: 10px;
+          padding: 10px;
+        }
+        #k2-flow .fw-palette h4 {
+          margin: 8px 0 5px;
+          font-size: 12px;
+          font-weight: 500;
+          color: var(--fw-muted);
+          letter-spacing: 0.04em;
+        }
+        #k2-flow .fw-palette h4:first-child {
+          margin-top: 0;
+        }
+        #k2-flow .fw-pitem {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 5px 8px;
+          border-radius: 6px;
+          border: 1px dashed transparent;
+          cursor: grab;
+        }
+        #k2-flow .fw-pitem:hover {
+          background: var(--fw-surface2);
+          border-color: var(--fw-border);
+        }
+        #k2-flow .fw-pitem .fw-ptag {
+          margin-left: auto;
+          font-size: 12px;
+          color: var(--fw-muted);
+        }
+        #k2-flow .fw-pitem.is-t1 {
+          opacity: 0.5;
+        }
+        #k2-flow .fw-palette__foot {
+          margin-top: 10px;
+          padding-top: 8px;
+          border-top: 1px dashed var(--fw-border);
+          font-size: 12px;
+          color: var(--fw-muted);
+        }
+
+        /* 画布（中栏） */
+        #k2-flow .fw-canvaswrap {
+          position: relative;
+          background: var(--fw-surface);
+          border: 1px solid var(--fw-border);
+          border-radius: 10px;
+          overflow: hidden;
+        }
+        #k2-flow .fw-canvasbg {
+          background-image: radial-gradient(var(--fw-border) 1px, transparent 1px);
+          background-size: 16px 16px;
+          padding: 10px 8px 4px;
+        }
+        #k2-flow svg.fw-diagram {
+          width: 100%;
+          height: auto;
+          display: block;
+        }
+        #k2-flow svg.fw-diagram text {
+          font-family: inherit;
+        }
+        #k2-flow .fw-nlabel {
+          font-size: 12.5px;
+          fill: var(--fw-text);
+        }
+        #k2-flow .fw-nsub {
+          font-size: 12px;
+          fill: var(--fw-muted);
+        }
+        #k2-flow .fw-elabel {
+          font-size: 12px;
+          fill: var(--fw-text);
+          paint-order: stroke;
+          stroke: var(--fw-surface);
+          stroke-width: 3px;
+        }
+        #k2-flow .fw-cond {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          fill: var(--fw-amber);
+          paint-order: stroke;
+          stroke: var(--fw-surface);
+          stroke-width: 3px;
+        }
+        #k2-flow .fw-node {
+          fill: var(--fw-surface);
+          stroke: var(--fw-border2);
+          stroke-width: 1.4;
+        }
+        #k2-flow .fw-node--sel {
+          stroke: var(--fw-primary);
+          stroke-width: 2;
+          fill: var(--fw-surface);
+        }
+        #k2-flow .fw-startc {
+          fill: var(--fw-green-soft);
+          stroke: var(--fw-green);
+          stroke-width: 1.6;
+        }
+        #k2-flow .fw-endc {
+          fill: var(--fw-red-soft);
+          stroke: var(--fw-red);
+          stroke-width: 3.4;
+        }
+        #k2-flow .fw-timerc {
+          fill: var(--fw-amber-soft);
+          stroke: var(--fw-amber);
+          stroke-width: 1.6;
+        }
+        #k2-flow .fw-edge {
+          fill: none;
+          stroke: var(--fw-border2);
+          stroke-width: 1.5;
+        }
+        #k2-flow .fw-arrowhead {
+          fill: var(--fw-border2);
+        }
+        #k2-flow .fw-glyph {
+          fill: none;
+          stroke: var(--fw-muted);
+          stroke-width: 1.3;
+        }
+        #k2-flow .fw-selbox {
+          fill: none;
+          stroke: var(--fw-primary);
+          stroke-width: 1;
+          stroke-dasharray: 4 3;
+        }
+        #k2-flow .fw-selhandle {
+          fill: var(--fw-primary);
+        }
+        #k2-flow .fw-tools {
+          position: absolute;
+          top: 10px;
+          right: 10px;
+          display: flex;
+          gap: 5px;
+          background: var(--fw-surface);
+          border: 1px solid var(--fw-border);
+          border-radius: 10px;
+          padding: 4px;
+          box-shadow: var(--fw-shadow-card);
+        }
+        #k2-flow .fw-tools button {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 26px;
+          height: 24px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--fw-muted);
+          cursor: pointer;
+        }
+        #k2-flow .fw-tools button:hover {
+          background: var(--fw-surface2);
+          color: var(--fw-text);
+        }
+        #k2-flow .fw-canvas__status {
+          position: absolute;
+          bottom: 8px;
+          left: 10px;
+          right: 10px;
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+        #k2-flow .fw-canvas__status .fw-spacer {
+          flex: 1;
+        }
+
+        /* 属性面板（右栏） */
+        #k2-flow .fw-props {
+          background: var(--fw-surface);
+          border: 1px solid var(--fw-border);
+          border-radius: 10px;
+          padding: 10px;
+        }
+        #k2-flow .fw-props__head {
+          padding: 2px 2px 8px;
+          border-bottom: 1px solid var(--fw-border);
+          margin-bottom: 8px;
+        }
+        #k2-flow .fw-props__head strong {
+          font-size: 13px;
+        }
+        #k2-flow .fw-props__head .fw-muted {
+          display: block;
+          font-size: 12px;
+        }
+        #k2-flow .fw-card {
+          border: 1px solid var(--fw-border);
+          border-radius: 10px;
+          margin-bottom: 12px;
+          background: var(--fw-surface);
+          overflow: hidden;
+        }
+        #k2-flow .fw-card summary {
+          list-style: none;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          padding: 7px 10px;
+          cursor: pointer;
+          font-size: 12.5px;
+          font-weight: 500;
+        }
+        #k2-flow .fw-card summary::-webkit-details-marker {
+          display: none;
+        }
+        #k2-flow .fw-card summary .lucide.chev {
+          margin-left: auto;
+          transition: transform 0.15s ease;
+          width: 12px;
+          height: 12px;
+        }
+        #k2-flow .fw-card[open] summary .lucide.chev {
+          transform: rotate(90deg);
+        }
+        #k2-flow .fw-card[open] summary {
+          border-bottom: 1px dashed var(--fw-border);
+        }
+        #k2-flow .fw-card__body {
+          padding: 9px 10px;
+          display: grid;
+          gap: 7px;
+        }
+        #k2-flow .fw-frow {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        #k2-flow .fw-frow > label {
+          width: 66px;
+          flex: none;
+          font-size: 12px;
+          color: var(--fw-muted);
+        }
+        #k2-flow .fw-input {
+          flex: 1;
+          min-width: 0;
+          height: 28px;
+          border: 1px solid var(--fw-border);
+          border-radius: 6px;
+          background: var(--fw-field);
+          color: var(--fw-text);
+          padding: 0 8px;
+          font-size: 12.5px;
+          font-family: inherit;
+        }
+        #k2-flow .fw-props__foot {
+          font-size: 12px;
+          color: var(--fw-muted);
+          padding-top: 6px;
+          border-top: 1px dashed var(--fw-border);
+        }
+
+        /* ② 发布校验与 IR / ③ BPMN XML（L2b 右栏） */
+        #k2-flow .fw-check {
+          display: flex;
+          gap: 10px;
+          align-items: flex-start;
+          padding: 8px 10px;
+          border: 1px solid var(--fw-border);
+          border-radius: 6px;
+          margin-bottom: 6px;
+        }
+        #k2-flow .fw-check__no {
+          flex: none;
+          min-width: 24px;
+          height: 22px;
+          border-radius: 6px;
+          background: var(--fw-surface2);
+          color: var(--fw-muted);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+          padding: 0 4px;
+        }
+        #k2-flow .fw-check__body {
+          flex: 1;
+          min-width: 0;
+        }
+        #k2-flow .fw-check__name {
+          font-size: 12.5px;
+          font-weight: 500;
+        }
+        #k2-flow .fw-check__desc {
+          font-size: 12px;
+          color: var(--fw-muted);
+        }
+        #k2-flow .fw-check--warn {
+          border-color: var(--fw-amber);
+          background: var(--fw-amber-soft);
+        }
+        #k2-flow .fw-check--warn .fw-check__no {
+          background: var(--fw-amber);
+          color: var(--fw-primary-fg);
+        }
+        #k2-flow pre.fw-code {
+          margin: 0;
+          background: var(--fw-surface2);
+          border: 1px solid var(--fw-border);
+          border-radius: 6px;
+          padding: 10px 12px;
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          line-height: 1.6;
+          overflow-x: auto;
+          color: var(--fw-text);
+        }
+        #k2-flow .fw-step {
+          display: flex;
+          gap: 8px;
+          align-items: flex-start;
+          padding: 5px 0;
+          font-size: 12px;
+        }
+        #k2-flow .fw-step .fw-stepno {
+          flex: none;
+          width: 22px;
+          height: 22px;
+          border-radius: 50%;
+          background: var(--fw-primary-soft);
+          color: var(--fw-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-flow .fw-panel[data-panel="checks"] {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 360px;
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-flow .fw-panel[data-panel="xml"] {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 340px;
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-flow .fw-panel[data-panel="cross"] {
+          display: grid;
+          grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-flow .fw-snap {
+          background: var(--fw-surface2);
+          border: 1px dashed var(--fw-border2);
+          border-radius: 6px;
+          padding: 9px 10px;
+          font-size: 12px;
+        }
+
+        /* 底部状态栏（稿面注记 · 11px 豁免档 §9） */
+        #k2-flow .fw-status {
+          display: flex;
+          gap: 14px;
+          align-items: center;
+          flex-wrap: wrap;
+          padding: 8px 24px;
+          background: var(--fw-surface);
+          border-top: 1px solid var(--fw-border);
+          font-size: 11px;
+          color: var(--fw-muted);
+          margin-top: 10px;
+        }
+        #k2-flow .fw-status .fw-sep {
+          flex: 1;
+        }
+        #k2-flow .fw-status .lucide {
+          width: 11px;
+          height: 11px;
+          vertical-align: -1px;
+        }
+
+        /* 响应式两档（§10）：1279 = P3 左右栏默认折叠；1023 = 桌面端覆盖层 */
+        #k2-flow .fw-deskonly {
+          display: none;
+        }
+        @media (max-width: 1279px) {
+          #k2-flow .fw-p3:not(.is-expanded-left) {
+            grid-template-columns: minmax(0, 1fr) var(--fw-railw, 296px);
+          }
+          #k2-flow .fw-p3:not(.is-expanded-left) > .fw-side-l {
+            display: none;
+          }
+          #k2-flow .fw-p3:not(.is-expanded-right) {
+            grid-template-columns: 216px minmax(0, 1fr);
+          }
+          #k2-flow .fw-p3:not(.is-expanded-right) > .fw-side-r {
+            display: none;
+          }
+          #k2-flow .fw-p3:not(.is-expanded-left):not(.is-expanded-right) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          #k2-flow .fw-panel[data-panel="cross"] {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+        @media (max-width: 1023px) {
+          #k2-flow .fw-deskonly {
+            display: flex;
+            position: absolute;
+            inset: 0;
+            z-index: 99;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--fw-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-flow .fw-deskonly .lucide {
+            width: 20px;
+            height: 20px;
+            color: var(--fw-muted);
+          }
+          #k2-flow .fw-panel[data-panel="checks"],
+          #k2-flow .fw-panel[data-panel="xml"],
+          #k2-flow .fw-panel[data-panel="cross"] {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+      </style>
+
+      <header class="fw-top">
+        <div class="fw-brand">
+          <span class="fw-logo"><i data-lucide="workflow"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="fw-nav" aria-label="全局导航">
+          <button type="button" class="fw-nav__part" data-part="exec" aria-expanded="false">
+            <i data-lucide="play"></i>执行
+          </button>
+          <button
+            type="button"
+            class="fw-nav__part is-current"
+            data-part="design"
+            aria-expanded="false"
+          >
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button type="button" class="fw-nav__part" data-part="admin" aria-expanded="false">
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="fw-navdrop" id="fw-navdrop" hidden>
+            <div data-navgroup="exec" hidden>
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design">
+              <h4>设计（R14-i：主入口 = 业务建模工作台，两画布为会话内嵌深链）</h4>
+              <button type="button">
+                <i data-lucide="layout-template"></i>业务建模工作台（R14 · C6）
+              </button>
+              <button type="button">
+                <i data-lucide="pen-tool"></i>表单画布（工作台深链 · C6）
+              </button>
+              <button type="button">
+                <i data-lucide="git-fork"></i>流程画布（工作台深链 · 二期）
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled><i data-lucide="database"></i>字典与工单类型</button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员</button>
+            </div>
+          </div>
+        </nav>
+        <span class="fw-flex"></span>
+        <button type="button" class="fw-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="fw-dot"></span>
+        </button>
+        <div class="fw-user">
+          <span class="fw-ava">王</span>
+          <div>
+            <strong>王海</strong>
+            <span>配电运检中心</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="fw-crumbar">
+        <span class="fw-crumbpath" id="fw-crumbpath"
+          >设计 / 业务建模 · 80100 水力模型 / <b>流程画布</b></span
+        >
+        <span class="fw-proto" id="fw-protochip">P3 设计器 · 三栏 216/1fr/296</span>
+        <span class="fw-flex"></span>
+        <button type="button" class="fw-theme" id="fw-theme">
+          <i data-lucide="sun-moon"></i><span id="fw-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <!-- 会话上下文条（R14-i：工作台内嵌画布形态——返回工作台 + 建模步骤条迷你态〔§7，current 跟随画布〕+ 会话资产锚） -->
+      <div class="fw-strip" aria-label="建模会话上下文">
+        <button
+          type="button"
+          class="fw-strip__back"
+          title="返回业务建模工作台 · 会话总览（/design/modeling/80100）"
+        >
+          <i data-lucide="arrow-left"></i>业务建模工作台 · 80100 水力模型审批
+        </button>
+        <span class="fw-strip__sep">|</span>
+        <span class="fw-strip__steps">
+          <span class="fw-strip__step is-done"><i data-lucide="check"></i>①类型</span>
+          <span class="fw-strip__sep">›</span>
+          <span class="fw-strip__step is-done"><i data-lucide="check"></i>②表结构</span>
+          <span class="fw-strip__sep">›</span>
+          <span class="fw-strip__step is-done"><i data-lucide="check"></i>③表单</span>
+          <span class="fw-strip__sep">›</span>
+          <span class="fw-strip__step is-cur"
+            ><i data-lucide="git-fork"></i>④流程与绑定<i
+              data-lucide="alert-triangle"
+              class="fw-step-warn"
+            ></i
+          ></span>
+          <span class="fw-strip__sep">›</span>
+          <span class="fw-strip__step"
+            ><i data-lucide="circle"></i>⑤发布<i
+              data-lucide="alert-triangle"
+              class="fw-step-warn"
+            ></i
+          ></span>
+        </span>
+        <span class="fw-flex"></span>
+        <span class="fw-strip__meta"
+          >会话 010204 · 80100 → device-change-apply@v3 → device-change-approval@v2（R14-b
+          解析链）</span
+        >
+      </div>
+
+      <nav class="fw-tabsbar" role="tablist" aria-label="流程设计视图">
+        <button
+          type="button"
+          class="fw-viewtab is-active"
+          data-role="canvas"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="git-fork"></i>画布编辑
+        </button>
+        <button
+          type="button"
+          class="fw-viewtab"
+          data-role="checks"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="shield-check"></i>发布校验与 IR
+        </button>
+        <button type="button" class="fw-viewtab" data-role="xml" role="tab" aria-selected="false">
+          <i data-lucide="file-code-2"></i>BPMN XML 与扩展
+        </button>
+        <button type="button" class="fw-viewtab" data-role="cross" role="tab" aria-selected="false">
+          <i data-lucide="link"></i>跨域绑定 · 表单/消息/SLA
+        </button>
+      </nav>
+
+      <!-- P3 设计器工具条 40px：两端内嵌左右栏折叠钮（§1.5/§4） -->
+      <div class="fw-toolbar">
+        <button type="button" class="fw-railtgl" id="fw-lefttgl" aria-label="折叠左栏">
+          <i data-lucide="panel-left-close" class="tgl-open"></i>
+          <i data-lucide="panel-left-open" class="tgl-closed"></i>
+        </button>
+        <span class="fw-flex"></span>
+        <button type="button" class="fw-btn fw-btn--sm"><i data-lucide="eye"></i>预览 XML</button>
+        <button type="button" class="fw-btn fw-btn--sm"><i data-lucide="save"></i>保存草稿</button>
+        <button type="button" class="fw-btn fw-btn--sm">
+          <i data-lucide="shield-check"></i>校验
+        </button>
+        <button type="button" class="fw-btn fw-btn--sm fw-btn--primary">
+          <i data-lucide="rocket"></i>发布（编译 IR）
+        </button>
+        <button type="button" class="fw-railtgl" id="fw-righttgl" aria-label="折叠右栏">
+          <i data-lucide="panel-right-close" class="tgl-open"></i>
+          <i data-lucide="panel-right-open" class="tgl-closed"></i>
+        </button>
+      </div>
+
+      <!-- ① 画布编辑（P3 · 三栏 216/1fr/296） -->
+      <div
+        class="fw-panel fw-p3"
+        data-panel="canvas"
+        data-crumb="设计 / 业务建模 · 80100 水力模型 / <b>流程画布</b>"
+        data-proto="P3 设计器 · 三栏 216/1fr/296"
+      >
+        <aside class="fw-palette fw-side-l">
+          <h4>事件（T0）</h4>
+          <div class="fw-pitem">
+            <i data-lucide="circle-dot"></i>开始事件<span class="fw-ptag">表单绑定</span>
+          </div>
+          <div class="fw-pitem">
+            <i data-lucide="flag"></i>结束事件<span class="fw-ptag">无/终止/错误</span>
+          </div>
+          <h4>任务（T0）</h4>
+          <div class="fw-pitem">
+            <i data-lucide="user"></i>用户任务<span class="fw-ptag">审批</span>
+          </div>
+          <div class="fw-pitem">
+            <i data-lucide="users"></i>多实例·会签<span class="fw-ptag">并行/顺序</span>
+          </div>
+          <div class="fw-pitem"><i data-lucide="box"></i>嵌入子流程</div>
+          <h4>网关（T0）</h4>
+          <div class="fw-pitem">
+            <i data-lucide="git-branch"></i>排他网关<span class="fw-ptag">条件+默认</span>
+          </div>
+          <div class="fw-pitem">
+            <i data-lucide="git-fork"></i>并行网关<span class="fw-ptag">fork/join</span>
+          </div>
+          <h4>定时（T0）</h4>
+          <div class="fw-pitem">
+            <i data-lucide="alarm-clock"></i>边界定时事件<span class="fw-ptag">中断/非中断</span>
+          </div>
+          <div class="fw-pitem"><i data-lucide="timer"></i>中间定时捕获</div>
+          <h4>T1（默认隐匿）</h4>
+          <div class="fw-pitem is-t1">
+            <i data-lucide="git-merge"></i>包含网关<span class="fw-ptag">T1</span>
+          </div>
+          <div class="fw-pitem is-t1">
+            <i data-lucide="mail"></i>消息事件<span class="fw-ptag">T1</span>
+          </div>
+          <div class="fw-pitem is-t1">
+            <i data-lucide="radio"></i>信号事件<span class="fw-ptag">T1</span>
+          </div>
+          <div class="fw-pitem is-t1">
+            <i data-lucide="link"></i>调用活动<span class="fw-ptag">T1</span>
+          </div>
+          <div class="fw-palette__foot">
+            调色板按 T0/T1 分层显隐 · 越层元素发布默认拒绝（显式开启 T1 才放行）· 打回 = kortex
+            扩展一等语义，非 BPMN 元素
+          </div>
+        </aside>
+
+        <div class="fw-canvaswrap">
+          <div class="fw-tools">
+            <button type="button" data-tooltip="撤销"><i data-lucide="undo-2"></i></button>
+            <button type="button" data-tooltip="重做"><i data-lucide="redo-2"></i></button>
+            <button type="button" data-tooltip="删除选中元素"><i data-lucide="trash-2"></i></button>
+            <button type="button" data-tooltip="缩小"><i data-lucide="zoom-out"></i></button>
+            <button type="button" data-tooltip="放大"><i data-lucide="zoom-in"></i></button>
+            <button type="button" data-tooltip="适应画布"><i data-lucide="maximize-2"></i></button>
+          </div>
+          <div class="fw-canvasbg">
+            <svg
+              class="fw-diagram"
+              viewBox="0 0 720 360"
+              role="img"
+              aria-label="设备异动审批流程图：发起申请 → 班长审核 → 并行fork → 安全审核/技术审核 → 并行join → 风险等级排他网关 → 重大走会签审批（边界定时超时改道上级裁定），一般走默认流归档；现场复核后归档"
+            >
+              <defs>
+                <marker
+                  id="fw-arrow"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="6.5"
+                  markerHeight="6.5"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0,0 L10,5 L0,10 z" class="fw-arrowhead"></path>
+                </marker>
+              </defs>
+
+              <!-- edges -->
+              <path class="fw-edge" d="M47,80 H54" marker-end="url(#fw-arrow)"></path>
+              <path class="fw-edge" d="M170,80 H178" marker-end="url(#fw-arrow)"></path>
+              <path class="fw-edge" d="M230,80 H244 V40 H256" marker-end="url(#fw-arrow)"></path>
+              <path class="fw-edge" d="M230,80 H244 V120 H256" marker-end="url(#fw-arrow)"></path>
+              <path class="fw-edge" d="M372,40 H404 V50" marker-end="url(#fw-arrow)"></path>
+              <path class="fw-edge" d="M372,120 H404 V110" marker-end="url(#fw-arrow)"></path>
+              <path class="fw-edge" d="M430,80 H440" marker-end="url(#fw-arrow)"></path>
+              <path class="fw-edge" d="M492,80 H669" marker-end="url(#fw-arrow)"></path>
+              <path class="fw-edge" d="M466,106 V164" marker-end="url(#fw-arrow)"></path>
+              <path class="fw-edge" d="M536,191 H582" marker-end="url(#fw-arrow)"></path>
+              <path class="fw-edge" d="M706,191 H714 V80 H707" marker-end="url(#fw-arrow)"></path>
+              <path class="fw-edge" d="M466,230 V290" marker-end="url(#fw-arrow)"></path>
+              <path class="fw-edge" d="M536,315 H669" marker-end="url(#fw-arrow)"></path>
+
+              <!-- edge labels -->
+              <text class="fw-elabel" x="580" y="72" text-anchor="middle">一般（默认流）</text>
+              <text class="fw-elabel" x="474" y="134">重大</text>
+              <text class="fw-cond" x="474" y="148">${form.riskLevel == 'critical'}</text>
+              <text class="fw-elabel" x="474" y="264">超时改道 PT2D · 中断式</text>
+
+              <!-- start -->
+              <circle cx="32" cy="80" r="15" class="fw-startc"></circle>
+              <text class="fw-nlabel" x="32" y="114" text-anchor="middle">发起申请</text>
+              <text class="fw-nsub" x="32" y="126" text-anchor="middle">FIXED v3</text>
+
+              <!-- 班长审核 -->
+              <rect x="58" y="54" width="112" height="52" rx="8" class="fw-node"></rect>
+              <circle cx="71" cy="67" r="3" class="fw-glyph"></circle>
+              <path d="M66,75 q5,-6 10,0" class="fw-glyph"></path>
+              <text class="fw-nlabel" x="114" y="84" text-anchor="middle">班长审核</text>
+
+              <!-- fork -->
+              <polygon points="204,54 230,80 204,106 178,80" class="fw-node"></polygon>
+              <path d="M198,80 H210 M204,74 V86" class="fw-glyph"></path>
+
+              <!-- 安全审核 / 技术审核 -->
+              <rect x="260" y="14" width="112" height="52" rx="8" class="fw-node"></rect>
+              <circle cx="273" cy="27" r="3" class="fw-glyph"></circle>
+              <path d="M268,35 q5,-6 10,0" class="fw-glyph"></path>
+              <text class="fw-nlabel" x="316" y="44" text-anchor="middle">安全审核</text>
+              <rect x="260" y="94" width="112" height="52" rx="8" class="fw-node"></rect>
+              <circle cx="273" cy="107" r="3" class="fw-glyph"></circle>
+              <path d="M268,115 q5,-6 10,0" class="fw-glyph"></path>
+              <text class="fw-nlabel" x="316" y="124" text-anchor="middle">技术审核</text>
+
+              <!-- join -->
+              <polygon points="404,54 430,80 404,106 378,80" class="fw-node"></polygon>
+              <path d="M398,80 H410 M404,74 V86" class="fw-glyph"></path>
+
+              <!-- 排他网关 -->
+              <polygon points="466,54 492,80 466,106 440,80" class="fw-node"></polygon>
+              <path d="M460,74 L472,86 M460,86 L472,74" class="fw-glyph"></path>
+
+              <!-- end 归档 -->
+              <circle cx="688" cy="80" r="15" class="fw-endc"></circle>
+              <text class="fw-nlabel" x="688" y="114" text-anchor="middle">归档</text>
+
+              <!-- 会签审批（选中） -->
+              <rect
+                x="396"
+                y="164"
+                width="140"
+                height="54"
+                rx="8"
+                class="fw-node fw-node--sel"
+              ></rect>
+              <circle cx="409" cy="177" r="3" class="fw-glyph"></circle>
+              <path d="M404,185 q5,-6 10,0" class="fw-glyph"></path>
+              <text class="fw-nlabel" x="466" y="187" text-anchor="middle">会签审批</text>
+              <text class="fw-nsub" x="466" y="201" text-anchor="middle">并行 MI · M_OF_N 2</text>
+              <path d="M460,206 V213 M466,206 V213 M472,206 V213" class="fw-glyph"></path>
+              <rect x="389" y="157" width="154" height="68" rx="10" class="fw-selbox"></rect>
+              <rect x="386" y="154" width="6" height="6" class="fw-selhandle"></rect>
+              <rect x="540" y="154" width="6" height="6" class="fw-selhandle"></rect>
+              <rect x="386" y="222" width="6" height="6" class="fw-selhandle"></rect>
+              <rect x="540" y="222" width="6" height="6" class="fw-selhandle"></rect>
+
+              <!-- 边界定时事件（挂接会签审批） -->
+              <circle cx="466" cy="218" r="12" class="fw-timerc"></circle>
+              <path d="M466,218 V213 M466,218 H470" class="fw-glyph"></path>
+
+              <!-- 现场复核 -->
+              <rect x="586" y="164" width="120" height="54" rx="8" class="fw-node"></rect>
+              <circle cx="599" cy="177" r="3" class="fw-glyph"></circle>
+              <path d="M594,185 q5,-6 10,0" class="fw-glyph"></path>
+              <text class="fw-nlabel" x="646" y="195" text-anchor="middle">现场复核</text>
+
+              <!-- 上级裁定 -->
+              <rect x="396" y="290" width="140" height="50" rx="8" class="fw-node"></rect>
+              <circle cx="409" cy="303" r="3" class="fw-glyph"></circle>
+              <path d="M404,311 q5,-6 10,0" class="fw-glyph"></path>
+              <text class="fw-nlabel" x="466" y="319" text-anchor="middle">上级裁定</text>
+
+              <!-- end2 -->
+              <circle cx="688" cy="315" r="15" class="fw-endc"></circle>
+              <text class="fw-nlabel" x="688" y="349" text-anchor="middle">归档</text>
+            </svg>
+          </div>
+          <div class="fw-canvas__status">
+            <span class="fw-chip">100%</span>
+            <span class="fw-chip fw-chip--green"
+              ><i data-lucide="check"></i>DI 已同步（V1 齐备）</span
+            >
+            <span class="fw-spacer"></span>
+            <span class="fw-chip">节点键 = BPMN element id（迁移 / 审计 / 差分同键）</span>
+            <span class="fw-chip">userTask + MI → 编译为 MI_TASK</span>
+          </div>
+        </div>
+
+        <aside class="fw-props fw-side-r">
+          <div class="fw-props__head">
+            <strong>会签审批</strong>
+            <span class="fw-muted">userTask × multiInstance(并行) · task_joint_sign</span>
+          </div>
+
+          <details class="fw-card" open>
+            <summary>
+              <i data-lucide="settings-2"></i>基础<i data-lucide="chevron-right" class="chev"></i>
+            </summary>
+            <div class="fw-card__body">
+              <div class="fw-frow">
+                <label>名称</label><input class="fw-input" value="会签审批" />
+              </div>
+              <div class="fw-frow">
+                <label>节点键</label
+                ><input class="fw-input fw-mono" value="task_joint_sign" readonly /><span
+                  class="fw-chip"
+                  >NCName · V1</span
+                >
+              </div>
+              <div class="fw-frow">
+                <label>编译类型</label
+                ><span class="fw-chip fw-chip--violet">MI_TASK（执行类型 ≠ 元素名镜像）</span>
+              </div>
+            </div>
+          </details>
+
+          <details class="fw-card" open>
+            <summary>
+              <i data-lucide="link-2"></i>表单绑定 kortex:formBinding<i
+                data-lucide="chevron-right"
+                class="chev"
+              ></i>
+            </summary>
+            <div class="fw-card__body">
+              <div class="fw-frow">
+                <label>formKey</label><span class="fw-chip fw-chip--blue">device-change-apply</span>
+              </div>
+              <div class="fw-frow">
+                <label>版本策略</label
+                ><span class="fw-chip fw-chip--violet">FIXED · fixedVersion = 3</span
+                ><span class="fw-chip">或 FOLLOW_LATEST</span>
+              </div>
+              <div class="fw-frow">
+                <label>视图模式</label><span class="fw-chip fw-chip--violet">TASK 办理</span
+                ><span class="fw-chip">START / HISTORY</span>
+              </div>
+              <div class="fw-frow">
+                <label>绑定块 · 展示</label><span class="fw-chip fw-mono">apply-info</span
+                ><span class="fw-chip fw-mono">change-items</span>
+              </div>
+              <div class="fw-frow">
+                <label>绑定块 · 编辑</label><span class="fw-chip fw-mono">approval</span
+                ><span class="fw-chip">行操作挂子表块级（本节点 change-items 为展示态不启）</span>
+              </div>
+              <div class="fw-note">
+                发布时两策略均解析为具体 form_version（引用式 R4）·
+                单粒度（R13）：节点只对块说话，displayFields / editableFields 退役 · 块引用 ⊆
+                目标版本块目录（V2，缺席 = ERROR）· deadline 全链只读（R3
+                强制剔除，块编辑态不豁免）· 解析槽位 = SpiRegistry
+                permission-set-provider（R12-a，详见「跨域绑定」页）
+              </div>
+            </div>
+          </details>
+
+          <details class="fw-card" open>
+            <summary>
+              <i data-lucide="users"></i>参与者 kortex:assignee<i
+                data-lucide="chevron-right"
+                class="chev"
+              ></i>
+            </summary>
+            <div class="fw-card__body">
+              <div class="fw-frow">
+                <label>类型</label><span class="fw-chip">分派规则 / 角色 / 固定 / 表达式</span>
+              </div>
+              <div class="fw-frow">
+                <label>规则键</label
+                ><span class="fw-chip fw-chip--green">R-DIS-012 · 分派域目录三态（V3）</span>
+              </div>
+              <div class="fw-note">
+                多候选解析产物人数 = MI 基数（不开放 loopCardinality 字面量，防「配置人数 ≠
+                解析人数」漂移）
+              </div>
+            </div>
+          </details>
+
+          <details class="fw-card" open>
+            <summary>
+              <i data-lucide="check-check"></i>会签 kortex:approval<i
+                data-lucide="chevron-right"
+                class="chev"
+              ></i>
+            </summary>
+            <div class="fw-card__body">
+              <div class="fw-frow">
+                <label>策略</label><span class="fw-chip fw-chip--violet">M_OF_N · m = 2</span
+                ><span class="fw-chip">ALL / ANY / M_OF_N</span>
+              </div>
+              <div class="fw-frow">
+                <label>完成条件</label
+                ><span class="fw-mono"
+                  >approveCount ≥ 2 ∥ rejectCount &gt; total − 2（双收敛）</span
+                >
+              </div>
+              <div class="fw-frow">
+                <label>Flowable 等价</label
+                ><span class="fw-mono">${nrOfCompletedInstances &gt;= 2}</span>
+              </div>
+              <div class="fw-frow">
+                <label>驳回目标</label
+                ><span class="fw-chip fw-mono">rejectToNodes = task_leader</span>
+              </div>
+              <div class="fw-note fw-note--warn">
+                顺序 MI × 超时自动动作组合 = V5 拦截（聚合风险显式承担才放行）
+              </div>
+            </div>
+          </details>
+
+          <details class="fw-card">
+            <summary>
+              <i data-lucide="sliders-horizontal"></i>操作集 kortex:operations<i
+                data-lucide="chevron-right"
+                class="chev"
+              ></i>
+            </summary>
+            <div class="fw-card__body">
+              <div class="fw-frow">
+                <label>七开关</label><span class="fw-chip fw-chip--green">通过 ✓</span
+                ><span class="fw-chip fw-chip--green">驳回 ✓ JUMP</span
+                ><span class="fw-chip fw-chip--green">转办 ✓</span
+                ><span class="fw-chip">加签 ✓</span><span class="fw-chip">减签 ✓</span
+                ><span class="fw-chip">委托 ✓</span>
+              </div>
+              <div class="fw-note">
+                rejectMode = JUMP 回跳（默认）/ TERMINATE 终止 · rejectToNodes 白名单（空 =
+                可驳至任意已经过节点）· 域级打断 = 子流程作用域
+              </div>
+            </div>
+          </details>
+
+          <details class="fw-card" open>
+            <summary>
+              <i data-lucide="alarm-clock"></i>超时 kortex:timeoutAction<i
+                data-lucide="chevron-right"
+                class="chev"
+              ></i>
+            </summary>
+            <div class="fw-card__body">
+              <div class="fw-frow">
+                <label>边界定时</label
+                ><span class="fw-chip fw-chip--amber">PT2D · cancelActivity = true（中断式）</span>
+              </div>
+              <div class="fw-frow">
+                <label>动作集</label><span class="fw-chip">改道上级裁定</span
+                ><span class="fw-chip">通知</span><span class="fw-chip">留痕</span>
+              </div>
+              <div class="fw-note">
+                M4③ 超时一等能力 · 画布预置治理默认形态 · 动作值域 = 引擎内三值 ∪ 跨域三键（V3）·
+                到点经 kx_flow_job 调度器命令触发
+              </div>
+            </div>
+          </details>
+
+          <details class="fw-card">
+            <summary>
+              <i data-lucide="mail"></i>消息 kortex:messageRuleKeys<i
+                data-lucide="chevron-right"
+                class="chev"
+              ></i>
+            </summary>
+            <div class="fw-card__body">
+              <div class="fw-frow">
+                <label>引用规则</label
+                ><span class="fw-chip fw-chip--green">default-approval-requested</span
+                ><span class="fw-chip fw-chip--green">default-approval-urge</span>
+              </div>
+              <div class="fw-frow">
+                <label>节点发射</label
+                ><span class="fw-chip fw-mono">flow.task.created/claimed/completed</span
+                ><span class="fw-chip fw-mono">flow.activity.entered</span>
+              </div>
+              <div class="fw-note">
+                消息规则锚点 = 事件 × formKey（scope_node_key 已删）——规则资产配置归「管理 /
+                通知规则与触达」· 节点引用 = 定向补充 · V3 三态（不存在 ERROR / 未发布 WARN /
+                目录缺席降级 WARN）· 词表只增不改
+              </div>
+            </div>
+          </details>
+          <details class="fw-card">
+            <summary>
+              <i data-lucide="timer"></i>SLA kortex:slaKey<i
+                data-lucide="chevron-right"
+                class="chev"
+              ></i>
+            </summary>
+            <div class="fw-card__body">
+              <div class="fw-frow">
+                <label>引用键</label
+                ><span class="fw-chip fw-chip--green">SLA-APPROVAL-72H · PUBLISHED</span
+                ><span class="fw-chip">停用 = 无 SLA 退化</span>
+              </div>
+              <div class="fw-frow">
+                <label>升级链</label><span class="fw-chip fw-mono">esc-device-72h</span
+                ><span class="fw-chip">二级解析：绑定链 &gt; 表单组级</span>
+              </div>
+              <div class="fw-frow">
+                <label>双钟联动</label><span class="fw-chip">activity.entered → TTO 挂钟</span
+                ><span class="fw-chip">completed → 摘钟</span
+                ><span class="fw-chip">挂起 = 双钟暂停</span>
+              </div>
+              <div class="fw-note">
+                <strong>仅引用</strong>——声明面 = 表单组级发布配置（流程级声明面提案已否决 §7-13）·
+                流程钟（边界定时/超时动作）归本域，工单钟（TTO/TTR）归 SLA 域
+              </div>
+            </div>
+          </details>
+
+          <div class="fw-props__foot">
+            属性面板收敛 kortex 扩展配置 · moddle 缺省属性回填向后兼容 · 扩展命名空间
+            http://kortex.dev/bpmn
+          </div>
+        </aside>
+      </div>
+
+      <!-- ② 发布校验与 IR（P3 · L2b 右栏 360） -->
+      <div
+        class="fw-panel"
+        data-panel="checks"
+        data-crumb="设计 / 业务建模 · 80100 水力模型 / <b>流程画布</b>"
+        data-proto="P3 设计器 · L2b 右栏 360"
+        hidden
+      >
+        <div class="fw-block">
+          <h3>
+            <i data-lucide="shield-check"></i>发布校验管线 V1–V6（保存档 WARNING / 发布档 ERROR
+            双档）
+          </h3>
+          <div class="fw-block__sub">
+            解析安全基线：DOCTYPE 禁收（DTD/外部实体禁用）+ XSD 校验 · 草稿保存 = 校验-only（不落
+            IR）
+          </div>
+          <div class="fw-check">
+            <span class="fw-check__no">V1</span>
+            <div class="fw-check__body">
+              <div class="fw-check__name">图合法</div>
+              <div class="fw-check__desc">
+                start 唯一 · 无死端 · fork/join 配平（2/2）· 网关非默认出线必有条件 · NCName · DI
+                齐备 · 死环检测（合法循环回退不禁）
+              </div>
+            </div>
+            <span class="fw-chip fw-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fw-check">
+            <span class="fw-check__no">V2</span>
+            <div class="fw-check__body">
+              <div class="fw-check__name">绑定引用</div>
+              <div class="fw-check__desc">
+                formBinding 存在且已发布 · FIXED 必携 fixedVersion · 停用表单拒引用 · 块引用 ⊆
+                form_version 块目录（缺席 = ERROR）· 绑定节点 ≥1 块
+              </div>
+            </div>
+            <span class="fw-chip fw-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fw-check">
+            <span class="fw-check__no">V3</span>
+            <div class="fw-check__body">
+              <div class="fw-check__name">参与者 / 规则引用</div>
+              <div class="fw-check__desc">
+                assignee R-DIS-012（分派域目录）· slaKey / messageRuleKeys 三态 · timeoutAction 值域
+              </div>
+            </div>
+            <span class="fw-chip fw-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fw-check">
+            <span class="fw-check__no">V4</span>
+            <div class="fw-check__body">
+              <div class="fw-check__name">条件表达式（QuickJS 单栈 FL2）</div>
+              <div class="fw-check__desc">
+                UEL 比较子集（${a == true} 形态，超子集 = ERROR）· 编译 dry-run + 空转试算（变量播种
+                null）· 变量引用集 ⊆ {form, task, env} · 条件数 2/50
+              </div>
+            </div>
+            <span class="fw-chip fw-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fw-check">
+            <span class="fw-check__no">V5</span>
+            <div class="fw-check__body">
+              <div class="fw-check__name">会签配置</div>
+              <div class="fw-check__desc">
+                MI × approval 策略一致 · m 值域 1 ≤ 2 ≤ 基数上界 · 驳回目标 task_leader 存在
+              </div>
+            </div>
+            <span class="fw-chip fw-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fw-check fw-check--warn">
+            <span class="fw-check__no">V6</span>
+            <div class="fw-check__body">
+              <div class="fw-check__name">结构 diff 报告（对上一发布版 v2）</div>
+              <div class="fw-check__desc">
+                删除节点 task_old_verify（旧人工核验）→ <strong>迁移破坏标记 ×1</strong>（FL7
+                护栏输入，随版本持久化；数据源 = BPMNDI + 结构化扩展属性逐字段对比）
+              </div>
+            </div>
+            <span class="fw-chip fw-chip--amber"
+              ><i data-lucide="alert-triangle"></i>报告 · 迁移破坏 1</span
+            >
+          </div>
+        </div>
+
+        <div>
+          <div class="fw-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="cpu"></i>编译链路（两段式，仅发布期）</h3>
+            <div style="margin-top: 6px">
+              <div class="fw-step">
+                <span class="fw-stepno">1</span
+                ><span>BPMN XML 原文（不重序列化）→ 内存模型（解析器路线随 F0 定案）</span>
+              </div>
+              <div class="fw-step">
+                <span class="fw-stepno">2</span
+                ><span>子集检查：越层元素默认拒绝，IR 外元素 = 发布 ERROR</span>
+              </div>
+              <div class="fw-step">
+                <span class="fw-stepno">3</span
+                ><span>V1–V6 校验 → 扩展 typed 投影 → 条件 dry-run</span>
+              </div>
+              <div class="fw-step">
+                <span class="fw-stepno">4</span
+                ><span
+                  >编译 <span class="fw-mono">ProcessIr</span> → 落
+                  <span class="fw-mono">kx_process_version.ir_json</span>（不可变）· 内核运行时零
+                  XML/DI/XSD 解析</span
+                >
+              </div>
+            </div>
+            <div class="fw-note" style="margin-top: 8px">
+              编译器独立模块 kortex-flow-compiler，经 ProcessCompilerPort 接入——kortex-flow 内核零
+              parser 依赖 · 编译失败 = <span class="fw-mono">42271</span> + issues，不落任何行 · 同
+              XML + 同编译器版本 → 同 ir_hash（golden 门禁）
+            </div>
+          </div>
+          <div class="fw-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="lock"></i>发布快照三元（FL1）</h3>
+            <div class="fw-snap fw-mono" style="margin-top: 8px">
+              device-change-approval@v3 =<br />&nbsp;&nbsp;form：device-change-apply@v3<br />&nbsp;&nbsp;+
+              tables：{ wo_device_change@v5 }<br />&nbsp;&nbsp;+ process：本版本（ir_hash 9c1f…e2）
+            </div>
+            <div class="fw-note" style="margin-top: 8px">
+              运行中实例钉发起时快照；受控迁移 = 迁移命令 + 四表治理（FL7）· V6
+              破坏标记为迁移方案输入。审批结果事件 → 工单执行器 APPROVE / REJECT（R11-4
+              分流，工单不建流程实例）。
+            </div>
+          </div>
+          <div class="fw-block">
+            <h3><i data-lucide="braces"></i>IR 片段（@Serializable，扁平 nodes/edges）</h3>
+            <pre class="fw-code" style="margin-top: 8px">
+{
+  "irVersion": 1, "processKey": "device-change-approval",
+  "nodes": [
+    { "key": "start_apply", "type": "START",
+      "formBinding": { "formKey": "device-change-apply",
+                       "formVersion": 3, "view": "START",
+                       "blocks": [ {"key":"apply-info","mode":"EDIT"},
+                                   {"key":"change-items","mode":"EDIT"},
+                                   {"key":"site-photos","mode":"EDIT"} ] } },
+    { "key": "gw_risk", "type": "EXCLUSIVE_GATEWAY" },
+    { "key": "task_joint_sign", "type": "MI_TASK",
+      "approval":  { "strategy": "M_OF_N", "m": 2,
+                     "rejectToNodes": ["task_leader"] },
+      "timeout":   { "duration": "PT2D", "cancelActivity": true,
+                     "actions": ["ROUTE_ESCALATE","NOTIFY","AUDIT"] },
+      "operations":{ "reject": "JUMP", "rejectToNodes": ["task_leader"] } }
+    /* …12 nodes · parentKey 表达子流程作用域… */
+  ],
+  "edges": [
+    { "key": "flow_major", "source": "gw_risk", "target": "task_joint_sign",
+      "condition": { "language": "uel", "source": "${form.riskLevel == 'critical'}" } },
+    { "key": "flow_default", "source": "gw_risk", "target": "end_archive",
+      "isDefault": true }
+  ]
+}</pre>
+            <div class="fw-note" style="margin-top: 8px">
+              布局不进 IR（坐标/尺寸/连线走 layout_json 与 BPMN DI，引擎忽略）· IR 节点键 = BPMN
+              element id · ext_json 保留原始扩展投影供审计/往返。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ③ BPMN XML 与扩展（P3 · L2b 右栏 340） -->
+      <div
+        class="fw-panel"
+        data-panel="xml"
+        data-crumb="设计 / 业务建模 · 80100 水力模型 / <b>流程画布</b>"
+        data-proto="P3 设计器 · L2b 右栏 340"
+        hidden
+      >
+        <div class="fw-block">
+          <h3><i data-lucide="file-code-2"></i>BPMN XML（作者/交换原文，画布原生产物）</h3>
+          <div class="fw-block__sub">
+            bpmn-js 编辑产物原文存储，不重序列化 · BPMNDI 略 · 人和工具的契约（IR
+            是引擎和数据库的契约）
+          </div>
+          <pre class="fw-code">
+&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+&lt;bpmn:process id="device-change-approval" isExecutable="true"
+    xmlns:kortex="http://kortex.dev/bpmn"&gt;
+
+  &lt;bpmn:startEvent id="start_apply" name="发起申请"&gt;
+    &lt;bpmn:extensionElements&gt;
+      &lt;kortex:formBinding formKey="device-change-apply"
+          versionPolicy="FIXED" fixedVersion="3" view="START"
+          blocks="apply-info:EDIT,change-items:EDIT,site-photos:EDIT" /&gt;
+    &lt;/bpmn:extensionElements&gt;
+  &lt;/bpmn:startEvent&gt;
+
+  &lt;bpmn:userTask id="task_leader" name="班长审核"&gt;
+    &lt;bpmn:extensionElements&gt;
+      &lt;kortex:assignee type="DISPATCH_RULE" ruleKey="R-DIS-012" /&gt;
+      &lt;kortex:operations reject="true" rejectMode="JUMP"
+          rejectToNodes="start_apply" transfer="true" /&gt;
+    &lt;/bpmn:extensionElements&gt;
+  &lt;/bpmn:userTask&gt;
+
+  &lt;bpmn:userTask id="task_joint_sign" name="会签审批"&gt;
+    &lt;bpmn:multiInstanceLoopCharacteristics isSequential="false" /&gt;
+    &lt;bpmn:extensionElements&gt;
+      &lt;kortex:approval strategy="M_OF_N" m="2"
+          rejectToNodes="task_leader" /&gt;
+      &lt;kortex:timeoutAction duration="PT2D" cancelActivity="true"
+          actions="ROUTE_ESCALATE,NOTIFY,AUDIT" /&gt;
+    &lt;/bpmn:extensionElements&gt;
+  &lt;/bpmn:userTask&gt;
+
+  &lt;bpmn:sequenceFlow id="flow_major"
+      sourceRef="gw_risk" targetRef="task_joint_sign"&gt;
+    &lt;bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"
+        &gt;${form.riskLevel == 'critical'}&lt;/bpmn:conditionExpression&gt;
+  &lt;/bpmn:sequenceFlow&gt;
+
+  &lt;bpmn:boundaryEvent id="timer_joint" attachedToRef="task_joint_sign"
+      cancelActivity="true"&gt;
+    &lt;bpmn:timerEventDefinition&gt;
+      &lt;bpmn:timeDuration&gt;PT2D&lt;/bpmn:timeDuration&gt;
+    &lt;/bpmn:timerEventDefinition&gt;
+  &lt;/bpmn:boundaryEvent&gt;
+&lt;/bpmn:process&gt;</pre>
+        </div>
+
+        <div>
+          <div class="fw-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="component"></i>moddle 扩展（packages/bpmn）</h3>
+            <div class="fw-block__sub">
+              后端扩展描述符（单一契约源）的手工对齐副本 + golden 往返回归锁定
+            </div>
+            <div class="fw-frow" style="margin-bottom: 8px">
+              <label>命名空间</label><span class="fw-chip fw-mono">http://kortex.dev/bpmn</span>
+            </div>
+            <div class="fw-frow" style="flex-wrap: wrap; gap: 5px; margin-bottom: 8px">
+              <span class="fw-chip fw-chip--violet">kortex:formBinding</span>
+              <span class="fw-chip fw-chip--violet">kortex:assignee</span>
+              <span class="fw-chip fw-chip--violet">kortex:slaKey（仅引用）</span>
+              <span class="fw-chip fw-chip--violet">kortex:messageRuleKeys</span>
+              <span class="fw-chip fw-chip--violet">kortex:approval</span>
+              <span class="fw-chip fw-chip--violet">kortex:timeoutAction</span>
+              <span class="fw-chip fw-chip--violet">kortex:operations</span>
+            </div>
+            <div class="fw-note">
+              golden 回归：解析 → 重序列化 → 按描述符缺省值归一化 diff（原仓 descriptor 机制承袭）·
+              缺省属性回填向后兼容
+            </div>
+          </div>
+          <div class="fw-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="repeat"></i>Flowable 双向可移植门（FL1）</h3>
+            <div class="fw-note" style="margin-top: 6px">
+              <strong>双向升级门</strong>：T0 保形约束（条件 = UEL 比较子集、无函数调用）使同一 XML
+              可直喂 Flowable；MI 会签策略 ↔ Flowable completionCondition
+              逐条映射（ALL/ANY/M_OF_N），差分语料成对维护。
+            </div>
+            <div class="fw-note fw-note--warn" style="margin-top: 6px">
+              T1 引入 JS 全语法时 conditionExpression@language = kortex-quickjs → 该定义退出
+              Flowable 可移植面（升级门收窄随层演进）。
+            </div>
+          </div>
+          <div class="fw-block">
+            <h3><i data-lucide="flask-conical"></i>等价性验证（FL0 兑现）</h3>
+            <div class="fw-note" style="margin-top: 6px">
+              Flowable 仅作差分测试 oracle（dev/test scope 依赖，runtime 零依赖）· 差分 = CI
+              门禁不是声明 · 三放大镜并发场景 / join 超时 / 边界定时触发为强制 IT。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ④ 跨域绑定细节（P3 · L3 双主区 7:5）——表单绑定 / 消息 / SLA 三面全量 -->
+      <div
+        class="fw-panel"
+        data-panel="cross"
+        data-crumb="设计 / 业务建模 · 80100 水力模型 / <b>流程画布</b>"
+        data-proto="P3 设计器 · L3 双主区 7:5"
+        hidden
+      >
+        <div>
+          <div class="fw-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="link-2"></i>表单绑定 ①——绑定与版本（引用式 R4 · M05）</h3>
+            <div class="fw-block__sub">
+              唯一配置源 = BPMN 草稿扩展元素 kortex:formBinding → 发布解析
+              kx_node_binding（不可变）· 属性面板为配置入口，发布落库即锁定
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>发起节点</label><span class="fw-chip fw-mono">start_apply</span
+              ><span class="fw-chip fw-chip--blue">device-change-apply</span
+              ><span class="fw-chip fw-chip--violet">FIXED v3 · view=START</span
+              ><span class="fw-chip">blocks = apply-info · change-items · site-photos 全编辑</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>会签节点</label><span class="fw-chip fw-mono">task_joint_sign</span
+              ><span class="fw-chip fw-chip--blue">device-change-apply</span
+              ><span class="fw-chip fw-chip--violet">FIXED v3 · view=TASK</span
+              ><span class="fw-chip"
+                >展示 apply-info · change-items + 编辑 approval · attachment-review</span
+              >
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>版本策略</label><span class="fw-chip">FIXED（fixedVersion 必填，V2）</span
+              ><span class="fw-chip">FOLLOW_LATEST</span
+              ><span class="fw-chip">发布时均解析为具体 form_version</span>
+            </div>
+            <div class="fw-snap fw-mono" style="margin: 8px 0">
+              快照三元：device-change-approval@v3 = form@v3 + tables{wo_device_change@v5} + process
+              本版（ir_hash 9c1f…e2）
+            </div>
+            <div class="fw-note">
+              V2 绑定引用：formBinding 存在且已发布 · FIXED 必携 fixedVersion · 停用表单拒引用 ·
+              发起节点必绑发起表单 · 块引用缺席 = ERROR · 绑定节点必须 ≥1 块
+            </div>
+          </div>
+
+          <div class="fw-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="eye"></i>表单绑定 ②——视图模式与块绑定（M05 词表 × R13 单粒度）</h3>
+            <div class="fw-block__sub">
+              viewMode ∈ START / TASK / HISTORY · 单粒度：节点只对块说话——displayFields /
+              editableFields 退役，绑定 = 块集合 × 展示/编辑两态 · 拆块纪律 =
+              权限异质即拆块（表单侧资产）
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>START 发起</label><span class="fw-chip">绑块编辑集 = 申请块全集</span
+              ><span class="fw-chip">草稿恢复可写</span
+              ><span class="fw-chip fw-chip--green">deadline 草稿期可编辑</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>TASK 办理</label><span class="fw-chip">块两态（展示 / 编辑）</span
+              ><span class="fw-chip fw-chip--amber"
+                >deadline 一律剔除（R3 强制，块编辑态不豁免）</span
+              >
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>HISTORY 回看</label><span class="fw-chip">表单全貌全块只读（不问绑定）</span
+              ><span class="fw-chip fw-chip--amber">中/高敏感字段 fail-open 掩码</span
+              ><span class="fw-chip">掩码值提交视同未修改</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>行操作</label><span class="fw-chip">挂子表块级 · 增·删·改·导入逐级独立</span
+              ><span class="fw-chip">「改」关 → 主记录切换必不可用</span
+              ><span class="fw-chip">评论开关独立</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>块目录</label
+              ><span class="fw-chip">块划分 = 表单侧资产，随 form_version 快照</span
+              ><span class="fw-chip">展示顺序 = 表单定义块序（节点不重排）</span
+              ><span class="fw-chip">FOLLOW_LATEST 新增块默认不可见（WARN）</span>
+            </div>
+            <div class="fw-note fw-note--warn">
+              发起写单后全链只读——驳回回跳后的发起节点走 TASK 视图（回跳重新提交沿用原实例）。
+            </div>
+            <div class="fw-note" style="margin-top: 6px">
+              块 × 节点绑定矩阵 / 被引用清单 / 发布影响面 → 业务建模工作台 · 绑定总览页（R14-c
+              上收：只读总览 + 深链本页 formBinding 卡编辑 R14-d）；渲染消费面 → 表单设计器 ·
+              流程绑定页。
+            </div>
+          </div>
+
+          <div class="fw-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="puzzle"></i>表单绑定 ③——R12 二开预留（槽位不旁路管线）</h3>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>R12-a 解析槽</label
+              ><span class="fw-chip fw-chip--violet">SpiRegistry permission-set-provider</span
+              ><span class="fw-chip"
+                >默认链：绿地全可编辑 → 块绑定表驱动（R13 词表，Core 替换）</span
+              ><span class="fw-chip">二开 = Plugin 整体替换（单槽，不链式）</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>域间桥</label><span class="fw-chip fw-mono">FlowViewResolutionApi</span
+              ><span class="fw-chip">流程域稳定面 → app 装配 adapter 实现 E8（域间零依赖）</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>R12-c 任务钩子</label><span class="fw-chip fw-chip--violet">TaskFormHook</span
+              ><span class="fw-chip">onTaskCreated 供给 seed（kx_flow_task.seed_json）</span
+              ><span class="fw-chip">onTaskSubmit 任务级 veto（409xx 整体回滚）</span
+              ><span class="fw-chip">均命令事务内</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>seed 消费</label><span class="fw-chip">任务页组合三读 → 渲染包数据段</span
+              ><span class="fw-chip">值域单一入口 = 渲染包（双域不旁路，seed 不进引擎状态）</span>
+            </div>
+            <div class="fw-note">
+              声明资产进快照、解析实现不进（随宿主发版）· 替换实现必须保持 SubmitView 契约（掩码 /
+              篡改检测管线在下游，不因替换旁路）· R12-b 宿主函数库（E17
+              ScriptFunctionContributor）随切片 A3 落缝，与网关条件同一 QuickJS 栈。
+            </div>
+          </div>
+
+          <div class="fw-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="mail"></i>消息 ①——锚点与 flow.* 事件词表</h3>
+            <div class="fw-block__sub">
+              消息规则作用域 = 事件 × formKey（scope_form_key 单轴，Δ 删
+              scope_node_key——无节点本体）· 词表只增不改（MessageEvents 并集对账）
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>instance 族</label
+              ><span class="fw-chip fw-mono"
+                >started / completed / terminated / recalled / suspended / resumed / migrated</span
+              >
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>activity 族</label
+              ><span class="fw-chip fw-mono">entered / completed / cancelled</span
+              ><span class="fw-chip">cancelled 携 reason（CANCELLED_* 码）</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>task 族</label
+              ><span class="fw-chip fw-mono">created / claimed / completed / transferred</span
+              ><span class="fw-chip">TTO 消费族 = task.created</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>timeout 族</label><span class="fw-chip fw-mono">flow.timeout.action</span
+              ><span class="fw-chip">M4③ 动作明细（REMIND / AUTO_APPROVE / …）</span>
+            </div>
+            <div class="fw-note">
+              事件载荷统一携 event_id / businessKey / defKey / nodeKey（消费幂等锚）· outbox
+              归一平台 kx_outbox_event 单表（事务内收集、事务尾写入）
+            </div>
+          </div>
+
+          <div class="fw-block">
+            <h3><i data-lucide="bell-ring"></i>消息 ②——本节点引用规则（task_joint_sign）</h3>
+            <div class="fw-block__sub">
+              节点引用 = 定向补充 · 规则资产（接收人六类 / 渠道-模板锁定 / send_mode）配置归 「管理
+              / 通知规则与触达」
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>审批任务通知</label
+              ><span class="fw-chip fw-mono">default-approval-requested</span
+              ><span class="fw-chip">flow.task.created × device-change-apply</span
+              ><span class="fw-chip">候选集 · 站内+邮件 · IMMEDIATE · 模板锁定 v5</span
+              ><span class="fw-chip fw-chip--green">PUBLISHED</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>审批催办</label><span class="fw-chip fw-mono">default-approval-urge</span
+              ><span class="fw-chip">处理人 · 短信 · MERGE 300s</span
+              ><span class="fw-chip">催办/超时族缺省合并 5min（风暴抑制，偏离原仓 IMMEDIATE）</span
+              ><span class="fw-chip fw-chip--green">PUBLISHED</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>班组长汇总</label><span class="fw-chip fw-mono">notify-group-lead</span
+              ><span class="fw-chip">组维度单条汇总（跨人消量靠组规则设计）</span
+              ><span class="fw-chip fw-chip--muted">DRAFT</span>
+            </div>
+            <div class="fw-note">
+              V3 三态：键不存在 ERROR / 存在未发布 WARN / 目录缺席降级 WARN · 规则启停实时生效
+              ≤1min（不进发布快照）· 发布锁模板具体版本（删版回退链）
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="fw-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="timer"></i>SLA ①——声明面裁定（仅引用）</h3>
+            <div class="fw-block__sub">
+              2026-11-07 联裁：流程定义不承载 SLA 声明，本页仅引用键值
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>本节点引用</label
+              ><span class="fw-chip fw-mono">kortex:slaKey = SLA-APPROVAL-72H</span
+              ><span class="fw-chip fw-chip--green">PUBLISHED</span
+              ><span class="fw-chip">停用 / 缺位 = 无 SLA 退化（不阻断流程）</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>声明面</label><span class="fw-chip fw-chip--violet">表单组级发布配置</span
+              ><span class="fw-chip">与 dataWriteKey 同族 · 一表单族一键 · 随发布锁定</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>flow_config_json</label
+              ><span class="fw-chip">不承载 slaKey 声明（流程级声明提案已否决 §7-13）</span>
+            </div>
+            <div class="fw-note">
+              发布校验 = SLA / 升级链键存在性（PublishCheck 家族，对齐 binding-check 形态）
+            </div>
+          </div>
+
+          <div class="fw-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="book-open"></i>SLA ②——引用策略预览（只读，编辑归 SLA 域）</h3>
+            <div class="fw-block__sub">kx_sla_policy 六面（SLA 域资产，本页只读引用）</div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>TTO 口径</label><span class="fw-chip fw-chip--violet">DURATION PT72H</span
+              ><span class="fw-chip">任务钟 · 走业务日历</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>TTR 口径</label
+              ><span class="fw-chip fw-chip--violet">ABSOLUTE = deadline_at</span
+              ><span class="fw-chip">主表权威（R4）· 自然时间不因日历漂移</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>日历引用</label><span class="fw-chip fw-mono">calendar.work</span
+              ><span class="fw-chip">仅 DURATION 型走日历（无日历资产表）</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>暂停规则</label><span class="fw-chip fw-mono">suspended</span
+              ><span class="fw-chip">挂起期停走 · 恢复补判（窗口已过补发一次按超期处理）</span>
+            </div>
+            <div class="fw-frow">
+              <label>越限动作</label
+              ><span class="fw-chip fw-chip--amber">TTO breach → ESCALATION</span
+              ><span class="fw-chip fw-mono">升级链 esc-device-72h（tiers ≤ 20 档）</span>
+            </div>
+          </div>
+
+          <div class="fw-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="alarm-clock"></i>SLA ③——双钟分工与挂起联动</h3>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>流程钟</label><span class="fw-chip fw-mono">kx_flow_job TIMER</span
+              ><span class="fw-chip">边界定时 / 超时动作（M4③）——本域调度器</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>工单钟</label><span class="fw-chip fw-mono">kx_task_deadline（TTO）</span
+              ><span class="fw-chip fw-mono">kx_wo_deadline（TTR）</span
+              ><span class="fw-chip">SLA 域扫描判定（conclusion 词表 = 判定权威）</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>交互点</label
+              ><span class="fw-chip"
+                >activity.entered / left / completed → outbox → SLA 挂钟·摘钟</span
+              ><span class="fw-chip">SLA 升级回调 FlowExecutionApi 命令（I6 无旁路）</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>挂起联动</label><span class="fw-chip">SUSPEND = 作业挂起 + SLA 钟暂停事件</span
+              ><span class="fw-chip">RESUME 对称 · 定时器不丢（due 不变）</span>
+            </div>
+            <div class="fw-note">
+              画布超时改道（边界定时 PT2D 中断式）与 TTO 工单钟相互独立——改道不摘钟、摘钟不改道。
+            </div>
+          </div>
+
+          <div class="fw-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="trending-up"></i>SLA ④——升级链解析（二级）</h3>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>二级解析</label
+              ><span class="fw-chip">SLA 绑定链（策略启用 ∧ breach=ESCALATION ∧ key 非空）</span
+              ><span class="fw-chip fw-chip--violet">＞</span
+              ><span class="fw-chip">表单组级 escalationKey</span>
+            </div>
+            <div class="fw-frow" style="margin-bottom: 6px">
+              <label>节点级已裁</label
+              ><span class="fw-chip"
+                >M02 kortex:timeout@escalationKey 不迁移（无节点本体，D27）</span
+              ><span class="fw-chip">语义由升级链 TTO_BREACH / TASK_DWELL 档位承载</span>
+            </div>
+            <div class="fw-note">
+              escalation.tier.fired → 消息域预置规则 default-escalation-fired · 各级轮内记忆化 ·
+              停用链 = 装载期过滤
+            </div>
+          </div>
+
+          <div class="fw-block">
+            <h3><i data-lucide="radio"></i>事件消费总览（outbox 一次发射，多方消费）</h3>
+            <div style="margin-top: 6px">
+              <div class="fw-step">
+                <span class="fw-stepno">1</span
+                ><span
+                  >内核命令（web / 调度器 / SLA 回调全经 CommandDispatcher）→ outbox
+                  事务尾写入</span
+                >
+              </div>
+              <div class="fw-step">
+                <span class="fw-stepno">2</span
+                ><span>消息域：规则匹配（事件 × formKey）→ 接收人解析 → 渠道投递</span>
+              </div>
+              <div class="fw-step">
+                <span class="fw-stepno">3</span
+                ><span>SLA 域：挂钟 / 摘钟 / 升级链（TTO 消费族 = task.created）</span>
+              </div>
+            </div>
+            <div class="fw-note" style="margin-top: 8px">
+              at-least-once 投递 + event_id 消费幂等锚（消息幂等三层）· 历史三表不经
+              outbox（命令事务内同步写）
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="fw-status">
+        <span
+          ><i data-lucide="workflow"></i> 流程设计域 · packages/bpmn（bpmn-js 原生画布 + moddle
+          kortex: 扩展）</span
+        >
+        <span><i data-lucide="hash"></i>device-change-approval</span>
+        <span><i data-lucide="pencil"></i>草稿变更 · 已发布 v2</span>
+        <span>FL9：作者层 = BPMN XML · 运行时 = IR</span>
+        <span>审批前置段归流程域（工单 R11 分流）</span>
+        <span>跨域绑定 = 引用不声明（SLA / 升级链声明面 = 表单组级发布配置）</span>
+        <span><i data-lucide="save"></i> 保存 = 校验-only（WARNING 放行，不落 IR）</span>
+        <span><i data-lucide="rocket"></i> 发布 = 编译 + 落 IR（42271 阻断）· 快照三元同事务</span>
+        <span><i data-lucide="history"></i> 画布坐标随版本存（引擎忽略）</span>
+        <span class="fw-sep"></span>
+        <span>任务面：待办 / 已办 / MI 聚合视图 + 加减签（F8）</span>
+        <span>Flowable = 差分 oracle（runtime 零依赖）</span>
+        <span
+          ><i data-lucide="layout-template"></i> 基于业务建模工作台 · R14-i（/design/modeling/80100
+          · 流程画布深链 mount）</span
+        >
+      </footer>
+
+      <div class="fw-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="fw-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-flow");
+          /* 视角页签（页面变体切换 + 面包屑/原型注记联动） */
+          var vtabs = Array.prototype.slice.call(root.querySelectorAll(".fw-viewtab"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("fw-crumbpath");
+          var protoEl = document.getElementById("fw-protochip");
+          vtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              vtabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              panels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-role");
+              });
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
+              if (cur && crumbEl) crumbEl.innerHTML = cur.getAttribute("data-crumb") || "";
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+            });
+          });
+          /* 全局导航分区下拉（§3 三分区；点击分区开合、点外部关闭） */
+          var drop = document.getElementById("fw-navdrop");
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".fw-nav__part"));
+          var groups = drop ? drop.querySelectorAll("[data-navgroup]") : [];
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var willOpen = drop.hidden || p.getAttribute("aria-expanded") !== "true";
+              drop.hidden = !willOpen;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", willOpen && x === p ? "true" : "false");
+              });
+              if (willOpen) {
+                Array.prototype.forEach.call(groups, function (g) {
+                  g.hidden = g.getAttribute("data-navgroup") !== p.getAttribute("data-part");
+                });
+              }
+            });
+          });
+          document.addEventListener("click", function () {
+            if (drop) drop.hidden = true;
+            parts.forEach(function (x) {
+              x.setAttribute("aria-expanded", "false");
+            });
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && drop && !drop.hidden) {
+              drop.hidden = true;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", "false");
+              });
+            }
+          });
+          /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
+          var themeBtn = document.getElementById("fw-theme");
+          var themeOrder = ["auto", "light", "dark"];
+          var themeLabel = { auto: "自动", light: "浅色", dark: "深色" };
+          if (themeBtn)
+            themeBtn.addEventListener("click", function () {
+              var cur = document.documentElement.dataset.theme || "auto";
+              var next = themeOrder[(themeOrder.indexOf(cur) + 1) % themeOrder.length];
+              if (next === "auto") delete document.documentElement.dataset.theme;
+              else document.documentElement.dataset.theme = next;
+              var label = document.getElementById("fw-themelabel");
+              if (label) label.textContent = "主题：" + themeLabel[next];
+            });
+          /* P3 左右栏折叠（§4 可折叠 + §5 约束 4：<1280 默认折叠，is-expanded 覆写） */
+          var p3panels = Array.prototype.slice.call(root.querySelectorAll(".fw-p3"));
+          var narrow = window.matchMedia
+            ? window.matchMedia("(max-width: 1279px)")
+            : { matches: false, addEventListener: null };
+          var lefttgl = document.getElementById("fw-lefttgl");
+          var righttgl = document.getElementById("fw-righttgl");
+          function sideClosed(side) {
+            return p3panels.some(function (p) {
+              return (
+                p.classList.contains("is-collapsed-" + side) ||
+                (narrow.matches && !p.classList.contains("is-expanded-" + side))
+              );
+            });
+          }
+          function syncToggles() {
+            root.classList.toggle("fw-lcollapsed", sideClosed("left"));
+            root.classList.toggle("fw-rcollapsed", sideClosed("right"));
+            if (lefttgl)
+              lefttgl.setAttribute("aria-label", sideClosed("left") ? "展开左栏" : "折叠左栏");
+            if (righttgl)
+              righttgl.setAttribute("aria-label", sideClosed("right") ? "展开右栏" : "折叠右栏");
+          }
+          function bindToggle(btn, side) {
+            if (!btn) return;
+            btn.addEventListener("click", function () {
+              var open = sideClosed(side);
+              p3panels.forEach(function (p) {
+                p.classList.toggle("is-collapsed-" + side, !open);
+                p.classList.toggle("is-expanded-" + side, open);
+              });
+              syncToggles();
+            });
+          }
+          bindToggle(lefttgl, "left");
+          bindToggle(righttgl, "right");
+          if (narrow.addEventListener) narrow.addEventListener("change", syncToggles);
+          syncToggles();
+        })();
+      </script>
+    </div>
+
+    <script>
+      (function () {
+        function go() {
+          if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+        else go();
+        window.addEventListener("load", go);
+      })();
+    </script>
+  </body>
+</html>

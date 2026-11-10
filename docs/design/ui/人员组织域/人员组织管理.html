@@ -1,0 +1,1809 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · 人员组织管理（人员组织域）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-org" class="og-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务） */
+        #k2-org {
+          color-scheme: light dark;
+          --og-bg: light-dark(#f2f4f8, #13161c);
+          --og-surface: light-dark(#ffffff, #1d222b);
+          --og-surface2: light-dark(#f7f8fb, #242a36);
+          --og-border: light-dark(#e2e6ee, #2e3644);
+          --og-border2: light-dark(#c9d1e0, #3c4557);
+          --og-text: light-dark(#1d2434, #e8ecf4);
+          --og-muted: light-dark(#5f6b80, #98a3b8);
+          --og-primary: light-dark(#2e6be6, #5f8dff);
+          --og-primary-fg: #ffffff;
+          --og-primary-soft: light-dark(#e9f0fe, #223252);
+          --og-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --og-green: light-dark(#178a4c, #3ecf8e);
+          --og-green-soft: light-dark(#e4f6ec, #16342a);
+          --og-red: light-dark(#c73c3c, #ef6f66);
+          --og-red-soft: light-dark(#fdecec, #3c2224);
+          --og-amber: light-dark(#a96a08, #e0a84f);
+          --og-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --og-violet: light-dark(#6b4fd8, #a795f0);
+          --og-violet-soft: light-dark(#efecfd, #2b2745);
+          --og-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --og-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --og-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --og-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHei", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--og-text);
+          background: var(--og-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-org {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-org {
+          color-scheme: dark;
+        }
+        #k2-org * {
+          box-sizing: border-box;
+        }
+        #k2-org [hidden] {
+          display: none !important;
+        }
+        #k2-org .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-org .og-muted {
+          color: var(--og-muted);
+        }
+        #k2-org button:focus-visible,
+        #k2-org input:focus-visible,
+        #k2-org summary:focus-visible {
+          outline: 2px solid var(--og-primary);
+          outline-offset: 2px;
+        }
+        #k2-org .og-app {
+          position: relative;
+          border: 1px solid var(--og-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--og-bg);
+          box-shadow: var(--og-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3） */
+        #k2-org .og-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--og-surface);
+          border-bottom: 1px solid var(--og-border);
+        }
+        #k2-org .og-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-org .og-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-org .og-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--og-primary);
+          color: var(--og-primary-fg);
+        }
+        #k2-org .og-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-org .og-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-org .og-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--og-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-org .og-nav__part + .og-nav__part {
+          border-left: 1px solid var(--og-border);
+        }
+        #k2-org .og-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-org .og-nav__part:hover {
+          color: var(--og-text);
+          background: var(--og-surface2);
+        }
+        #k2-org .og-nav__part.is-current {
+          color: var(--og-primary);
+          font-weight: 500;
+        }
+        #k2-org .og-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--og-primary);
+        }
+        #k2-org .og-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 224px;
+          background: var(--og-surface);
+          border: 1px solid var(--og-border);
+          border-radius: 12px;
+          box-shadow: var(--og-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-org .og-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--og-muted);
+        }
+        #k2-org .og-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--og-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-org .og-navdrop button:hover {
+          background: var(--og-surface2);
+        }
+        #k2-org .og-navdrop button[disabled] {
+          color: var(--og-muted);
+          cursor: default;
+        }
+        #k2-org .og-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-org .og-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--og-muted);
+        }
+        #k2-org .og-flex {
+          flex: 1;
+        }
+        #k2-org .og-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--og-muted);
+          cursor: pointer;
+        }
+        #k2-org .og-bell:hover {
+          background: var(--og-surface2);
+          color: var(--og-text);
+        }
+        #k2-org .og-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-org .og-bell .og-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--og-red);
+        }
+        #k2-org .og-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-org .og-user .og-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--og-primary-soft);
+          color: var(--og-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-org .og-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-org .og-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--og-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 面包屑 / §9 稿面设施） */
+        #k2-org .og-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-org .og-crumbpath {
+          font-size: 12px;
+          color: var(--og-muted);
+        }
+        #k2-org .og-crumbpath b {
+          color: var(--og-text);
+          font-weight: 500;
+        }
+        #k2-org .og-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--og-muted);
+          background: var(--og-surface2);
+          border: 1px solid var(--og-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-org .og-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--og-border);
+          border-radius: 6px;
+          background: var(--og-surface);
+          color: var(--og-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-org .og-theme:hover {
+          background: var(--og-surface2);
+          color: var(--og-text);
+        }
+        #k2-org .og-theme .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 页面变体页签（稿面 tab 面板体系，§9） */
+        #k2-org .og-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--og-surface);
+          border-bottom: 1px solid var(--og-border);
+        }
+        #k2-org .og-viewtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px 6px;
+          border: none;
+          background: transparent;
+          color: var(--og-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        #k2-org .og-viewtab .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-org .og-viewtab:hover {
+          color: var(--og-text);
+        }
+        #k2-org .og-viewtab.is-active {
+          color: var(--og-primary);
+          border-bottom-color: var(--og-primary);
+          font-weight: 500;
+        }
+
+        /* 共享组件基线（§7） */
+        #k2-org .og-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          min-height: 32px;
+          padding: 5px 14px;
+          border-radius: 6px;
+          border: 1px solid var(--og-border2);
+          background: var(--og-surface);
+          color: var(--og-text);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-org .og-btn:hover {
+          background: var(--og-surface2);
+        }
+        #k2-org .og-btn--sm {
+          min-height: 28px;
+          padding: 3px 10px;
+          font-size: 12px;
+        }
+        #k2-org .og-btn--primary {
+          background: var(--og-primary);
+          border-color: var(--og-primary);
+          color: var(--og-primary-fg);
+        }
+        #k2-org .og-btn--primary:hover {
+          background: var(--og-primary-deep);
+          border-color: var(--og-primary-deep);
+        }
+        #k2-org .og-btn--danger {
+          background: var(--og-red);
+          border-color: var(--og-red);
+          color: var(--og-primary-fg);
+        }
+        #k2-org .og-btn--danger:hover {
+          filter: brightness(0.92);
+        }
+        #k2-org .og-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 12px;
+          border: 1px solid var(--og-border);
+          background: var(--og-surface2);
+          color: var(--og-muted);
+          white-space: nowrap;
+        }
+        #k2-org .og-chip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-org .og-chip--green {
+          background: var(--og-green-soft);
+          border-color: color-mix(in srgb, var(--og-green) 30%, transparent);
+          color: var(--og-green);
+        }
+        #k2-org .og-chip--red {
+          background: var(--og-red-soft);
+          border-color: color-mix(in srgb, var(--og-red) 30%, transparent);
+          color: var(--og-red);
+        }
+        #k2-org .og-chip--amber {
+          background: var(--og-amber-soft);
+          border-color: color-mix(in srgb, var(--og-amber) 30%, transparent);
+          color: var(--og-amber);
+        }
+        #k2-org .og-chip--violet {
+          background: var(--og-violet-soft);
+          border-color: color-mix(in srgb, var(--og-violet) 30%, transparent);
+          color: var(--og-violet);
+        }
+        #k2-org .og-chip--blue {
+          background: var(--og-primary-soft);
+          border-color: color-mix(in srgb, var(--og-primary) 30%, transparent);
+          color: var(--og-primary);
+        }
+        /* mono 键名胶囊族（§7：mono 12px · 1px 6px · 圆角 4 · 派生描边，键名/业务号 muted） */
+        #k2-org .og-chip.og-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          padding: 1px 6px;
+          border-radius: 4px;
+          background: transparent;
+          border-color: color-mix(in srgb, var(--og-muted) 30%, transparent);
+          color: var(--og-muted);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-org .og-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-org .og-panel {
+          padding: 16px 24px 8px;
+        }
+        #k2-org .og-panel[data-panel="person"],
+        #k2-org .og-panel[data-panel="supply"] {
+          display: grid;
+          gap: 12px;
+        }
+        #k2-org .og-block {
+          background: var(--og-surface);
+          border: 1px solid var(--og-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--og-shadow-card);
+        }
+        #k2-org .og-block h3 {
+          margin: 0 0 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--og-border);
+          font-size: 14px;
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+        }
+        #k2-org .og-block h3 .lucide {
+          color: var(--og-primary);
+        }
+        #k2-org .og-block__sub {
+          font-size: 12px;
+          color: var(--og-muted);
+          margin: -4px 0 10px;
+        }
+        #k2-org .og-note {
+          font-size: 12px;
+          color: var(--og-muted);
+          background: var(--og-surface2);
+          border-radius: 6px;
+          padding: 6px 8px;
+        }
+        #k2-org .og-duo {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+
+        /* ① 组织架构（P1 · L2a 左栏 270 可折叠 §5-4） */
+        #k2-org .og-railexpand {
+          display: none;
+        }
+        #k2-org .og-split {
+          display: grid;
+          grid-template-columns: 270px minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-org .og-split--crews {
+          grid-template-columns: 280px minmax(0, 1fr);
+        }
+        #k2-org .og-split.is-collapsed {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        #k2-org .og-split.is-collapsed .og-rail {
+          display: none;
+        }
+        #k2-org .og-split.is-collapsed .og-railexpand {
+          display: inline-flex;
+        }
+        #k2-org .og-rail {
+          background: var(--og-surface);
+          border: 1px solid var(--og-border);
+          border-radius: 10px;
+          padding: 10px;
+          box-shadow: var(--og-shadow-card);
+        }
+        #k2-org .og-rail__bar {
+          display: flex;
+          align-items: flex-start;
+          gap: 8px;
+          margin: 2px 0 8px;
+        }
+        #k2-org .og-rail__txt {
+          flex: 1;
+          font-size: 12px;
+          color: var(--og-muted);
+        }
+        #k2-org .og-railcollapse {
+          flex: none;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 22px;
+          height: 22px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--og-muted);
+          cursor: pointer;
+        }
+        #k2-org .og-railcollapse:hover {
+          background: var(--og-surface2);
+          color: var(--og-text);
+        }
+        #k2-org .og-railcollapse .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-org .og-tree-item {
+          padding: 6px 8px;
+          border: 1px solid transparent;
+          border-radius: 6px;
+          margin-bottom: 3px;
+          cursor: pointer;
+          display: flex;
+          gap: 7px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+        #k2-org .og-tree-item:hover {
+          background: var(--og-surface2);
+        }
+        #k2-org .og-tree-item.is-active {
+          border-color: var(--og-primary);
+          box-shadow: 0 0 0 3px var(--og-primary-soft);
+        }
+        #k2-org .og-tree-item strong {
+          font-size: 12.5px;
+          font-weight: 500;
+        }
+        #k2-org .og-tree-item .og-muted {
+          font-size: 12px;
+        }
+        #k2-org .og-tree-item .og-lv {
+          display: inline-block;
+          width: 14px;
+          color: var(--og-border2);
+          font-size: 12px;
+          text-align: center;
+          flex: none;
+        }
+        #k2-org .og-detail {
+          display: grid;
+          gap: 12px;
+        }
+        #k2-org .og-dhead {
+          background: var(--og-surface);
+          border: 1px solid var(--og-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--og-shadow-card);
+        }
+        #k2-org .og-dhead__top {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        #k2-org .og-dhead__top strong {
+          font-size: 14px;
+          font-weight: 600;
+        }
+        #k2-org .og-dhead__meta {
+          display: flex;
+          gap: 14px;
+          flex-wrap: wrap;
+          margin-top: 8px;
+          font-size: 12.5px;
+          color: var(--og-muted);
+        }
+        #k2-org .og-dhead__meta b {
+          color: var(--og-text);
+          font-weight: 500;
+        }
+        #k2-org .og-actions {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+          align-items: center;
+          background: var(--og-surface);
+          border: 1px solid var(--og-border);
+          border-radius: 10px;
+          padding: 10px 12px;
+          box-shadow: var(--og-shadow-card);
+        }
+        #k2-org .og-load {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-org .og-load th {
+          text-align: left;
+          font-weight: 400;
+          color: var(--og-muted);
+          font-size: 12px;
+          padding: 6px 8px;
+          background: var(--og-surface2);
+          border-top: 1px solid var(--og-border);
+          border-bottom: 1px solid var(--og-border);
+        }
+        #k2-org .og-load td {
+          padding: 8px;
+          border-bottom: 1px solid var(--og-border);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-org .og-load tbody tr:hover td {
+          background: var(--og-surface2);
+        }
+        #k2-org .og-load tr:last-child td {
+          border-bottom: none;
+        }
+        #k2-org .og-blocking {
+          border: 1px solid var(--og-red);
+          background: var(--og-red-soft);
+          border-radius: 10px;
+          padding: 12px;
+        }
+        #k2-org .og-blocking strong {
+          color: var(--og-red);
+          display: flex;
+          gap: 6px;
+          align-items: center;
+        }
+
+        /* 状态机条（§6：在职 primary · 离职终态 muted 虚线） */
+        #k2-org .og-flow {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        #k2-org .og-state {
+          display: grid;
+          gap: 0;
+          padding: 4px 10px;
+          border-radius: 6px;
+          border: 1px solid var(--og-border);
+          background: var(--og-surface2);
+          text-align: center;
+        }
+        #k2-org .og-state em {
+          font-style: normal;
+          font-size: 12.5px;
+        }
+        #k2-org .og-state span {
+          font-size: 12px;
+          color: var(--og-muted);
+          letter-spacing: 0.02em;
+        }
+        #k2-org .og-state.is-current {
+          background: var(--og-primary);
+          border-color: var(--og-primary);
+          color: var(--og-primary-fg);
+          box-shadow: 0 0 0 3px var(--og-primary-soft);
+        }
+        #k2-org .og-state.is-current span {
+          color: color-mix(in srgb, var(--og-primary-fg) 75%, transparent);
+        }
+        #k2-org .og-state--cancel {
+          border-style: dashed;
+          color: var(--og-muted);
+        }
+        #k2-org .og-flow .og-harrow {
+          color: var(--og-muted);
+          display: inline-flex;
+        }
+        #k2-org .og-flow .og-branch {
+          font-size: 12px;
+          color: var(--og-muted);
+        }
+
+        /* ② 人员档案五面（P2 · L1 + L4×2） */
+        #k2-org .og-five {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+          align-items: start;
+        }
+        #k2-org .og-kv {
+          display: flex;
+          gap: 8px;
+          align-items: baseline;
+          padding: 4px 0;
+          border-bottom: 1px dashed var(--og-border);
+          font-size: 12.5px;
+          flex-wrap: wrap;
+        }
+        #k2-org .og-kv:last-child {
+          border-bottom: none;
+        }
+        #k2-org .og-kv .og-muted {
+          min-width: 72px;
+          font-size: 12px;
+        }
+        #k2-org .og-kv b {
+          font-weight: 500;
+        }
+
+        /* 底部状态栏（稿面注记 · 11px 豁免档 §9） */
+        #k2-org .og-status {
+          display: flex;
+          gap: 14px;
+          align-items: center;
+          flex-wrap: wrap;
+          padding: 8px 24px;
+          background: var(--og-surface);
+          border-top: 1px solid var(--og-border);
+          font-size: 11px;
+          color: var(--og-muted);
+          margin-top: 10px;
+        }
+        #k2-org .og-status .og-sep {
+          flex: 1;
+        }
+        #k2-org .og-status .lucide {
+          width: 11px;
+          height: 11px;
+          vertical-align: -1px;
+        }
+
+        /* 响应式两档（§10） */
+        #k2-org .og-deskonly {
+          display: none;
+        }
+        @media (max-width: 1279px) {
+          #k2-org .og-split:not(.is-expanded) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          #k2-org .og-split:not(.is-expanded) .og-rail {
+            display: none;
+          }
+          #k2-org .og-split:not(.is-expanded) .og-railexpand {
+            display: inline-flex;
+          }
+        }
+        @media (max-width: 1023px) {
+          #k2-org .og-deskonly {
+            display: flex;
+            position: absolute;
+            inset: 0;
+            z-index: 99;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--og-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-org .og-deskonly .lucide {
+            width: 20px;
+            height: 20px;
+            color: var(--og-muted);
+          }
+          #k2-org .og-duo,
+          #k2-org .og-five {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+      </style>
+
+      <header class="og-top">
+        <div class="og-brand">
+          <span class="og-logo"><i data-lucide="workflow"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="og-nav" aria-label="全局导航">
+          <button type="button" class="og-nav__part" data-part="exec" aria-expanded="false">
+            <i data-lucide="play"></i>执行
+          </button>
+          <button type="button" class="og-nav__part" data-part="design" aria-expanded="false">
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button
+            type="button"
+            class="og-nav__part is-current"
+            data-part="admin"
+            aria-expanded="false"
+          >
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="og-navdrop" id="og-navdrop" hidden>
+            <div data-navgroup="exec">
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design" hidden>
+              <h4>设计</h4>
+              <button type="button"><i data-lucide="layout-template"></i>表单设计器（C6）</button>
+              <button type="button" disabled>
+                <i data-lucide="git-fork"></i>流程设计器 · 二期
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled><i data-lucide="database"></i>字典与工单类型</button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员</button>
+            </div>
+          </div>
+        </nav>
+        <span class="og-flex"></span>
+        <button type="button" class="og-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="og-dot"></span>
+        </button>
+        <div class="og-user">
+          <span class="og-ava">王</span>
+          <div>
+            <strong>王海</strong>
+            <span>配电运检中心</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="og-crumbar">
+        <span class="og-crumbpath" id="og-crumbpath">管理 / <b>组织架构</b></span>
+        <span class="og-proto" id="og-protochip">P1 列表 · L2a 左栏 270</span>
+        <span class="og-flex"></span>
+        <button type="button" class="og-theme" id="og-theme">
+          <i data-lucide="sun-moon"></i><span id="og-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <nav class="og-tabsbar" role="tablist" aria-label="人员组织管理页面">
+        <button
+          type="button"
+          class="og-viewtab is-active"
+          data-role="org"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="building-2"></i>组织架构
+        </button>
+        <button
+          type="button"
+          class="og-viewtab"
+          data-role="person"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="user"></i>人员档案
+        </button>
+        <button type="button" class="og-viewtab" data-role="crews" role="tab" aria-selected="false">
+          <i data-lucide="list-checks"></i>班组树
+        </button>
+        <button
+          type="button"
+          class="og-viewtab"
+          data-role="supply"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="workflow"></i>主数据供给
+        </button>
+      </nav>
+
+      <!-- ① 组织架构（P1 · L2a 左栏 270 可折叠） -->
+      <div
+        class="og-panel"
+        data-panel="org"
+        data-crumb="管理 / 组织架构"
+        data-proto="P1 列表 · L2a 左栏 270"
+      >
+        <div class="og-split" data-split>
+          <aside class="og-rail">
+            <div class="og-rail__bar">
+              <span class="og-rail__txt"
+                >组织树 · GET /org-units/tree（直亲层懒加载，万级节点不整树渲染）</span
+              >
+              <button type="button" class="og-railcollapse" aria-label="收起组织树">
+                <i data-lucide="panel-left-close"></i>
+              </button>
+            </div>
+            <div style="display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px">
+              <span class="og-chip"><i data-lucide="filter"></i>type 过滤</span>
+              <span class="og-chip"><i data-lucide="search"></i>keyword 定位</span>
+              <span class="og-chip">带过滤走 search · 无过滤直亲层</span>
+            </div>
+            <div class="og-tree-item">
+              <span class="og-lv">·</span><strong>华东能源集团</strong
+              ><span class="og-chip">GROUP</span>
+            </div>
+            <div class="og-tree-item is-active">
+              <span class="og-lv">└</span><strong>配电运检中心</strong
+              ><span class="og-chip">DEPT</span><span class="og-chip og-mono">DG-YJ</span>
+            </div>
+            <div class="og-tree-item">
+              <span class="og-lv">·</span><span class="og-lv">└</span><strong>配电运检一班</strong
+              ><span class="og-chip">CREW</span>
+            </div>
+            <div class="og-tree-item">
+              <span class="og-lv">·</span><span class="og-lv">└</span><strong>配电运检二班</strong
+              ><span class="og-chip">CREW</span>
+            </div>
+            <div class="og-tree-item">
+              <span class="og-lv">·</span><span class="og-lv">└</span><strong>班组长岗</strong
+              ><span class="og-chip">POSITION</span>
+            </div>
+            <div class="og-tree-item">
+              <span class="og-lv">└</span><strong>输电运检中心</strong
+              ><span class="og-chip">DEPT</span>
+            </div>
+            <div class="og-tree-item">
+              <span class="og-lv">└</span><strong>安全监察部</strong
+              ><span class="og-chip">DEPT</span>
+            </div>
+            <div class="og-tree-item">
+              <span class="og-lv">·</span
+              ><span class="og-muted">停用节点也入树（includeDisabled=true）</span>
+            </div>
+            <div class="og-note" style="margin-top: 8px">
+              层级矩阵默认值：roots=GROUP,COMPANY；DEPT=COMPANY,DEPT；CREW=COMPANY,DEPT；POSITION=DEPT,CREW——`kortex.workforce.hierarchy-matrix`
+              可覆写。
+            </div>
+          </aside>
+
+          <div class="og-detail">
+            <button type="button" class="og-btn og-btn--sm og-railexpand">
+              <i data-lucide="panel-left-open"></i>展开组织树
+            </button>
+            <div class="og-dhead">
+              <div class="og-dhead__top">
+                <strong>配电运检中心</strong>
+                <span class="og-chip og-mono">org_key = DG-YJ（UQ 不可改）</span>
+                <span class="og-chip">orgType DEPT</span>
+                <span class="og-chip og-mono">path /group/dg-yj/</span>
+                <span class="og-chip og-chip--green">ENABLED</span>
+                <span class="og-chip og-mono">version_no 7</span>
+              </div>
+              <div class="og-dhead__meta">
+                <span>负责人 <b>李国栋</b>（任意 org_type 可配，须在职）</span>
+                <span>调度中心账号 <b>dg-dispatch</b>（分派兜底链终级 DISPATCH_CENTER）</span>
+                <span
+                  >离职转派策略 <b>PROMPT_MANUAL</b>（公司级三值：PROMPT_MANUAL / TRANSFER_SUPERIOR
+                  / TRANSFER_PROXY）</span
+                >
+                <span>整组排班开关 <b>开</b>（排班值班域消费面）</span>
+              </div>
+            </div>
+
+            <div class="og-actions">
+              <button type="button" class="og-btn og-btn--primary" id="og-move">
+                <i data-lucide="corner-up-right"></i>移动子树
+              </button>
+              <button type="button" class="og-btn">
+                <i data-lucide="sliders-horizontal"></i>同级排序
+              </button>
+              <button type="button" class="og-btn og-btn--danger" id="og-disable">
+                <i data-lucide="x"></i>停用（前置预览）
+              </button>
+              <button type="button" class="og-btn"><i data-lucide="check"></i>启用</button>
+              <button type="button" class="og-btn og-btn--danger">
+                <i data-lucide="trash-2"></i>删除
+              </button>
+              <span class="og-chip og-mono">POST /org-units/{id}/move · Idempotency-Key</span>
+            </div>
+
+            <div class="og-blocking" id="og-blocking" hidden aria-live="polite">
+              <strong
+                ><i data-lucide="alert-triangle"></i>40910 ORG_DISABLE_BLOCKED ·
+                停用阻断（blockingItems 双清单任一非零）</strong
+              >
+              <div style="margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap">
+                <span class="og-chip og-chip--red">在册人员 2（王海 · 李敏）——离职者不入清单</span>
+                <span class="og-chip og-chip--red"
+                  >启用中子组织 3（配电运检一班 / 二班 / 班组长岗）</span
+                >
+                <span class="og-chip">清单可先经 GET /org-units/{id}/blocking-items 预览</span>
+              </div>
+              <div class="og-note" style="margin-top: 8px">
+                停用前置本身即分派候选退出的主通道：有未离职人员的部门停不掉；停用成立时子树内仅剩
+                RESIGNED，而成员三查询恒 RESIGNED 排除。move 五步单事务：目标守卫（path 前缀 O(1)
+                判自身/子孙 42210）→ 层级矩阵复校 → version CAS（0 行 40902）→ rewriteSubtreePaths
+                子树 O(n) 批量改写 → ORG_CHANGED 事件 + 三缓存族失效。
+              </div>
+            </div>
+
+            <div class="og-duo">
+              <div class="og-block">
+                <h3><i data-lucide="settings"></i>配置三面（弹框 · 全带 version CAS）</h3>
+                <div class="og-kv">
+                  <span class="og-muted">companyConfig</span
+                  ><b>仅公司级（含根）：调度中心账号（须在职 42201）+ 离职转派策略三值</b>
+                </div>
+                <div class="og-kv">
+                  <span class="og-muted">leader</span
+                  ><b
+                    >任意 org_type 可配负责人（须在职；null = 清除）——OrgSuperiorResolver
+                    主管解析源</b
+                  >
+                </div>
+                <div class="og-kv">
+                  <span class="og-muted">crewConfig</span
+                  ><b>仅班组：整组排班开关（排班值班域班组条目前置）</b>
+                </div>
+                <div class="og-note" style="margin-top: 8px">
+                  负责人防自批：负责人 = 本人 → 上溯父组织取其负责人；父负责人仍本人或画像缺失 →
+                  null 进兜底链。
+                </div>
+              </div>
+              <div class="og-block">
+                <h3>
+                  <i data-lucide="download"></i>Excel 导入导出（W6+ 待裁定批 · Excel 族 6 path）
+                </h3>
+                <div class="og-kv">
+                  <span class="og-muted">组织导入</span
+                  ><b
+                    >仅新建——orgKey 已存在（库内或本文件更早行）即该行报错；上级须已存在或更早行</b
+                  >
+                </div>
+                <div class="og-kv">
+                  <span class="og-muted">人员导入</span
+                  ><b>username 幂等 upsert（不做版本 CAS）+ extJson 保护</b>
+                </div>
+                <div class="og-kv">
+                  <span class="og-muted">ImportReport</span
+                  ><b
+                    >{totalCount, successCount, failedCount, errors[{rowNo, key, field?,
+                    message}]}；缺必需列整单 422</b
+                  >
+                </div>
+                <div class="og-kv">
+                  <span class="og-muted">导出</span
+                  ><b>列同模板 + path / status / 主属组织附加列，可直接回导（附加列导入侧忽略）</b>
+                </div>
+              </div>
+            </div>
+
+            <div class="og-block">
+              <h3>
+                <i data-lucide="users"></i>在册人员（右侧人员表 · filter orgId:eq 命中主属 ∪ 兼职）
+              </h3>
+              <table class="og-load">
+                <thead>
+                  <tr>
+                    <th>username（全平台规范键）</th>
+                    <th>姓名</th>
+                    <th>工号</th>
+                    <th>状态</th>
+                    <th>主属组织</th>
+                    <th>兼职</th>
+                    <th>技能</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="og-mono">wanghai</td>
+                    <td>王海</td>
+                    <td>102391</td>
+                    <td><span class="og-chip og-chip--green">在职</span></td>
+                    <td>配电运检中心</td>
+                    <td>配电运检一班</td>
+                    <td>带电作业 L4 · 配电巡检 L5</td>
+                  </tr>
+                  <tr>
+                    <td class="og-mono">limin</td>
+                    <td>李敏</td>
+                    <td>—（NULL 共存）</td>
+                    <td><span class="og-chip og-chip--green">在职</span></td>
+                    <td>配电运检中心</td>
+                    <td>—</td>
+                    <td>计量 L3</td>
+                  </tr>
+                  <tr>
+                    <td class="og-mono">zhoubin</td>
+                    <td>周斌</td>
+                    <td>102477</td>
+                    <td><span class="og-chip og-chip--amber">请假（代理：陈晨 至 11-30）</span></td>
+                    <td>配电运检中心</td>
+                    <td>—</td>
+                    <td>—</td>
+                  </tr>
+                  <tr>
+                    <td class="og-mono">sunqian</td>
+                    <td>孙倩</td>
+                    <td>101880</td>
+                    <td><span class="og-chip">离职（终态，不入停用清单）</span></td>
+                    <td>—</td>
+                    <td>—</td>
+                    <td>—</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px">
+                <span class="og-chip og-chip--red">42210 层级矩阵 / 移入自身或子孙</span>
+                <span class="og-chip og-chip--red">42211 班组缺 tree_key</span>
+                <span class="og-chip og-chip--red">42212 树内上级跨树或成环（上溯 ≤64 层）</span>
+                <span class="og-chip og-chip--amber">40902 CAS 冲突</span>
+                <span class="og-chip og-chip--amber">42201 org_key / username / 工号唯一性</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ② 人员档案（P2 · L1 + L4×2） -->
+      <div
+        class="og-panel"
+        data-panel="person"
+        data-crumb="管理 / 人员档案"
+        data-proto="P2 详情 · L1 + L4"
+        hidden
+      >
+        <div class="og-dhead">
+          <div class="og-dhead__top">
+            <strong>王海</strong>
+            <span class="og-chip og-mono">username = wanghai（创建后不可改，D23 规范键）</span>
+            <span class="og-chip">工号 102391（UQ NULLS DISTINCT）</span>
+            <span class="og-chip og-mono">version_no 12</span>
+            <span class="og-chip">详情五面聚合：基本 / 组织关系 / 角色 / 技能 / 代理</span>
+          </div>
+          <div class="og-flow" style="margin-top: 10px">
+            <span class="og-state is-current"><em>在职</em><span>ACTIVE</span></span>
+            <span class="og-branch">⇄ 可逆（长期请假 / 销假回岗）</span>
+            <span class="og-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="og-state"><em>请假</em><span>LEAVE</span></span>
+            <span class="og-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="og-state og-state--cancel"
+              ><em>离职</em><span>RESIGNED · 单向终态，二次确认在前端</span></span
+            >
+            <span class="og-chip og-chip--amber">同态迁移 / 终态再迁移 → 40901</span>
+          </div>
+        </div>
+
+        <div class="og-five">
+          <div class="og-block">
+            <h3><i data-lucide="user"></i>基本档案</h3>
+            <div class="og-kv">
+              <span class="og-muted">mobile / email</span
+              ><b>敏感字段不入常规日志；email 为消息域外发地址源</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">ext_json</span
+              ><b>自由载荷 JsonObject（非托管扩展，消费方不得依赖结构）</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">superior_id</span
+              ><b>直属上级弱引用，不可为自身（42201）；不参与分派主管上溯</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">常驻 / 可服务区域</span
+              ><b>home_region_key + service_region_keys JSONB（强类型去重）</b>
+            </div>
+            <div class="og-note" style="margin-top: 8px">
+              创建恒 ACTIVE（无初始状态入参）；无逻辑删列、无物理删除路径——离职终态代删。
+            </div>
+          </div>
+          <div class="og-block">
+            <h3><i data-lucide="building-2"></i>组织关系（kx_person_org）</h3>
+            <div class="og-kv">
+              <span class="og-muted">主属唯一</span
+              ><b>≥1 / 唯一 / 主属非班组三校验（42201 字段级）</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">并发兜底</span
+              ><b>PG 部分唯一索引 uk_person_org_primary（WHERE rel_type='PRIMARY'）</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">调动语义</span
+              ><b>= PUT org-relations 整组替换（主属换绑），不发人员状态事件</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">在途引用</span
+              ><b>移动 / 调动读时实时解析，在途工单固化快照不回写不漂移</b>
+            </div>
+          </div>
+          <div class="og-block">
+            <h3><i data-lucide="key-round"></i>角色（两层分立 D24）</h3>
+            <div class="og-kv">
+              <span class="og-muted">业务角色层</span
+              ><b
+                >role_key 自由注册（UQ 不可改）；停用即退出
+                listByRoleKey，引用反查恒空集提示不阻断</b
+              >
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">平台访问层</span
+              ><b
+                >封闭五类 ADMIN / DESIGNER / DISPATCHER / OPERATOR /
+                AUDITOR——分属平台身份域，互不替代</b
+              >
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">绑定面</span
+              ><b>PUT /persons/{id}/roles 集合替换（存在性校验 · 去重）</b>
+            </div>
+            <div class="og-note" style="margin-top: 8px">
+              角色变更 = workforce.role.changed 事件 + role 缓存族失效；W 批不供 isAuditor
+              实现——审计域缺位缺省恒 PARTICIPANT。
+            </div>
+          </div>
+          <div class="og-block">
+            <h3><i data-lucide="zap"></i>技能画像（kx_person_skill）</h3>
+            <div class="og-kv">
+              <span class="og-muted">技能四件</span
+              ><b>skills[{skillKey, level 1–5}] 键去重、level 服务层钳制，PUT 整组替换</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">无主数据表</span
+              ><b>在册画像键集即目录（GET /skill-keys 去重聚合 + 持有人数，设计器下拉取数）</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">消费面</span
+              ><b>SKILL 型工单池成员随之派生（表单域 §4.11.6）</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">代理（kx_proxy_config）</span
+              ><b>proxy_person_id + [start_at, end_at)（空 = 长期）；代理人须 ACTIVE</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">区间互斥</span
+              ><b
+                >服务层 listOverlapping + PG btree_gist 排他约束双保险——23P01 与前置校验同文案
+                42201；相接区间不冲突</b
+              >
+            </div>
+          </div>
+        </div>
+
+        <div class="og-duo">
+          <div class="og-block">
+            <h3><i data-lucide="corner-up-right"></i>离职联动三通道（RESIGNED 落点）</h3>
+            <div class="og-kv">
+              <span class="og-muted">① 缓存双键</span
+              ><b
+                >resolve:{username} + resolve:{personId} 即时失效——分派排除与透传拒绝 ≤1min 生效</b
+              >
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">② 清单下发</span
+              ><b>在途清单（实时查询不落表）+ 归属公司 handover 策略随清单下发</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">③ 转派执行</span
+              ><b
+                >DepartureHandoverPort 归消费域（待签收 → 分派动态重派；已签收 → 转办）；缺省 NoOp +
+                事件留痕</b
+              >
+            </div>
+            <div class="og-note" style="margin-top: 8px">
+              workforce.person.status.changed 是唯一零漏发消费方事件（分派域动态重派订阅源）；丢失面
+              = 名下待签收任务滞留，outbox 升档随消息域统一底座。
+            </div>
+          </div>
+          <div class="og-block">
+            <h3><i data-lucide="list-checks"></i>集合四件整组替换（PUT 语义，无行级 CAS）</h3>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px">
+              <span class="og-chip og-mono">PUT /persons/{id}/skills</span>
+              <span class="og-chip og-mono">PUT /persons/{id}/service-regions（version CAS）</span>
+              <span class="og-chip og-mono">PUT /persons/{id}/org-relations</span>
+              <span class="og-chip og-mono">PUT /persons/{id}/roles</span>
+            </div>
+            <div class="og-note">
+              整组删全重插；username / employee_no 排重 excludeId；批量画像与负载查询 personIds 钳制
+              ≤200/批（超限 42201）。
+            </div>
+          </div>
+        </div>
+
+        <div class="og-duo">
+          <div class="og-block">
+            <h3><i data-lucide="user-plus"></i>人员快捷建档（org 页 person-quick-create）</h3>
+            <div class="og-kv">
+              <span class="og-muted">username</span
+              ><b
+                >全局唯一不可改（42201），创建后 = 表唯一键 / 分派出参 / 决策行 / X-Actor-Id 出口</b
+              >
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">employee_no</span
+              ><b>UQ PG NULLS DISTINCT——多 NULL 工号不冲突；非空重复 42201</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">主属组织</span><b>建档即挂（≥1 主属）；班组一律兼职加入</b>
+            </div>
+            <div class="og-note" style="margin-top: 8px">
+              编辑拒绝项：superior = 自身（42201）；工号与既有非空值重复（excludeId
+              排重）；全部写路径 version CAS（0 行 40902）。
+            </div>
+          </div>
+          <div class="og-block">
+            <h3><i data-lucide="shield"></i>操作人与审计（D3 最小集）</h3>
+            <div class="og-kv">
+              <span class="og-muted">身份透传</span
+              ><b>X-Actor-Id 拦截器落 kortex-common actor/ 横切面；缺头 401 拒绝</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">操作人来源</span
+              ><b>审计四件套由 ActorSnapshot 供给（username 规范键出口）</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">配置审计台账</span
+              ><b>原仓 M09 OrgConfigAudit 不携带——审计轨迹由审计四件套承载，台账随治理需求另议</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">敏感字段</span
+              ><b>mobile / email / ext_json 不入常规日志；extJson 为非托管自由载荷</b>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ③ 班组树（P1 · L2a 左栏 280 可折叠） -->
+      <div
+        class="og-panel"
+        data-panel="crews"
+        data-crumb="管理 / 班组树"
+        data-proto="P1 列表 · L2a 左栏 280"
+        hidden
+      >
+        <div class="og-split og-split--crews" data-split>
+          <aside class="og-rail">
+            <div class="og-rail__bar">
+              <span class="og-rail__txt"
+                >班组树主数据（D17 双轨 · GET /crew-trees 含 crewCount）</span
+              >
+              <button type="button" class="og-railcollapse" aria-label="收起班组树">
+                <i data-lucide="panel-left-close"></i>
+              </button>
+            </div>
+            <div class="og-tree-item is-active">
+              <strong>配电专业树</strong><span class="og-chip og-mono">power-distribution</span
+              ><span class="og-chip">班组 12</span>
+            </div>
+            <div class="og-tree-item">
+              <strong>输电专业树</strong><span class="og-chip og-mono">transmission-lines</span
+              ><span class="og-chip">班组 6</span>
+            </div>
+            <div class="og-tree-item">
+              <strong>配网抢修树</strong><span class="og-chip og-mono">grid-repair</span
+              ><span class="og-chip">DISABLED · 整树退出分派候选</span>
+            </div>
+            <div class="og-note" style="margin-top: 8px">
+              treeKey kebab-case `^[a-z0-9]+(-[a-z0-9]+)*$`，创建后不可改（42201）；40410
+              树不存在或已停用。
+            </div>
+          </aside>
+          <div class="og-detail">
+            <button type="button" class="og-btn og-btn--sm og-railexpand">
+              <i data-lucide="panel-left-open"></i>展开班组树
+            </button>
+            <div class="og-block">
+              <h3>
+                <i data-lucide="list-checks"></i>树内层级（GET /crew-trees/{treeKey}/org-units）
+              </h3>
+              <div class="og-flow" style="margin: 6px 0 10px">
+                <span class="og-state"><em>配电抢修一班</em><span>CREW</span></span>
+                <span class="og-harrow"><i data-lucide="chevron-right"></i></span>
+                <span class="og-state"
+                  ><em>配电抢修二班</em><span>CREW · 同树 crew_parent_id</span></span
+                >
+                <span class="og-chip">树内层级走独立自引用链，不入行政 path（D17 双轨）</span>
+              </div>
+              <div class="og-kv">
+                <span class="og-muted">同树校验</span
+                ><b>树内上级须同树 CREW——跨树与成环同码 42212，成环上溯 ≤64 层逐级查库</b>
+              </div>
+              <div class="og-kv">
+                <span class="og-muted">树头例外</span
+                ><b
+                  >CREW 无行政父 + crew_tree_key 非空放行；缺 tree_key 的树头请求走 42210 不落
+                  42211</b
+                >
+              </div>
+              <div class="og-kv">
+                <span class="og-muted">停用 / 删除</span
+                ><b
+                  >停用 = 整树退出分派候选（班组行状态不变，可逆）；删除前置 = 树内无班组（40911 +
+                  班组键清单 take(10) 随消息）</b
+                >
+              </div>
+            </div>
+            <div class="og-block">
+              <h3><i data-lucide="users"></i>班组成员面板（crew-member-panel）</h3>
+              <table class="og-load">
+                <thead>
+                  <tr>
+                    <th>成员</th>
+                    <th>挂靠方式</th>
+                    <th>主属组织</th>
+                    <th>组长</th>
+                    <th>整组排班</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>王海</td>
+                    <td><span class="og-chip">CONCURRENT 兼职加入</span></td>
+                    <td>配电运检中心</td>
+                    <td><span class="og-chip">李国栋（leader，须在职）</span></td>
+                    <td>
+                      <span class="og-chip og-chip--green">开 · crew_group_roster_enabled</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>陈晨</td>
+                    <td><span class="og-chip">CONCURRENT</span></td>
+                    <td>配电运检中心</td>
+                    <td>—</td>
+                    <td>开</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="og-note" style="margin-top: 8px">
+                班组一律兼职加入——主属组织不可为班组（42201）；listCrewMembers 恒 RESIGNED
+                排除；成员变更即时生效于 CREW 条目查询展开（排班域）。建班组 = POST
+                /org-units（orgType=CREW）+ treeKey 必选启用树（42211 / 40410）。
+              </div>
+            </div>
+            <div class="og-block">
+              <h3><i data-lucide="user-plus"></i>建树 / 建班组 / 成员添加（弹框族）</h3>
+              <div class="og-kv">
+                <span class="og-muted">crew-tree-create</span>
+                <b>treeKey kebab-case 前端校验 + 后端 42201 同口径；name 必填；description 可选</b>
+              </div>
+              <div class="og-kv">
+                <span class="og-muted">crew-edit</span>
+                <b>name / description 可编辑（version CAS）；treeKey 不可改</b>
+              </div>
+              <div class="og-kv">
+                <span class="og-muted">member-add</span>
+                <b
+                  >按人搜索圈人（PersonSearchApi，RESIGNED 排除）→ CONCURRENT 兼职挂靠；组长 =
+                  leader（须在职）</b
+                >
+              </div>
+              <div class="og-note" style="margin-top: 8px">
+                停用树 = 整树退出分派候选但班组行状态不变（可逆 enable）；listByCrewTree
+                停用树返回空集——分派 CREW 分派器候选自然为空，停用角色同式退出 listByRoleKey。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ④ 主数据供给（P1 · L1 + L3） -->
+      <div
+        class="og-panel"
+        data-panel="supply"
+        data-crumb="管理 / 主数据供给"
+        data-proto="P1 列表 · L1 + L3"
+        hidden
+      >
+        <div class="og-block">
+          <h3>
+            <i data-lucide="workflow"></i>供给端口（接口物理落 kortex-api workforce.api 包；内置实现
+            = WorkforceApiImpl，D13 单门整体可换）
+          </h3>
+          <table class="og-load">
+            <thead>
+              <tr>
+                <th>端口</th>
+                <th>方法面</th>
+                <th>消费方</th>
+                <th>缺位语义</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="og-mono">OrgQueryApi</td>
+                <td>子树 / 直亲 / 成员 / resolveCompany（上溯 ≤64 层）</td>
+                <td>分派 ORG/CREW 分派器 · 统计子树展开 · DeptResolver（D19）</td>
+                <td>画像/组织缺位 → null → 空结果进兜底链</td>
+              </tr>
+              <tr>
+                <td class="og-mono">PersonProfileApi</td>
+                <td>batchProfile（无 N+1）/ listByRoleKey / byUsername</td>
+                <td>分派 ACTIVE/SKILL/ROLE · 消息外发地址 · SLA 升级目标</td>
+                <td>RESIGNED 排除在仓储 SQL 侧收口</td>
+              </tr>
+              <tr>
+                <td class="og-mono">ProxyApi</td>
+                <td>findActiveProxy（start ≤ at &lt; end，end null = 长期）</td>
+                <td>ActiveSafetyNet LEAVE 档 REPLACE/FILTER · 排班域</td>
+                <td>代理人 RESIGNED → null 不二次替换</td>
+              </tr>
+              <tr>
+                <td class="og-mono">PersonSearchApi</td>
+                <td>searchByName（ILIKE + 索引，万级行即可）</td>
+                <td>表单运行态选人 picker</td>
+                <td>keyword 空 = 全量候选</td>
+              </tr>
+              <tr>
+                <td class="og-mono">ActorResolutionService</td>
+                <td>resolve(actorId) 三态</td>
+                <td>kortex-common actor 拦截器（X-Actor-Id 校验回填）</td>
+                <td>NotFound → 40102 · Resigned → 40103</td>
+              </tr>
+              <tr>
+                <td class="og-mono">WorkloadApi + CounterApi</td>
+                <td>snapshots / applyDeltas（REQUIRES_NEW 逐人短事务）</td>
+                <td>CAPACITY 分派器（起步停用行）· 统计 WorkloadPort</td>
+                <td>无快照不出现——不落假 0，不参与容量比较</td>
+              </tr>
+              <tr>
+                <td class="og-mono">RosterViewApi</td>
+                <td>缺位供给（班表恒 null）</td>
+                <td>DUTY 兜底级 · SLA dateType</td>
+                <td>分派器自动跳过；真实供给 = 排班域 RS1/RS6 bean 切换</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="og-duo">
+          <div class="og-block">
+            <h3><i data-lucide="shield"></i>ActorResolution 三态（双标识防错人）</h3>
+            <div class="og-flow" style="margin: 6px 0 8px">
+              <span class="og-state"><em>NotFound</em><span>→ 40102 ACTOR_NOT_FOUND</span></span>
+              <span class="og-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="og-state og-state--cancel"
+                ><em>Resigned</em><span>→ 40103 透传即时拒绝</span></span
+              >
+              <span class="og-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="og-state is-current"
+                ><em>ResolvedActor</em><span>出口恒 snapshot.username（D23）</span></span
+              >
+            </div>
+            <div class="og-note">
+              username 优先 → 未命中回落 person_id：纯数字 username 恰与他人主键同值时 id
+              优先会解析成错人；负命中为结果值入缓存防穿透；SYSTEM 触发豁免固定系统快照。
+            </div>
+          </div>
+          <div class="og-block">
+            <h3><i data-lucide="zap"></i>负载快照五口径（D31 · kx_workload_snapshot）</h3>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 8px">
+              <span class="og-chip">in_flight（派生 = signed + ROUND(candidate × 0.5)）</span>
+              <span class="og-chip">signed 已签收</span>
+              <span class="og-chip">candidate 待签收</span>
+              <span class="og-chip">delegated 委托中</span>
+              <span class="og-chip">subtask 协作子任务</span>
+            </div>
+            <div class="og-note">
+              原子自增 UPDATE 显式无乐观锁；GREATEST 钳 0 吸收乱序负增量；0 行 = 首签 INSERT
+              落行（upsert）；写入口 = WorkloadCounterApi 端口，早期仅测试 /
+              手动供给，净误差每日校准自愈。
+            </div>
+          </div>
+        </div>
+        <div class="og-block">
+          <h3><i data-lucide="radio"></i>事件三族（WorkforceEvents · afterCommit 尽力而为档）</h3>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap">
+            <span class="og-chip">workforce.org.changed（树 / 班组树缓存族失效同步于写事务）</span>
+            <span class="og-chip"
+              >workforce.person.status.changed（唯一零漏发消费方——分派动态重派）</span
+            >
+            <span class="og-chip">workforce.role.changed（role 缓存族失效）</span>
+          </div>
+          <div class="og-note" style="margin-top: 8px">
+            缓存键族五族（tree / subtree / crewTree / person / role，TTL ≤60s 硬顶 +
+            事件主动失效双保险）；roster 族占位常量随排班域评审删除移交。
+          </div>
+        </div>
+        <div class="og-duo">
+          <div class="og-block">
+            <h3>
+              <i data-lucide="sliders-horizontal"></i>配置键（kortex.workforce.*
+              @ConfigurationProperties 单点）
+            </h3>
+            <div class="og-kv">
+              <span class="og-muted">hierarchy-matrix</span
+              ><b>空 = 内置矩阵常量；覆写形态 `roots=…;TYPE=parent,…` 逐段解析，非法段 fail-fast</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">workload-candidate-weight</span
+              ><b>0.5——in_flight 派生折算系数（写侧重算入参）</b>
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">缓存容量</span
+              ><b
+                >tree 10k / subtree 10k / crewTree 5k / person 50k / role
+                5k（负命中入缓存防穿透）</b
+              >
+            </div>
+            <div class="og-note" style="margin-top: 8px">
+              M12 平台配置域依赖不携带——@ConfigurationProperties
+              单点即唯一出处；运行时编辑面后置（低频配置，重启生效）。
+            </div>
+          </div>
+          <div class="og-block">
+            <h3><i data-lucide="hard-drive"></i>dev 种子与契约基线</h3>
+            <div class="og-kv">
+              <span class="og-muted">dev 演示数据</span
+              ><b
+                >kortex-app migrations 门控种子迁移（组织树 / 人员 / 角色最小集）——分派域 §7-2
+                关闭提案形态，不建独立 min 模块</b
+              >
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">PG 原生约束</span
+              ><b
+                >部分唯一索引 / btree_gist 排他约束超 Exposed 表达面——diff 生成 SQL 后人工补 raw SQL
+                段，W1/W3 步内必检</b
+              >
+            </div>
+            <div class="og-kv">
+              <span class="og-muted">前端三页</span
+              ><b
+                >/org（左树右表）/ /persons/$personId（四面板）/ /crews（多树 + 层级 + 成员）+
+                共享选择器（lazy-org-tree-node / dept-tree-select）</b
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="og-status">
+        <span><i data-lucide="network"></i> kortex-workforce · 组织 / 人员主数据唯一供给源</span>
+        <span><i data-lucide="database"></i>九表主数据 · 三主表 version CAS</span>
+        <span><i data-lucide="git-branch"></i>D13 人员数据单门 · 五端口整体可换</span>
+        <span><i data-lucide="shield"></i>D3 身份透传 X-Actor-Id（双标识 username 优先）</span>
+        <span
+          ><i data-lucide="file-text"></i> 契约 workforce.yaml（W0 携带面 36 path / 46 op）</span
+        >
+        <span class="og-mono"
+          >九表 = kx_org_unit / kx_crew_tree / kx_person / kx_person_org / kx_role / kx_person_role
+          / kx_person_skill / kx_proxy_config / kx_workload_snapshot</span
+        >
+        <span>三主表 CAS · 集合四件整组替换</span>
+        <span>错误码段 4041x / 4090x / 4221x</span>
+        <span class="og-sep"></span>
+        <span>D3 / D13 / D17 / D23 / D24 / D31 / D47</span>
+        <span>主数据全局共享 · 单租户 tenant_id 预留</span>
+      </footer>
+
+      <div class="og-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="og-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-org");
+          /* 视角页签（页面变体切换 + 面包屑/原型注记联动） */
+          var vtabs = Array.prototype.slice.call(root.querySelectorAll(".og-viewtab"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("og-crumbpath");
+          var protoEl = document.getElementById("og-protochip");
+          vtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              vtabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              panels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-role");
+              });
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
+              if (cur && crumbEl) {
+                var segs = cur.getAttribute("data-crumb").split(" / ");
+                crumbEl.innerHTML = "";
+                crumbEl.append(segs[0] + " / ");
+                var b = document.createElement("b");
+                b.textContent = segs[1];
+                crumbEl.append(b);
+              }
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+            });
+          });
+          /* 全局导航分区下拉（§3 三分区；点击分区开合、点外部关闭） */
+          var drop = document.getElementById("og-navdrop");
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".og-nav__part"));
+          var groups = drop ? drop.querySelectorAll("[data-navgroup]") : [];
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var willOpen = drop.hidden || p.getAttribute("aria-expanded") !== "true";
+              drop.hidden = !willOpen;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", willOpen && x === p ? "true" : "false");
+              });
+              if (willOpen) {
+                Array.prototype.forEach.call(groups, function (g) {
+                  g.hidden = g.getAttribute("data-navgroup") !== p.getAttribute("data-part");
+                });
+              }
+            });
+          });
+          document.addEventListener("click", function () {
+            if (drop) drop.hidden = true;
+            parts.forEach(function (x) {
+              x.setAttribute("aria-expanded", "false");
+            });
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && drop && !drop.hidden) {
+              drop.hidden = true;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", "false");
+              });
+            }
+          });
+          /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
+          var themeBtn = document.getElementById("og-theme");
+          var themeOrder = ["auto", "light", "dark"];
+          var themeLabel = { auto: "自动", light: "浅色", dark: "深色" };
+          if (themeBtn)
+            themeBtn.addEventListener("click", function () {
+              var cur = document.documentElement.dataset.theme || "auto";
+              var next = themeOrder[(themeOrder.indexOf(cur) + 1) % themeOrder.length];
+              if (next === "auto") delete document.documentElement.dataset.theme;
+              else document.documentElement.dataset.theme = next;
+              var label = document.getElementById("og-themelabel");
+              if (label) label.textContent = "主题：" + themeLabel[next];
+            });
+          /* 树侧栏折叠（L2 侧栏必可折叠 §5-4；org 270 / crews 280 两栏同机制） */
+          Array.prototype.forEach.call(root.querySelectorAll("[data-split]"), function (sp) {
+            var collapseBtn = sp.querySelector(".og-railcollapse");
+            var expandBtn = sp.querySelector(".og-railexpand");
+            if (collapseBtn)
+              collapseBtn.addEventListener("click", function () {
+                sp.classList.add("is-collapsed");
+                sp.classList.remove("is-expanded");
+              });
+            if (expandBtn)
+              expandBtn.addEventListener("click", function () {
+                sp.classList.remove("is-collapsed");
+                sp.classList.add("is-expanded");
+              });
+          });
+          /* 树节点选中（既有） */
+          var trees = Array.prototype.slice.call(root.querySelectorAll(".og-tree-item"));
+          trees.forEach(function (n) {
+            n.addEventListener("click", function () {
+              trees.forEach(function (x) {
+                x.classList.toggle("is-active", x === n);
+              });
+            });
+          });
+          /* 停用前置预览演示（既有） */
+          var disable = document.getElementById("og-disable");
+          var blocking = document.getElementById("og-blocking");
+          if (disable)
+            disable.addEventListener("click", function () {
+              blocking.hidden = !blocking.hidden;
+            });
+        })();
+      </script>
+    </div>
+
+    <script>
+      (function () {
+        function go() {
+          if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+        else go();
+        window.addEventListener("load", go);
+      })();
+    </script>
+  </body>
+</html>

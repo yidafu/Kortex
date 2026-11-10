@@ -1,0 +1,1621 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · 审批任务处理（流程域）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-approval" class="ap-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务） */
+        #k2-approval {
+          color-scheme: light dark;
+          --ap-bg: light-dark(#f2f4f8, #13161c);
+          --ap-surface: light-dark(#ffffff, #1d222b);
+          --ap-surface2: light-dark(#f7f8fb, #242a36);
+          --ap-border: light-dark(#e2e6ee, #2e3644);
+          --ap-border2: light-dark(#c9d1e0, #3c4557);
+          --ap-text: light-dark(#1d2434, #e8ecf4);
+          --ap-muted: light-dark(#5f6b80, #98a3b8);
+          --ap-primary: light-dark(#2e6be6, #5f8dff);
+          --ap-primary-fg: #ffffff;
+          --ap-primary-soft: light-dark(#e9f0fe, #223252);
+          --ap-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --ap-green: light-dark(#178a4c, #3ecf8e);
+          --ap-green-soft: light-dark(#e4f6ec, #16342a);
+          --ap-red: light-dark(#c73c3c, #ef6f66);
+          --ap-red-soft: light-dark(#fdecec, #3c2224);
+          --ap-amber: light-dark(#a96a08, #e0a84f);
+          --ap-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --ap-violet: light-dark(#6b4fd8, #a795f0);
+          --ap-violet-soft: light-dark(#efecfd, #2b2745);
+          --ap-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --ap-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --ap-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --ap-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHei", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--ap-text);
+          background: var(--ap-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-approval {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-approval {
+          color-scheme: dark;
+        }
+        #k2-approval * {
+          box-sizing: border-box;
+        }
+        #k2-approval [hidden] {
+          display: none !important;
+        }
+        #k2-approval .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-approval .ap-muted {
+          color: var(--ap-muted);
+        }
+        #k2-approval button:focus-visible,
+        #k2-approval input:focus-visible,
+        #k2-approval summary:focus-visible {
+          outline: 2px solid var(--ap-primary);
+          outline-offset: 2px;
+        }
+        #k2-approval .ap-app {
+          position: relative;
+          border: 1px solid var(--ap-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--ap-bg);
+          box-shadow: var(--ap-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3） */
+        #k2-approval .ap-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--ap-surface);
+          border-bottom: 1px solid var(--ap-border);
+        }
+        #k2-approval .ap-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-approval .ap-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-approval .ap-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--ap-primary);
+          color: var(--ap-primary-fg);
+        }
+        #k2-approval .ap-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-approval .ap-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-approval .ap-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--ap-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-approval .ap-nav__part + .ap-nav__part {
+          border-left: 1px solid var(--ap-border);
+        }
+        #k2-approval .ap-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-approval .ap-nav__part:hover {
+          color: var(--ap-text);
+          background: var(--ap-surface2);
+        }
+        #k2-approval .ap-nav__part.is-current {
+          color: var(--ap-primary);
+          font-weight: 500;
+        }
+        #k2-approval .ap-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--ap-primary);
+        }
+        #k2-approval .ap-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 224px;
+          background: var(--ap-surface);
+          border: 1px solid var(--ap-border);
+          border-radius: 12px;
+          box-shadow: var(--ap-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-approval .ap-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--ap-muted);
+        }
+        #k2-approval .ap-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--ap-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-approval .ap-navdrop button:hover {
+          background: var(--ap-surface2);
+        }
+        #k2-approval .ap-navdrop button[disabled] {
+          color: var(--ap-muted);
+          cursor: default;
+        }
+        #k2-approval .ap-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-approval .ap-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--ap-muted);
+        }
+        #k2-approval .ap-flex {
+          flex: 1;
+        }
+        #k2-approval .ap-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--ap-muted);
+          cursor: pointer;
+        }
+        #k2-approval .ap-bell:hover {
+          background: var(--ap-surface2);
+          color: var(--ap-text);
+        }
+        #k2-approval .ap-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-approval .ap-bell .ap-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--ap-red);
+        }
+        #k2-approval .ap-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-approval .ap-user .ap-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--ap-primary-soft);
+          color: var(--ap-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-approval .ap-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-approval .ap-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--ap-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 面包屑 / §9 稿面设施） */
+        #k2-approval .ap-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-approval .ap-crumbpath {
+          font-size: 12px;
+          color: var(--ap-muted);
+        }
+        #k2-approval .ap-crumbpath b {
+          color: var(--ap-text);
+          font-weight: 500;
+        }
+        #k2-approval .ap-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--ap-muted);
+          background: var(--ap-surface2);
+          border: 1px solid var(--ap-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-approval .ap-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--ap-border);
+          border-radius: 6px;
+          background: var(--ap-surface);
+          color: var(--ap-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-approval .ap-theme:hover {
+          background: var(--ap-surface2);
+          color: var(--ap-text);
+        }
+        #k2-approval .ap-theme .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 页面变体页签（稿面 tab 面板体系，§9） */
+        #k2-approval .ap-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--ap-surface);
+          border-bottom: 1px solid var(--ap-border);
+        }
+        #k2-approval .ap-viewtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px 6px;
+          border: none;
+          background: transparent;
+          color: var(--ap-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        #k2-approval .ap-viewtab .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-approval .ap-viewtab:hover {
+          color: var(--ap-text);
+        }
+        #k2-approval .ap-viewtab.is-active {
+          color: var(--ap-primary);
+          border-bottom-color: var(--ap-primary);
+          font-weight: 500;
+        }
+
+        /* 共享组件基线（§7） */
+        #k2-approval .ap-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          min-height: 32px;
+          padding: 5px 14px;
+          border-radius: 6px;
+          border: 1px solid var(--ap-border2);
+          background: var(--ap-surface);
+          color: var(--ap-text);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-approval .ap-btn:hover {
+          background: var(--ap-surface2);
+        }
+        #k2-approval .ap-btn--sm {
+          min-height: 28px;
+          padding: 3px 10px;
+          font-size: 12px;
+        }
+        #k2-approval .ap-btn--primary {
+          background: var(--ap-primary);
+          border-color: var(--ap-primary);
+          color: var(--ap-primary-fg);
+        }
+        #k2-approval .ap-btn--primary:hover {
+          background: var(--ap-primary-deep);
+          border-color: var(--ap-primary-deep);
+        }
+        #k2-approval .ap-btn--danger {
+          background: var(--ap-red);
+          border-color: var(--ap-red);
+          color: var(--ap-primary-fg);
+        }
+        #k2-approval .ap-btn--danger:hover {
+          filter: brightness(0.92);
+        }
+        #k2-approval .ap-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 12px;
+          border: 1px solid var(--ap-border);
+          background: var(--ap-surface2);
+          color: var(--ap-muted);
+          white-space: nowrap;
+        }
+        #k2-approval .ap-chip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-approval .ap-chip--green {
+          background: var(--ap-green-soft);
+          border-color: color-mix(in srgb, var(--ap-green) 30%, transparent);
+          color: var(--ap-green);
+        }
+        #k2-approval .ap-chip--red {
+          background: var(--ap-red-soft);
+          border-color: color-mix(in srgb, var(--ap-red) 30%, transparent);
+          color: var(--ap-red);
+        }
+        #k2-approval .ap-chip--amber {
+          background: var(--ap-amber-soft);
+          border-color: color-mix(in srgb, var(--ap-amber) 30%, transparent);
+          color: var(--ap-amber);
+        }
+        #k2-approval .ap-chip--violet {
+          background: var(--ap-violet-soft);
+          border-color: color-mix(in srgb, var(--ap-violet) 30%, transparent);
+          color: var(--ap-violet);
+        }
+        #k2-approval .ap-chip--blue {
+          background: var(--ap-primary-soft);
+          border-color: color-mix(in srgb, var(--ap-primary) 30%, transparent);
+          color: var(--ap-primary);
+        }
+        /* mono 键名胶囊族（§7：mono 12px · 1px 6px · 圆角 4 · 派生描边，业务号 muted） */
+        #k2-approval .ap-chip.ap-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          padding: 1px 6px;
+          border-radius: 4px;
+          background: transparent;
+          border-color: color-mix(in srgb, var(--ap-muted) 30%, transparent);
+          color: var(--ap-muted);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-approval .ap-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-approval .ap-panel {
+          padding: 16px 24px 8px;
+        }
+        #k2-approval .ap-block {
+          background: var(--ap-surface);
+          border: 1px solid var(--ap-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--ap-shadow-card);
+        }
+        #k2-approval .ap-block h3 {
+          margin: 0 0 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--ap-border);
+          font-size: 14px;
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+        }
+        #k2-approval .ap-block h3 .lucide {
+          color: var(--ap-primary);
+        }
+        #k2-approval .ap-block__sub {
+          font-size: 12px;
+          color: var(--ap-muted);
+          margin: -4px 0 10px;
+        }
+        #k2-approval .ap-note {
+          font-size: 12px;
+          color: var(--ap-muted);
+          background: var(--ap-surface2);
+          border-radius: 6px;
+          padding: 6px 8px;
+        }
+        #k2-approval .ap-stack {
+          display: grid;
+          gap: 12px;
+        }
+        #k2-approval .ap-duo {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-approval .ap-duo--wide {
+          grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        }
+
+        /* ① 待办列表（P1 · L2a 左栏 260 可折叠 §5-4） */
+        #k2-approval .ap-filter {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          flex-wrap: wrap;
+          margin-bottom: 12px;
+        }
+        #k2-approval .ap-railexpand {
+          display: none;
+        }
+        #k2-approval .ap-split {
+          display: grid;
+          grid-template-columns: 260px minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-approval .ap-split.is-collapsed {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        #k2-approval .ap-split.is-collapsed .ap-rail {
+          display: none;
+        }
+        #k2-approval .ap-split.is-collapsed .ap-railexpand {
+          display: inline-flex;
+        }
+        #k2-approval .ap-rail {
+          background: var(--ap-surface);
+          border: 1px solid var(--ap-border);
+          border-radius: 10px;
+          padding: 10px;
+          box-shadow: var(--ap-shadow-card);
+        }
+        #k2-approval .ap-rail h3 {
+          margin: 0 0 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--ap-border);
+          font-size: 14px;
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+        }
+        #k2-approval .ap-rail h3 .lucide {
+          color: var(--ap-primary);
+        }
+        #k2-approval .ap-railcollapse {
+          margin-left: auto;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 22px;
+          height: 22px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--ap-muted);
+          cursor: pointer;
+        }
+        #k2-approval .ap-railcollapse:hover {
+          background: var(--ap-surface2);
+          color: var(--ap-text);
+        }
+        #k2-approval .ap-railcollapse .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-approval .ap-list-item {
+          padding: 8px 10px;
+          border: 1px solid var(--ap-border);
+          border-radius: 6px;
+          margin-bottom: 6px;
+          cursor: pointer;
+        }
+        #k2-approval .ap-list-item:hover {
+          background: var(--ap-surface2);
+        }
+        #k2-approval .ap-list-item.is-active {
+          border-color: var(--ap-primary);
+          box-shadow: 0 0 0 3px var(--ap-primary-soft);
+        }
+        #k2-approval .ap-list-item strong {
+          display: block;
+          font-size: 12.5px;
+          font-weight: 500;
+        }
+        #k2-approval .ap-list-item .ap-meta {
+          display: flex;
+          gap: 5px;
+          flex-wrap: wrap;
+          margin-top: 4px;
+        }
+        #k2-approval .ap-load {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-approval .ap-load th {
+          text-align: left;
+          font-weight: 400;
+          color: var(--ap-muted);
+          font-size: 12px;
+          padding: 6px 8px;
+          background: var(--ap-surface2);
+          border-top: 1px solid var(--ap-border);
+          border-bottom: 1px solid var(--ap-border);
+        }
+        #k2-approval .ap-load td {
+          padding: 8px;
+          border-bottom: 1px solid var(--ap-border);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-approval .ap-load tbody tr:hover td {
+          background: var(--ap-surface2);
+        }
+        #k2-approval .ap-load tr:last-child td {
+          border-bottom: none;
+        }
+        #k2-approval .ap-kv {
+          display: flex;
+          gap: 14px;
+          flex-wrap: wrap;
+          font-size: 12.5px;
+          color: var(--ap-muted);
+        }
+        #k2-approval .ap-kv b {
+          color: var(--ap-text);
+          font-weight: 500;
+        }
+        #k2-approval .ap-alert {
+          display: flex;
+          gap: 8px;
+          align-items: flex-start;
+          background: var(--ap-amber-soft);
+          border: 1px solid color-mix(in srgb, var(--ap-amber) 30%, transparent);
+          border-radius: 6px;
+          padding: 9px 12px;
+          font-size: 12px;
+        }
+        #k2-approval .ap-alert .lucide {
+          color: var(--ap-amber);
+          margin-top: 2px;
+        }
+
+        /* 状态机条（§6：待办 primary · 完成 success · 取消 muted） */
+        #k2-approval .ap-flow {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          flex-wrap: wrap;
+        }
+        #k2-approval .ap-state {
+          display: grid;
+          gap: 0;
+          padding: 4px 10px;
+          border-radius: 6px;
+          border: 1px solid var(--ap-border);
+          background: var(--ap-surface2);
+          text-align: center;
+        }
+        #k2-approval .ap-state em {
+          font-style: normal;
+          font-size: 12.5px;
+        }
+        #k2-approval .ap-state span {
+          font-size: 12px;
+          color: var(--ap-muted);
+          letter-spacing: 0.02em;
+        }
+        #k2-approval .ap-state.is-current {
+          background: var(--ap-primary);
+          border-color: var(--ap-primary);
+          color: var(--ap-primary-fg);
+          box-shadow: 0 0 0 3px var(--ap-primary-soft);
+        }
+        #k2-approval .ap-state.is-current span {
+          color: color-mix(in srgb, var(--ap-primary-fg) 75%, transparent);
+        }
+        #k2-approval .ap-state.is-done {
+          border-color: var(--ap-green);
+          color: var(--ap-green);
+        }
+        #k2-approval .ap-state.is-cancel {
+          border-style: dashed;
+          color: var(--ap-muted);
+        }
+        #k2-approval .ap-flow .ap-harrow {
+          color: var(--ap-muted);
+          display: inline-flex;
+        }
+        #k2-approval .ap-flow .ap-branch {
+          font-size: 12px;
+          color: var(--ap-muted);
+        }
+
+        /* ② 节点表单视图（M05 × R13 块绑定单粒度） */
+        #k2-approval .ap-grid2 {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 12px;
+        }
+        #k2-approval .ap-fitem {
+          display: grid;
+          gap: 4px;
+        }
+        #k2-approval .ap-fitem--full {
+          grid-column: 1 / -1;
+        }
+        #k2-approval .ap-flabel {
+          font-size: 12px;
+          display: flex;
+          gap: 6px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+        #k2-approval .ap-fgroup {
+          grid-column: 1 / -1;
+          font-size: 12px;
+          color: var(--ap-muted);
+          display: flex;
+          gap: 6px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+        #k2-approval .ap-fctl {
+          min-height: 32px;
+          border: 1px solid var(--ap-border);
+          border-radius: 6px;
+          background: var(--ap-field);
+          display: flex;
+          align-items: center;
+          padding: 4px 10px;
+          font-size: 12.5px;
+          gap: 6px;
+        }
+        #k2-approval .ap-fctl--area {
+          min-height: 54px;
+          align-items: flex-start;
+          padding-top: 6px;
+        }
+        #k2-approval .ap-fctl.is-ro {
+          color: var(--ap-muted);
+        }
+        #k2-approval .ap-fctl.is-mask {
+          letter-spacing: 0.08em;
+        }
+
+        /* ③ 时间线 */
+        #k2-approval .ap-tl {
+          display: grid;
+          gap: 0;
+          margin-top: 4px;
+        }
+        #k2-approval .ap-tl__item {
+          display: flex;
+          gap: 10px;
+          position: relative;
+          padding-bottom: 14px;
+        }
+        #k2-approval .ap-tl__item::before {
+          content: "";
+          position: absolute;
+          left: 9px;
+          top: 20px;
+          bottom: 0;
+          width: 2px;
+          background: var(--ap-border);
+        }
+        #k2-approval .ap-tl__item:last-child::before {
+          display: none;
+        }
+        #k2-approval .ap-tl__dot {
+          flex: none;
+          width: 20px;
+          height: 20px;
+          border-radius: 50%;
+          background: var(--ap-surface2);
+          border: 2px solid var(--ap-border2);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        #k2-approval .ap-tl__dot.is-green {
+          border-color: var(--ap-green);
+          color: var(--ap-green);
+        }
+        #k2-approval .ap-tl__dot.is-blue {
+          border-color: var(--ap-primary);
+          color: var(--ap-primary);
+        }
+        #k2-approval .ap-tl__dot.is-red {
+          border-color: var(--ap-red);
+          color: var(--ap-red);
+        }
+        #k2-approval .ap-tl__body {
+          flex: 1;
+          min-width: 0;
+        }
+        #k2-approval .ap-tl__head {
+          display: flex;
+          gap: 8px;
+          align-items: baseline;
+          flex-wrap: wrap;
+        }
+        #k2-approval .ap-tl__time {
+          margin-left: auto;
+          font-size: 12px;
+          color: var(--ap-muted);
+          font-variant-numeric: tabular-nums;
+        }
+
+        /* ③ 流程进度卡 */
+        #k2-approval .ap-prog {
+          display: flex;
+          gap: 0;
+          align-items: flex-end;
+          height: 56px;
+          margin: 6px 0;
+        }
+        #k2-approval .ap-prog__bar {
+          flex: 1;
+          border-radius: 6px;
+          background: var(--ap-primary-soft);
+          border: 1px solid var(--ap-border);
+          border-bottom: none;
+          margin: 0 2px;
+          position: relative;
+        }
+        #k2-approval .ap-prog__bar.is-done {
+          background: var(--ap-green-soft);
+          border-color: var(--ap-green);
+        }
+        #k2-approval .ap-prog__bar.is-cur {
+          background: var(--ap-primary-soft);
+          border-color: var(--ap-primary);
+        }
+        #k2-approval .ap-prog__bar em {
+          position: absolute;
+          bottom: -20px;
+          left: 0;
+          right: 0;
+          text-align: center;
+          font-style: normal;
+          font-size: 12px;
+          color: var(--ap-muted);
+          white-space: nowrap;
+        }
+
+        /* 底部状态栏（稿面注记 · 11px 豁免档 §9） */
+        #k2-approval .ap-status {
+          display: flex;
+          gap: 14px;
+          align-items: center;
+          flex-wrap: wrap;
+          padding: 8px 24px;
+          background: var(--ap-surface);
+          border-top: 1px solid var(--ap-border);
+          font-size: 11px;
+          color: var(--ap-muted);
+          margin-top: 10px;
+        }
+        #k2-approval .ap-status .ap-sep {
+          flex: 1;
+        }
+        #k2-approval .ap-status .lucide {
+          width: 11px;
+          height: 11px;
+          vertical-align: -1px;
+        }
+
+        /* 响应式两档（§10） */
+        #k2-approval .ap-deskonly {
+          display: none;
+        }
+        @media (max-width: 1279px) {
+          #k2-approval .ap-split:not(.is-expanded) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          #k2-approval .ap-split:not(.is-expanded) .ap-rail {
+            display: none;
+          }
+          #k2-approval .ap-split:not(.is-expanded) .ap-railexpand {
+            display: inline-flex;
+          }
+        }
+        @media (max-width: 1023px) {
+          #k2-approval .ap-deskonly {
+            display: flex;
+            position: absolute;
+            inset: 0;
+            z-index: 99;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--ap-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-approval .ap-deskonly .lucide {
+            width: 20px;
+            height: 20px;
+            color: var(--ap-muted);
+          }
+          #k2-approval .ap-duo,
+          #k2-approval .ap-duo--wide,
+          #k2-approval .ap-grid2 {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+      </style>
+
+      <header class="ap-top">
+        <div class="ap-brand">
+          <span class="ap-logo"><i data-lucide="workflow"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="ap-nav" aria-label="全局导航">
+          <button
+            type="button"
+            class="ap-nav__part is-current"
+            data-part="exec"
+            aria-expanded="false"
+          >
+            <i data-lucide="play"></i>执行
+          </button>
+          <button type="button" class="ap-nav__part" data-part="design" aria-expanded="false">
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button type="button" class="ap-nav__part" data-part="admin" aria-expanded="false">
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="ap-navdrop" id="ap-navdrop" hidden>
+            <div data-navgroup="exec">
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design" hidden>
+              <h4>设计</h4>
+              <button type="button"><i data-lucide="layout-template"></i>表单设计器（C6）</button>
+              <button type="button" disabled>
+                <i data-lucide="git-fork"></i>流程设计器 · 二期
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled><i data-lucide="database"></i>字典与工单类型</button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员</button>
+            </div>
+          </div>
+        </nav>
+        <span class="ap-flex"></span>
+        <button type="button" class="ap-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="ap-dot"></span>
+        </button>
+        <div class="ap-user">
+          <span class="ap-ava">王</span>
+          <div>
+            <strong>王海</strong>
+            <span>配电运检中心</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="ap-crumbar">
+        <span class="ap-crumbpath" id="ap-crumbpath">执行 / <b>待办（切片 D 审批）</b></span>
+        <span class="ap-proto" id="ap-protochip">P1 列表 · L2a 左栏 260</span>
+        <span class="ap-flex"></span>
+        <button type="button" class="ap-theme" id="ap-theme">
+          <i data-lucide="sun-moon"></i><span id="ap-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <nav class="ap-tabsbar" role="tablist" aria-label="审批任务处理页面">
+        <button
+          type="button"
+          class="ap-viewtab is-active"
+          data-role="todo"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="inbox"></i>待办列表
+        </button>
+        <button
+          type="button"
+          class="ap-viewtab"
+          data-role="handle"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="pen-line"></i>任务处理
+        </button>
+        <button
+          type="button"
+          class="ap-viewtab"
+          data-role="progress"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="route"></i>审批进度 · 申请人
+        </button>
+        <button type="button" class="ap-viewtab" data-role="gov" role="tab" aria-selected="false">
+          <i data-lucide="shield-half"></i>治理与回传
+        </button>
+      </nav>
+
+      <!-- ① 审批人 · 待办列表（P1 · L2a 左栏 260 可折叠） -->
+      <div
+        class="ap-panel"
+        data-panel="todo"
+        data-crumb="执行 / 待办（切片 D 审批）"
+        data-proto="P1 列表 · L2a 左栏 260"
+      >
+        <div class="ap-filter">
+          <span class="ap-chip ap-mono"
+            >GET /flow/tasks/todo · tab = CANDIDATE | CLAIMED | ALL</span
+          >
+          <span class="ap-chip">sort = DEFAULT | LONGEST_STAY | DEADLINE</span>
+          <span class="ap-chip">defKeys / keyword 筛选 · 分页</span>
+        </div>
+        <div class="ap-split" data-split>
+          <aside class="ap-rail">
+            <h3>
+              <i data-lucide="inbox"></i>待办（6）
+              <button type="button" class="ap-railcollapse" aria-label="收起待办列表">
+                <i data-lucide="panel-left-close"></i>
+              </button>
+            </h3>
+            <div class="ap-list-item is-active">
+              <strong>110kV 城东线绝缘子破损 · 部门审核</strong>
+              <div class="ap-meta">
+                <span class="ap-mono ap-muted">XJ01-…-000123</span
+                ><span class="ap-chip ap-chip--blue">已签收</span
+                ><span class="ap-chip">审批节点</span>
+              </div>
+            </div>
+            <div class="ap-list-item">
+              <strong>台区计量箱更换 · 主任审批</strong>
+              <div class="ap-meta">
+                <span class="ap-mono ap-muted">GJ01-…-009918</span
+                ><span class="ap-chip ap-chip--amber">候选池（3 人可见）</span
+                ><span class="ap-chip ap-chip--red">滞留 2d</span>
+              </div>
+            </div>
+            <div class="ap-list-item">
+              <strong>环网柜局放异常 · 会签</strong>
+              <div class="ap-meta">
+                <span class="ap-mono ap-muted">XJ01-…-000127</span
+                ><span class="ap-chip">会签 M_OF_N 2/3</span>
+              </div>
+            </div>
+            <div class="ap-list-item">
+              <strong>带电显示器异常 · 部门审核</strong>
+              <div class="ap-meta">
+                <span class="ap-mono ap-muted">XJ01-…-000131</span
+                ><span class="ap-chip ap-chip--amber">候选</span
+                ><span class="ap-chip ap-chip--amber">截止最近</span>
+              </div>
+            </div>
+            <div class="ap-note" style="margin-top: 8px">
+              待办谓词 = assignee ∪ candidates GIN ∪ candidate_groups GIN × 活动 ACTIVE；join
+              工单主表富化（标题 / 部门 / 类型 / 时限——WorkorderQueryPort 单通道）。
+            </div>
+          </aside>
+          <div class="ap-stack">
+            <button type="button" class="ap-btn ap-btn--sm ap-railexpand">
+              <i data-lucide="panel-left-open"></i>展开待办列表
+            </button>
+            <div class="ap-block">
+              <h3><i data-lucide="signpost"></i>任务状态封闭（kx_flow_task）</h3>
+              <div class="ap-flow">
+                <span class="ap-state is-current"
+                  ><em>CREATED</em><span>待签收 · 候选共享</span></span
+                ><span class="ap-harrow"><i data-lucide="chevron-right"></i></span>
+                <span class="ap-state"><em>CLAIMED</em><span>已签收 · 独占</span></span
+                ><span class="ap-harrow"><i data-lucide="chevron-right"></i></span>
+                <span class="ap-state is-done"
+                  ><em>COMPLETED</em><span>vote / 意见 / 完成时刻</span></span
+                ><span class="ap-branch">┈ 取消族：</span>
+                <span class="ap-state is-cancel"><em>CANCELLED_*</em><span>按原因分码</span></span>
+              </div>
+              <div class="ap-note" style="margin-top: 8px">
+                取消原因投影（可比序列）：CANCELLED_BY_REJECT_SCOPE（并行打回兄弟分支）/
+                CANCELLED_BY_SHORT_CIRCUIT（会签短路）等；已办 = 历史任务 + 转办前后记录。
+              </div>
+            </div>
+            <div class="ap-block">
+              <h3><i data-lucide="hand"></i>签收 claim · POST /flow/tasks/{taskId}/claim</h3>
+              <div class="ap-kv" style="margin-bottom: 8px">
+                <span class="ap-kv">前置 <b>候选集含我 ∧ 未签收</b></span>
+                <span class="ap-kv">载体 <b>CAS 条件 UPDATE（候选竞态影响行数判定）</b></span>
+                <span class="ap-kv">后置 <b>候选清空 · 独占办理</b></span>
+              </div>
+              <div class="ap-alert">
+                <i data-lucide="users"></i>
+                <div>
+                  <strong>候选竞态双签收</strong>：两人同时签收同一候选任务——条件 UPDATE
+                  影响行数判定，至多一人成功、候选清空，后到
+                  <span class="ap-mono">40965 TASK_ALREADY_CLAIMED</span>。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ② 审批人 · 任务处理（P2 · L3 7:5） -->
+      <div
+        class="ap-panel"
+        data-panel="handle"
+        data-crumb="执行 / 审批任务处理"
+        data-proto="P2 详情 · L3 7:5"
+        hidden
+      >
+        <div class="ap-duo ap-duo--wide">
+          <div class="ap-stack">
+            <div class="ap-block">
+              <h3><i data-lucide="eye"></i>节点表单视图（块绑定 × 两态 · M05 × R13）</h3>
+              <div class="ap-block__sub">
+                绑定 = 块集合 × {展示, 编辑} 两态（R13 单粒度——节点只对块说话，displayFields /
+                editableFields 退役）；本节点 = hazard-info 展示 + measure / approval
+                编辑，editablePaths 由块展开生成；掩码 =
+                字段属性跟字段走不跟块走、行操作挂子表块级；任务创建时供给的 seed
+                数据并入展示段（R12-c：TaskFormHook.onTaskCreated →
+                kx_flow_task.seed_json）；视图解析经 FlowViewResolutionApi（E8 槽位，二开 Plugin
+                整体替换 R12-a——输入面已换轨块集合）。
+              </div>
+              <div class="ap-grid2">
+                <div class="ap-fgroup">
+                  <span class="ap-mono">blk:hazard-info</span>
+                  <span class="ap-chip">块态 = 展示（本节点只读）</span>
+                </div>
+                <div class="ap-fitem">
+                  <span class="ap-flabel">设备编号</span>
+                  <div class="ap-fctl is-ro">BX-0231（110kV 城东线）</div>
+                </div>
+                <div class="ap-fitem">
+                  <span class="ap-flabel">隐患等级</span>
+                  <div class="ap-fctl is-ro">重大</div>
+                </div>
+                <div class="ap-fitem ap-fitem--full">
+                  <span class="ap-flabel"
+                    >联系电话
+                    <span class="ap-chip ap-chip--violet"
+                      >掩码 mask:phone（跟字段不跟块）</span
+                    ></span
+                  >
+                  <div class="ap-fctl is-mask is-ro">138****5678</div>
+                </div>
+                <div class="ap-fgroup">
+                  <span class="ap-mono">blk:measure</span>
+                  <span class="ap-chip ap-chip--blue">块态 = 编辑 · 本节点可改</span>
+                </div>
+                <div class="ap-fitem ap-fitem--full">
+                  <span class="ap-flabel">应急措施</span>
+                  <div class="ap-fctl">已申请停电检修票，现场拉警戒线。</div>
+                </div>
+                <div class="ap-fgroup">
+                  <span class="ap-mono">blk:approval</span>
+                  <span class="ap-chip ap-chip--blue">块态 = 编辑</span>
+                  <span class="ap-chip">意见配置：驳回必填（8.2 强制项）</span>
+                </div>
+                <div class="ap-fitem ap-fitem--full">
+                  <span class="ap-flabel">审批意见</span>
+                  <div class="ap-fctl ap-fctl--area">
+                    同意更换 A 相第 3 片绝缘子，按应急措施执行。
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="ap-block">
+              <h3>
+                <i data-lucide="pen-line"></i>办理提交 complete · POST /flow/tasks/{taskId}/complete
+              </h3>
+              <div class="ap-block__sub">
+                body = {vote: APPROVE | REJECT, comment, rejectTarget?,
+                表单提交集}；表单提交集触发写接管（任务完成时点驱动表单数据更新，同事务）。
+              </div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+                <button type="button" class="ap-btn ap-btn--primary">
+                  <i data-lucide="check"></i>通过 APPROVE
+                </button>
+                <button type="button" class="ap-btn ap-btn--danger">
+                  <i data-lucide="undo-2"></i>驳回 REJECT（意见必填 422）
+                </button>
+                <button type="button" class="ap-btn">
+                  <i data-lucide="corner-up-right"></i>转办 transfer
+                </button>
+                <button type="button" class="ap-btn">
+                  <i data-lucide="user-plus"></i>加签 add-sign
+                </button>
+                <button type="button" class="ap-btn">
+                  <i data-lucide="user-cog"></i>委托 delegate（T1 完整面）
+                </button>
+              </div>
+              <div class="ap-note" style="margin-top: 8px">
+                complete 必携 Idempotency-Key（缺失 42202）· 同键重放返回首结果不重复推进 ·
+                任务已完再提交 40966 · 守卫拒绝 40950（DenyReason 四类：STATE_NOT_ALLOWED /
+                NODE_SWITCH_OFF / IDENTITY_MISMATCH / PRECONDITION_FAILED）·
+                实例挂起期任务级写操作全拒 40960。
+              </div>
+            </div>
+          </div>
+          <div class="ap-stack">
+            <div class="ap-block">
+              <h3><i data-lucide="git-fork"></i>会签收敛封闭（多实例投票）</h3>
+              <table class="ap-load">
+                <thead>
+                  <tr>
+                    <th>策略</th>
+                    <th>收敛语义</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="ap-mono">ALL</td>
+                    <td>任一拒即短路（余下任务 CANCELLED_BY_SHORT_CIRCUIT）</td>
+                  </tr>
+                  <tr>
+                    <td class="ap-mono">ANY</td>
+                    <td>首过即过</td>
+                  </tr>
+                  <tr>
+                    <td class="ap-mono">M_OF_N</td>
+                    <td>票数双收敛（同意 / 拒绝任一达阈）</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="ap-note" style="margin-top: 6px">
+                基数 = 节点办理人规则解析人数（不开放手工人数字面量——分派域 TaskAssignmentPort
+                解析）；并发双决策重载后幂等拒绝；收敛即推进，下一节点待办同事务产出。
+              </div>
+            </div>
+            <div class="ap-block">
+              <h3><i data-lucide="undo-2"></i>打回（域级打断）与加签</h3>
+              <div class="ap-note" style="margin-top: 6px">
+                打回目标 = rejectToNodes 白名单 ∩ 已经过节点集（越界 40967）；REJECT +
+                rejectMode=JUMP = 打回命令、TERMINATE = 强终变体；并行分支打回：兄弟任务 / 会签余下
+                / 挂起定时器一并取消，目标节点同事务重建，转移日志含被取消清单。加签 type = FRONT ·
+                BACK × mode = SERIAL · PARALLEL · ORSIGN（后加签聚合 =
+                主任务暂不完成，聚合完成系统自动 complete 同事务）。
+              </div>
+            </div>
+            <div class="ap-block">
+              <h3><i data-lucide="corner-up-right"></i>转办 transfer（可收回）</h3>
+              <div class="ap-note" style="margin-top: 6px">
+                新处理人有效性守卫 + 旧候选收口；收回转派 =
+                原处理人回溯（决策行回查失败拒绝不置空）；转办后可见性随流程配置
+                transferredHandlerVisibility（两值，随落码定稿）。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ③ 申请人 · 审批进度（P2 · L3 7:5） -->
+      <div
+        class="ap-panel"
+        data-panel="progress"
+        data-crumb="执行 / 审批进度（申请人）"
+        data-proto="P2 详情 · L3 7:5"
+        hidden
+      >
+        <div class="ap-duo ap-duo--wide">
+          <div class="ap-stack">
+            <div class="ap-block">
+              <h3><i data-lucide="route"></i>流程进度卡 · GET /flow/instances/{businessKey}</h3>
+              <div class="ap-block__sub">
+                InstanceState + di（供流程进度卡——工单工作台读面 §2-4 flow
+                段）；审批实例自动随建单启动（WorkOrderApprovalPort.start）。
+              </div>
+              <div class="ap-prog">
+                <div class="ap-prog__bar is-done" style="height: 34%"><em>提交</em></div>
+                <div class="ap-prog__bar is-done" style="height: 52%"><em>部门审核</em></div>
+                <div class="ap-prog__bar is-cur" style="height: 72%">
+                  <em>主任审批（进行中）</em>
+                </div>
+                <div class="ap-prog__bar" style="height: 100%"><em>归档</em></div>
+              </div>
+              <div style="height: 18px"></div>
+              <div class="ap-note">
+                审批挂起 / 超时 / 加减签只影响工单 PENDING_APPROVAL 的停留，不改工单其它状态；同一张
+                kx_work_order 不因挂了审批就变成流程实例（§2.13）。
+              </div>
+            </div>
+            <div class="ap-block">
+              <h3>
+                <i data-lucide="list-ordered"></i>单据时间线 · GET
+                /flow/instances/{businessKey}/timeline
+              </h3>
+              <div class="ap-tl" style="margin-top: 8px">
+                <div class="ap-tl__item">
+                  <span class="ap-tl__dot is-green"><i data-lucide="plus"></i></span>
+                  <div class="ap-tl__body">
+                    <div class="ap-tl__head">
+                      <strong style="font-size: 12.5px">实例启动 · START</strong
+                      ><span class="ap-chip">审批随建单自动启动</span
+                      ><span class="ap-tl__time">09:12:03</span>
+                    </div>
+                    <div class="ap-mono ap-muted">
+                      kx_work_order → PENDING_APPROVAL · 幂等重放返回首结果
+                    </div>
+                  </div>
+                </div>
+                <div class="ap-tl__item">
+                  <span class="ap-tl__dot is-green"><i data-lucide="check"></i></span>
+                  <div class="ap-tl__body">
+                    <div class="ap-tl__head">
+                      <strong style="font-size: 12.5px">部门审核 · 已通过</strong
+                      ><span class="ap-chip">陈晨 · 10:02</span
+                      ><span class="ap-tl__time">10:03:41</span>
+                    </div>
+                    <div class="ap-mono ap-muted">
+                      task COMPLETED vote=APPROVE · 转移日志 append-only（谁 / 何时 / 为何）
+                    </div>
+                  </div>
+                </div>
+                <div class="ap-tl__item">
+                  <span class="ap-tl__dot is-blue"><i data-lucide="loader"></i></span>
+                  <div class="ap-tl__body">
+                    <div class="ap-tl__head">
+                      <strong style="font-size: 12.5px">主任审批 · 进行中</strong
+                      ><span class="ap-chip ap-chip--amber">已催办 1 次</span
+                      ><span class="ap-tl__time">当前活动</span>
+                    </div>
+                    <div class="ap-mono ap-muted">
+                      活动 / 任务 / 审批 / 运维四联查 · 转移日志为业务权威
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="ap-stack">
+            <div class="ap-block">
+              <h3><i data-lucide="user"></i>申请人操作</h3>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px">
+                <button type="button" class="ap-btn">
+                  <i data-lucide="bell-ring"></i>催办 urge
+                </button>
+                <button type="button" class="ap-btn ap-btn--danger">
+                  <i data-lucide="corner-down-left"></i>撤回 recall（发起人守卫）
+                </button>
+              </div>
+              <div class="ap-note" style="margin-top: 4px">
+                撤回：实例终止（flow.instance.recalled）→ 工单取消（close_reason =
+                WITHDRAWN）；<b>撤回不可逆（终态守卫）</b>；「撤回再走」=
+                发新单据——一单一实例终身制，同 businessKey 再发起 40961（uk_flow_business_key
+                唯一约束守卫）。
+              </div>
+            </div>
+            <div class="ap-block">
+              <h3><i data-lucide="clock"></i>时限联动（SLA 域）</h3>
+              <div class="ap-note" style="margin-top: 6px">
+                审批挂起联动 SLA 暂停（双钟分工 §2.5.2③）；审批通过才 arm 工单首响钟（R11
+                onApproved）；审批拒绝终态 → SLA 停钟；审批办理不计入工单办理面绩效（任务面分流
+                R11）。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ④ 管理员 / 系统 · 治理与回传（P1 · L3 7:5） -->
+      <div
+        class="ap-panel"
+        data-panel="gov"
+        data-crumb="执行 / 审批治理与回传"
+        data-proto="P1 列表 · L3 7:5"
+        hidden
+      >
+        <div class="ap-duo ap-duo--wide">
+          <div class="ap-stack">
+            <div class="ap-block">
+              <h3>
+                <i data-lucide="shield-half"></i>实例运维操作族 · POST
+                /flow/instances/{businessKey}/operations
+              </h3>
+              <div class="ap-block__sub">
+                op = suspend · resume · recall · terminate · skip · urge；人工干预类 reason 必填 +
+                转移日志留痕（审计三问：谁 / 何时 / 为何 + 影响清单）；身份守卫按操作分域（管理员 /
+                发起人各自可操作集）。
+              </div>
+              <table class="ap-load">
+                <thead>
+                  <tr>
+                    <th>操作</th>
+                    <th>语义</th>
+                    <th>守卫</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="ap-mono">suspend / resume</td>
+                    <td>挂起联动：READY 作业置 SUSPENDED（定时器不丢、挂起期不触发）</td>
+                    <td>管理员 · reason 必填 · 挂起期写操作 40960</td>
+                  </tr>
+                  <tr>
+                    <td class="ap-mono">terminate</td>
+                    <td>强制终止（节点删除无映射 / 业务废弃）</td>
+                    <td>管理员 · reason 必填 · 单据终态经 outbox 回写</td>
+                  </tr>
+                  <tr>
+                    <td class="ap-mono">skip</td>
+                    <td>跳步（target 指定目标节点）</td>
+                    <td>管理员 · reason 必填</td>
+                  </tr>
+                  <tr>
+                    <td class="ap-mono">recall</td>
+                    <td>申请人撤回</td>
+                    <td>发起人守卫 · 不可逆</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="ap-block">
+              <h3><i data-lucide="timer"></i>节点超时动作集（M4③ · SYSTEM 通道）</h3>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px">
+                <span class="ap-chip">REMIND</span
+                ><span class="ap-chip">AUTO_APPROVE（待签收 / 已签收均可）</span
+                ><span class="ap-chip">AUTO_REJECT</span><span class="ap-chip">URGE</span
+                ><span class="ap-chip">ESCALATE</span><span class="ap-chip">TRANSFER</span>
+              </div>
+              <div class="ap-note">
+                审计 actor 记 SYSTEM；超时 vs 人工竞争 =
+                同一串行化点、后到者重载重校验——先到先决，无双重转移、无半取消。
+              </div>
+            </div>
+          </div>
+          <div class="ap-stack">
+            <div class="ap-block">
+              <h3><i data-lucide="cpu"></i>调度器（JVM 轮询 · 秒级）</h3>
+              <div class="ap-flow">
+                <span class="ap-state"><em>READY</em><span>due_at ≤ now</span></span
+                ><span class="ap-harrow"><i data-lucide="chevron-right"></i></span>
+                <span class="ap-state is-current"
+                  ><em>LOCKED</em><span>SKIP LOCKED · 锁心跳续期</span></span
+                ><span class="ap-harrow"><i data-lucide="chevron-right"></i></span>
+                <span class="ap-state is-done"><em>DONE</em><span>命令单事务</span></span
+                ><span class="ap-branch">┈ 退避 2^n 封顶 30min · 超次 DEAD</span>
+              </div>
+              <div class="ap-note" style="margin-top: 8px">
+                崩溃后锁过期回收重派（retry_count 不动）；死信管理面 POST
+                /flow/jobs/{jobId}/replay（重置 READY）/ discard（置 DONE +
+                注记）；轮询跑有界平台线程池，请求面命令在调用方线程（VT 无 pin 风险 JEP 491）。
+              </div>
+            </div>
+            <div class="ap-block">
+              <h3><i data-lucide="repeat"></i>审批终态回传工单（幂等一次迁移）</h3>
+              <div class="ap-flow" style="margin: 8px 0">
+                <span class="ap-state is-current"><em>待审批</em><span>PENDING_APPROVAL</span></span
+                ><span class="ap-harrow"><i data-lucide="chevron-right"></i></span>
+                <span class="ap-state is-done"
+                  ><em>待分派</em><span>APPROVE · wo.approved + SLA 首响 arm</span></span
+                ><span class="ap-branch">/</span>
+                <span class="ap-state is-cancel"
+                  ><em>已取消</em><span>REJECT · close_reason=APPROVAL_REJECTED</span></span
+                >
+              </div>
+              <div class="ap-note">
+                flow.instance.completed 族事件（outbox，携 event_id）→ 工单执行器幂等消费转一次
+                APPROVE / REJECT
+                迁移，事件重放不重复迁移；审批不产生工单侧流程实例——六态扁平状态机归表单域执行器（§2.13
+                红线：并行 / 会签 / 定时改道需求建模为审批流程，工单不扩态）。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="ap-status">
+        <span><i data-lucide="workflow"></i> 自建 BPMN 等价引擎 · 任务面 F5 批 · kx_flow_task</span>
+        <span
+          ><i data-lucide="database"></i>kx_flow_task（审批任务面）·
+          kx_work_order.handler_actor（工单办理面）</span
+        >
+        <span><i data-lucide="lock"></i>签收即独占 · 双签收至多一成功</span>
+        <span><i data-lucide="git-fork"></i>会签 ALL / ANY / M_OF_N 收敛封闭</span>
+        <span><i data-lucide="git-branch"></i>审批与工单分流（R11）· 工单不建流程实例</span>
+        <span
+          ><i data-lucide="file-text"></i> 契约 /flow/tasks* · /flow/instances* 随 F5 进
+          design.yaml（oasdiff 基线随批重钉）</span
+        >
+        <span
+          >错误码提案值：40950 / 40960 / 40961 / 40964 / 40965 / 40966 / 40967 / 40413 / 40414 /
+          42202（落码对照错误码占用表定稿）</span
+        >
+        <span class="ap-sep"></span>
+        <span>全命令幂等 · 状态 + 历史 + 日志 + 事件同事务零半状态</span>
+        <span>任务面分流：两表不互写不共表不双计（R11）</span>
+        <span>X-Actor-Id 最小身份载体</span>
+      </footer>
+
+      <div class="ap-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="ap-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-approval");
+          /* 视角页签（页面变体切换 + 面包屑/原型注记联动） */
+          var vtabs = Array.prototype.slice.call(root.querySelectorAll(".ap-viewtab"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("ap-crumbpath");
+          var protoEl = document.getElementById("ap-protochip");
+          vtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              vtabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              panels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-role");
+              });
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
+              if (cur && crumbEl) {
+                var segs = cur.getAttribute("data-crumb").split(" / ");
+                crumbEl.innerHTML = "";
+                crumbEl.append(segs[0] + " / ");
+                var b = document.createElement("b");
+                b.textContent = segs[1];
+                crumbEl.append(b);
+              }
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+            });
+          });
+          /* 全局导航分区下拉（§3 三分区；点击分区开合、点外部关闭） */
+          var drop = document.getElementById("ap-navdrop");
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".ap-nav__part"));
+          var groups = drop ? drop.querySelectorAll("[data-navgroup]") : [];
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var willOpen = drop.hidden || p.getAttribute("aria-expanded") !== "true";
+              drop.hidden = !willOpen;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", willOpen && x === p ? "true" : "false");
+              });
+              if (willOpen) {
+                Array.prototype.forEach.call(groups, function (g) {
+                  g.hidden = g.getAttribute("data-navgroup") !== p.getAttribute("data-part");
+                });
+              }
+            });
+          });
+          document.addEventListener("click", function () {
+            if (drop) drop.hidden = true;
+            parts.forEach(function (x) {
+              x.setAttribute("aria-expanded", "false");
+            });
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && drop && !drop.hidden) {
+              drop.hidden = true;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", "false");
+              });
+            }
+          });
+          /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
+          var themeBtn = document.getElementById("ap-theme");
+          var themeOrder = ["auto", "light", "dark"];
+          var themeLabel = { auto: "自动", light: "浅色", dark: "深色" };
+          if (themeBtn)
+            themeBtn.addEventListener("click", function () {
+              var cur = document.documentElement.dataset.theme || "auto";
+              var next = themeOrder[(themeOrder.indexOf(cur) + 1) % themeOrder.length];
+              if (next === "auto") delete document.documentElement.dataset.theme;
+              else document.documentElement.dataset.theme = next;
+              var label = document.getElementById("ap-themelabel");
+              if (label) label.textContent = "主题：" + themeLabel[next];
+            });
+          /* 待办列表侧栏折叠（L2 侧栏必可折叠 §5-4） */
+          Array.prototype.forEach.call(root.querySelectorAll("[data-split]"), function (sp) {
+            var collapseBtn = sp.querySelector(".ap-railcollapse");
+            var expandBtn = sp.querySelector(".ap-railexpand");
+            if (collapseBtn)
+              collapseBtn.addEventListener("click", function () {
+                sp.classList.add("is-collapsed");
+                sp.classList.remove("is-expanded");
+              });
+            if (expandBtn)
+              expandBtn.addEventListener("click", function () {
+                sp.classList.remove("is-collapsed");
+                sp.classList.add("is-expanded");
+              });
+          });
+          /* 待办列表项选中（既有） */
+          var items = Array.prototype.slice.call(root.querySelectorAll(".ap-list-item"));
+          items.forEach(function (item) {
+            item.addEventListener("click", function () {
+              items.forEach(function (x) {
+                x.classList.toggle("is-active", x === item);
+              });
+            });
+          });
+        })();
+      </script>
+    </div>
+
+    <script>
+      (function () {
+        function go() {
+          if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+        else go();
+        window.addEventListener("load", go);
+      })();
+    </script>
+  </body>
+</html>

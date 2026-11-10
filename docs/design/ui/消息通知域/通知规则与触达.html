@@ -1,0 +1,1704 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · 通知规则与触达（消息通知域）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-notify" class="nt-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务） */
+        #k2-notify {
+          color-scheme: light dark;
+          --nt-bg: light-dark(#f2f4f8, #13161c);
+          --nt-surface: light-dark(#ffffff, #1d222b);
+          --nt-surface2: light-dark(#f7f8fb, #242a36);
+          --nt-border: light-dark(#e2e6ee, #2e3644);
+          --nt-border2: light-dark(#c9d1e0, #3c4557);
+          --nt-text: light-dark(#1d2434, #e8ecf4);
+          --nt-muted: light-dark(#5f6b80, #98a3b8);
+          --nt-primary: light-dark(#2e6be6, #5f8dff);
+          --nt-primary-fg: #ffffff;
+          --nt-primary-soft: light-dark(#e9f0fe, #223252);
+          --nt-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --nt-green: light-dark(#178a4c, #3ecf8e);
+          --nt-green-soft: light-dark(#e4f6ec, #16342a);
+          --nt-red: light-dark(#c73c3c, #ef6f66);
+          --nt-red-soft: light-dark(#fdecec, #3c2224);
+          --nt-amber: light-dark(#a96a08, #e0a84f);
+          --nt-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --nt-violet: light-dark(#6b4fd8, #a795f0);
+          --nt-violet-soft: light-dark(#efecfd, #2b2745);
+          --nt-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --nt-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --nt-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --nt-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHei", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--nt-text);
+          background: var(--nt-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-notify {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-notify {
+          color-scheme: dark;
+        }
+        #k2-notify * {
+          box-sizing: border-box;
+        }
+        #k2-notify [hidden] {
+          display: none !important;
+        }
+        #k2-notify .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-notify .nt-muted {
+          color: var(--nt-muted);
+        }
+        #k2-notify button:focus-visible,
+        #k2-notify input:focus-visible,
+        #k2-notify summary:focus-visible {
+          outline: 2px solid var(--nt-primary);
+          outline-offset: 2px;
+        }
+        #k2-notify .nt-app {
+          position: relative;
+          border: 1px solid var(--nt-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--nt-bg);
+          box-shadow: var(--nt-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3） */
+        #k2-notify .nt-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--nt-surface);
+          border-bottom: 1px solid var(--nt-border);
+        }
+        #k2-notify .nt-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-notify .nt-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-notify .nt-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--nt-primary);
+          color: var(--nt-primary-fg);
+        }
+        #k2-notify .nt-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-notify .nt-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-notify .nt-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--nt-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-notify .nt-nav__part + .nt-nav__part {
+          border-left: 1px solid var(--nt-border);
+        }
+        #k2-notify .nt-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-notify .nt-nav__part:hover {
+          color: var(--nt-text);
+          background: var(--nt-surface2);
+        }
+        #k2-notify .nt-nav__part.is-current {
+          color: var(--nt-primary);
+          font-weight: 500;
+        }
+        #k2-notify .nt-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--nt-primary);
+        }
+        #k2-notify .nt-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 224px;
+          background: var(--nt-surface);
+          border: 1px solid var(--nt-border);
+          border-radius: 12px;
+          box-shadow: var(--nt-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-notify .nt-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--nt-muted);
+        }
+        #k2-notify .nt-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--nt-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-notify .nt-navdrop button:hover {
+          background: var(--nt-surface2);
+        }
+        #k2-notify .nt-navdrop button[disabled] {
+          color: var(--nt-muted);
+          cursor: default;
+        }
+        #k2-notify .nt-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-notify .nt-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--nt-muted);
+        }
+        #k2-notify .nt-flex {
+          flex: 1;
+        }
+        #k2-notify .nt-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--nt-muted);
+          cursor: pointer;
+        }
+        #k2-notify .nt-bell:hover {
+          background: var(--nt-surface2);
+          color: var(--nt-text);
+        }
+        #k2-notify .nt-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-notify .nt-bell .nt-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--nt-red);
+        }
+        #k2-notify .nt-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-notify .nt-user .nt-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--nt-primary-soft);
+          color: var(--nt-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-notify .nt-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-notify .nt-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--nt-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 面包屑 / §9 稿面设施） */
+        #k2-notify .nt-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-notify .nt-crumbpath {
+          font-size: 12px;
+          color: var(--nt-muted);
+        }
+        #k2-notify .nt-crumbpath b {
+          color: var(--nt-text);
+          font-weight: 500;
+        }
+        #k2-notify .nt-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--nt-muted);
+          background: var(--nt-surface2);
+          border: 1px solid var(--nt-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-notify .nt-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--nt-border);
+          border-radius: 6px;
+          background: var(--nt-surface);
+          color: var(--nt-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-notify .nt-theme:hover {
+          background: var(--nt-surface2);
+          color: var(--nt-text);
+        }
+        #k2-notify .nt-theme .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 页面变体页签（稿面 tab 面板体系，§9） */
+        #k2-notify .nt-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--nt-surface);
+          border-bottom: 1px solid var(--nt-border);
+        }
+        #k2-notify .nt-viewtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px 6px;
+          border: none;
+          background: transparent;
+          color: var(--nt-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        #k2-notify .nt-viewtab .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-notify .nt-viewtab:hover {
+          color: var(--nt-text);
+        }
+        #k2-notify .nt-viewtab.is-active {
+          color: var(--nt-primary);
+          border-bottom-color: var(--nt-primary);
+          font-weight: 500;
+        }
+
+        /* 共享组件基线（§7） */
+        #k2-notify .nt-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          min-height: 32px;
+          padding: 5px 14px;
+          border-radius: 6px;
+          border: 1px solid var(--nt-border2);
+          background: var(--nt-surface);
+          color: var(--nt-text);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-notify .nt-btn:hover {
+          background: var(--nt-surface2);
+        }
+        #k2-notify .nt-btn--sm {
+          min-height: 28px;
+          padding: 3px 10px;
+          font-size: 12px;
+        }
+        #k2-notify .nt-btn--primary {
+          background: var(--nt-primary);
+          border-color: var(--nt-primary);
+          color: var(--nt-primary-fg);
+        }
+        #k2-notify .nt-btn--primary:hover {
+          background: var(--nt-primary-deep);
+          border-color: var(--nt-primary-deep);
+        }
+        #k2-notify .nt-btn--danger {
+          background: var(--nt-red);
+          border-color: var(--nt-red);
+          color: var(--nt-primary-fg);
+        }
+        #k2-notify .nt-btn--danger:hover {
+          filter: brightness(0.92);
+        }
+        #k2-notify .nt-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 12px;
+          border: 1px solid var(--nt-border);
+          background: var(--nt-surface2);
+          color: var(--nt-muted);
+          white-space: nowrap;
+        }
+        #k2-notify .nt-chip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-notify .nt-chip--green {
+          background: var(--nt-green-soft);
+          border-color: color-mix(in srgb, var(--nt-green) 30%, transparent);
+          color: var(--nt-green);
+        }
+        #k2-notify .nt-chip--red {
+          background: var(--nt-red-soft);
+          border-color: color-mix(in srgb, var(--nt-red) 30%, transparent);
+          color: var(--nt-red);
+        }
+        #k2-notify .nt-chip--amber {
+          background: var(--nt-amber-soft);
+          border-color: color-mix(in srgb, var(--nt-amber) 30%, transparent);
+          color: var(--nt-amber);
+        }
+        #k2-notify .nt-chip--violet {
+          background: var(--nt-violet-soft);
+          border-color: color-mix(in srgb, var(--nt-violet) 30%, transparent);
+          color: var(--nt-violet);
+        }
+        #k2-notify .nt-chip--blue {
+          background: var(--nt-primary-soft);
+          border-color: color-mix(in srgb, var(--nt-primary) 30%, transparent);
+          color: var(--nt-primary);
+        }
+        /* 启停两轴之草稿态：muted 虚线描边（§6） */
+        #k2-notify .nt-chip--draft {
+          border-style: dashed;
+        }
+        /* mono 键名胶囊族（§7：mono 12px · 1px 6px · 圆角 4 · 派生描边，键名/业务号 muted） */
+        #k2-notify .nt-chip.nt-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          padding: 1px 6px;
+          border-radius: 4px;
+          background: transparent;
+          border-color: color-mix(in srgb, var(--nt-muted) 30%, transparent);
+          color: var(--nt-muted);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-notify .nt-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-notify .nt-panel {
+          padding: 16px 24px 8px;
+        }
+        #k2-notify .nt-block {
+          background: var(--nt-surface);
+          border: 1px solid var(--nt-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--nt-shadow-card);
+        }
+        #k2-notify .nt-block h3 {
+          margin: 0 0 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--nt-border);
+          font-size: 14px;
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          flex-wrap: wrap;
+        }
+        #k2-notify .nt-block h3 .lucide {
+          color: var(--nt-primary);
+        }
+        #k2-notify .nt-block__sub {
+          font-size: 12px;
+          color: var(--nt-muted);
+          margin: -4px 0 10px;
+        }
+        #k2-notify .nt-note {
+          font-size: 12px;
+          color: var(--nt-muted);
+          background: var(--nt-surface2);
+          border-radius: 6px;
+          padding: 6px 8px;
+        }
+        #k2-notify .nt-kv {
+          display: flex;
+          gap: 8px;
+          align-items: baseline;
+          padding: 4px 0;
+          border-bottom: 1px dashed var(--nt-border);
+          font-size: 12.5px;
+          flex-wrap: wrap;
+        }
+        #k2-notify .nt-kv:last-child {
+          border-bottom: none;
+        }
+        #k2-notify .nt-kv .nt-muted {
+          min-width: 88px;
+          font-size: 12px;
+          flex: none;
+        }
+        #k2-notify .nt-kv b {
+          font-weight: 500;
+        }
+        /* L3 双栏 / L4 三分网格（§5：比例封闭，一律 minmax 包裹） */
+        #k2-notify .nt-duo {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-notify .nt-trio {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 12px;
+          align-items: start;
+        }
+        /* L2b 右栏 340（§5 区间 280–360；原 inline 覆写类化） */
+        #k2-notify .nt-duo--side {
+          grid-template-columns: minmax(0, 1fr) 340px;
+        }
+        #k2-notify .nt-stack {
+          display: grid;
+          gap: 12px;
+        }
+
+        /* 流程段条（§6 映射：SENT success / DEAD danger / 停用草稿弱化） */
+        #k2-notify .nt-flow {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          flex-wrap: wrap;
+        }
+        #k2-notify .nt-state {
+          padding: 4px 10px;
+          border-radius: 6px;
+          border: 1px solid var(--nt-border);
+          background: var(--nt-surface2);
+          text-align: center;
+          display: grid;
+        }
+        #k2-notify .nt-state em {
+          font-style: normal;
+          font-size: 12.5px;
+        }
+        #k2-notify .nt-state span {
+          font-size: 12px;
+          color: var(--nt-muted);
+          letter-spacing: 0.02em;
+        }
+        #k2-notify .nt-state.is-current {
+          background: var(--nt-primary);
+          border-color: var(--nt-primary);
+          color: var(--nt-primary-fg);
+          box-shadow: 0 0 0 3px var(--nt-primary-soft);
+        }
+        #k2-notify .nt-state.is-current span {
+          color: color-mix(in srgb, var(--nt-primary-fg) 75%, transparent);
+        }
+        #k2-notify .nt-state.is-done {
+          border-color: var(--nt-green);
+          color: var(--nt-green);
+        }
+        #k2-notify .nt-state.is-off {
+          border-style: dashed;
+          opacity: 0.7;
+        }
+        #k2-notify .nt-state--danger {
+          border-color: var(--nt-red);
+          color: var(--nt-red);
+        }
+        #k2-notify .nt-flow .nt-harrow {
+          color: var(--nt-muted);
+          display: inline-flex;
+        }
+        #k2-notify .nt-flow .nt-branch {
+          font-size: 12px;
+          color: var(--nt-muted);
+        }
+
+        /* 规则编辑器表单件（§7 控件基线：高 32 · field 底 · 圆角 6） */
+        #k2-notify .nt-fitem {
+          display: grid;
+          gap: 4px;
+          margin-bottom: 8px;
+        }
+        #k2-notify .nt-flabel {
+          font-size: 12px;
+          display: flex;
+          gap: 6px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+        #k2-notify .nt-fctl {
+          min-height: 32px;
+          border: 1px solid var(--nt-border);
+          border-radius: 6px;
+          background: var(--nt-field);
+          display: flex;
+          align-items: center;
+          padding: 4px 10px;
+          font-size: 12.5px;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        #k2-notify .nt-fctl--area {
+          min-height: 54px;
+          align-items: flex-start;
+          padding-top: 6px;
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+        }
+
+        /* 数据表基线（§7） */
+        #k2-notify .nt-load {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-notify .nt-load th {
+          text-align: left;
+          font-weight: 400;
+          color: var(--nt-muted);
+          font-size: 12px;
+          padding: 6px 8px;
+          background: var(--nt-surface2);
+          border-top: 1px solid var(--nt-border);
+          border-bottom: 1px solid var(--nt-border);
+        }
+        #k2-notify .nt-load td {
+          padding: 8px;
+          border-bottom: 1px solid var(--nt-border);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-notify .nt-load tbody tr:hover td {
+          background: var(--nt-surface2);
+        }
+        #k2-notify .nt-load tr:last-child td {
+          border-bottom: none;
+        }
+        #k2-notify .nt-load--dead th:nth-child(5),
+        #k2-notify .nt-load--dead td:nth-child(5) {
+          text-align: right;
+        }
+
+        /* 站内信列表 */
+        #k2-notify .nt-inbox {
+          display: grid;
+          gap: 6px;
+        }
+        #k2-notify .nt-msg {
+          display: flex;
+          gap: 10px;
+          align-items: flex-start;
+          border: 1px solid var(--nt-border);
+          border-radius: 6px;
+          padding: 9px 11px;
+          background: var(--nt-surface);
+          cursor: pointer;
+          flex-wrap: wrap;
+        }
+        #k2-notify .nt-msg:hover {
+          background: var(--nt-surface2);
+        }
+        #k2-notify .nt-msg.is-active {
+          border-color: var(--nt-primary);
+          box-shadow: 0 0 0 3px var(--nt-primary-soft);
+        }
+        #k2-notify .nt-dot {
+          flex: none;
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: var(--nt-primary);
+          margin-top: 7px;
+        }
+        #k2-notify .nt-dot.is-read {
+          background: var(--nt-border2);
+        }
+        #k2-notify .nt-msg strong {
+          font-size: 12.5px;
+          font-weight: 500;
+        }
+        #k2-notify .nt-msg .nt-time {
+          margin-left: auto;
+          font-size: 12px;
+          color: var(--nt-muted);
+          font-variant-numeric: tabular-nums;
+        }
+
+        /* 底部状态栏（稿面注记 · 11px 豁免档 §9） */
+        #k2-notify .nt-status {
+          display: flex;
+          gap: 14px;
+          align-items: center;
+          flex-wrap: wrap;
+          padding: 8px 24px;
+          background: var(--nt-surface);
+          border-top: 1px solid var(--nt-border);
+          font-size: 11px;
+          color: var(--nt-muted);
+          margin-top: 10px;
+        }
+        #k2-notify .nt-status .nt-sep {
+          flex: 1;
+        }
+        #k2-notify .nt-status .lucide {
+          width: 11px;
+          height: 11px;
+          vertical-align: -1px;
+        }
+
+        /* 响应式两档（§10） */
+        #k2-notify .nt-deskonly {
+          display: none;
+        }
+        @media (max-width: 1023px) {
+          #k2-notify .nt-deskonly {
+            display: flex;
+            position: absolute;
+            inset: 0;
+            z-index: 99;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--nt-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-notify .nt-deskonly .lucide {
+            width: 20px;
+            height: 20px;
+            color: var(--nt-muted);
+          }
+          #k2-notify .nt-duo,
+          #k2-notify .nt-duo--side,
+          #k2-notify .nt-trio {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+      </style>
+
+      <header class="nt-top">
+        <div class="nt-brand">
+          <span class="nt-logo"><i data-lucide="workflow"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="nt-nav" aria-label="全局导航">
+          <button type="button" class="nt-nav__part" data-part="exec" aria-expanded="false">
+            <i data-lucide="play"></i>执行
+          </button>
+          <button type="button" class="nt-nav__part" data-part="design" aria-expanded="false">
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button
+            type="button"
+            class="nt-nav__part is-current"
+            data-part="admin"
+            aria-expanded="false"
+          >
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="nt-navdrop" id="nt-navdrop" hidden>
+            <div data-navgroup="exec" hidden>
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design" hidden>
+              <h4>设计</h4>
+              <button type="button"><i data-lucide="layout-template"></i>表单设计器（C6）</button>
+              <button type="button" disabled>
+                <i data-lucide="git-fork"></i>流程设计器 · 二期
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled>
+                <i data-lucide="database"></i>字典与工单类型 · 二期
+              </button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员 · 二期</button>
+            </div>
+          </div>
+        </nav>
+        <span class="nt-flex"></span>
+        <button type="button" class="nt-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="nt-dot"></span>
+        </button>
+        <div class="nt-user">
+          <span class="nt-ava">王</span>
+          <div>
+            <strong>王海</strong>
+            <span>配电运检中心</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="nt-crumbar">
+        <span class="nt-crumbpath" id="nt-crumbpath">管理 / <b>通知规则</b></span>
+        <span class="nt-proto" id="nt-protochip">P1 列表 · L1 + L3 1:1 内嵌</span>
+        <span class="nt-flex"></span>
+        <button type="button" class="nt-theme" id="nt-theme">
+          <i data-lucide="sun-moon"></i><span id="nt-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <nav class="nt-tabsbar" role="tablist" aria-label="功能面">
+        <button
+          type="button"
+          class="nt-viewtab is-active"
+          data-role="rules"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="filter"></i>通知规则
+        </button>
+        <button
+          type="button"
+          class="nt-viewtab"
+          data-role="assets"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="file-text"></i>模板与渠道
+        </button>
+        <button
+          type="button"
+          class="nt-viewtab"
+          data-role="pipeline"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="git-branch"></i>投递链路
+        </button>
+        <button type="button" class="nt-viewtab" data-role="audit" role="tab" aria-selected="false">
+          <i data-lucide="archive"></i>死信与审计
+        </button>
+        <button type="button" class="nt-viewtab" data-role="inbox" role="tab" aria-selected="false">
+          <i data-lucide="bell"></i>通知中心
+        </button>
+      </nav>
+
+      <!-- ① 通知规则（P1 · L1 + L3 1:1 内嵌） -->
+      <div
+        class="nt-panel"
+        data-panel="rules"
+        data-crumb="管理 / 通知规则"
+        data-proto="P1 列表 · L1 + L3 1:1 内嵌"
+      >
+        <div class="nt-duo">
+          <div class="nt-block">
+            <h3>
+              <i data-lucide="filter"></i>规则编辑器（/messages/rules ·
+              规则为独立资产，非流程节点挂接）
+            </h3>
+            <div class="nt-fitem">
+              <span class="nt-flabel"
+                >事件类型
+                <span class="nt-chip"
+                  >MessageEvents 注册表（各域事件常量并集，封闭只增不改）</span
+                ></span
+              >
+              <div class="nt-fctl">
+                <i data-lucide="chevron-down"></i>workorder.deadline.urge（SLA 截止催办扫描）
+              </div>
+              <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px">
+                <span class="nt-chip">document.created / concluded</span>
+                <span class="nt-chip">dispatch.completed / cc / reassigned</span>
+                <span class="nt-chip">workorder.deadline.urge / overdue</span>
+                <span class="nt-chip">sla.tto.breach / ttr.breach / escalation.tier.fired</span>
+                <span class="nt-chip">extension.request.*</span>
+                <span class="nt-chip">duty.handover.* · roster.period.*</span>
+                <span class="nt-chip">task.*（任务面批）</span>
+              </div>
+            </div>
+            <div class="nt-fitem">
+              <span class="nt-flabel"
+                >作用域
+                <span class="nt-chip"
+                  >scope_form_key 单轴（空 =
+                  全部；经工单类型绑定表单即按类型收敛）——节点轴已删</span
+                ></span
+              >
+              <div class="nt-fctl">
+                <i data-lucide="chevron-down"></i>equipment-inspection（设备巡检工单）
+              </div>
+            </div>
+            <div class="nt-fitem">
+              <span class="nt-flabel"
+                >条件脚本（可选）<span class="nt-chip"
+                  >QuickJS 100ms 超时 · 异常 = 不匹配（fail-closed + WARN，不放行）</span
+                ></span
+              >
+              <div class="nt-fctl nt-fctl--area">
+                function evaluate(ctx){ return ctx.level === '重大'; }　// ctx = 载荷扁平面 +
+                eventType/businessKey 等 scope 键
+              </div>
+            </div>
+            <div class="nt-fitem">
+              <span class="nt-flabel"
+                >接收人（六类七分支）+ 抄送块
+                <span class="nt-chip"
+                  >TO 与 CC 皆空 → EMPTY_RECIPIENTS 留痕跳过，不落消息行</span
+                ></span
+              >
+              <div class="nt-fctl">
+                <span class="nt-chip"
+                  >DISPATCH_RESULT · roleKey=handler（取数三序：dispatch.&lt;roleKey&gt; → targets →
+                  resolvedApprovers）</span
+                >
+                <span class="nt-chip">INITIATOR 发起人</span>
+                <span class="nt-chip">FIXED_USERS 固定名单（非空必携 42220）</span>
+                <span class="nt-chip">TASK_ASSIGNEE / TASK_CANDIDATES（group: 前缀跳过）</span>
+                <span class="nt-chip">ORG_ROLE 子树 ∩ 角色</span>
+                <span class="nt-chip">EXPRESSION 表达式</span>
+              </div>
+            </div>
+            <div class="nt-fitem">
+              <span class="nt-flabel">渠道与模板 / 发送模式</span>
+              <div class="nt-fctl">
+                <span class="nt-chip">channel = in-site</span>
+                <span class="nt-chip">发布锁定模板最高已发布版</span>
+                <span class="nt-chip">send_mode = MERGE · merge_window_sec = 300</span>
+              </div>
+            </div>
+          </div>
+          <div class="nt-stack">
+            <div class="nt-block">
+              <h3><i data-lucide="git-branch"></i>规则生命周期（发布与启停两轴正交）</h3>
+              <div class="nt-flow" style="margin: 6px 0 10px">
+                <span class="nt-state is-off"><em>新建</em><span>初始停用</span></span>
+                <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+                <span class="nt-state is-current"
+                  ><em>已发布</em><span>版本 +1 · 锁定模板版</span></span
+                >
+                <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+                <span class="nt-state is-done"
+                  ><em>启用</em><span>可逆 · 实时生效 ≤1min</span></span
+                >
+                <span class="nt-branch">编辑置回待发布</span>
+              </div>
+              <div class="nt-kv">
+                <span class="nt-muted">发布</span><b>不翻转启停态；锁定模板版本不存在 → 422 拒绝</b>
+              </div>
+              <div class="nt-kv">
+                <span class="nt-muted">启用守卫</span
+                ><b>未发布即启用 → 40972 MSG_RULE_NOT_PUBLISHED（先发布再启用）</b>
+              </div>
+              <div class="nt-kv">
+                <span class="nt-muted">生效机制</span
+                ><b>缓存 msgrule:active（TTL ≤60s + 变更/启停同事务失效）——不进任何发布快照</b>
+              </div>
+              <div class="nt-kv">
+                <span class="nt-muted">键冲突</span
+                ><b>规则键已存在 → 40970 MSG_RULE_KEY_CONFLICT</b>
+              </div>
+            </div>
+            <div class="nt-block">
+              <h3>
+                <i data-lucide="list-checks"></i>预置规则 17 条种子（N2 全量落齐 · 业务键幂等）
+              </h3>
+              <div style="display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px">
+                <span class="nt-chip">SLA 族四条（催办 / 超期 / 双钟越限 · 缺省 MERGE 5min）</span>
+                <span class="nt-chip">越限 / 升级族三条</span>
+                <span class="nt-chip">节点生命周期族九条（任务面批到位自然激活）</span>
+                <span class="nt-chip">示例一条</span>
+              </div>
+              <div class="nt-note">
+                站内信启用、可停用可改配；事件源缺位 = 零触发休眠。催办 /
+                超时族预置规则缺省按人合并窗口 5 分钟——N
+                张超时单并为一条汇总催办（风暴裁定优先于原仓 IMMEDIATE 口径）。
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="nt-block" style="margin-top: 12px">
+          <h3><i data-lucide="table"></i>规则清单（/message/rules · 状态 / 事件筛选）</h3>
+          <table class="nt-load">
+            <thead>
+              <tr>
+                <th>规则键</th>
+                <th>事件</th>
+                <th>作用域 formKey</th>
+                <th>接收人</th>
+                <th>send_mode</th>
+                <th>状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="nt-mono">wo-urge-skillgroup</td>
+                <td class="nt-mono">workorder.deadline.urge</td>
+                <td>—（全部）</td>
+                <td>DISPATCH_RESULT · handler</td>
+                <td><span class="nt-chip">MERGE 300s</span></td>
+                <td><span class="nt-chip nt-chip--green">已发布 · 启用</span></td>
+              </tr>
+              <tr>
+                <td class="nt-mono">wo-created-assignee</td>
+                <td class="nt-mono">dispatch.completed</td>
+                <td>—（全部）</td>
+                <td>DISPATCH_RESULT + 抄送发起人</td>
+                <td><span class="nt-chip">IMMEDIATE</span></td>
+                <td><span class="nt-chip nt-chip--green">已发布 · 启用</span></td>
+              </tr>
+              <tr>
+                <td class="nt-mono">handover-notify</td>
+                <td class="nt-mono">duty.handover.created</td>
+                <td>power-duty</td>
+                <td>FIXED_USERS（调度中心单条汇总）</td>
+                <td><span class="nt-chip">IMMEDIATE</span></td>
+                <td><span class="nt-chip">已发布 · 停用（风暴期运维开关）</span></td>
+              </tr>
+              <tr>
+                <td class="nt-mono">form-concluded-initiator</td>
+                <td class="nt-mono">document.concluded</td>
+                <td>equipment-inspection</td>
+                <td>INITIATOR</td>
+                <td><span class="nt-chip">IMMEDIATE</span></td>
+                <td><span class="nt-chip nt-chip--draft">待发布（编辑置回）</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px">
+            <span class="nt-chip nt-chip--red">40970 键重复</span>
+            <span class="nt-chip nt-chip--red">40972 未发布即启用</span>
+            <span class="nt-chip nt-chip--red">42220 接收人规则配置不完整</span>
+            <span class="nt-chip nt-chip--amber">40403 MSG_RULE_NOT_FOUND</span>
+            <span class="nt-chip">停用秒级生效无需发布流程（风暴期运维开关）</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ② 模板与渠道（P1 · L1 + L3 1:1 内嵌） -->
+      <div
+        class="nt-panel"
+        data-panel="assets"
+        data-crumb="管理 / 模板与渠道"
+        data-proto="P1 列表 · L1 + L3 1:1 内嵌"
+        hidden
+      >
+        <div class="nt-duo">
+          <div class="nt-block">
+            <h3><i data-lucide="file-text"></i>模板（/message/templates · 渠道差异化各建各的）</h3>
+            <div class="nt-kv">
+              <span class="nt-muted">模板键</span
+              ><b
+                >templateKey + channelKey + version UQ；title / body 用 `{{key}}` 占位（正则
+                `\{\{\s*([a-zA-Z0-9_.]+)\s*}}`）</b
+              >
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">版本机</span
+              ><b>草稿可编辑 → 发布冻结不可变（编辑 40971 拒——调整走同键新草稿版本再发布）</b>
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">变量字典</span
+              ><b
+                >载荷键字典 + 事件元数据（eventType / businessKey / title / initiator /
+                initiatorName…）；无变量缺省值替换、无转义层（渠道侧自担）</b
+              >
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">test-send</span
+              ><b>试发对话框（样例上下文 JSON + 接收人）——宽松渲染预览；一期仅站内信</b>
+            </div>
+            <div class="nt-flow" style="margin-top: 8px">
+              <span class="nt-state is-off"><em>tpl-urge-title</em><span>DRAFT v3</span></span>
+              <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="nt-state is-current"><em>发布</em><span>PUBLISHED v3 不可变</span></span>
+              <span class="nt-branch"
+                >正文示例：工单 {{businessKey}} 已超期 {{overdueMinutes}} 分钟，请尽快处理</span
+              >
+            </div>
+          </div>
+          <div class="nt-block">
+            <h3>
+              <i data-lucide="plug"></i>渠道（/message/channels · 注册资产，无新建 / 删除端点）
+            </h3>
+            <div class="nt-kv">
+              <span class="nt-muted">一期唯一</span
+              ><b
+                >in-site 站内信 core 内置（healthCheck 恒 OK，configSchema
+                空字段集——「站内信无需外部配置」）</b
+              >
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">渠道级参数</span
+              ><b
+                >表列非 yaml：rate_limit_per_min / 重试上限（缺省 5）/ 发送超时（缺省 60s）/
+                默认兜底模板 default_template_key / 启停（versionNo 乐观锁）</b
+              >
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">健康位</span
+              ><b
+                >healthCheck 手动触发留痕时间线（OK / FAULT 迁移）；适配器未注册 →
+                CHANNEL_NOT_REGISTERED 进重试链</b
+              >
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">SPI 缝</span
+              ><b
+                >MessageChannelAdapter 四方法：channelKey / configSchema / send（强制 uniqueId
+                幂等透传）/ healthCheck</b
+              >
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">外发渠道</span
+              ><b
+                >邮件 / 钉钉 / 飞书 / 企微 /
+                三网短信七插件不随一期（外发渠道集随落码裁定；config_ciphertext
+                列保留，加密面后置）</b
+              >
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">告警隔离</span
+              ><b>平台监控告警不经消息渠道（裁决保留）——渠道停用不得致告警自环失效</b>
+            </div>
+          </div>
+        </div>
+        <div class="nt-block" style="margin-top: 12px">
+          <h3><i data-lucide="undo-2"></i>渲染兜底三级回退链（C-36 · 消息不丢）</h3>
+          <div class="nt-flow" style="margin: 6px 0 8px">
+            <span class="nt-state is-current"
+              ><em>renderStrict 严格</em><span>残留 {{...}} 即抛 missingKeys</span></span
+            >
+            <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="nt-state"
+              ><em>① 渠道默认模板</em
+              ><span>default_template_key · render.failure 计数 + WARN</span></span
+            >
+            <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="nt-state is-done"
+              ><em>② 原文宽松兜底</em><span>未知键保留原样可排查 · 消息不丢</span></span
+            >
+          </div>
+          <div class="nt-note">
+            模板缺失（键无效 / 未发布 /
+            锁定版本不在）走同一回退链；渲染结果落库，重试不再渲染；test-send
+            预览态消费宽松渲染。渠道停用 / 适配器未注册 → 失败进重试 / 死信链，不阻塞业务流程。
+          </div>
+        </div>
+      </div>
+
+      <!-- ③ 投递链路（P1 · L1 + L3/L4 内嵌） -->
+      <div
+        class="nt-panel"
+        data-panel="pipeline"
+        data-crumb="管理 / 投递链路"
+        data-proto="P1 列表 · L1 + L3/L4 内嵌"
+        hidden
+      >
+        <div class="nt-block">
+          <h3>
+            <i data-lucide="git-branch"></i>事件 → 触达全链（扫描节拍 5s + 事务提交后唤醒；匹配批
+            100 / 投递批 50）
+          </h3>
+          <div class="nt-flow" style="margin: 8px 0 10px">
+            <span class="nt-state is-current"
+              ><em>业务事务内</em><span>只写事件记录即提交</span></span
+            >
+            <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="nt-state"><em>入箱</em><span>kx_outbox_event · event_id UQ</span></span>
+            <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="nt-state"
+              ><em>匹配</em><span>SKIP LOCKED 认领 · eventType + formKey 精确相等</span></span
+            >
+            <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="nt-state"
+              ><em>接收人解析</em><span>LinkedHashSet 去重 + 空白剪枝</span></span
+            >
+            <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="nt-state"
+              ><em>渲染落消息</em><span>幂等键 = 事件‖规则‖接收人哈希</span></span
+            >
+            <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="nt-state"><em>MERGE 窗口</em><span>同接收人聚合</span></span>
+            <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="nt-state"><em>投递</em><span>令牌桶 → 站内信落行</span></span>
+            <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="nt-state is-done"><em>回执</em><span>已读单向</span></span>
+          </div>
+          <div class="nt-note">
+            匹配决策段（route → MessageRoutingOutcome）与落库外壳（幂等 / 合并窗口 /
+            事件状态机）两段分离——外壳恒平台承载不随替换实现变化；单行坏规则 JSON
+            反序列化失败只跳该行 + WARN，不打崩缓存。
+          </div>
+        </div>
+        <div class="nt-duo" style="margin-top: 12px">
+          <div class="nt-block">
+            <h3>
+              <i data-lucide="package"></i>KEvent 载体（OutboxPublisher.publish 唯一入参 · N1）
+            </h3>
+            <div class="nt-kv">
+              <span class="nt-muted">eventId</span
+              ><b>幂等锚——确定性（SLA 扫描 sha256(业务键|口径|类型)）或发布方 UUID，语义归发布方</b>
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">eventType</span><b>小写点分，KEvent 校验禁连字符</b>
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">scope 三键</span
+              ><b
+                >businessKey / formKey / taskId——原仓 processDefKey / processVersion / instanceId /
+                nodeKey 四字段删（R1 去流程化）</b
+              >
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">载荷</span
+              ><b
+                >JsonObject 键引用 + 扁平面投影（数组逗号 join / 对象展开 name.role）——FormDataPort
+                惰性装载</b
+              >
+            </div>
+          </div>
+          <div class="nt-block">
+            <h3><i data-lucide="bell-off"></i>不迁移事件（显式留痕防复活漏判）</h3>
+            <div style="display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px">
+              <span class="nt-chip nt-chip--red"
+                >process.terminated / instance.suspended / instance.resumed（无实例域）</span
+              >
+              <span class="nt-chip nt-chip--red"
+                >process.rejected / recalled（无驳回撤回面——单据状态机事件族 N6+ 占位）</span
+              >
+              <span class="nt-chip nt-chip--red"
+                >dispatch.changed（completed / cc / reassigned 语义分件承接）</span
+              >
+              <span class="nt-chip nt-chip--red"
+                >shift.request.status.changed（调班族先裁 D34）</span
+              >
+            </div>
+            <div class="nt-note">
+              MessageEvents 常量对象起步即登记 dispatch.completed / dispatch.cc（清偿原仓 §11-10
+              缺口）；注册表 ↔ 实发事件对账断言随 N2 IT——常量经各域 Events 同源引用防字符串漂移。
+            </div>
+          </div>
+        </div>
+        <div class="nt-trio" style="margin-top: 12px">
+          <div class="nt-block">
+            <h3><i data-lucide="check-check"></i>端到端幂等三层</h3>
+            <div class="nt-kv">
+              <span class="nt-muted">事件层</span><b>event_id 唯一（insertIgnore 忽略重发布）</b>
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">消息层</span><b>unique_id = 事件 ‖ 规则 ‖ 接收人哈希 唯一</b>
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">通知层</span
+              ><b>kx_notification.idempotent_id UQ——站内信 UQ 冲突按幂等成功返回</b>
+            </div>
+            <div class="nt-note" style="margin-top: 8px">
+              至少一次投递 + 对端幂等 = 恰好一次效果；发送悬挂（进程崩溃）超 5
+              分钟回收重投，回收后旧结果回写 0 行拒绝。
+            </div>
+          </div>
+          <div class="nt-block">
+            <h3><i data-lucide="refresh-cw"></i>两表状态机 + 失败面</h3>
+            <div class="nt-flow" style="margin: 4px 0 8px">
+              <span class="nt-state"><em>PENDING_MATCH</em><span>事件</span></span>
+              <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="nt-state is-current"
+                ><em>MATCHED</em><span>match_result note</span></span
+              >
+            </div>
+            <div class="nt-flow" style="margin: 4px 0 8px">
+              <span class="nt-state"><em>PENDING</em><span>消息</span></span>
+              <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="nt-state is-current"><em>SENDING</em><span>认领租约 + 心跳</span></span>
+              <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="nt-state is-done"><em>SENT</em><span>每次尝试一条日志</span></span>
+              <span class="nt-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="nt-state nt-state--danger"><em>DEAD</em><span>超重试上限</span></span>
+            </div>
+            <div class="nt-note">
+              失败指数退避（60s×2^n 封顶 30min）；限速耗尽让路 15s
+              重试——不烧重试预算、不进死信；匹配异常 FAILED 退避补偿重扫，上限 8 次保持 FAILED
+              不丢事件 + 告警。
+            </div>
+          </div>
+          <div class="nt-block">
+            <h3><i data-lucide="layers"></i>风暴抑制三层（2026-11-06 用户设计要点）</h3>
+            <div class="nt-kv">
+              <span class="nt-muted">① 上游限生成</span
+              ><b>SLA 升级链防风暴 + 扫描器批 200 / 游标分页限流事件生成速率</b>
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">② 聚合消条数</span
+              ><b
+                >MERGE 同接收人窗口内 N 张超时单 → 一条汇总催办（正文 = 主事件 + merged_events
+                清单）；崩溃安全，窗口已关闭降级独立消息立即投递</b
+              >
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">③ 投递平速率</span
+              ><b>渠道令牌桶 rate_limit_per_min 硬顶，突发平滑为持续流</b>
+            </div>
+            <div class="nt-note" style="margin-top: 8px">
+              诚实边界：MERGE
+              是按人聚合——百人集体超时仍产出百条汇总；跨人消量靠组维度规则设计（接收人指向班组长 /
+              调度中心单条汇总），机制不强制。
+            </div>
+          </div>
+        </div>
+        <div class="nt-block" style="margin-top: 12px">
+          <h3><i data-lucide="database"></i>九表路由 + 认领台账不建</h3>
+          <div style="display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px">
+            <span class="nt-chip nt-mono"
+              >kx_outbox_event（scope 收窄 business_key + form_key + task_id，流程四列删）</span
+            >
+            <span class="nt-chip nt-mono"
+              >kx_outbox_message（merged_events 强类型 + recipient_name 快照防主数据漂移）</span
+            >
+            <span class="nt-chip nt-mono">kx_msg_rule（scope_form_key 单轴）</span>
+            <span class="nt-chip nt-mono">kx_msg_template</span>
+            <span class="nt-chip nt-mono">kx_msg_channel</span>
+            <span class="nt-chip nt-mono">kx_notification（target_type 现役收窄 DETAIL）</span>
+            <span class="nt-chip nt-mono">kx_msg_dead_letter</span>
+            <span class="nt-chip nt-mono">kx_msg_send_log</span>
+            <span class="nt-chip nt-mono">kx_msg_health_log</span>
+            <span class="nt-chip nt-chip--red"
+              >kx_event_consumer_claim 不建（唯一持久化消费者 =
+              路由两表状态机；第二类消费者引入时增表，OutboxPublisher 契约不变）</span
+            >
+          </div>
+          <div class="nt-note">
+            通知行写入口唯一——只由投递管道落库，消费面服务无写入路径（防旁路造数）；载荷键引用 +
+            FormDataPort 惰性装载（表单数据不冗余进事件，超大载荷截断 + 告警）。
+          </div>
+        </div>
+      </div>
+
+      <!-- ④ 死信与审计（P1 · L1 + L3 1:1 内嵌） -->
+      <div
+        class="nt-panel"
+        data-panel="audit"
+        data-crumb="管理 / 死信与审计"
+        data-proto="P1 列表 · L1 + L3 1:1 内嵌"
+        hidden
+      >
+        <div class="nt-duo">
+          <div class="nt-block">
+            <h3><i data-lucide="archive"></i>死信救援（/messages/outbox · 死信页签）</h3>
+            <table class="nt-load nt-load--dead">
+              <thead>
+                <tr>
+                  <th>unique_id</th>
+                  <th>规则</th>
+                  <th>渠道</th>
+                  <th>失败原因</th>
+                  <th>尝试</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="nt-mono">5f2a…91</td>
+                  <td class="nt-mono">wo-urge-skillgroup</td>
+                  <td>in-site</td>
+                  <td>CHANNEL_DISABLED（手动停用期）</td>
+                  <td>5 / 5</td>
+                  <td>
+                    <button type="button" class="nt-btn nt-btn--sm">
+                      <i data-lucide="send"></i>重发
+                    </button>
+                    <button type="button" class="nt-btn nt-btn--sm nt-btn--danger">
+                      <i data-lucide="trash-2"></i>丢弃
+                    </button>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="nt-mono">c81e…07</td>
+                  <td class="nt-mono">handover-notify</td>
+                  <td>in-site</td>
+                  <td>RECIPIENT_ADDRESS_MISSING</td>
+                  <td>5 / 5</td>
+                  <td><span class="nt-chip nt-chip--green">已重发（manual_resent）</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="nt-kv" style="margin-top: 8px">
+              <span class="nt-muted">重发语义</span
+              ><b
+                >retry_count 清零 + manual_resent 标记；再死 UPSERT
+                更新既有死信行不撞唯一键，attempt_no 单调递增</b
+              >
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">已处理守卫</span
+              ><b>重复重发 / 丢弃 → 40973 MSG_DEAD_LETTER_ALREADY_HANDLED</b>
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">导出</span
+              ><b>CSV（BOM + 行上限 10000 如实截断，直下载非 JSON 信封）</b>
+            </div>
+          </div>
+          <div class="nt-block">
+            <h3><i data-lucide="search"></i>「为什么没收到」六步排查（审计三段产品化）</h3>
+            <div class="nt-kv">
+              <span class="nt-muted">四键检索</span
+              ><b>business_key / event_id / unique_id / trace_id 串联三段</b>
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">① 事件段</span
+              ><b>事件是否入箱、event_id 是否重复（幂等忽略）、status 何态</b>
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">② 消息段</span
+              ><b
+                >匹配到哪些规则（match_result note：ruleKey:N 计数 / NO_RULE）· EMPTY_RECIPIENTS /
+                TEMPLATE_MISSING 诊断标记</b
+              >
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">③ 尝试链</span
+              ><b>每次投递尝试一条发送日志（只追加）+ 站内信回执反查</b>
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">权限</span
+              ><b>管理员全量；普通用户参与关系自证（发起 / 经手或仅收件，无关系拒绝）</b>
+            </div>
+          </div>
+        </div>
+        <div class="nt-duo" style="margin-top: 12px">
+          <div class="nt-block">
+            <h3><i data-lucide="gauge"></i>管理端 KPI（/message/stats）</h3>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap">
+              <span class="nt-chip">今日已发 1,284</span>
+              <span class="nt-chip nt-chip--green">24h 成功率 99.6%</span>
+              <span class="nt-chip">24h 合并数 87（MERGE 消条）</span>
+              <span class="nt-chip nt-chip--red">死信 2 · 未处理 1</span>
+              <span class="nt-chip"
+                >sentToday / successRate24h（null 态）/ mergedLast24h 等 11 字段口径</span
+              >
+            </div>
+            <div class="nt-note" style="margin-top: 8px">
+              指标族 kortex.message.*（outbox.event.backlog / message.backlog /
+              delivery.duration{channel} / dead.letter.count / render.failure.count /
+              match.duration·failure）。
+            </div>
+          </div>
+          <div class="nt-block">
+            <h3><i data-lucide="hard-drive"></i>留存清理（N4 · MessageRetentionScheduler）</h3>
+            <div class="nt-kv">
+              <span class="nt-muted">在线留存</span
+              ><b
+                >12 个月（kortex.message.retention.online-months）月批清理；batch-size 1000 分批</b
+              >
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">断链防护</span
+              ><b>审计三段（事件 → 消息 → 尝试链）同批时间窗清理——已处理死信行同批</b>
+            </div>
+            <div class="nt-kv">
+              <span class="nt-muted">归因</span><b>事件行清理后审计归因 null（如实呈现，不伪造）</b>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ⑤ 通知中心（P1 · L2b 右栏 340） -->
+      <div
+        class="nt-panel"
+        data-panel="inbox"
+        data-crumb="管理 / 通知中心"
+        data-proto="P1 列表 · L2b 右栏 340"
+        hidden
+      >
+        <div class="nt-duo nt-duo--side">
+          <div class="nt-block">
+            <h3>
+              <i data-lucide="bell"></i>站内信列表（/messages 通知中心 · AppShell 未读角标轮询）
+            </h3>
+            <div class="nt-inbox" style="margin-top: 8px">
+              <div class="nt-msg is-active" data-msg="1">
+                <span class="nt-dot"></span>
+                <strong>工单 XJ01-20261108-000123 已分派至「配电运检一班」，请及时接单</strong>
+                <span class="nt-chip">dispatch.completed</span>
+                <span class="nt-chip">未读</span>
+                <span class="nt-time">10:02</span>
+              </div>
+              <div class="nt-msg" data-msg="2">
+                <span class="nt-dot"></span>
+                <strong>催办汇总（3 条合并）：您名下 3 张工单已超期，最久 2d 4h</strong>
+                <span class="nt-chip nt-chip--amber">workorder.deadline.urge · MERGE 5min</span>
+                <span class="nt-chip">未读</span>
+                <span class="nt-time">09:41</span>
+              </div>
+              <div class="nt-msg" data-msg="3">
+                <span class="nt-dot is-read"></span>
+                <strong>您提交的设备巡检工单已办结（结论：按时完成）</strong>
+                <span class="nt-chip">document.concluded</span>
+                <span class="nt-chip">已读</span>
+                <span class="nt-time">昨天</span>
+              </div>
+              <div class="nt-msg" data-msg="4">
+                <span class="nt-dot"></span>
+                <strong>交接待签：赵倩 → 李敏（夜班 11-09），15 分钟内需双方签字</strong>
+                <span class="nt-chip">duty.handover.created</span>
+                <span class="nt-chip">未读</span>
+                <span class="nt-time">08:00</span>
+              </div>
+            </div>
+            <div class="nt-note" style="margin-top: 10px">
+              筛选：类型 / 已读态 / 时间窗；批量已读 id 集 ≤200 /
+              全部已读；已读回执幂等——同一通知重复提交已读，幂等返回成功且已读时刻不变；未读 →
+              已读单向。
+            </div>
+          </div>
+          <aside class="nt-stack">
+            <div class="nt-block" id="nt-jump">
+              <h3><i data-lucide="external-link"></i>深链跳转（jump-target）</h3>
+              <div class="nt-kv">
+                <span class="nt-muted">现役形态</span
+                ><b>target_type 收窄 DETAIL——单据详情（form-runtime P6.4 详情面路径对齐）</b>
+              </div>
+              <div class="nt-kv">
+                <span class="nt-muted">保留值域</span
+                ><b
+                  >START / TODO 随任务面 / 发起面启用（§7-5）；源事件 task_id 非空 → TODO
+                  推导逻辑保留</b
+                >
+              </div>
+              <div style="display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap">
+                <button type="button" class="nt-btn nt-btn--primary">
+                  <i data-lucide="external-link"></i>跳单据详情 XJ01-…-000123
+                </button>
+              </div>
+            </div>
+            <div class="nt-block">
+              <h3><i data-lucide="shield"></i>越权与防枚举</h3>
+              <div class="nt-kv">
+                <span class="nt-muted">归属校验</span
+                ><b>访问他人通知 → 40406 与不存在同码不可辨（防枚举）</b>
+              </div>
+              <div class="nt-kv">
+                <span class="nt-muted">本人面</span
+                ><b>站内信列表 / 已读 / 深链仅本人；消息管理员同普通用户面（无管理特权）</b>
+              </div>
+            </div>
+            <div class="nt-block">
+              <h3><i data-lucide="user"></i>身份头</h3>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                <span class="nt-chip nt-mono">X-Actor-Id: wanghai</span>
+                <span class="nt-chip nt-chip--red">缺头 40101 拒绝</span>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      <footer class="nt-status">
+        <span
+          ><i data-lucide="database"></i>九表路由（kx_outbox_event / message / rule / template /
+          channel / notification / dead_letter / send_log / health_log）</span
+        >
+        <span
+          ><i data-lucide="zap"></i>消息永不阻塞流程（铁律：匹配 / 渲染 / 渠道 IO
+          全在业务事务外）</span
+        >
+        <span
+          ><i data-lucide="layers"></i>风暴抑制三层：上游限生成 · MERGE 聚合消条数 ·
+          令牌桶平速率</span
+        >
+        <span
+          ><i data-lucide="bell-ring"></i>kortex-message（通知 =
+          事件链下游终点，不产生新事件）</span
+        >
+        <span
+          ><i data-lucide="file-text"></i> 契约 message.yaml（29 path：rules 5 / templates 4 /
+          channels 5 / stats 1 / audit 2 / dead-letters 4 / notifications 8）</span
+        >
+        <span class="nt-sep"></span>
+        <span>一期渠道 = 站内信唯一</span>
+        <span>N0–N5 步进 · 通知行写入口唯一</span>
+        <span
+          >错误码 40403–40408 / 40970–40973 / 42220（让段纪律：避开 4043x / 4093x / 4225x）</span
+        >
+      </footer>
+
+      <div class="nt-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="nt-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-notify");
+          /* 视角页签（页面变体切换 + 面包屑/原型注记联动） */
+          var vtabs = Array.prototype.slice.call(root.querySelectorAll(".nt-viewtab"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("nt-crumbpath");
+          var protoEl = document.getElementById("nt-protochip");
+          vtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              vtabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              panels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-role");
+              });
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
+              if (cur && crumbEl) {
+                var segs = cur.getAttribute("data-crumb").split(" / ");
+                crumbEl.innerHTML = "";
+                crumbEl.append(segs[0] + " / ");
+                var b = document.createElement("b");
+                b.textContent = segs[1];
+                crumbEl.append(b);
+              }
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+            });
+          });
+          /* 全局导航分区下拉（§3 三分区；点击分区开合、点外部关闭） */
+          var drop = document.getElementById("nt-navdrop");
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".nt-nav__part"));
+          var groups = drop ? drop.querySelectorAll("[data-navgroup]") : [];
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var willOpen = drop.hidden || p.getAttribute("aria-expanded") !== "true";
+              drop.hidden = !willOpen;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", willOpen && x === p ? "true" : "false");
+              });
+              if (willOpen) {
+                Array.prototype.forEach.call(groups, function (g) {
+                  g.hidden = g.getAttribute("data-navgroup") !== p.getAttribute("data-part");
+                });
+              }
+            });
+          });
+          document.addEventListener("click", function () {
+            if (drop) drop.hidden = true;
+            parts.forEach(function (x) {
+              x.setAttribute("aria-expanded", "false");
+            });
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && drop && !drop.hidden) {
+              drop.hidden = true;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", "false");
+              });
+            }
+          });
+          /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
+          var themeBtn = document.getElementById("nt-theme");
+          var themeOrder = ["auto", "light", "dark"];
+          var themeLabel = { auto: "自动", light: "浅色", dark: "深色" };
+          if (themeBtn)
+            themeBtn.addEventListener("click", function () {
+              var cur = document.documentElement.dataset.theme || "auto";
+              var next = themeOrder[(themeOrder.indexOf(cur) + 1) % themeOrder.length];
+              if (next === "auto") delete document.documentElement.dataset.theme;
+              else document.documentElement.dataset.theme = next;
+              var label = document.getElementById("nt-themelabel");
+              if (label) label.textContent = "主题：" + themeLabel[next];
+            });
+          /* 站内信点选已读演示（既有） */
+          var msgs = Array.prototype.slice.call(root.querySelectorAll(".nt-msg"));
+          msgs.forEach(function (m) {
+            m.addEventListener("click", function () {
+              msgs.forEach(function (x) {
+                x.classList.toggle("is-active", x === m);
+              });
+              var dot = m.querySelector(".nt-dot");
+              var unread = m.querySelector(".nt-chip:last-of-type");
+              if (dot) dot.classList.add("is-read");
+              if (unread && unread.textContent === "未读") unread.textContent = "已读";
+            });
+          });
+        })();
+      </script>
+    </div>
+
+    <script>
+      (function () {
+        function go() {
+          if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+        else go();
+        window.addEventListener("load", go);
+      })();
+    </script>
+  </body>
+</html>

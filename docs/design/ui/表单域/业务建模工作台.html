@@ -1,0 +1,1484 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · 业务建模工作台（表单域 · R14）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-model" class="bm-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务） */
+        #k2-model {
+          color-scheme: light dark;
+          --bm-bg: light-dark(#f2f4f8, #13161c);
+          --bm-surface: light-dark(#ffffff, #1d222b);
+          --bm-surface2: light-dark(#f7f8fb, #242a36);
+          --bm-border: light-dark(#e2e6ee, #2e3644);
+          --bm-border2: light-dark(#c9d1e0, #3c4557);
+          --bm-text: light-dark(#1d2434, #e8ecf4);
+          --bm-muted: light-dark(#5f6b80, #98a3b8);
+          --bm-primary: light-dark(#2e6be6, #5f8dff);
+          --bm-primary-fg: #ffffff;
+          --bm-primary-soft: light-dark(#e9f0fe, #223252);
+          --bm-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --bm-green: light-dark(#178a4c, #3ecf8e);
+          --bm-green-soft: light-dark(#e4f6ec, #16342a);
+          --bm-red: light-dark(#c73c3c, #ef6f66);
+          --bm-red-soft: light-dark(#fdecec, #3c2224);
+          --bm-amber: light-dark(#a96a08, #e0a84f);
+          --bm-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --bm-violet: light-dark(#6b4fd8, #a795f0);
+          --bm-violet-soft: light-dark(#efecfd, #2b2745);
+          --bm-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --bm-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --bm-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --bm-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHei", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--bm-text);
+          background: var(--bm-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-model {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-model {
+          color-scheme: dark;
+        }
+        #k2-model * {
+          box-sizing: border-box;
+        }
+        #k2-model [hidden] {
+          display: none !important;
+        }
+        #k2-model .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-model .bm-muted {
+          color: var(--bm-muted);
+        }
+        #k2-model button:focus-visible {
+          outline: 2px solid var(--bm-primary);
+          outline-offset: 2px;
+        }
+        #k2-model .bm-app {
+          position: relative;
+          border: 1px solid var(--bm-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--bm-bg);
+          box-shadow: var(--bm-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3 三分区导航） */
+        #k2-model .bm-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--bm-surface);
+          border-bottom: 1px solid var(--bm-border);
+        }
+        #k2-model .bm-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-model .bm-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-model .bm-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--bm-primary);
+          color: var(--bm-primary-fg);
+        }
+        #k2-model .bm-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-model .bm-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-model .bm-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--bm-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-model .bm-nav__part + .bm-nav__part {
+          border-left: 1px solid var(--bm-border);
+        }
+        #k2-model .bm-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-model .bm-nav__part:hover {
+          color: var(--bm-text);
+          background: var(--bm-surface2);
+        }
+        #k2-model .bm-nav__part.is-current {
+          color: var(--bm-primary);
+          font-weight: 500;
+        }
+        #k2-model .bm-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--bm-primary);
+        }
+        #k2-model .bm-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 224px;
+          background: var(--bm-surface);
+          border: 1px solid var(--bm-border);
+          border-radius: 12px;
+          box-shadow: var(--bm-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-model .bm-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--bm-muted);
+        }
+        #k2-model .bm-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--bm-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-model .bm-navdrop button:hover {
+          background: var(--bm-surface2);
+        }
+        #k2-model .bm-navdrop button[disabled] {
+          color: var(--bm-muted);
+          cursor: default;
+        }
+        #k2-model .bm-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-model .bm-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--bm-muted);
+        }
+        #k2-model .bm-flex {
+          flex: 1;
+        }
+        #k2-model .bm-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--bm-muted);
+          cursor: pointer;
+        }
+        #k2-model .bm-bell:hover {
+          background: var(--bm-surface2);
+          color: var(--bm-text);
+        }
+        #k2-model .bm-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-model .bm-bell .bm-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--bm-red);
+        }
+        #k2-model .bm-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-model .bm-user .bm-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--bm-primary-soft);
+          color: var(--bm-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-model .bm-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-model .bm-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--bm-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 / §9） */
+        #k2-model .bm-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-model .bm-crumbpath {
+          font-size: 12px;
+          color: var(--bm-muted);
+        }
+        #k2-model .bm-crumbpath b {
+          color: var(--bm-text);
+          font-weight: 500;
+        }
+        #k2-model .bm-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--bm-muted);
+          background: var(--bm-surface2);
+          border: 1px solid var(--bm-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-model .bm-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--bm-border);
+          border-radius: 6px;
+          background: var(--bm-surface);
+          color: var(--bm-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-model .bm-theme:hover {
+          background: var(--bm-surface2);
+          color: var(--bm-text);
+        }
+        #k2-model .bm-theme .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 页面变体页签（稿面 tab 面板体系，§9） */
+        #k2-model .bm-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--bm-surface);
+          border-bottom: 1px solid var(--bm-border);
+        }
+        #k2-model .bm-viewtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px 6px;
+          border: none;
+          background: transparent;
+          color: var(--bm-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        #k2-model .bm-viewtab:hover {
+          color: var(--bm-text);
+          background: var(--bm-surface2);
+        }
+        #k2-model .bm-viewtab.is-active {
+          color: var(--bm-primary);
+          font-weight: 500;
+          border-bottom-color: var(--bm-primary);
+        }
+
+        /* 页面主体 */
+        #k2-model .bm-page {
+          padding: 16px 24px 24px;
+        }
+
+        /* 通用卡片 / 注记 / 胶囊 */
+        #k2-model .bm-block {
+          background: var(--bm-surface);
+          border: 1px solid var(--bm-border);
+          border-radius: 10px;
+          box-shadow: var(--bm-shadow-card);
+          padding: 12px 14px;
+        }
+        #k2-model .bm-block h3 {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 14px;
+          font-weight: 600;
+          margin: 0 0 4px;
+        }
+        #k2-model .bm-block h3 .lucide {
+          color: var(--bm-muted);
+        }
+        #k2-model .bm-block__sub {
+          font-size: 12px;
+          color: var(--bm-muted);
+          margin-bottom: 8px;
+        }
+        #k2-model .bm-note {
+          font-size: 12px;
+          color: var(--bm-muted);
+          background: var(--bm-surface2);
+          border-radius: 6px;
+          padding: 6px 8px;
+          margin-top: 6px;
+        }
+        #k2-model .bm-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          font-size: 12px;
+          padding: 1px 8px;
+          border-radius: 6px;
+          background: var(--bm-surface2);
+          color: var(--bm-muted);
+          border: 1px solid var(--bm-border);
+        }
+        #k2-model .bm-chip--blue {
+          color: var(--bm-primary);
+          background: var(--bm-primary-soft);
+          border-color: color-mix(in srgb, var(--bm-primary) 30%, transparent);
+        }
+        #k2-model .bm-chip--violet {
+          color: var(--bm-violet);
+          background: var(--bm-violet-soft);
+          border-color: color-mix(in srgb, var(--bm-violet) 30%, transparent);
+        }
+        #k2-model .bm-chip--amber {
+          color: var(--bm-amber);
+          background: var(--bm-amber-soft);
+          border-color: color-mix(in srgb, var(--bm-amber) 30%, transparent);
+        }
+        #k2-model .bm-chip--red {
+          color: var(--bm-red);
+          background: var(--bm-red-soft);
+          border-color: color-mix(in srgb, var(--bm-red) 30%, transparent);
+        }
+        #k2-model .bm-chip--green {
+          color: var(--bm-green);
+          background: var(--bm-green-soft);
+          border-color: color-mix(in srgb, var(--bm-green) 30%, transparent);
+        }
+        #k2-model .bm-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          padding: 1px 6px;
+          border: 1px solid var(--bm-border);
+          border-radius: 4px;
+        }
+        #k2-model .bm-snap {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          background: var(--bm-surface2);
+          border: 1px dashed var(--bm-border2);
+          border-radius: 6px;
+          padding: 6px 8px;
+          margin: 8px 0;
+        }
+        #k2-model .bm-frow {
+          display: flex;
+          align-items: baseline;
+          gap: 8px;
+          flex-wrap: wrap;
+          margin-bottom: 6px;
+        }
+        #k2-model .bm-frow > label {
+          font-size: 12px;
+          color: var(--bm-muted);
+          flex: none;
+          min-width: 68px;
+        }
+        #k2-model .bm-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          height: 32px;
+          padding: 0 12px;
+          border: 1px solid var(--bm-border);
+          border-radius: 6px;
+          background: var(--bm-surface);
+          color: var(--bm-text);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-model .bm-btn:hover {
+          background: var(--bm-surface2);
+        }
+        #k2-model .bm-btn--primary {
+          background: var(--bm-primary);
+          border-color: var(--bm-primary);
+          color: var(--bm-primary-fg);
+        }
+        #k2-model .bm-btn--primary:hover {
+          background: var(--bm-primary-deep);
+        }
+
+        /* 建模步骤条 stepbar（§7 首个新组件，R14） */
+        #k2-model .bm-steps {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 4px 0;
+          padding: 8px 12px;
+          margin-bottom: 16px;
+          background: var(--bm-surface);
+          border: 1px solid var(--bm-border);
+          border-radius: 10px;
+          box-shadow: var(--bm-shadow-card);
+        }
+        #k2-model .bm-step {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 4px 10px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-model .bm-step:hover {
+          background: var(--bm-surface2);
+        }
+        #k2-model .bm-step:not(:first-child)::before {
+          content: "";
+          width: 22px;
+          height: 1px;
+          background: var(--bm-border2);
+          margin-right: 8px;
+          flex: none;
+        }
+        #k2-model .bm-step .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--bm-muted);
+        }
+        #k2-model .bm-step__dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--bm-muted);
+          flex: none;
+        }
+        #k2-model .bm-step__name {
+          font-size: 13px;
+          color: var(--bm-muted);
+        }
+        #k2-model .bm-step__meta {
+          font-size: 12px;
+          color: var(--bm-muted);
+        }
+        #k2-model .bm-step.is-done .lucide,
+        #k2-model .bm-step.is-done .bm-step__name {
+          color: var(--bm-green);
+        }
+        #k2-model .bm-step.is-cur .bm-step__dot {
+          background: var(--bm-primary);
+          box-shadow: 0 0 0 3px color-mix(in srgb, var(--bm-primary) 20%, transparent);
+        }
+        #k2-model .bm-step.is-cur .bm-step__name {
+          color: var(--bm-primary);
+          font-weight: 500;
+        }
+        #k2-model .bm-step.is-blocked .lucide,
+        #k2-model .bm-step.is-blocked .bm-step__name {
+          color: var(--bm-red);
+        }
+        #k2-model .bm-step__warn {
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          font-size: 12px;
+          color: var(--bm-amber);
+        }
+        #k2-model .bm-step__warn .lucide {
+          width: 12px;
+          height: 12px;
+          color: var(--bm-amber);
+        }
+
+        /* 会话三栏（P3 变体：216 / 1fr / 296，原型级例外） */
+        #k2-model .bm-shell {
+          display: grid;
+          grid-template-columns: 216px minmax(0, 1fr) 296px;
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-model .bm-side,
+        #k2-model .bm-mid,
+        #k2-model .bm-right {
+          display: grid;
+          gap: 12px;
+          min-width: 0;
+        }
+        #k2-model .bm-tree {
+          display: grid;
+          gap: 2px;
+        }
+        #k2-model .bm-tree__item {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 5px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 12.5px;
+          color: var(--bm-muted);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-model .bm-tree__item .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-model .bm-tree__item:hover {
+          background: var(--bm-surface2);
+          color: var(--bm-text);
+        }
+        #k2-model .bm-tree__item.is-l2 {
+          padding-left: 22px;
+        }
+        #k2-model .bm-tree__item.is-l3 {
+          padding-left: 36px;
+        }
+        #k2-model .bm-tree__item.is-active {
+          background: var(--bm-primary-soft);
+          color: var(--bm-primary);
+          font-weight: 500;
+        }
+
+        /* 绑定总览矩阵（迁移自表单设计器稿，R14-c 上收） */
+        #k2-model .bm-cols {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-model .bm-cols th {
+          background: var(--bm-surface2);
+          font-size: 12px;
+          color: var(--bm-muted);
+          font-weight: 400;
+          text-align: left;
+          padding: 6px 8px;
+          border-bottom: 1px solid var(--bm-border);
+        }
+        #k2-model .bm-cols td {
+          padding: 6px 8px;
+          border-bottom: 1px solid var(--bm-border);
+        }
+        #k2-model .bm-cols tbody tr:hover td {
+          background: var(--bm-surface2);
+        }
+        #k2-model .bm-cols .bm-cell--ed {
+          color: var(--bm-primary);
+          font-weight: 500;
+        }
+        #k2-model .bm-cols .bm-cell--ro {
+          color: var(--bm-muted);
+        }
+
+        /* 发布序列三段卡 */
+        #k2-model .bm-seq {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 12px;
+        }
+        #k2-model .bm-seq__no {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 20px;
+          height: 20px;
+          border-radius: 50%;
+          background: var(--bm-primary-soft);
+          color: var(--bm-primary);
+          font-size: 12px;
+          font-weight: 600;
+          flex: none;
+        }
+        #k2-model .bm-duo {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-model .bm-stack {
+          display: grid;
+          gap: 12px;
+          min-width: 0;
+        }
+
+        /* 底部状态栏（稿面注记归位，§9） */
+        #k2-model .bm-status {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+          padding: 6px 24px 10px;
+          border-top: 1px solid var(--bm-border);
+          background: var(--bm-surface);
+          font-size: 11px;
+          color: var(--bm-muted);
+        }
+        #k2-model .bm-status .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-model .bm-status span {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+        }
+        #k2-model .bm-sep {
+          flex: 1;
+        }
+
+        /* <1024 桌面端整页提示（§10）；1024–1279 三栏降级（§10） */
+        #k2-model .bm-deskonly {
+          display: none;
+        }
+        @media (max-width: 1279px) {
+          #k2-model .bm-shell {
+            grid-template-columns: 48px minmax(0, 1fr);
+          }
+          #k2-model .bm-side .bm-tree__label,
+          #k2-model .bm-side .bm-block h3 .bm-tree__title,
+          #k2-model .bm-right {
+            display: none;
+          }
+          #k2-model .bm-duo,
+          #k2-model .bm-seq {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+        @media (max-width: 1023px) {
+          #k2-model .bm-deskonly {
+            display: flex;
+            position: fixed;
+            inset: 0;
+            z-index: 99;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            background: var(--bm-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-model .bm-deskonly .lucide {
+            width: 24px;
+            height: 24px;
+          }
+        }
+      </style>
+
+      <header class="bm-top">
+        <div class="bm-brand">
+          <span class="bm-logo"><i data-lucide="boxes"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="bm-nav">
+          <button type="button" class="bm-nav__part" data-part="exec">
+            <i data-lucide="clipboard-list"></i>执行
+          </button>
+          <button type="button" class="bm-nav__part is-current" data-part="design">
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button type="button" class="bm-nav__part" data-part="admin">
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="bm-navdrop" id="bm-navdrop" hidden>
+            <div data-navgroup="exec" hidden>
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design" hidden>
+              <h4>设计（R14-i：主入口 = 工作台，两画布为会话内嵌深链）</h4>
+              <button type="button"><i data-lucide="layers"></i>业务建模工作台（R14 · C6）</button>
+              <button type="button">
+                <i data-lucide="pen-tool"></i>表单画布（工作台深链 · C6）
+              </button>
+              <button type="button" disabled>
+                <i data-lucide="git-fork"></i>流程画布（工作台深链 · 二期）
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled><i data-lucide="database"></i>字典与工单类型</button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员</button>
+            </div>
+          </div>
+        </nav>
+        <span class="bm-flex"></span>
+        <button type="button" class="bm-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="bm-dot"></span>
+        </button>
+        <div class="bm-user">
+          <span class="bm-ava">王</span>
+          <div>
+            <strong>王海</strong>
+            <span>配电运检中心 · 业务建模员</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="bm-crumbar">
+        <span class="bm-crumbpath" id="bm-crumbpath">设计 / <b>业务建模 · 80100 水力模型</b></span>
+        <span class="bm-proto" id="bm-protochip">P3 设计器变体 · 三栏 216/1fr/296</span>
+        <span class="bm-flex"></span>
+        <button type="button" class="bm-theme" id="bm-theme">
+          <i data-lucide="sun-moon"></i><span id="bm-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <nav class="bm-tabsbar" role="tablist" aria-label="业务建模工作台页面">
+        <button
+          type="button"
+          class="bm-viewtab is-active"
+          data-role="session"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="layers"></i>会话总览
+        </button>
+        <button
+          type="button"
+          class="bm-viewtab"
+          data-role="binding"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="table-2"></i>绑定总览
+        </button>
+        <button
+          type="button"
+          class="bm-viewtab"
+          data-role="release"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="rocket"></i>发布序列
+        </button>
+        <button type="button" class="bm-viewtab" data-role="embed" role="tab" aria-selected="false">
+          <i data-lucide="plug"></i>嵌入边界
+        </button>
+        <button
+          type="button"
+          class="bm-viewtab"
+          data-role="degrade"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="minimize-2"></i>降级会话
+        </button>
+      </nav>
+
+      <main class="bm-page">
+        <!-- ① 会话总览（80100 水力模型 · 五步全形态） -->
+        <div
+          class="bm-panel"
+          data-panel="session"
+          data-crumb="设计 / <b>业务建模 · 80100 水力模型</b>"
+          data-proto="P3 设计器变体 · 三栏 216/1fr/296"
+        >
+          <div class="bm-steps" role="list" aria-label="建模步骤条（五步 · 80100 含审批）">
+            <button type="button" class="bm-step is-done">
+              <i data-lucide="check"></i><span class="bm-step__name">① 类型配置</span>
+              <span class="bm-step__meta">010204 · YD01 · 可发起</span>
+            </button>
+            <button type="button" class="bm-step is-done">
+              <i data-lucide="check"></i><span class="bm-step__name">② 表结构建模</span>
+              <span class="bm-step__meta">表组 v5 过审 · v6 在审</span>
+            </button>
+            <button type="button" class="bm-step is-cur">
+              <span class="bm-step__dot"></span><span class="bm-step__name">③ 表单设计</span>
+              <span class="bm-step__meta">v3 草稿 · 校验 11/12</span>
+            </button>
+            <button type="button" class="bm-step is-done">
+              <i data-lucide="check"></i><span class="bm-step__name">④ 流程与绑定</span>
+              <span class="bm-step__meta">v2 已发布</span>
+              <span class="bm-step__warn"
+                ><i data-lucide="alert-triangle"></i>块引用预警 ×2 · 二期</span
+              >
+            </button>
+            <button type="button" class="bm-step">
+              <i data-lucide="alert-triangle"></i><span class="bm-step__name">⑤ 发布就绪</span>
+              <span class="bm-step__meta">序列引导 · 2 项待清</span>
+            </button>
+          </div>
+
+          <div class="bm-shell">
+            <aside class="bm-side">
+              <div class="bm-block">
+                <h3>
+                  <i data-lucide="folder-tree"></i><span class="bm-tree__title">工单类型树</span>
+                </h3>
+                <div class="bm-block__sub">锚点 = wo_type（R14-b）· 三级树取材 §5</div>
+                <div class="bm-tree">
+                  <button type="button" class="bm-tree__item">
+                    <i data-lucide="folder"></i><span class="bm-tree__label">20 运营保障</span>
+                  </button>
+                  <button type="button" class="bm-tree__item is-l2">
+                    <i data-lucide="file-text"></i
+                    ><span class="bm-tree__label">20100 营帐通用</span>
+                  </button>
+                  <button type="button" class="bm-tree__item is-l2">
+                    <i data-lucide="file-text"></i
+                    ><span class="bm-tree__label">60100 一网统管告警</span>
+                  </button>
+                  <button type="button" class="bm-tree__item is-l2 is-active">
+                    <i data-lucide="file-text"></i
+                    ><span class="bm-tree__label">80100 水力模型</span>
+                  </button>
+                  <button type="button" class="bm-tree__item is-l2">
+                    <i data-lucide="file-text"></i
+                    ><span class="bm-tree__label">90200 汇流处置</span>
+                  </button>
+                </div>
+                <div class="bm-note">
+                  会话解析链：wo_type → form（单值绑定 R10）→ 引用该 form_key
+                  的流程集；流程面呈现条件 = 流程集非空
+                </div>
+              </div>
+              <div class="bm-block">
+                <h3><i data-lucide="package"></i>资产面板</h3>
+                <div class="bm-frow">
+                  <label>表单</label
+                  ><span class="bm-chip bm-chip--blue bm-tree__label">device-change-apply</span
+                  ><span class="bm-chip bm-tree__label">v3 草稿 / v2 已发布</span
+                  ><span class="bm-chip bm-tree__label">块 5（R13）</span>
+                </div>
+                <div class="bm-frow">
+                  <label>流程</label
+                  ><span class="bm-chip bm-chip--blue bm-tree__label">device-change-approval</span
+                  ><span class="bm-chip bm-tree__label">v2 已发布 · FIXED v3</span>
+                </div>
+                <div class="bm-frow">
+                  <label>表组</label><span class="bm-mono bm-tree__label">wo_device_change@v5</span
+                  ><span class="bm-chip bm-chip--amber bm-tree__label">v6 增列在审</span>
+                </div>
+              </div>
+            </aside>
+
+            <div class="bm-mid">
+              <div class="bm-block">
+                <h3><i data-lucide="id-card"></i>类型卡（摘要 + 深链）</h3>
+                <div class="bm-block__sub">
+                  管理面不吞并：树管理 / 批量操作仍在字典与工单类型管理页（工作台只呈现摘要与深链）
+                </div>
+                <div class="bm-frow">
+                  <label>树位</label><span class="bm-chip">01-02-04 设备异动</span>
+                </div>
+                <div class="bm-frow">
+                  <label>业务号前缀</label><span class="bm-mono">YD01</span>
+                </div>
+                <div class="bm-frow">
+                  <label>可发起四条件</label><span class="bm-chip bm-chip--green">表单已发布 ✓</span
+                  ><span class="bm-chip bm-chip--green">类型启用 ✓</span
+                  ><span class="bm-chip bm-chip--green">责任部门 ✓</span
+                  ><span class="bm-chip bm-chip--green">前缀已配 ✓</span>
+                </div>
+                <div class="bm-frow">
+                  <label>表单绑定</label
+                  ><span class="bm-chip bm-chip--blue">device-change-apply（单值 R10）</span>
+                </div>
+              </div>
+              <div class="bm-block">
+                <h3><i data-lucide="panel-top"></i>会话画布宿主（tab 承载）</h3>
+                <div class="bm-block__sub">
+                  两画布交互模型不合并（R14-a）；编辑落点 = 画布内（绑定总览只读 + 深链 R14-d）
+                </div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap">
+                  <button type="button" class="bm-btn bm-btn--primary">
+                    <i data-lucide="layout-template"></i>表单画布（form-designer mount · 嵌入）
+                  </button>
+                  <button type="button" class="bm-btn">
+                    <i data-lucide="git-fork"></i>流程画布（packages/bpmn mount · 嵌入）
+                  </button>
+                  <button type="button" class="bm-btn">
+                    <i data-lucide="table-2"></i>绑定总览（页签 ②）
+                  </button>
+                </div>
+                <div class="bm-note">
+                  画布专门面设计权威 = 表单设计器 / 流程设计器两稿（fd- /
+                  fw-），已按工作台内嵌画布形态重出（R14-i：会话上下文条 + 步骤条迷你态）；工作台 =
+                  配置会话编排层
+                </div>
+              </div>
+              <div class="bm-block">
+                <h3><i data-lucide="gavel"></i>R14 裁定摘要</h3>
+                <div class="bm-frow">
+                  <label>形态</label><span class="bm-chip bm-chip--blue">配置会话整合</span
+                  ><span class="bm-chip">零新资产 · 零新版本轴 · 零持久化会话</span>
+                </div>
+                <div class="bm-frow">
+                  <label>分期</label><span class="bm-chip">一期最小壳随切片 C6（四态步骤条）</span
+                  ><span class="bm-chip bm-chip--amber">预检聚合 / 预警闭环 / warn 态 = 二期</span>
+                </div>
+              </div>
+            </div>
+
+            <aside class="bm-right">
+              <div class="bm-block">
+                <h3><i data-lucide="clipboard-check"></i>就绪检查（步骤态驱动）</h3>
+                <div class="bm-frow">
+                  <label>① 类型</label><span class="bm-chip bm-chip--green">类型卡完整 ✓</span>
+                </div>
+                <div class="bm-frow">
+                  <label>② 表结构</label><span class="bm-chip bm-chip--green">表组 v5 过审 ✓</span
+                  ><span class="bm-chip bm-chip--amber">v6 增列在审（批准后补绑 site-photos）</span>
+                </div>
+                <div class="bm-frow">
+                  <label>③ 表单</label><span class="bm-chip bm-chip--blue">v3 草稿进行中</span
+                  ><span class="bm-chip bm-chip--red">#12 site-photos 未绑定列拦截（11/12）</span>
+                </div>
+                <div class="bm-frow">
+                  <label>④ 流程</label><span class="bm-chip bm-chip--green">v2 已发布 ✓</span
+                  ><span class="bm-chip bm-chip--amber"
+                    >块引用预警 ×2（v3 草稿重划块 · 二期 warn 面）</span
+                  >
+                </div>
+                <div class="bm-frow">
+                  <label>⑤ 发布</label><span class="bm-chip bm-chip--amber">就绪 2 项待清</span>
+                </div>
+                <div class="bm-note">
+                  一期四态（✓/●/○/⛔）= 已加载资产元信息驱动；⚠ 跨域预检 = FR4 二期
+                </div>
+              </div>
+              <div class="bm-block">
+                <h3><i data-lucide="rocket"></i>发布序列引导</h3>
+                <div class="bm-frow">
+                  <label>序列</label
+                  ><span class="bm-chip">表结构审核 → 表单发布 → 流程发布（锁三元）</span>
+                </div>
+                <button type="button" class="bm-btn bm-btn--primary">
+                  <i data-lucide="arrow-right"></i>打开发布序列（页签 ③）
+                </button>
+              </div>
+            </aside>
+          </div>
+        </div>
+
+        <!-- ② 绑定总览（块 × 节点矩阵 · 自表单设计器稿上收，R14-c） -->
+        <div
+          class="bm-panel"
+          data-panel="binding"
+          data-crumb="设计 / <b>业务建模 · 80100 绑定总览</b>"
+          data-proto="P2 详情 · L1 单列堆叠"
+          hidden
+        >
+          <div class="bm-stack">
+            <div class="bm-block">
+              <h3><i data-lucide="table-2"></i>块 × 节点绑定矩阵（M05 视图 × R13 单粒度）</h3>
+              <div class="bm-block__sub">
+                已发布 v3 块目录 5 块 · 单粒度：节点只对块说话（displayFields / editableFields
+                退役）· 拆块纪律 = 权限异质即拆块（approval 与 attachment-review 分块即此）·
+                块展开后 editablePaths 仍 ⊆ form_version 结构（V2）
+              </div>
+              <table class="bm-cols">
+                <thead>
+                  <tr>
+                    <th>内容块</th>
+                    <th>START 发起</th>
+                    <th>班长审核 TASK</th>
+                    <th>会签核定 TASK</th>
+                    <th>HISTORY 回看</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="bm-mono">apply-info（8 字段）</td>
+                    <td class="bm-cell--ed">编辑</td>
+                    <td class="bm-cell--ro">展示</td>
+                    <td class="bm-cell--ro">展示</td>
+                    <td class="bm-cell--ro">只读 · 掩码①</td>
+                  </tr>
+                  <tr>
+                    <td class="bm-mono">change-items（子表块）</td>
+                    <td class="bm-cell--ed">编辑 · 行操作②</td>
+                    <td class="bm-cell--ro">展示</td>
+                    <td class="bm-cell--ro">展示</td>
+                    <td class="bm-cell--ro">只读</td>
+                  </tr>
+                  <tr>
+                    <td class="bm-mono">approval</td>
+                    <td class="bm-cell--ro">展示</td>
+                    <td class="bm-cell--ed">编辑</td>
+                    <td class="bm-cell--ed">编辑</td>
+                    <td class="bm-cell--ro">只读</td>
+                  </tr>
+                  <tr>
+                    <td class="bm-mono">attachment-review</td>
+                    <td>— 不绑</td>
+                    <td>— 不绑</td>
+                    <td class="bm-cell--ed">编辑</td>
+                    <td class="bm-cell--ro">只读</td>
+                  </tr>
+                  <tr>
+                    <td class="bm-mono">site-photos（#12 拦截中）</td>
+                    <td class="bm-cell--ed">编辑（草稿）</td>
+                    <td>— 不绑</td>
+                    <td>— 不绑</td>
+                    <td class="bm-cell--ro">只读</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="bm-note" style="margin-top: 8px">
+                ① contact-phone 中敏 fail-open 掩码——掩码 = 字段属性，跟字段走不跟块走 · apply-info
+                内 change-deadline ⏱ 发起写单后全链剔除（R3 强制，块编辑态不豁免）<br />
+                ② 行操作挂子表块级：增 / 删 / 改 ✓ 导入 ✗ 评论 ✓（逐级独立，「改」关 →
+                主记录切换必不可用）· 掩码值提交视同未修改<br />
+                展示顺序 = 表单定义块序（节点不重排）· HISTORY = 全貌只读不问绑定 · 绑定 formBinding
+                必须 ≥1 块 · 驳回回跳后的发起节点走 TASK 视图（回跳沿用原实例）
+              </div>
+              <div class="bm-note">
+                <b>深链语义（R14-d）</b>：总览只读 · 单元格点击 = 深链流程画布对应节点 formBinding
+                卡——编辑语义单一落点，无双编辑入口一致性维护
+              </div>
+            </div>
+
+            <div class="bm-duo">
+              <div class="bm-block">
+                <h3><i data-lucide="git-fork"></i>被流程引用（kortex:formBinding 引用方清单）</h3>
+                <div class="bm-block__sub">
+                  device-change-apply 已发布 v3（块目录 5 块，R13）·
+                  引用锁定发布快照三元——流程侧配置入口 = 流程画布属性面板
+                </div>
+                <div class="bm-frow" style="margin-bottom: 6px">
+                  <label>引用流程</label
+                  ><span class="bm-chip bm-chip--blue">device-change-approval@v2</span
+                  ><span class="bm-chip">设备异动审批 · PUBLISHED</span
+                  ><span class="bm-chip">FIXED v3</span>
+                </div>
+                <div class="bm-frow" style="margin-bottom: 6px">
+                  <label>发起申请</label><span class="bm-mono">start_apply</span
+                  ><span class="bm-chip bm-chip--violet">START 发起</span
+                  ><span class="bm-mono">apply-info · change-items · site-photos</span
+                  ><span class="bm-chip">全编辑（草稿恢复可写 · deadline 草稿期可编辑）</span>
+                </div>
+                <div class="bm-frow" style="margin-bottom: 6px">
+                  <label>班长审核</label><span class="bm-mono">task_leader</span
+                  ><span class="bm-chip bm-chip--violet">TASK 办理</span
+                  ><span class="bm-mono">apply-info · change-items 展示</span
+                  ><span class="bm-mono">approval 编辑</span>
+                </div>
+                <div class="bm-frow" style="margin-bottom: 6px">
+                  <label>会签审批</label><span class="bm-mono">task_joint_sign</span
+                  ><span class="bm-chip bm-chip--violet">TASK 办理 · M_OF_N 2</span
+                  ><span class="bm-mono">apply-info · change-items 展示</span
+                  ><span class="bm-mono">approval · attachment-review 编辑</span>
+                </div>
+                <div class="bm-snap">
+                  快照三元：device-change-approval@v2 = device-change-apply@v3 + tables{
+                  wo_device_change@v5 + wo_device_change_item@v2 } + process@v2
+                </div>
+                <div class="bm-note">
+                  运行中实例钉发起时快照 · 在途不受表单新版本影响（受控迁移归流程域 FL7）
+                </div>
+              </div>
+
+              <div class="bm-block">
+                <h3><i data-lucide="git-merge"></i>发布影响面（表单动作 → 流程联动）</h3>
+                <div class="bm-frow" style="margin-bottom: 6px">
+                  <label>当前草稿受阻</label
+                  ><span class="bm-chip bm-chip--amber"
+                    >site-photos 未绑定列 · 发布校验 #12 拦截</span
+                  ><span class="bm-chip"
+                    >FIXED v3 引用钉快照不受影响——增列申请在审，批准后补绑再发布</span
+                  >
+                </div>
+                <div class="bm-frow" style="margin-bottom: 6px">
+                  <label>表单停用</label
+                  ><span class="bm-chip bm-chip--red"
+                    >引用它的流程发布被拦（V2 停用表单拒引用）</span
+                  >
+                </div>
+                <div class="bm-frow" style="margin-bottom: 6px">
+                  <label>新版本发布</label><span class="bm-chip">FIXED 引用钉快照不漂移</span
+                  ><span class="bm-chip">FOLLOW_LATEST = 下次流程发布时解析新版本</span>
+                </div>
+                <div class="bm-frow" style="margin-bottom: 6px">
+                  <label>重划块结构</label
+                  ><span class="bm-chip bm-chip--amber"
+                    >节点引用块在新版本块目录缺席 = 流程发布 ERROR（V2 块引用校验）</span
+                  ><span class="bm-chip"
+                    >FOLLOW_LATEST 新增块默认不可见（白名单安全方向 · WARN）</span
+                  >
+                </div>
+                <div class="bm-frow" style="margin-bottom: 6px">
+                  <label>删字段 / 改类型</label
+                  ><span class="bm-chip"
+                    >节点可编辑集 ⊄ 新 form_version 结构 = 流程发布拦截（V2 ⊆ 校验）</span
+                  >
+                </div>
+                <div class="bm-note">
+                  表结构演进（wo_device_change v5 → v6 审核中）随快照三元联动 · 重划块 →
+                  受影响流程节点清单 = 工作台预警面（FR5，二期）
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ③ 发布序列（一期 = 序列引导 R14-f） -->
+        <div
+          class="bm-panel"
+          data-panel="release"
+          data-crumb="设计 / <b>业务建模 · 80100 发布序列</b>"
+          data-proto="P2 详情 · L1 单列堆叠"
+          hidden
+        >
+          <div class="bm-stack">
+            <div class="bm-seq">
+              <div class="bm-block">
+                <h3><span class="bm-seq__no">1</span>表结构审核（R6）</h3>
+                <div class="bm-frow">
+                  <label>对象</label><span class="bm-mono">wo_device_change v6</span>
+                </div>
+                <div class="bm-frow">
+                  <label>内容</label><span class="bm-chip">增列（白名单只增不删）</span>
+                </div>
+                <div class="bm-frow">
+                  <label>状态</label><span class="bm-chip bm-chip--amber">审核中</span>
+                </div>
+                <div class="bm-note">批准后 site-photos 补绑列 → 表单 v3 可再过 #12 校验</div>
+              </div>
+              <div class="bm-block">
+                <h3><span class="bm-seq__no">2</span>表单发布</h3>
+                <div class="bm-frow">
+                  <label>对象</label
+                  ><span class="bm-chip bm-chip--blue">device-change-apply v3</span>
+                </div>
+                <div class="bm-frow">
+                  <label>管线</label><span class="bm-chip">12 规则责任链</span>
+                </div>
+                <div class="bm-frow">
+                  <label>状态</label
+                  ><span class="bm-chip bm-chip--amber">草稿 · 11/12（#12 拦截）</span>
+                </div>
+                <div class="bm-note">发布产出块目录快照（R13-c）· 前置 = 表结构段过审</div>
+              </div>
+              <div class="bm-block">
+                <h3><span class="bm-seq__no">3</span>流程发布（锁三元）</h3>
+                <div class="bm-frow">
+                  <label>对象</label
+                  ><span class="bm-chip bm-chip--blue">device-change-approval</span>
+                </div>
+                <div class="bm-frow">
+                  <label>管线</label><span class="bm-chip">V1–V6 校验 · V2 块引用校验</span>
+                </div>
+                <div class="bm-frow">
+                  <label>状态</label><span class="bm-chip">待前两段就绪</span>
+                </div>
+                <div class="bm-note">
+                  锁快照三元 = 表单版本 + 表结构版本集 + 流程版本（FL1）·
+                  运行中实例钉发起时快照（FL7 受控迁移另册）
+                </div>
+              </div>
+            </div>
+            <div class="bm-block">
+              <h3><i data-lucide="gavel"></i>裁定注记（R14-f）</h3>
+              <div class="bm-frow">
+                <label>一期</label
+                ><span class="bm-chip bm-chip--green">序列引导（依赖序 = 快照三元序）</span
+                ><span class="bm-chip">每段仍走各自管线与审核通道——管线不合并</span>
+              </div>
+              <div class="bm-frow">
+                <label>二期</label
+                ><span class="bm-chip bm-chip--amber"
+                  >联合发布事务（一键 + 跨域原子性）= 二期专项裁定</span
+                >
+              </div>
+              <div class="bm-note">
+                引导 ≠ 门禁：跳段发布仍由各域发布校验拦截（表单 #12 / 流程 V2），工作台只做序列可见
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ④ 嵌入边界（R14-g 落码形态） -->
+        <div
+          class="bm-panel"
+          data-panel="embed"
+          data-crumb="设计 / <b>业务建模 · 嵌入边界</b>"
+          data-proto="P2 详情 · L1 单列堆叠"
+          hidden
+        >
+          <div class="bm-duo">
+            <div class="bm-block">
+              <h3><i data-lucide="route"></i>路由编排（apps/web 路由层）</h3>
+              <div class="bm-frow">
+                <label>建模路由</label><span class="bm-mono">/design/modeling/$typeCode</span
+                ><span class="bm-chip">单点路由表（AGENTS 规则 8）</span>
+              </div>
+              <div class="bm-frow">
+                <label>画布直进</label><span class="bm-mono">/design/forms/$formKey</span
+                ><span class="bm-chip">保留（深链目标 · FD2 单宿主不动）</span>
+              </div>
+              <div class="bm-frow">
+                <label>导航分区</label><span class="bm-chip">设计（AppShell 三分区 §3）</span>
+              </div>
+              <div class="bm-note">
+                工作台 = 纯路由编排层：零持久化建模会话、零新资产、零新版本轴（R14-a）
+              </div>
+            </div>
+            <div class="bm-block">
+              <h3><i data-lucide="plug"></i>mount 嵌入边界（两包暴露）</h3>
+              <div class="bm-frow">
+                <label>表单画布</label><span class="bm-mono">form-designer</span
+                ><span class="bm-chip bm-chip--blue">mount(formKey, {readonly, anchor})</span>
+              </div>
+              <div class="bm-frow">
+                <label>流程画布</label><span class="bm-mono">packages/bpmn</span
+                ><span class="bm-chip bm-chip--blue">mount(processKey, {formBinding 锚})</span>
+              </div>
+              <div class="bm-frow">
+                <label>新增包</label
+                ><span class="bm-chip bm-chip--green">无（包结构规范 §3.3 不动）</span>
+              </div>
+              <div class="bm-note">
+                替换边界仍在包级（模块解耦裁定同源）；绑定矩阵深链 → 流程画布节点锚滚动定位
+              </div>
+            </div>
+          </div>
+          <div class="bm-block" style="margin-top: 12px">
+            <h3><i data-lucide="list-checks"></i>切片 C6 增量清单（一期最小壳 R14-e）</h3>
+            <div class="bm-frow">
+              <label>壳</label
+              ><span class="bm-chip">建模路由壳 + 类型树导航（复用 wotypes 页组件）</span
+              ><span class="bm-chip">类型卡摘要 + 深链</span>
+            </div>
+            <div class="bm-frow">
+              <label>面</label><span class="bm-chip">两画布 mount 嵌入</span
+              ><span class="bm-chip">绑定总览组件（只读 · 块目录供给——C1 端点收口确认）</span>
+            </div>
+            <div class="bm-frow">
+              <label>件</label
+              ><span class="bm-chip bm-chip--violet"
+                >stepbar（@kortex/ui · UI 规范 §7 首个新组件）</span
+              ><span class="bm-chip">四态（✓/●/○/⛔）——warn 态随二期</span>
+            </div>
+            <div class="bm-note">
+              P3 变体登记 = UI 规范 §4；权威 = 表单设计器核心设计 §2-11；流程域 §2.14 互指
+            </div>
+          </div>
+        </div>
+
+        <!-- ⑤ 降级会话（无审批业务 · FR7 四步形态） -->
+        <div
+          class="bm-panel"
+          data-panel="degrade"
+          data-crumb="设计 / <b>业务建模 · 20100 营帐（降级会话）</b>"
+          data-proto="P2 详情 · L1 单列堆叠"
+          hidden
+        >
+          <div class="bm-steps" role="list" aria-label="建模步骤条（四步 · 无审批业务）">
+            <button type="button" class="bm-step is-done">
+              <i data-lucide="check"></i><span class="bm-step__name">① 类型配置</span>
+              <span class="bm-step__meta">20100 · ZY01 · 可发起</span>
+            </button>
+            <button type="button" class="bm-step is-done">
+              <i data-lucide="check"></i><span class="bm-step__name">② 表结构建模</span>
+              <span class="bm-step__meta">表组过审</span>
+            </button>
+            <button type="button" class="bm-step is-cur">
+              <span class="bm-step__dot"></span><span class="bm-step__name">③ 表单设计</span>
+              <span class="bm-step__meta">通用建单表单</span>
+            </button>
+            <button type="button" class="bm-step">
+              <span class="bm-step__dot"></span><span class="bm-step__name">④ 发布就绪</span>
+              <span class="bm-step__meta">表结构 → 表单</span>
+            </button>
+          </div>
+          <div class="bm-duo">
+            <div class="bm-block">
+              <h3><i data-lucide="minimize-2"></i>降级语义（FR7 条件呈现）</h3>
+              <div class="bm-frow">
+                <label>流程面</label
+                ><span class="bm-chip bm-chip--red">不渲染（无引用该表单的流程）</span>
+              </div>
+              <div class="bm-frow">
+                <label>绑定总览</label><span class="bm-chip">不渲染（无绑定点）</span>
+              </div>
+              <div class="bm-frow">
+                <label>发布序列</label
+                ><span class="bm-chip">两段（表结构 → 表单，无流程发布段）</span>
+              </div>
+              <div class="bm-note">
+                降级 = 同一工作台按解析链裁剪，非独立形态；20100 营帐（通用建单）/ 60100
+                一网统管告警均此形态
+              </div>
+            </div>
+            <div class="bm-block">
+              <h3><i data-lucide="bot"></i>60100 机器建单注记</h3>
+              <div class="bm-frow">
+                <label>主体</label><span class="bm-chip bm-chip--violet">sys:* 机器主体（R5）</span
+                ><span class="bm-chip bm-chip--violet">渠道溯源双列</span>
+              </div>
+              <div class="bm-frow">
+                <label>建单</label><span class="bm-chip">幂等建单（I2/I3 开放面——接入集成域）</span>
+              </div>
+              <div class="bm-note">
+                同四步会话；接入配置面深链接入集成域（工作台不承载接入管理——管理面不吞并）
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <footer class="bm-status">
+        <span><i data-lucide="layers"></i> R14 业务建模工作台（2026-11-10 用户裁定）</span>
+        <span>权威 = 表单设计器核心设计 §2-11</span>
+        <span>会话 = 纯路由编排 · 零新资产 / 零新版本轴 / 零持久化</span>
+        <span class="bm-sep"></span>
+        <span>wo_type 单值绑定 R10</span>
+        <span>快照三元 FL1</span>
+        <span>块绑定单粒度 R13</span>
+        <span>一期最小壳随切片 C6</span>
+        <span>稿 = 第 13 份（P3 变体 · stepbar 首个新组件）</span>
+      </footer>
+
+      <div class="bm-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="bm-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-model");
+          /* 视角页签（页面变体切换 + 面包屑/原型注记联动） */
+          var vtabs = Array.prototype.slice.call(root.querySelectorAll(".bm-viewtab"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("bm-crumbpath");
+          var protoEl = document.getElementById("bm-protochip");
+          vtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              vtabs.forEach(function (x) {
+                x.classList.remove("is-active");
+                x.setAttribute("aria-selected", "false");
+              });
+              t.classList.add("is-active");
+              t.setAttribute("aria-selected", "true");
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
+              panels.forEach(function (p) {
+                p.hidden = p !== cur;
+              });
+              if (cur && crumbEl) crumbEl.innerHTML = cur.getAttribute("data-crumb") || "";
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto") || "";
+            });
+          });
+          /* 顶栏三分区分组下拉 */
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".bm-nav__part"));
+          var drop = document.getElementById("bm-navdrop");
+          var groups = Array.prototype.slice.call(drop.querySelectorAll("[data-navgroup]"));
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var key = p.getAttribute("data-part");
+              var show = drop.hidden || drop.getAttribute("data-active") !== key;
+              groups.forEach(function (g) {
+                g.hidden = g.getAttribute("data-navgroup") !== key;
+              });
+              drop.hidden = !show;
+              drop.setAttribute("data-active", key);
+            });
+          });
+          document.addEventListener("click", function () {
+            drop.hidden = true;
+          });
+          /* 主题切换（html[data-theme] 覆写 color-scheme，§2 预留位同机制） */
+          var themeBtn = document.getElementById("bm-theme");
+          var themeLabel = document.getElementById("bm-themelabel");
+          var modes = ["auto", "light", "dark"];
+          var idx = 0;
+          themeBtn.addEventListener("click", function () {
+            idx = (idx + 1) % modes.length;
+            var mode = modes[idx];
+            if (mode === "auto") {
+              document.documentElement.removeAttribute("data-theme");
+            } else {
+              document.documentElement.dataset.theme = mode;
+            }
+            themeLabel.textContent =
+              "主题：" + (mode === "auto" ? "自动" : mode === "light" ? "亮" : "暗");
+          });
+          if (window.lucide) {
+            lucide.createIcons();
+          }
+        })();
+      </script>
+    </div>
+  </body>
+</html>

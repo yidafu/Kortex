@@ -1,0 +1,2579 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · 表单设计器（表单设计域）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-designer" class="fd-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务） */
+        #k2-designer {
+          color-scheme: light dark;
+          --fd-bg: light-dark(#f2f4f8, #13161c);
+          --fd-surface: light-dark(#ffffff, #1d222b);
+          --fd-surface2: light-dark(#f7f8fb, #242a36);
+          --fd-border: light-dark(#e2e6ee, #2e3644);
+          --fd-border2: light-dark(#c9d1e0, #3c4557);
+          --fd-text: light-dark(#1d2434, #e8ecf4);
+          --fd-muted: light-dark(#5f6b80, #98a3b8);
+          --fd-primary: light-dark(#2e6be6, #5f8dff);
+          --fd-primary-fg: #ffffff;
+          --fd-primary-soft: light-dark(#e9f0fe, #223252);
+          --fd-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --fd-green: light-dark(#178a4c, #3ecf8e);
+          --fd-green-soft: light-dark(#e4f6ec, #16342a);
+          --fd-red: light-dark(#c73c3c, #ef6f66);
+          --fd-red-soft: light-dark(#fdecec, #3c2224);
+          --fd-amber: light-dark(#a96a08, #e0a84f);
+          --fd-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --fd-violet: light-dark(#6b4fd8, #a795f0);
+          --fd-violet-soft: light-dark(#efecfd, #2b2745);
+          --fd-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --fd-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --fd-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --fd-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHei", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--fd-text);
+          background: var(--fd-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-designer {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-designer {
+          color-scheme: dark;
+        }
+        #k2-designer * {
+          box-sizing: border-box;
+        }
+        #k2-designer [hidden] {
+          display: none !important;
+        }
+        #k2-designer .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-designer .fd-muted {
+          color: var(--fd-muted);
+        }
+        #k2-designer button:focus-visible,
+        #k2-designer input:focus-visible,
+        #k2-designer summary:focus-visible {
+          outline: 2px solid var(--fd-primary);
+          outline-offset: 2px;
+        }
+        #k2-designer .fd-app {
+          position: relative;
+          border: 1px solid var(--fd-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--fd-bg);
+          box-shadow: var(--fd-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3） */
+        #k2-designer .fd-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--fd-surface);
+          border-bottom: 1px solid var(--fd-border);
+        }
+        #k2-designer .fd-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-designer .fd-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-designer .fd-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--fd-primary);
+          color: var(--fd-primary-fg);
+        }
+        #k2-designer .fd-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-designer .fd-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-designer .fd-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--fd-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-designer .fd-nav__part + .fd-nav__part {
+          border-left: 1px solid var(--fd-border);
+        }
+        #k2-designer .fd-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-designer .fd-nav__part:hover {
+          color: var(--fd-text);
+          background: var(--fd-surface2);
+        }
+        #k2-designer .fd-nav__part.is-current {
+          color: var(--fd-primary);
+          font-weight: 500;
+        }
+        #k2-designer .fd-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--fd-primary);
+        }
+        #k2-designer .fd-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 224px;
+          background: var(--fd-surface);
+          border: 1px solid var(--fd-border);
+          border-radius: 12px;
+          box-shadow: var(--fd-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-designer .fd-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--fd-muted);
+        }
+        #k2-designer .fd-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--fd-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-designer .fd-navdrop button:hover {
+          background: var(--fd-surface2);
+        }
+        #k2-designer .fd-navdrop button[disabled] {
+          color: var(--fd-muted);
+          cursor: default;
+        }
+        #k2-designer .fd-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-designer .fd-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--fd-muted);
+        }
+        #k2-designer .fd-flex {
+          flex: 1;
+        }
+        #k2-designer .fd-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--fd-muted);
+          cursor: pointer;
+        }
+        #k2-designer .fd-bell:hover {
+          background: var(--fd-surface2);
+          color: var(--fd-text);
+        }
+        #k2-designer .fd-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-designer .fd-bell .fd-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--fd-red);
+        }
+        #k2-designer .fd-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-designer .fd-user .fd-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--fd-primary-soft);
+          color: var(--fd-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-designer .fd-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-designer .fd-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--fd-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 面包屑 / §9 稿面设施） */
+        #k2-designer .fd-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-designer .fd-crumbpath {
+          font-size: 12px;
+          color: var(--fd-muted);
+        }
+        #k2-designer .fd-crumbpath b {
+          color: var(--fd-text);
+          font-weight: 500;
+        }
+        #k2-designer .fd-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--fd-muted);
+          background: var(--fd-surface2);
+          border: 1px solid var(--fd-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-designer .fd-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--fd-border);
+          border-radius: 6px;
+          background: var(--fd-surface);
+          color: var(--fd-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-designer .fd-theme:hover {
+          background: var(--fd-surface2);
+          color: var(--fd-text);
+        }
+        #k2-designer .fd-theme .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 会话上下文条（R14-i 画布稿工作台基底化：返回工作台 + 步骤条迷你态 §7 + 会话资产锚 R14-b） */
+        #k2-designer .fd-strip {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          height: 38px;
+          padding: 0 24px;
+          background: var(--fd-surface2);
+          border-bottom: 1px solid var(--fd-border);
+        }
+        #k2-designer .fd-strip__back {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--fd-border);
+          border-radius: 6px;
+          background: var(--fd-surface);
+          color: var(--fd-primary);
+          font-size: 12px;
+          cursor: pointer;
+          font-family: inherit;
+          white-space: nowrap;
+        }
+        #k2-designer .fd-strip__back:hover {
+          background: var(--fd-primary-soft);
+        }
+        #k2-designer .fd-strip__back .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-designer .fd-strip__steps {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 12px;
+          color: var(--fd-muted);
+          min-width: 0;
+          overflow: hidden;
+          white-space: nowrap;
+        }
+        #k2-designer .fd-strip__step {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+        }
+        #k2-designer .fd-strip__step .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-designer .fd-strip__step.is-done {
+          color: var(--fd-green);
+        }
+        #k2-designer .fd-strip__step.is-cur {
+          color: var(--fd-primary);
+          font-weight: 500;
+        }
+        #k2-designer .fd-strip__step .fd-step-warn {
+          color: var(--fd-amber);
+        }
+        #k2-designer .fd-strip__sep {
+          color: var(--fd-border2);
+        }
+        #k2-designer .fd-strip__meta {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          color: var(--fd-muted);
+          white-space: nowrap;
+        }
+
+        /* 页面变体页签（稿面 tab 面板体系，§9） */
+        #k2-designer .fd-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--fd-surface);
+          border-bottom: 1px solid var(--fd-border);
+        }
+        #k2-designer .fd-viewtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px 6px;
+          border: none;
+          background: transparent;
+          color: var(--fd-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        #k2-designer .fd-viewtab .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-designer .fd-viewtab:hover {
+          color: var(--fd-text);
+        }
+        #k2-designer .fd-viewtab.is-active {
+          color: var(--fd-primary);
+          border-bottom-color: var(--fd-primary);
+          font-weight: 500;
+        }
+
+        /* P3 设计器工具条 40px（§1.5/§4）：左右栏折叠钮内嵌两端（§5 约束 4 侧栏必可折叠） */
+        #k2-designer .fd-toolbar {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          height: 40px;
+          padding: 0 24px;
+          background: var(--fd-surface);
+          border-bottom: 1px solid var(--fd-border);
+        }
+        #k2-designer .fd-railtgl {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 28px;
+          height: 28px;
+          border: 1px solid var(--fd-border);
+          border-radius: 6px;
+          background: var(--fd-surface);
+          color: var(--fd-muted);
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-designer .fd-railtgl:hover {
+          background: var(--fd-surface2);
+          color: var(--fd-text);
+        }
+        #k2-designer .fd-railtgl .tgl-closed {
+          display: none;
+        }
+        #k2-designer.fd-lcollapsed #fd-lefttgl .tgl-open,
+        #k2-designer.fd-rcollapsed #fd-righttgl .tgl-open {
+          display: none;
+        }
+        #k2-designer.fd-lcollapsed #fd-lefttgl .tgl-closed,
+        #k2-designer.fd-rcollapsed #fd-righttgl .tgl-closed {
+          display: inline-flex;
+        }
+
+        /* 共享组件基线（§7） */
+        #k2-designer .fd-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          min-height: 32px;
+          padding: 5px 14px;
+          border-radius: 6px;
+          border: 1px solid var(--fd-border2);
+          background: var(--fd-surface);
+          color: var(--fd-text);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-designer .fd-btn:hover {
+          background: var(--fd-surface2);
+        }
+        #k2-designer .fd-btn--sm {
+          min-height: 28px;
+          padding: 3px 10px;
+          font-size: 12px;
+        }
+        #k2-designer .fd-btn--primary {
+          background: var(--fd-primary);
+          border-color: var(--fd-primary);
+          color: var(--fd-primary-fg);
+        }
+        #k2-designer .fd-btn--primary:hover {
+          background: var(--fd-primary-deep);
+          border-color: var(--fd-primary-deep);
+        }
+        #k2-designer .fd-btn--danger {
+          background: var(--fd-red);
+          border-color: var(--fd-red);
+          color: var(--fd-primary-fg);
+        }
+        #k2-designer .fd-btn--danger:hover {
+          filter: brightness(0.92);
+        }
+        #k2-designer .fd-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 12px;
+          border: 1px solid var(--fd-border);
+          background: var(--fd-surface2);
+          color: var(--fd-muted);
+          white-space: nowrap;
+        }
+        #k2-designer .fd-chip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-designer .fd-chip--green {
+          background: var(--fd-green-soft);
+          border-color: color-mix(in srgb, var(--fd-green) 30%, transparent);
+          color: var(--fd-green);
+        }
+        #k2-designer .fd-chip--red {
+          background: var(--fd-red-soft);
+          border-color: color-mix(in srgb, var(--fd-red) 30%, transparent);
+          color: var(--fd-red);
+        }
+        #k2-designer .fd-chip--amber {
+          background: var(--fd-amber-soft);
+          border-color: color-mix(in srgb, var(--fd-amber) 30%, transparent);
+          color: var(--fd-amber);
+        }
+        #k2-designer .fd-chip--violet {
+          background: var(--fd-violet-soft);
+          border-color: color-mix(in srgb, var(--fd-violet) 30%, transparent);
+          color: var(--fd-violet);
+        }
+        #k2-designer .fd-chip--blue {
+          background: var(--fd-primary-soft);
+          border-color: color-mix(in srgb, var(--fd-primary) 30%, transparent);
+          color: var(--fd-primary);
+        }
+        /* mono 键名胶囊族（§7：mono 12px · 1px 6px · 圆角 4 · 派生描边，业务号 muted） */
+        #k2-designer .fd-chip.fd-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          padding: 1px 6px;
+          border-radius: 4px;
+          background: transparent;
+          border-color: color-mix(in srgb, var(--fd-muted) 30%, transparent);
+          color: var(--fd-muted);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-designer .fd-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-designer .fd-panel {
+          padding: 16px 24px 8px;
+        }
+        #k2-designer .fd-block {
+          background: var(--fd-surface);
+          border: 1px solid var(--fd-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--fd-shadow-card);
+        }
+        #k2-designer .fd-block h3 {
+          margin: 0 0 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--fd-border);
+          font-size: 14px;
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+        }
+        #k2-designer .fd-block h3 .lucide {
+          color: var(--fd-primary);
+        }
+        #k2-designer .fd-block__sub {
+          font-size: 12px;
+          color: var(--fd-muted);
+          margin: -4px 0 10px;
+        }
+        #k2-designer .fd-note {
+          font-size: 12px;
+          color: var(--fd-muted);
+          background: var(--fd-surface2);
+          border-radius: 6px;
+          padding: 6px 8px;
+        }
+        #k2-designer .fd-note--warn {
+          background: var(--fd-amber-soft);
+          color: var(--fd-amber);
+        }
+        #k2-designer .fd-banner {
+          display: flex;
+          gap: 8px;
+          align-items: flex-start;
+          background: var(--fd-primary-soft);
+          border-radius: 6px;
+          padding: 9px 12px;
+          font-size: 12px;
+          margin-bottom: 12px;
+          color: var(--fd-text);
+        }
+        #k2-designer .fd-banner .lucide {
+          color: var(--fd-primary);
+          margin-top: 2px;
+        }
+
+        /* P3 三栏原型级结构（§4/§5 约束 1 例外）：canvas 216/1fr/296 · table 216/1fr/330（绑定编辑视图加宽） */
+        #k2-designer .fd-panel[data-panel="canvas"] {
+          --fd-railw: 296px;
+        }
+        #k2-designer .fd-panel[data-panel="table"] {
+          --fd-railw: 330px;
+        }
+        #k2-designer .fd-p3 {
+          display: grid;
+          grid-template-columns: 216px minmax(0, 1fr) var(--fd-railw, 296px);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-designer .fd-p3.is-collapsed-left {
+          grid-template-columns: minmax(0, 1fr) var(--fd-railw, 296px);
+        }
+        #k2-designer .fd-p3.is-collapsed-left > .fd-side-l {
+          display: none;
+        }
+        #k2-designer .fd-p3.is-collapsed-right {
+          grid-template-columns: 216px minmax(0, 1fr);
+        }
+        #k2-designer .fd-p3.is-collapsed-right > .fd-side-r {
+          display: none;
+        }
+        #k2-designer .fd-p3.is-collapsed-left.is-collapsed-right {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        /* 组件面板（左栏） */
+        #k2-designer .fd-widgets {
+          background: var(--fd-surface);
+          border: 1px solid var(--fd-border);
+          border-radius: 10px;
+          padding: 10px;
+        }
+        #k2-designer .fd-widgets h4 {
+          margin: 8px 0 6px;
+          font-size: 12px;
+          font-weight: 500;
+          color: var(--fd-muted);
+          letter-spacing: 0.04em;
+        }
+        #k2-designer .fd-widgets h4:first-child {
+          margin-top: 0;
+        }
+        #k2-designer .fd-witem {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 5px 8px;
+          border-radius: 6px;
+          border: 1px dashed transparent;
+          cursor: grab;
+          color: var(--fd-text);
+        }
+        #k2-designer .fd-witem:hover {
+          background: var(--fd-surface2);
+          border-color: var(--fd-border);
+        }
+        #k2-designer .fd-witem .fd-wtag {
+          margin-left: auto;
+          font-size: 12px;
+          color: var(--fd-muted);
+        }
+        #k2-designer .fd-widgets__foot {
+          margin-top: 10px;
+          padding-top: 8px;
+          border-top: 1px dashed var(--fd-border);
+          font-size: 12px;
+          color: var(--fd-muted);
+        }
+
+        /* 画布（中栏） */
+        #k2-designer .fd-canvas {
+          background: var(--fd-surface);
+          border: 1px solid var(--fd-border);
+          border-radius: 10px;
+          padding: 16px;
+        }
+        #k2-designer .fd-canvas__head {
+          display: flex;
+          align-items: baseline;
+          gap: 10px;
+          flex-wrap: wrap;
+          padding-bottom: 10px;
+          border-bottom: 1px dashed var(--fd-border);
+          margin-bottom: 12px;
+        }
+        #k2-designer .fd-canvas__title {
+          font-size: 16px;
+          font-weight: 500;
+        }
+        #k2-designer .fd-section {
+          margin-bottom: 12px;
+        }
+        #k2-designer .fd-section__bar {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          font-size: 12px;
+          color: var(--fd-muted);
+          margin-bottom: 8px;
+        }
+        #k2-designer .fd-section__bar .fd-line {
+          flex: 1;
+          height: 1px;
+          background: var(--fd-border);
+        }
+        #k2-designer .fd-grid2 {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 12px;
+        }
+        #k2-designer .fd-field {
+          border: 1px solid var(--fd-border);
+          border-radius: 6px;
+          padding: 8px 10px;
+          background: var(--fd-surface2);
+          cursor: pointer;
+        }
+        #k2-designer .fd-field:hover {
+          border-color: var(--fd-border2);
+        }
+        #k2-designer .fd-field.is-selected {
+          border: 1.5px solid var(--fd-primary);
+          box-shadow: 0 0 0 3px var(--fd-primary-soft);
+          background: var(--fd-surface);
+        }
+        #k2-designer .fd-field.is-unbound {
+          border-color: var(--fd-red);
+        }
+        #k2-designer .fd-field__head {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          margin-bottom: 6px;
+          flex-wrap: wrap;
+        }
+        #k2-designer .fd-field__label {
+          font-size: 12.5px;
+          font-weight: 500;
+        }
+        #k2-designer .fd-field__label b {
+          color: var(--fd-red);
+        }
+        #k2-designer .fd-ctrl {
+          height: 28px;
+          border: 1px solid var(--fd-border);
+          border-radius: 6px;
+          background: var(--fd-field);
+          display: flex;
+          align-items: center;
+          padding: 0 8px;
+          color: var(--fd-muted);
+          font-size: 12px;
+          gap: 6px;
+        }
+        #k2-designer .fd-ctrl--area {
+          height: 52px;
+          align-items: flex-start;
+          padding-top: 5px;
+        }
+        #k2-designer .fd-field__meta {
+          display: flex;
+          gap: 5px;
+          flex-wrap: wrap;
+          margin-top: 6px;
+        }
+        #k2-designer .fd-subtable {
+          border: 1px solid var(--fd-border2);
+          border-radius: 10px;
+          overflow: hidden;
+        }
+        #k2-designer .fd-subtable__head {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+          padding: 7px 10px;
+          background: var(--fd-surface2);
+          border-bottom: 1px solid var(--fd-border);
+          font-size: 12.5px;
+          font-weight: 500;
+        }
+        #k2-designer .fd-subtable__body {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 12px;
+          padding: 10px;
+        }
+        #k2-designer .fd-subtable__foot {
+          display: flex;
+          gap: 6px;
+          flex-wrap: wrap;
+          padding: 0 10px 10px;
+        }
+        #k2-designer .fd-canvas__hint {
+          margin-top: 4px;
+          padding: 7px 10px;
+          border: 1px dashed var(--fd-border2);
+          border-radius: 6px;
+          color: var(--fd-muted);
+          font-size: 12px;
+          text-align: center;
+        }
+
+        /* 属性面板（右栏） */
+        #k2-designer .fd-props {
+          background: var(--fd-surface);
+          border: 1px solid var(--fd-border);
+          border-radius: 10px;
+          padding: 10px;
+        }
+        #k2-designer .fd-props__head {
+          padding: 2px 2px 8px;
+          border-bottom: 1px solid var(--fd-border);
+          margin-bottom: 8px;
+        }
+        #k2-designer .fd-props__head strong {
+          font-size: 13px;
+        }
+        #k2-designer .fd-props__head .fd-muted {
+          display: block;
+          font-size: 12px;
+        }
+        #k2-designer .fd-card {
+          border: 1px solid var(--fd-border);
+          border-radius: 10px;
+          margin-bottom: 12px;
+          background: var(--fd-surface);
+          overflow: hidden;
+        }
+        #k2-designer .fd-card summary {
+          list-style: none;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          padding: 7px 10px;
+          cursor: pointer;
+          font-size: 12.5px;
+          font-weight: 500;
+        }
+        #k2-designer .fd-card summary::-webkit-details-marker {
+          display: none;
+        }
+        #k2-designer .fd-card summary .lucide.chev {
+          margin-left: auto;
+          transition: transform 0.15s ease;
+          width: 12px;
+          height: 12px;
+        }
+        #k2-designer .fd-card[open] summary .lucide.chev {
+          transform: rotate(90deg);
+        }
+        #k2-designer .fd-card[open] summary {
+          border-bottom: 1px dashed var(--fd-border);
+        }
+        #k2-designer .fd-card__body {
+          padding: 9px 10px;
+          display: grid;
+          gap: 7px;
+        }
+        #k2-designer .fd-frow {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        #k2-designer .fd-frow > label {
+          width: 62px;
+          flex: none;
+          font-size: 12px;
+          color: var(--fd-muted);
+        }
+        #k2-designer .fd-input {
+          flex: 1;
+          min-width: 0;
+          height: 28px;
+          border: 1px solid var(--fd-border);
+          border-radius: 6px;
+          background: var(--fd-field);
+          color: var(--fd-text);
+          padding: 0 8px;
+          font-size: 12.5px;
+          font-family: inherit;
+        }
+        #k2-designer .fd-switchrow {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          font-size: 12px;
+          color: var(--fd-muted);
+        }
+        #k2-designer .fd-switch {
+          width: 26px;
+          height: 15px;
+          border-radius: 999px;
+          background: var(--fd-primary);
+          position: relative;
+          display: inline-block;
+        }
+        #k2-designer .fd-switch::after {
+          content: "";
+          position: absolute;
+          top: 2px;
+          right: 2px;
+          width: 11px;
+          height: 11px;
+          border-radius: 50%;
+          background: var(--fd-primary-fg);
+        }
+        #k2-designer .fd-switch--off {
+          background: var(--fd-border2);
+        }
+        #k2-designer .fd-switch--off::after {
+          right: auto;
+          left: 2px;
+        }
+        #k2-designer .fd-props__foot {
+          font-size: 12px;
+          color: var(--fd-muted);
+          padding-top: 6px;
+          border-top: 1px dashed var(--fd-border);
+        }
+
+        /* ② 绑定编辑器（L3 1:1） */
+        #k2-designer .fd-panel[data-panel="binding"] {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-designer .fd-mrow {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border-radius: 6px;
+          border: 1px solid var(--fd-border);
+          margin-bottom: 6px;
+          font-size: 12px;
+          flex-wrap: wrap;
+        }
+        #k2-designer .fd-mrow .fd-arrow {
+          color: var(--fd-muted);
+          display: inline-flex;
+        }
+        #k2-designer .fd-mrow.is-bad {
+          border-color: var(--fd-red);
+          background: var(--fd-red-soft);
+        }
+        #k2-designer .fd-binding-foot {
+          grid-column: 1 / -1;
+          display: grid;
+          grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+          gap: 16px;
+        }
+        #k2-designer .fd-topo {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+          align-items: center;
+        }
+
+        /* ③ 发布校验（L2b 右栏 320） */
+        #k2-designer .fd-panel[data-panel="checks"] {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 320px;
+          gap: 16px;
+          align-items: start;
+        }
+        /* ⑤ 流程绑定（L3 双主区 7:5——与流程设计器「跨域绑定」页同型对望） */
+        #k2-designer .fd-panel[data-panel="flow"] {
+          display: grid;
+          grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-designer .fd-check {
+          display: flex;
+          gap: 10px;
+          align-items: flex-start;
+          padding: 8px 10px;
+          border: 1px solid var(--fd-border);
+          border-radius: 6px;
+          margin-bottom: 6px;
+        }
+        #k2-designer .fd-check__no {
+          flex: none;
+          width: 22px;
+          height: 22px;
+          border-radius: 6px;
+          background: var(--fd-surface2);
+          color: var(--fd-muted);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-designer .fd-check__body {
+          flex: 1;
+          min-width: 0;
+        }
+        #k2-designer .fd-check__name {
+          font-size: 12.5px;
+          font-weight: 500;
+        }
+        #k2-designer .fd-check__desc {
+          font-size: 12px;
+          color: var(--fd-muted);
+        }
+        #k2-designer .fd-check__st {
+          flex: none;
+          font-size: 12px;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+        }
+        #k2-designer .fd-check--fail {
+          border-color: var(--fd-red);
+          background: var(--fd-red-soft);
+        }
+        #k2-designer .fd-check--fail .fd-check__no {
+          background: var(--fd-red);
+          color: var(--fd-primary-fg);
+        }
+        #k2-designer .fd-snap {
+          background: var(--fd-surface2);
+          border: 1px dashed var(--fd-border2);
+          border-radius: 6px;
+          padding: 9px 10px;
+          font-size: 12px;
+        }
+
+        /* ④ 表建模与审核（P3 三栏 216/1fr/330） */
+        #k2-designer .fd-tlist-item {
+          padding: 8px 10px;
+          border: 1px solid var(--fd-border);
+          border-radius: 6px;
+          margin-bottom: 6px;
+          cursor: pointer;
+        }
+        #k2-designer .fd-tlist-item:hover {
+          background: var(--fd-surface2);
+        }
+        #k2-designer .fd-tlist-item.is-active {
+          border-color: var(--fd-primary);
+          box-shadow: 0 0 0 3px var(--fd-primary-soft);
+        }
+        #k2-designer .fd-tlist-item strong {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          display: block;
+        }
+        #k2-designer .fd-cols {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-designer .fd-cols th {
+          text-align: left;
+          font-weight: 400;
+          color: var(--fd-muted);
+          font-size: 12px;
+          padding: 6px 8px;
+          background: var(--fd-surface2);
+          border-top: 1px solid var(--fd-border);
+          border-bottom: 1px solid var(--fd-border);
+        }
+        #k2-designer .fd-cols td {
+          padding: 6px 8px;
+          border-bottom: 1px solid var(--fd-border);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-designer .fd-cols tbody tr:hover td {
+          background: var(--fd-surface2);
+        }
+        /* 权限矩阵单元格态（M05 视图：编辑 / 只读 / 掩码·剔除） */
+        #k2-designer .fd-cols td.fd-cell--ed {
+          color: var(--fd-green);
+        }
+        #k2-designer .fd-cols td.fd-cell--ro {
+          color: var(--fd-muted);
+        }
+        #k2-designer .fd-cols td.fd-cell--warn {
+          color: var(--fd-amber);
+        }
+        #k2-designer .fd-cols tr:last-child td {
+          border-bottom: none;
+        }
+        #k2-designer .fd-rule-chips {
+          display: flex;
+          gap: 5px;
+          flex-wrap: wrap;
+          margin: 8px 0;
+        }
+        #k2-designer .fd-op {
+          display: flex;
+          gap: 8px;
+          padding: 7px 9px;
+          border: 1px solid var(--fd-border);
+          border-radius: 6px;
+          margin-bottom: 6px;
+          font-size: 12px;
+          align-items: flex-start;
+        }
+        #k2-designer .fd-op .fd-mono {
+          color: var(--fd-amber);
+        }
+
+        /* 底部状态栏（稿面注记 · 11px 豁免档 §9） */
+        #k2-designer .fd-status {
+          display: flex;
+          gap: 14px;
+          align-items: center;
+          flex-wrap: wrap;
+          padding: 8px 24px;
+          background: var(--fd-surface);
+          border-top: 1px solid var(--fd-border);
+          font-size: 11px;
+          color: var(--fd-muted);
+          margin-top: 10px;
+        }
+        #k2-designer .fd-status .fd-sep {
+          flex: 1;
+        }
+        #k2-designer .fd-status .lucide {
+          width: 11px;
+          height: 11px;
+          vertical-align: -1px;
+        }
+
+        /* 响应式两档（§10）：1279 = P3 左右栏默认折叠 + 网格降 2 栏；1023 = 桌面端覆盖层 */
+        #k2-designer .fd-deskonly {
+          display: none;
+        }
+        @media (max-width: 1279px) {
+          #k2-designer .fd-p3:not(.is-expanded-left) {
+            grid-template-columns: minmax(0, 1fr) var(--fd-railw, 296px);
+          }
+          #k2-designer .fd-p3:not(.is-expanded-left) > .fd-side-l {
+            display: none;
+          }
+          #k2-designer .fd-p3:not(.is-expanded-right) {
+            grid-template-columns: 216px minmax(0, 1fr);
+          }
+          #k2-designer .fd-p3:not(.is-expanded-right) > .fd-side-r {
+            display: none;
+          }
+          #k2-designer .fd-p3:not(.is-expanded-left):not(.is-expanded-right) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          #k2-designer .fd-subtable__body {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          #k2-designer .fd-panel[data-panel="flow"] {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+        @media (max-width: 1023px) {
+          #k2-designer .fd-deskonly {
+            display: flex;
+            position: absolute;
+            inset: 0;
+            z-index: 99;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--fd-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-designer .fd-deskonly .lucide {
+            width: 20px;
+            height: 20px;
+            color: var(--fd-muted);
+          }
+          #k2-designer .fd-grid2,
+          #k2-designer .fd-subtable__body,
+          #k2-designer .fd-panel[data-panel="binding"],
+          #k2-designer .fd-panel[data-panel="checks"],
+          #k2-designer .fd-panel[data-panel="flow"],
+          #k2-designer .fd-binding-foot {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+      </style>
+
+      <header class="fd-top">
+        <div class="fd-brand">
+          <span class="fd-logo"><i data-lucide="blocks"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="fd-nav" aria-label="全局导航">
+          <button type="button" class="fd-nav__part" data-part="exec" aria-expanded="false">
+            <i data-lucide="play"></i>执行
+          </button>
+          <button
+            type="button"
+            class="fd-nav__part is-current"
+            data-part="design"
+            aria-expanded="false"
+          >
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button type="button" class="fd-nav__part" data-part="admin" aria-expanded="false">
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="fd-navdrop" id="fd-navdrop" hidden>
+            <div data-navgroup="exec" hidden>
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design">
+              <h4>设计（R14-i：主入口 = 业务建模工作台，两画布为会话内嵌深链）</h4>
+              <button type="button">
+                <i data-lucide="layout-template"></i>业务建模工作台（R14 · C6）
+              </button>
+              <button type="button">
+                <i data-lucide="pen-tool"></i>表单画布（工作台深链 · C6）
+              </button>
+              <button type="button" disabled>
+                <i data-lucide="git-fork"></i>流程画布（工作台深链 · 二期）
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled><i data-lucide="database"></i>字典与工单类型</button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员</button>
+            </div>
+          </div>
+        </nav>
+        <span class="fd-flex"></span>
+        <button type="button" class="fd-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="fd-dot"></span>
+        </button>
+        <div class="fd-user">
+          <span class="fd-ava">王</span>
+          <div>
+            <strong>王海</strong>
+            <span>配电运检中心</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="fd-crumbar">
+        <span class="fd-crumbpath" id="fd-crumbpath"
+          >设计 / 业务建模 · 80100 水力模型 / <b>表单画布</b></span
+        >
+        <span class="fd-proto" id="fd-protochip">P3 设计器 · 三栏 216/1fr/296</span>
+        <span class="fd-flex"></span>
+        <button type="button" class="fd-theme" id="fd-theme">
+          <i data-lucide="sun-moon"></i><span id="fd-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <!-- 会话上下文条（R14-i：工作台内嵌画布形态——返回工作台 + 建模步骤条迷你态〔§7，current 跟随画布〕+ 会话资产锚） -->
+      <div class="fd-strip" aria-label="建模会话上下文">
+        <button
+          type="button"
+          class="fd-strip__back"
+          title="返回业务建模工作台 · 会话总览（/design/modeling/80100）"
+        >
+          <i data-lucide="arrow-left"></i>业务建模工作台 · 80100 水力模型审批
+        </button>
+        <span class="fd-strip__sep">|</span>
+        <span class="fd-strip__steps">
+          <span class="fd-strip__step is-done"><i data-lucide="check"></i>①类型</span>
+          <span class="fd-strip__sep">›</span>
+          <span class="fd-strip__step is-done"><i data-lucide="check"></i>②表结构</span>
+          <span class="fd-strip__sep">›</span>
+          <span class="fd-strip__step is-cur"><i data-lucide="pen-line"></i>③表单</span>
+          <span class="fd-strip__sep">›</span>
+          <span class="fd-strip__step is-done"
+            ><i data-lucide="check"></i>④流程与绑定<i
+              data-lucide="alert-triangle"
+              class="fd-step-warn"
+            ></i
+          ></span>
+          <span class="fd-strip__sep">›</span>
+          <span class="fd-strip__step"
+            ><i data-lucide="circle"></i>⑤发布<i
+              data-lucide="alert-triangle"
+              class="fd-step-warn"
+            ></i
+          ></span>
+        </span>
+        <span class="fd-flex"></span>
+        <span class="fd-strip__meta"
+          >会话 010204 · 80100 → device-change-apply@v3（R14-b 解析链）</span
+        >
+      </div>
+
+      <nav class="fd-tabsbar" role="tablist" aria-label="设计器视图">
+        <button
+          type="button"
+          class="fd-viewtab is-active"
+          data-role="canvas"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="layout-template"></i>画布设计
+        </button>
+        <button
+          type="button"
+          class="fd-viewtab"
+          data-role="binding"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="link-2"></i>绑定编辑器
+        </button>
+        <button
+          type="button"
+          class="fd-viewtab"
+          data-role="checks"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="shield-check"></i>发布校验
+        </button>
+        <button type="button" class="fd-viewtab" data-role="table" role="tab" aria-selected="false">
+          <i data-lucide="table-2"></i>表建模与审核
+        </button>
+        <button type="button" class="fd-viewtab" data-role="flow" role="tab" aria-selected="false">
+          <i data-lucide="git-fork"></i>流程绑定
+        </button>
+      </nav>
+
+      <!-- P3 设计器工具条 40px：两端内嵌左右栏折叠钮（§1.5/§4） -->
+      <div class="fd-toolbar">
+        <button type="button" class="fd-railtgl" id="fd-lefttgl" aria-label="折叠左栏">
+          <i data-lucide="panel-left-close" class="tgl-open"></i>
+          <i data-lucide="panel-left-open" class="tgl-closed"></i>
+        </button>
+        <span class="fd-flex"></span>
+        <button type="button" class="fd-btn fd-btn--sm"><i data-lucide="eye"></i>预览</button>
+        <button type="button" class="fd-btn fd-btn--sm">
+          <i data-lucide="clipboard-check"></i>字段定稿
+        </button>
+        <button type="button" class="fd-btn fd-btn--sm"><i data-lucide="save"></i>保存草稿</button>
+        <button type="button" class="fd-btn fd-btn--sm fd-btn--primary">
+          <i data-lucide="rocket"></i>发布
+        </button>
+        <button type="button" class="fd-railtgl" id="fd-righttgl" aria-label="折叠右栏">
+          <i data-lucide="panel-right-close" class="tgl-open"></i>
+          <i data-lucide="panel-right-open" class="tgl-closed"></i>
+        </button>
+      </div>
+
+      <!-- ① 画布设计（P3 · 三栏 216/1fr/296） -->
+      <div
+        class="fd-panel fd-p3"
+        data-panel="canvas"
+        data-crumb="设计 / 业务建模 · 80100 水力模型 / <b>表单画布</b>"
+        data-proto="P3 设计器 · 三栏 216/1fr/296"
+      >
+        <aside class="fd-widgets fd-side-l">
+          <h4>基础字段</h4>
+          <div class="fd-witem">
+            <i data-lucide="type"></i>单行文本<span class="fd-wtag">STRING</span>
+          </div>
+          <div class="fd-witem">
+            <i data-lucide="align-left"></i>多行文本<span class="fd-wtag">STRING</span>
+          </div>
+          <div class="fd-witem">
+            <i data-lucide="hash"></i>数字<span class="fd-wtag">NUMBER</span>
+          </div>
+          <div class="fd-witem">
+            <i data-lucide="calendar"></i>日期<span class="fd-wtag">DATE</span>
+          </div>
+          <div class="fd-witem">
+            <i data-lucide="calendar-clock"></i>日期时间<span class="fd-wtag">DATETIME</span>
+          </div>
+          <h4>选择字段</h4>
+          <div class="fd-witem">
+            <i data-lucide="circle-dot"></i>单选<span class="fd-wtag">ENUM</span>
+          </div>
+          <div class="fd-witem">
+            <i data-lucide="list-checks"></i>多选<span class="fd-wtag">ENUM_MULTI</span>
+          </div>
+          <div class="fd-witem">
+            <i data-lucide="list"></i>下拉<span class="fd-wtag">ENUM·字典</span>
+          </div>
+          <div class="fd-witem">
+            <i data-lucide="list-tree"></i>树选择<span class="fd-wtag">TREE·仅末级</span>
+          </div>
+          <h4>高级字段</h4>
+          <div class="fd-witem">
+            <i data-lucide="user"></i>人员选择<span class="fd-wtag">REF</span>
+          </div>
+          <div class="fd-witem">
+            <i data-lucide="building-2"></i>部门选择<span class="fd-wtag">REF</span>
+          </div>
+          <div class="fd-witem">
+            <i data-lucide="map-pin"></i>地理坐标<span class="fd-wtag">GEO_POINT</span>
+          </div>
+          <div class="fd-witem">
+            <i data-lucide="paperclip"></i>附件<span class="fd-wtag">ATTACHMENT</span>
+          </div>
+          <h4>布局</h4>
+          <div class="fd-witem">
+            <i data-lucide="box"></i>内容块容器<span class="fd-wtag">blk key</span>
+          </div>
+          <div class="fd-witem"><i data-lucide="grid-3x3"></i>栅格</div>
+          <div class="fd-witem">
+            <i data-lucide="table-2"></i>子表格<span class="fd-wtag">两层上限</span>
+          </div>
+          <div class="fd-widgets__foot">
+            兼容矩阵与默认组件真相唯一源 = GET /form-meta（D20）· 组件来源 kx_form_widget：BUILTIN /
+            CUSTOM / PLUGIN
+          </div>
+        </aside>
+
+        <div class="fd-canvas">
+          <div class="fd-canvas__head">
+            <span class="fd-canvas__title">设备异动申请</span>
+            <span class="fd-muted"
+              >配电设备异动申请与审批流转（流程 device-change-approval 绑定表单）</span
+            >
+            <span class="fd-chip fd-chip--violet"
+              ><i data-lucide="database"></i>表组 wo_device_change*</span
+            >
+            <span class="fd-chip fd-chip--blue"
+              ><i data-lucide="box"></i>内容块 ×5 · R13 块绑定</span
+            >
+          </div>
+
+          <div class="fd-section">
+            <div class="fd-section__bar">
+              <i data-lucide="box"></i>异动信息（申请与风险）<span class="fd-chip fd-mono"
+                >blk:apply-info</span
+              ><span class="fd-chip">8 字段 · START 编辑 → 办理只读</span
+              ><span class="fd-line"></span>
+            </div>
+            <div class="fd-grid2">
+              <div class="fd-field is-selected">
+                <div class="fd-field__head">
+                  <span class="fd-field__label">设备编号 <b>*</b></span
+                  ><span class="fd-chip">单行文本</span>
+                </div>
+                <div class="fd-ctrl">请输入设备编号，如 BX-0231</div>
+                <div class="fd-field__meta">
+                  <span class="fd-chip fd-mono">device-no</span>
+                  <span class="fd-chip fd-chip--green"
+                    ><i data-lucide="link-2"></i>device_no · varchar(64)</span
+                  >
+                </div>
+              </div>
+              <div class="fd-field">
+                <div class="fd-field__head">
+                  <span class="fd-field__label">设备名称</span><span class="fd-chip">单行文本</span>
+                </div>
+                <div class="fd-ctrl">自动带出或填写</div>
+                <div class="fd-field__meta">
+                  <span class="fd-chip fd-mono">device-name</span>
+                  <span class="fd-chip fd-chip--green"
+                    ><i data-lucide="link-2"></i>device_name · varchar(128)</span
+                  >
+                </div>
+              </div>
+              <div class="fd-field">
+                <div class="fd-field__head">
+                  <span class="fd-field__label">异动类型 <b>*</b></span
+                  ><span class="fd-chip">下拉</span
+                  ><span class="fd-chip fd-chip--violet">字典 change_type · FLAT</span>
+                </div>
+                <div class="fd-ctrl"><i data-lucide="chevron-down"></i>更换</div>
+                <div class="fd-field__meta">
+                  <span class="fd-chip fd-mono">change-type</span>
+                  <span class="fd-chip fd-chip--green"
+                    ><i data-lucide="link-2"></i>change_type · varchar(32)</span
+                  >
+                </div>
+              </div>
+              <div class="fd-field">
+                <div class="fd-field__head">
+                  <span class="fd-field__label">异动日期 <b>*</b></span
+                  ><span class="fd-chip">日期</span>
+                </div>
+                <div class="fd-ctrl"><i data-lucide="calendar"></i>2026-11-08</div>
+                <div class="fd-field__meta">
+                  <span class="fd-chip fd-mono">change-date</span>
+                  <span class="fd-chip fd-chip--green"
+                    ><i data-lucide="link-2"></i>change_date · date</span
+                  >
+                </div>
+              </div>
+              <div class="fd-field">
+                <div class="fd-field__head">
+                  <span class="fd-field__label">联系电话</span><span class="fd-chip">单行文本</span
+                  ><span class="fd-chip fd-chip--violet">敏感级 MEDIUM</span>
+                </div>
+                <div class="fd-ctrl">13812345678</div>
+                <div class="fd-field__meta">
+                  <span class="fd-chip fd-mono">contact-phone</span>
+                  <span class="fd-chip fd-chip--green"
+                    ><i data-lucide="link-2"></i>contact_phone · varchar(16)</span
+                  >
+                </div>
+              </div>
+              <div class="fd-field">
+                <div class="fd-field__head">
+                  <span class="fd-field__label">异动说明 <b>*</b></span
+                  ><span class="fd-chip">多行文本</span>
+                </div>
+                <div class="fd-ctrl fd-ctrl--area">异动原因与影响范围……</div>
+                <div class="fd-field__meta">
+                  <span class="fd-chip fd-mono">change-desc</span>
+                  <span class="fd-chip fd-chip--green"
+                    ><i data-lucide="link-2"></i>change_desc · varchar(1024)</span
+                  >
+                </div>
+              </div>
+              <div class="fd-field">
+                <div class="fd-field__head">
+                  <span class="fd-field__label">风险等级 <b>*</b></span
+                  ><span class="fd-chip">下拉</span
+                  ><span class="fd-chip fd-chip--violet">字典 risk_level · FLAT</span
+                  ><span class="fd-chip fd-chip--blue"
+                    >网关条件 ${form.riskLevel == 'critical'} → 会签分支</span
+                  >
+                </div>
+                <div class="fd-ctrl"><i data-lucide="chevron-down"></i>一般</div>
+                <div class="fd-field__meta">
+                  <span class="fd-chip fd-mono">risk-level</span>
+                  <span class="fd-chip fd-chip--green"
+                    ><i data-lucide="link-2"></i>risk_level · varchar(32)</span
+                  >
+                </div>
+              </div>
+              <div class="fd-field">
+                <div class="fd-field__head">
+                  <span class="fd-field__label">期望完成时限 <b>*</b></span
+                  ><span class="fd-chip">日期时间</span
+                  ><span class="fd-chip fd-chip--amber"
+                    ><i data-lucide="alarm-clock"></i>截止标记 deadline</span
+                  >
+                </div>
+                <div class="fd-ctrl"><i data-lucide="calendar-clock"></i>2026-11-11 09:12</div>
+                <div class="fd-field__meta">
+                  <span class="fd-chip fd-mono">change-deadline</span>
+                  <span class="fd-chip fd-chip--green">change_deadline · timestamptz</span>
+                  <span class="fd-chip fd-chip--amber">默认值脚本 now+72h</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="fd-section">
+            <div class="fd-section__bar">
+              <i data-lucide="box"></i>审批意见<span class="fd-chip fd-mono">blk:approval</span
+              ><span class="fd-chip">班长 / 会签编辑 · 发起展示</span><span class="fd-line"></span>
+            </div>
+            <div class="fd-grid2">
+              <div class="fd-field">
+                <div class="fd-field__head">
+                  <span class="fd-field__label">审批意见</span><span class="fd-chip">多行文本</span
+                  ><span class="fd-chip fd-chip--violet">块级编辑（R13 单粒度）</span>
+                </div>
+                <div class="fd-ctrl fd-ctrl--area">班长审核 / 会签核定节点填写</div>
+                <div class="fd-field__meta">
+                  <span class="fd-chip fd-mono">approval-comment</span>
+                  <span class="fd-chip fd-chip--green">approval_comment · varchar(512)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="fd-section">
+            <div class="fd-section__bar">
+              <i data-lucide="box"></i>核定附件<span class="fd-chip fd-mono"
+                >blk:attachment-review</span
+              ><span class="fd-chip">仅会签编辑</span><span class="fd-line"></span>
+            </div>
+            <div class="fd-grid2">
+              <div class="fd-field">
+                <div class="fd-field__head">
+                  <span class="fd-field__label">补充附件</span><span class="fd-chip">附件</span
+                  ><span class="fd-chip fd-chip--violet">仅会签编辑（块级）</span>
+                </div>
+                <div class="fd-ctrl">拖拽或选择文件</div>
+                <div class="fd-field__meta">
+                  <span class="fd-chip fd-mono">extra-attachment</span>
+                  <span class="fd-chip fd-chip--green">extra_attachment · jsonb</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="fd-section">
+            <div class="fd-section__bar">
+              <i data-lucide="box"></i>现场照片<span class="fd-chip fd-mono">blk:site-photos</span
+              ><span class="fd-chip">草稿期采集 · 办理链不绑</span><span class="fd-line"></span>
+            </div>
+            <div class="fd-grid2">
+              <div class="fd-field is-unbound">
+                <div class="fd-field__head">
+                  <span class="fd-field__label">现场照片</span><span class="fd-chip">附件</span
+                  ><span class="fd-chip fd-chip--red"
+                    ><i data-lucide="alert-triangle"></i>未绑定列</span
+                  >
+                </div>
+                <div class="fd-ctrl">拖拽或选择文件</div>
+                <div class="fd-field__meta">
+                  <span class="fd-chip fd-mono">site-photos</span>
+                  <span class="fd-chip fd-chip--red">发布校验 #12 将拦截（强制全绑定）</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="fd-section">
+            <div class="fd-subtable">
+              <div class="fd-subtable__head">
+                <i data-lucide="table-2"></i>异动明细
+                <span class="fd-chip fd-mono">change-items</span>
+                <span class="fd-chip fd-mono">blk:change-items</span>
+                <span class="fd-chip fd-chip--green">子表 → wo_device_change_item@v2</span>
+                <span style="margin-left: auto"></span>
+                <span class="fd-chip">行操作：添加 · 删除 · 导入</span>
+              </div>
+              <div class="fd-subtable__body">
+                <div class="fd-field">
+                  <div class="fd-field__head">
+                    <span class="fd-field__label">异动项 <b>*</b></span>
+                  </div>
+                  <div class="fd-ctrl">文本</div>
+                  <div class="fd-field__meta">
+                    <span class="fd-chip fd-mono">item-name → item_name</span>
+                  </div>
+                </div>
+                <div class="fd-field">
+                  <div class="fd-field__head">
+                    <span class="fd-field__label">变更内容 <b>*</b></span>
+                  </div>
+                  <div class="fd-ctrl fd-ctrl--area">文本</div>
+                  <div class="fd-field__meta">
+                    <span class="fd-chip fd-mono">change-content → change_content</span>
+                  </div>
+                </div>
+                <div class="fd-field">
+                  <div class="fd-field__head"><span class="fd-field__label">备注</span></div>
+                  <div class="fd-ctrl fd-ctrl--area">文本</div>
+                  <div class="fd-field__meta">
+                    <span class="fd-chip fd-mono">item-note → item_note</span>
+                  </div>
+                </div>
+              </div>
+              <div class="fd-subtable__foot">
+                <span class="fd-chip">汇总：明细项数 COUNT(change-items) → agg</span>
+                <span class="fd-chip">主记录标记 isPrimary（RowIdentity 单点）</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="fd-canvas__hint">
+            拖拽组件到画布 · 点击选中编辑属性 · 子表嵌套上限两层（D40）· 已发布字段 key/dataType
+            不可变（42242）
+          </div>
+        </div>
+
+        <aside class="fd-props fd-side-r">
+          <div class="fd-props__head">
+            <strong>设备编号</strong>
+            <span class="fd-muted">单行文本 · device-code · STRING</span>
+          </div>
+
+          <details class="fd-card" open>
+            <summary>
+              <i data-lucide="settings-2"></i>基础<i data-lucide="chevron-right" class="chev"></i>
+            </summary>
+            <div class="fd-card__body">
+              <div class="fd-frow">
+                <label>显示标签</label><input class="fd-input" value="设备编号" />
+              </div>
+              <div class="fd-frow">
+                <label>字段键</label
+                ><input class="fd-input fd-mono" value="device-no" readonly /><span
+                  class="fd-chip fd-chip--blue"
+                  >已发布 · 不可变</span
+                >
+              </div>
+              <div class="fd-frow">
+                <label>块归属</label><span class="fd-chip fd-mono">apply-info</span
+                ><span class="fd-chip">块 = 绑定单元（R13）· 移块 = 版本变更</span>
+              </div>
+              <div class="fd-frow">
+                <label>占位提示</label><input class="fd-input" value="请输入设备编号" />
+              </div>
+              <div class="fd-frow">
+                <label>开关</label>
+                <span class="fd-switchrow"><span class="fd-switch"></span>必填</span>
+                <span class="fd-switchrow"><span class="fd-switch fd-switch--off"></span>只读</span>
+                <span class="fd-switchrow"><span class="fd-switch fd-switch--off"></span>隐藏</span>
+              </div>
+            </div>
+          </details>
+
+          <details class="fd-card" open>
+            <summary>
+              <i data-lucide="link-2"></i>绑定（R6）<i data-lucide="chevron-right" class="chev"></i>
+            </summary>
+            <div class="fd-card__body">
+              <div class="fd-frow">
+                <label>引用表</label
+                ><span class="fd-chip fd-chip--green">wo_device_change · ACTIVE · v5</span>
+              </div>
+              <div class="fd-frow">
+                <label>绑定列</label
+                ><input class="fd-input fd-mono" value="device_no · varchar(64)" />
+              </div>
+              <div class="fd-frow">
+                <label>相容性</label
+                ><span class="fd-chip fd-chip--green"
+                  ><i data-lucide="check"></i>STRING ↔ varchar(64)</span
+                >
+              </div>
+              <div class="fd-note fd-note--warn">
+                强制全绑定，无 ext_json 兜底 · 一表单族一表组（跨 form_key 禁共表，owner 首绑锁定）
+              </div>
+            </div>
+          </details>
+
+          <details class="fd-card">
+            <summary>
+              <i data-lucide="list"></i>选项<i data-lucide="chevron-right" class="chev"></i>
+            </summary>
+            <div class="fd-card__body">
+              <div class="fd-note">未引用字典 · 字典字段在此配置 dictKey / 形态 / 仅末级</div>
+            </div>
+          </details>
+          <details class="fd-card">
+            <summary>
+              <i data-lucide="shield-check"></i>校验<i data-lucide="chevron-right" class="chev"></i>
+            </summary>
+            <div class="fd-card__body">
+              <div class="fd-note">未配置 · 正则 / 长度 / validateScript（QuickJS）</div>
+            </div>
+          </details>
+          <details class="fd-card">
+            <summary>
+              <i data-lucide="zap"></i>联动<i data-lucide="chevron-right" class="chev"></i>
+            </summary>
+            <div class="fd-card__body">
+              <div class="fd-note">未配置 · 结构化条件（零表达式，操作符按 dataType 家族注册）</div>
+            </div>
+          </details>
+          <details class="fd-card">
+            <summary>
+              <i data-lucide="file-text"></i>计算<i data-lucide="chevron-right" class="chev"></i>
+            </summary>
+            <div class="fd-card__body">
+              <div class="fd-note fd-mono">未配置 · computeScript：function evaluate(ctx){ … }</div>
+            </div>
+          </details>
+          <details class="fd-card">
+            <summary>
+              <i data-lucide="gauge"></i>聚合<i data-lucide="chevron-right" class="chev"></i>
+            </summary>
+            <div class="fd-card__body">
+              <div class="fd-note">子表字段专用 · SUM / COUNT / AVG</div>
+            </div>
+          </details>
+          <details class="fd-card">
+            <summary>
+              <i data-lucide="flag"></i>语义<i data-lucide="chevron-right" class="chev"></i>
+            </summary>
+            <div class="fd-card__body">
+              <div class="fd-frow">
+                <label>语义标记</label><span class="fd-chip">无 · 可选 deadline / description</span>
+              </div>
+              <div class="fd-frow"><label>敏感级</label><span class="fd-chip">NONE</span></div>
+            </div>
+          </details>
+          <details class="fd-card">
+            <summary>
+              <i data-lucide="history"></i>默认值<i data-lucide="chevron-right" class="chev"></i>
+            </summary>
+            <div class="fd-card__body">
+              <div class="fd-note">未配置 · defaultValue 静态 / defaultValueScript 服务端求值</div>
+            </div>
+          </details>
+
+          <div class="fd-props__foot">
+            属性卡统一契约 onChange(patch: Partial&lt;FormFieldDef&gt;) — 键级 patch · 空值键剔除在
+            panel 统一实现（§3.6）
+          </div>
+        </aside>
+      </div>
+
+      <!-- ② 绑定编辑器（P3 · L3 1:1） -->
+      <div
+        class="fd-panel"
+        data-panel="binding"
+        data-crumb="设计 / 业务建模 · 80100 水力模型 / <b>表单画布</b>"
+        data-proto="P3 设计器 · L3 1:1"
+        hidden
+      >
+        <div style="grid-column: 1 / -1" class="fd-banner">
+          <i data-lucide="link-2"></i>
+          <div>
+            <strong>R6 表结构先行</strong> — 表单配置不触发表结构变更：引用注册表 + 绑定字段↔列 +
+            声明表组拓扑；建表走「表建模与审核」独立工作流（下页签）。
+          </div>
+        </div>
+
+        <div class="fd-block">
+          <h3><i data-lucide="list-checks"></i>字段 → 列绑定</h3>
+          <div class="fd-block__sub">11 字段 · 10 已绑定 · 1 未绑定（红）+ 子表 3 列</div>
+          <div class="fd-mrow">
+            <span class="fd-mono">device-no 设备编号</span
+            ><span class="fd-arrow"><i data-lucide="arrow-right"></i></span
+            ><span class="fd-mono">device_no</span
+            ><span class="fd-chip fd-chip--green">varchar(64) 相容</span>
+          </div>
+          <div class="fd-mrow">
+            <span class="fd-mono">device-name 设备名称</span
+            ><span class="fd-arrow"><i data-lucide="arrow-right"></i></span
+            ><span class="fd-mono">device_name</span
+            ><span class="fd-chip fd-chip--green">varchar(128) 相容</span>
+          </div>
+          <div class="fd-mrow">
+            <span class="fd-mono">change-type 异动类型</span
+            ><span class="fd-arrow"><i data-lucide="arrow-right"></i></span
+            ><span class="fd-mono">change_type</span
+            ><span class="fd-chip fd-chip--green">varchar(32) 相容</span>
+          </div>
+          <div class="fd-mrow">
+            <span class="fd-mono">change-date 异动日期</span
+            ><span class="fd-arrow"><i data-lucide="arrow-right"></i></span
+            ><span class="fd-mono">change_date</span
+            ><span class="fd-chip fd-chip--green">date 相容</span>
+          </div>
+          <div class="fd-mrow">
+            <span class="fd-mono">risk-level 风险等级 ⚡</span
+            ><span class="fd-arrow"><i data-lucide="arrow-right"></i></span
+            ><span class="fd-mono">risk_level</span
+            ><span class="fd-chip fd-chip--green">varchar(32) 相容 · 流程网关条件消费</span>
+          </div>
+          <div class="fd-mrow">
+            <span class="fd-mono">change-deadline 期望完成时限 ⏱</span
+            ><span class="fd-arrow"><i data-lucide="arrow-right"></i></span
+            ><span class="fd-mono">change_deadline</span
+            ><span class="fd-chip fd-chip--green">timestamptz 相容</span>
+          </div>
+          <div class="fd-mrow">
+            <span class="fd-mono">approval-comment 审批意见</span
+            ><span class="fd-arrow"><i data-lucide="arrow-right"></i></span
+            ><span class="fd-mono">approval_comment</span
+            ><span class="fd-chip fd-chip--green">varchar(512) 相容 · 办理节点视图</span>
+          </div>
+          <div class="fd-mrow">
+            <span class="fd-mono">extra-attachment 补充附件</span
+            ><span class="fd-arrow"><i data-lucide="arrow-right"></i></span
+            ><span class="fd-mono">extra_attachment</span
+            ><span class="fd-chip fd-chip--green">jsonb 相容 · 会签视图</span>
+          </div>
+          <div class="fd-mrow is-bad">
+            <span class="fd-mono">site-photos 现场照片</span
+            ><span class="fd-arrow"><i data-lucide="x"></i></span
+            ><span class="fd-chip fd-chip--red"
+              >未绑定列 — 发布校验 #12 拦截（增列申请审核中，见「表建模与审核」）</span
+            >
+          </div>
+          <div class="fd-mrow">
+            <span class="fd-mono">change-items.* 子表 3 列</span
+            ><span class="fd-arrow"><i data-lucide="arrow-right"></i></span
+            ><span class="fd-mono">wo_device_change_item</span
+            ><span class="fd-chip fd-chip--green">FORM_SUB · v2</span>
+          </div>
+        </div>
+
+        <div class="fd-block">
+          <h3><i data-lucide="database"></i>引用表列清单</h3>
+          <div class="fd-block__sub">
+            wo_device_change · ACTIVE · 结构版本 v5 · owner_form_key =
+            device-change-apply（首绑锁定）
+          </div>
+          <table class="fd-cols">
+            <thead>
+              <tr>
+                <th>列名</th>
+                <th>PG 类型</th>
+                <th>可空</th>
+                <th>绑定字段</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="fd-mono">device_no</td>
+                <td>varchar(64)</td>
+                <td>否</td>
+                <td class="fd-mono">device-no</td>
+              </tr>
+              <tr>
+                <td class="fd-mono">device_name</td>
+                <td>varchar(128)</td>
+                <td>是</td>
+                <td class="fd-mono">device-name</td>
+              </tr>
+              <tr>
+                <td class="fd-mono">change_type</td>
+                <td>varchar(32)</td>
+                <td>否</td>
+                <td class="fd-mono">change-type</td>
+              </tr>
+              <tr>
+                <td class="fd-mono">change_date</td>
+                <td>date</td>
+                <td>否</td>
+                <td class="fd-mono">change-date</td>
+              </tr>
+              <tr>
+                <td class="fd-mono">risk_level</td>
+                <td>varchar(32)</td>
+                <td>是</td>
+                <td class="fd-mono">risk-level</td>
+              </tr>
+              <tr>
+                <td class="fd-mono">change_deadline</td>
+                <td>timestamptz</td>
+                <td>是</td>
+                <td class="fd-mono">change-deadline</td>
+              </tr>
+              <tr>
+                <td class="fd-mono">approval_comment</td>
+                <td>varchar(512)</td>
+                <td>是</td>
+                <td class="fd-mono">approval-comment</td>
+              </tr>
+              <tr>
+                <td class="fd-mono">extra_attachment</td>
+                <td>jsonb</td>
+                <td>是</td>
+                <td class="fd-mono">extra-attachment</td>
+              </tr>
+              <tr>
+                <td class="fd-mono">contact_phone</td>
+                <td>varchar(16)</td>
+                <td>是</td>
+                <td class="fd-mono">contact-phone</td>
+              </tr>
+              <tr>
+                <td class="fd-mono">change_desc</td>
+                <td>varchar(1024)</td>
+                <td>是</td>
+                <td class="fd-mono">change-desc</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="fd-note" style="margin-top: 8px">
+            类型相容矩阵唯一出处 = modeling.table · dataType 封闭集 ↔ 具体 PG 类型（取材 M04
+            映射规则，去 SPI 化）
+          </div>
+        </div>
+
+        <div class="fd-binding-foot">
+          <div class="fd-block">
+            <h3><i data-lucide="workflow"></i>表组拓扑（绑定配置的一部分）</h3>
+            <div class="fd-topo" style="margin-top: 8px">
+              <span class="fd-chip"
+                ><i data-lucide="lock"></i>ORDER：kx_work_order（平台资产 · 不可绑定）</span
+              >
+              <span class="fd-chip fd-chip--green">FORM_MAIN：wo_device_change</span>
+              <span class="fd-chip fd-chip--green"
+                >FORM_SUB：wo_device_change_item（父边 ← change-items）</span
+              >
+              <span class="fd-chip">ASSOC / MANAGED：按需引用注册表</span>
+            </div>
+            <div class="fd-note" style="margin-top: 8px">
+              森林校验与五类成员边语义承 M07
+              §12，载体从「定稿并入方案建表」改为「引用既有表」；共表守门 = owner_form_key 首绑 +
+              发布校验双重拦截（422）。
+            </div>
+          </div>
+          <div class="fd-block">
+            <h3><i data-lucide="history"></i>发布快照二元锁定</h3>
+            <div class="fd-snap fd-mono" style="margin-top: 8px">
+              device-change-apply@v4 = 表单 v4<br />+ { wo_device_change@v5,
+              wo_device_change_item@v2 }
+            </div>
+            <div class="fd-note" style="margin-top: 8px">
+              运行中实例固定使用发起时快照；引用表后续只增 /
+              无损放大不回灌在途单据（旧快照读宽列无损）。审批绑定表单另锁流程定义版本 =
+              三元（FL1）——流程侧引用 FIXED v3（device-change-approval@v2 发布快照）。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ③ 发布校验（P3 · L2b 右栏 320） -->
+      <div
+        class="fd-panel"
+        data-panel="checks"
+        data-crumb="设计 / 业务建模 · 80100 水力模型 / <b>表单画布</b>"
+        data-proto="P3 设计器 · L2b 右栏 320"
+        hidden
+      >
+        <div class="fd-block">
+          <h3><i data-lucide="shield-check"></i>发布校验流水线（12 规则 · 责任链）</h3>
+          <div class="fd-block__sub">
+            对草稿现态只读执行 · issue 携 checkId 供前端检索定位 · 未过不发审计痕、不占版本号
+          </div>
+          <div class="fd-check">
+            <span class="fd-check__no">1</span>
+            <div class="fd-check__body">
+              <div class="fd-check__name">字段 key 唯一合法</div>
+              <div class="fd-check__desc">
+                段级正则 · 路径 ≤196 · 行内唯一 · SQL 关键字拒 · kx_ 前缀拒（与草稿保存双闸共用
+                FieldKeySpecs）
+              </div>
+            </div>
+            <span class="fd-check__st fd-chip fd-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fd-check">
+            <span class="fd-check__no">2</span>
+            <div class="fd-check__body">
+              <div class="fd-check__name">已发布字段 dataType 不可变</div>
+              <div class="fd-check__desc">对比 current_version 快照（42242）</div>
+            </div>
+            <span class="fd-check__st fd-chip fd-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fd-check">
+            <span class="fd-check__no">3</span>
+            <div class="fd-check__body">
+              <div class="fd-check__name">业务前缀</div>
+              <div class="fd-check__desc">YD01 ← 绑定节点 010204 · 格式 / 保留字校验通过</div>
+            </div>
+            <span class="fd-check__st fd-chip fd-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fd-check">
+            <span class="fd-check__no">4</span>
+            <div class="fd-check__body">
+              <div class="fd-check__name">工单类型绑定</div>
+              <div class="fd-check__desc">
+                恰好 1 · 限二级/三级 · 节点及祖先启用（010000→010200→010204 全启用）
+              </div>
+            </div>
+            <span class="fd-check__st fd-chip fd-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fd-check">
+            <span class="fd-check__no">5</span>
+            <div class="fd-check__body">
+              <div class="fd-check__name">组件兼容</div>
+              <div class="fd-check__desc">ENABLED ∧ data_types ⊇ dataType（按键点查全量覆盖）</div>
+            </div>
+            <span class="fd-check__st fd-chip fd-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fd-check">
+            <span class="fd-check__no">6</span>
+            <div class="fd-check__body">
+              <div class="fd-check__name">字典引用</div>
+              <div class="fd-check__desc">
+                fault_level / inspect_result 存在且启用 · 形态与组件 dict_structure 兼容
+              </div>
+            </div>
+            <span class="fd-check__st fd-chip fd-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fd-check">
+            <span class="fd-check__no">7</span>
+            <div class="fd-check__body">
+              <div class="fd-check__name">子表配置</div>
+              <div class="fd-check__desc">两层上限 · SUBTABLE 禁嵌套 · 行配置合法</div>
+            </div>
+            <span class="fd-check__st fd-chip fd-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fd-check">
+            <span class="fd-check__no">8</span>
+            <div class="fd-check__body">
+              <div class="fd-check__name">条件引用字段存在性</div>
+              <div class="fd-check__desc">联动条件字段存在 · 操作符 ∈ 该 dataType 注册表</div>
+            </div>
+            <span class="fd-check__st fd-chip fd-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fd-check">
+            <span class="fd-check__no">9</span>
+            <div class="fd-check__body">
+              <div class="fd-check__name">脚本三键（QuickJS 单栈 D2）</div>
+              <div class="fd-check__desc">
+                compile + 零值试算通过 · computeScript×1 · defaultValueScript×1 · 无旧表达式键残留
+              </div>
+            </div>
+            <span class="fd-check__st fd-chip fd-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fd-check">
+            <span class="fd-check__no">10</span>
+            <div class="fd-check__body">
+              <div class="fd-check__name">截止标记</div>
+              <div class="fd-check__desc">process-deadline 为 datetime · 每表单 ≤1（42246）</div>
+            </div>
+            <span class="fd-check__st fd-chip fd-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fd-check">
+            <span class="fd-check__no">11</span>
+            <div class="fd-check__body">
+              <div class="fd-check__name">SchemaDrift（R6 换轨）</div>
+              <div class="fd-check__desc">引用表 drift = CONSISTENT · 读失败降级空不阻断</div>
+            </div>
+            <span class="fd-check__st fd-chip fd-chip--green"><i data-lucide="check"></i>通过</span>
+          </div>
+          <div class="fd-check fd-check--fail">
+            <span class="fd-check__no">12</span>
+            <div class="fd-check__body">
+              <div class="fd-check__name">绑定完备（R6 增补）</div>
+              <div class="fd-check__desc">
+                ERROR：site-photos（现场照片）未绑定列 — 强制全绑定；引用表 ACTIVE ✓ ·
+                dataType↔列类型相容 ✓
+              </div>
+            </div>
+            <span class="fd-check__st fd-chip fd-chip--red"><i data-lucide="x"></i>拦截</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="fd-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="x"></i>发布被拦</h3>
+            <div class="fd-snap" style="margin-top: 8px">
+              <span class="fd-mono">42241 FORM_VALIDATION_FAILED</span><br />11 / 12 通过 ·
+              修复「现场照片」绑定后重试
+            </div>
+            <div class="fd-note" style="margin-top: 8px">
+              提示：为 site-photos 在 wo_device_change 增列（photos
+              jsonb，走审核通道——增列申请已在审，见「表建模与审核」），或改绑既有可相容列。
+            </div>
+          </div>
+          <div class="fd-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="history"></i>发布事务步序</h3>
+            <div class="fd-note" style="margin-top: 8px">
+              校验只读先行 → 版本行插入（快照不可变）→ def 行 CAS（status + version_no 双条件）→
+              Outbox 入箱 design.form.published（持久化档 MANDATORY）→ 审计留痕 ·
+              失败整体回滚，无版本号占用
+            </div>
+          </div>
+          <div class="fd-block">
+            <h3><i data-lucide="lock"></i>快照语义</h3>
+            <div class="fd-note" style="margin-top: 8px">
+              快照 = 字段树 + 布局 + dictRefs + woTypeCode/bizPrefix + 绑定清单 +
+              引用表结构版本集；运行时数据不进版本快照；废弃键随版本记录（deprecated_keys）。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ④ 表建模与审核（P3 · 三栏 216/1fr/330 绑定编辑视图加宽） -->
+      <div
+        class="fd-panel fd-p3"
+        data-panel="table"
+        data-crumb="设计 / 业务建模 · 80100 水力模型 / <b>表单画布</b>"
+        data-proto="P3 设计器 · 三栏 216/1fr/330"
+        hidden
+      >
+        <aside class="fd-block fd-side-l">
+          <h3><i data-lucide="database"></i>表注册中心</h3>
+          <div class="fd-block__sub">kx_table_registry</div>
+          <div class="fd-tlist-item is-active">
+            <strong>wo_device_change</strong><span class="fd-chip fd-chip--green">ACTIVE · v5</span>
+            <div class="fd-muted" style="font-size: 12px; margin-top: 3px">
+              owner: device-change-apply
+            </div>
+          </div>
+          <div class="fd-tlist-item">
+            <strong>wo_device_change_item</strong
+            ><span class="fd-chip fd-chip--green">ACTIVE · v2</span>
+          </div>
+          <div class="fd-tlist-item">
+            <strong>wo_alarm_record</strong><span class="fd-chip fd-chip--green">ACTIVE · v7</span>
+          </div>
+          <button
+            type="button"
+            class="fd-btn"
+            style="width: 100%; justify-content: center; margin-top: 4px"
+          >
+            <i data-lucide="plus"></i>新建表
+          </button>
+        </aside>
+
+        <div class="fd-block">
+          <h3><i data-lucide="table-2"></i>列定义 · wo_device_change</h3>
+          <div class="fd-block__sub">列类型 = 具体 PG 类型直选 · 索引可定义 · 草稿期自由编辑</div>
+          <table class="fd-cols">
+            <thead>
+              <tr>
+                <th>列名</th>
+                <th>类型（直选）</th>
+                <th>可空</th>
+                <th>索引</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="fd-mono">id</td>
+                <td>bigint</td>
+                <td>否</td>
+                <td class="fd-mono">PK</td>
+                <td></td>
+              </tr>
+              <tr>
+                <td class="fd-mono">device_no</td>
+                <td>varchar(64)</td>
+                <td>否</td>
+                <td class="fd-mono">uk</td>
+                <td><i data-lucide="lock" class="fd-muted"></i></td>
+              </tr>
+              <tr>
+                <td class="fd-mono">device_name</td>
+                <td>varchar(128) <span class="fd-chip">可放大 → 256</span></td>
+                <td>是</td>
+                <td>—</td>
+                <td></td>
+              </tr>
+              <tr>
+                <td class="fd-mono">change_type</td>
+                <td>varchar(32)</td>
+                <td>否</td>
+                <td>—</td>
+                <td></td>
+              </tr>
+              <tr>
+                <td class="fd-mono">change_date</td>
+                <td>date</td>
+                <td>否</td>
+                <td class="fd-mono">idx</td>
+                <td></td>
+              </tr>
+              <tr>
+                <td class="fd-mono">risk_level</td>
+                <td>varchar(32)</td>
+                <td>是</td>
+                <td>—</td>
+                <td></td>
+              </tr>
+              <tr>
+                <td class="fd-mono">change_deadline</td>
+                <td>timestamptz</td>
+                <td>是</td>
+                <td>—</td>
+                <td></td>
+              </tr>
+              <tr>
+                <td class="fd-mono">approval_comment</td>
+                <td>varchar(512)</td>
+                <td>是</td>
+                <td>—</td>
+                <td></td>
+              </tr>
+              <tr>
+                <td class="fd-mono">extra_attachment</td>
+                <td>jsonb</td>
+                <td>是</td>
+                <td>—</td>
+                <td></td>
+              </tr>
+              <tr>
+                <td class="fd-mono">site_photos</td>
+                <td>jsonb</td>
+                <td>是</td>
+                <td>—</td>
+                <td><span class="fd-chip fd-chip--amber">待审核</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="fd-note" style="margin-top: 8px">
+            演进白名单：列只增不删 · 不改名 · 类型仅无损放大（长度/精度放大、int→bigint）——错列处置
+            = 同族放大或新增替代列重绑，旧列留存。
+          </div>
+        </div>
+
+        <div class="fd-block fd-side-r">
+          <h3><i data-lucide="clipboard-check"></i>审核单 SP-2026-0118</h3>
+          <div class="fd-block__sub">状态：待审核 · 人工审核通道（M04 §4.5 语义照搬）</div>
+          <div class="fd-op">
+            <span class="fd-chip fd-chip--violet">ADD_COLUMN</span
+            ><span class="fd-mono">wo_device_change.site_photos jsonb</span>
+          </div>
+          <div class="fd-op">
+            <span class="fd-chip fd-chip--violet">CREATE_INDEX</span
+            ><span class="fd-mono">idx_risk ON risk_level</span>
+          </div>
+          <div class="fd-rule-chips">
+            <span class="fd-chip fd-chip--green">CREATE_TABLE</span>
+            <span class="fd-chip fd-chip--green">ADD_COLUMN</span>
+            <span class="fd-chip fd-chip--green">CREATE_INDEX</span>
+            <span class="fd-chip fd-chip--green">ALTER_COL_TYPE 仅放大</span>
+            <span class="fd-chip fd-chip--red">DROP / RENAME / 收窄 / 跨类型族 → 不入方案</span>
+          </div>
+          <div class="fd-note" style="margin-bottom: 8px">
+            <strong>影响面报告：</strong>反查引用绑定 → device-change-apply（site-photos 1
+            字段解锁绑定 · 发布校验 #12 随之解除）· 无其他 form_key（一表单族一表组）·
+            演进对既有绑定天然安全。
+          </div>
+          <div class="fd-note" style="margin-bottom: 10px">
+            执行：DDL 逐条独立提交 → 同事务登记注册中心 + 结构版本 v6 + kx_ddl_change_log 台账只增写
+            · 回滚 SQL 人工归档。
+          </div>
+          <div style="display: flex; gap: 8px">
+            <button type="button" class="fd-btn fd-btn--danger"><i data-lucide="x"></i>驳回</button>
+            <button type="button" class="fd-btn fd-btn--primary">
+              <i data-lucide="check"></i>批准并执行
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ⑤ 流程绑定（P3 · L3 双主区 7:5）——资产方视角：被流程引用 / 权限矩阵 / 影响面 / 渲染消费 -->
+      <div
+        class="fd-panel"
+        data-panel="flow"
+        data-crumb="设计 / 业务建模 · 80100 水力模型 / <b>表单画布</b>"
+        data-proto="P3 设计器 · L1 单列堆叠"
+        hidden
+      >
+        <div>
+          <div class="fd-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="layers"></i>跨域绑定已上收业务建模工作台（R14-c）</h3>
+            <div class="fd-block__sub">
+              块 × 节点绑定矩阵 / 被流程引用清单 / 发布影响面 → 工作台「绑定总览」一等面（只读总览 +
+              深链编辑 R14-d）；本页保留表单侧机制面（R12 渲染消费）与职责分工。
+            </div>
+            <div class="fd-frow" style="margin-bottom: 6px">
+              <label>工作台</label
+              ><span class="fd-chip fd-chip--blue">设计 / 业务建模 / {wo_type}</span
+              ><span class="fd-chip fd-mono">/design/modeling/$typeCode</span
+              ><span class="fd-chip">会话解析 = wo_type → form（R10 单值）→ 引用流程集</span>
+            </div>
+            <div class="fd-frow" style="margin-bottom: 6px">
+              <label>本表单</label
+              ><span class="fd-chip">被 device-change-approval@v2 引用（快照三元锁定 v3）</span
+              ><span class="fd-chip fd-chip--amber"
+                >v3 草稿重划块 → 块引用预警 ×2（工作台预警面 FR5 · 二期）</span
+              >
+            </div>
+            <div class="fd-snap fd-mono" style="margin: 8px 0">
+              快照三元：device-change-approval@v2 = device-change-apply@v3 + tables{
+              wo_device_change@v5 + wo_device_change_item@v2 } + process@v2
+            </div>
+            <div class="fd-note">
+              一期最小壳随切片 C6；发布序列引导（表结构 → 表单 →
+              流程）在工作台「发布序列」页——两段管线不合并（R14-f）。
+            </div>
+          </div>
+
+          <div class="fd-block">
+            <h3><i data-lucide="puzzle"></i>R12 渲染消费面（本域半边）</h3>
+            <div class="fd-frow" style="margin-bottom: 6px">
+              <label>组合三读</label
+              ><span class="fd-chip">① form_version 结构 + 块目录（本域）</span
+              ><span class="fd-chip">② 节点视图声明（流程侧绑定行 · 块集合）</span
+              ><span class="fd-chip">③ seed_json（kx_flow_task，任务页并入数据段）</span>
+            </div>
+            <div class="fd-frow" style="margin-bottom: 6px">
+              <label>解析槽位</label
+              ><span class="fd-chip fd-chip--violet">E8 PermissionSetProvider（本域槽）</span
+              ><span class="fd-chip">输入 = 块集合 × 两态（R13）→ editablePaths 由块展开</span
+              ><span class="fd-chip"
+                >流程域表驱动默认实现经 FlowViewResolutionApi 桥注入（app 装配）</span
+              >
+            </div>
+            <div class="fd-frow" style="margin-bottom: 6px">
+              <label>SubmitView 契约</label><span class="fd-chip fd-mono">editablePaths</span
+              ><span class="fd-chip fd-mono">rowOperationFlags</span
+              ><span class="fd-chip fd-mono">strictTamperCheck</span
+              ><span class="fd-chip fd-mono">maskPolicy</span>
+            </div>
+            <div class="fd-note">
+              提交校验：可编辑集外提交 = 篡改检测拦截 · 掩码值提交视同未修改 · deadline 变更
+              FIELD_DEADLINE_LOCKED 硬拒 · 替换实现必须保持 SubmitView 契约（下游管线不旁路）
+            </div>
+          </div>
+
+          <div class="fd-block">
+            <h3><i data-lucide="split"></i>职责分工（流程表单 = 跨域资产）</h3>
+            <div class="fd-frow" style="margin-bottom: 6px">
+              <label>引用发起方</label><span class="fd-chip fd-chip--blue">流程设计器</span
+              ><span class="fd-chip">节点绑定 kortex:formBinding（块选择 × 两态）/ 会签超时</span>
+            </div>
+            <div class="fd-frow" style="margin-bottom: 6px">
+              <label>资产供方</label><span class="fd-chip fd-chip--blue">本设计器</span
+              ><span class="fd-chip">表单 / 块划分 / 字段 / 版本 / 表结构（影响面 → 工作台）</span>
+            </div>
+            <div class="fd-frow" style="margin-bottom: 6px">
+              <label>运行消费</label
+              ><span class="fd-chip">渲染器（渲染包组装）+ 流程任务页（seed 三读）</span>
+            </div>
+            <div class="fd-note">
+              跨域绑定总览（矩阵 / 被引用清单 / 发布影响面）→ 业务建模工作台 · 绑定总览页（R14-c
+              上收）；流程侧词表与 R12 二开槽位 → 流程设计器 · 跨域绑定页
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="fd-status">
+        <span><i data-lucide="blocks"></i> kortex-design → modeling.form（表单设计域 · C6）</span>
+        <span><i data-lucide="hash"></i>device-change-apply</span>
+        <span><i data-lucide="pencil"></i>草稿变更 · 已发布 v3</span>
+        <span><i data-lucide="git-branch"></i>绑定 010204 设备异动</span>
+        <span>前缀 YD01</span>
+        <span><i data-lucide="save"></i> 草稿自动保存 14:32</span>
+        <span
+          ><i data-lucide="lock"></i> 主锁 kx_form_def.version_no CAS · 冲突
+          40922「数据已被他人修改，请刷新后重试」</span
+        >
+        <span>字段 13 · 未绑定 1</span>
+        <span class="fd-sep"></span>
+        <span>被流程引用：device-change-approval@v2（快照三元锁定 v3）</span>
+        <span>发布校验 11/12</span>
+        <span>组件注册表 kx_form_widget（BUILTIN/CUSTOM/PLUGIN）</span>
+        <span>运行时数据不进版本快照</span>
+        <span class="fd-sep"></span>
+        <span
+          ><i data-lucide="layout-template"></i> 基于业务建模工作台 · R14-i（/design/modeling/80100
+          · 表单画布深链 FD2）</span
+        >
+      </footer>
+
+      <div class="fd-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="fd-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-designer");
+          /* 视角页签（页面变体切换 + 面包屑/原型注记联动） */
+          var vtabs = Array.prototype.slice.call(root.querySelectorAll(".fd-viewtab"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("fd-crumbpath");
+          var protoEl = document.getElementById("fd-protochip");
+          vtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              vtabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              panels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-role");
+              });
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
+              if (cur && crumbEl) crumbEl.innerHTML = cur.getAttribute("data-crumb") || "";
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+            });
+          });
+          /* 全局导航分区下拉（§3 三分区；点击分区开合、点外部关闭） */
+          var drop = document.getElementById("fd-navdrop");
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".fd-nav__part"));
+          var groups = drop ? drop.querySelectorAll("[data-navgroup]") : [];
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var willOpen = drop.hidden || p.getAttribute("aria-expanded") !== "true";
+              drop.hidden = !willOpen;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", willOpen && x === p ? "true" : "false");
+              });
+              if (willOpen) {
+                Array.prototype.forEach.call(groups, function (g) {
+                  g.hidden = g.getAttribute("data-navgroup") !== p.getAttribute("data-part");
+                });
+              }
+            });
+          });
+          document.addEventListener("click", function () {
+            if (drop) drop.hidden = true;
+            parts.forEach(function (x) {
+              x.setAttribute("aria-expanded", "false");
+            });
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && drop && !drop.hidden) {
+              drop.hidden = true;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", "false");
+              });
+            }
+          });
+          /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
+          var themeBtn = document.getElementById("fd-theme");
+          var themeOrder = ["auto", "light", "dark"];
+          var themeLabel = { auto: "自动", light: "浅色", dark: "深色" };
+          if (themeBtn)
+            themeBtn.addEventListener("click", function () {
+              var cur = document.documentElement.dataset.theme || "auto";
+              var next = themeOrder[(themeOrder.indexOf(cur) + 1) % themeOrder.length];
+              if (next === "auto") delete document.documentElement.dataset.theme;
+              else document.documentElement.dataset.theme = next;
+              var label = document.getElementById("fd-themelabel");
+              if (label) label.textContent = "主题：" + themeLabel[next];
+            });
+          /* P3 左右栏折叠（§4 可折叠 + §5 约束 4：<1280 默认折叠，is-expanded 覆写） */
+          var p3panels = Array.prototype.slice.call(root.querySelectorAll(".fd-p3"));
+          var narrow = window.matchMedia
+            ? window.matchMedia("(max-width: 1279px)")
+            : { matches: false, addEventListener: null };
+          var lefttgl = document.getElementById("fd-lefttgl");
+          var righttgl = document.getElementById("fd-righttgl");
+          function sideClosed(side) {
+            return p3panels.some(function (p) {
+              return (
+                p.classList.contains("is-collapsed-" + side) ||
+                (narrow.matches && !p.classList.contains("is-expanded-" + side))
+              );
+            });
+          }
+          function syncToggles() {
+            root.classList.toggle("fd-lcollapsed", sideClosed("left"));
+            root.classList.toggle("fd-rcollapsed", sideClosed("right"));
+            if (lefttgl)
+              lefttgl.setAttribute("aria-label", sideClosed("left") ? "展开左栏" : "折叠左栏");
+            if (righttgl)
+              righttgl.setAttribute("aria-label", sideClosed("right") ? "展开右栏" : "折叠右栏");
+          }
+          function bindToggle(btn, side) {
+            if (!btn) return;
+            btn.addEventListener("click", function () {
+              var open = sideClosed(side);
+              p3panels.forEach(function (p) {
+                p.classList.toggle("is-collapsed-" + side, !open);
+                p.classList.toggle("is-expanded-" + side, open);
+              });
+              syncToggles();
+            });
+          }
+          bindToggle(lefttgl, "left");
+          bindToggle(righttgl, "right");
+          if (narrow.addEventListener) narrow.addEventListener("change", syncToggles);
+          syncToggles();
+          /* 画布字段选中（既有） */
+          var fields = Array.prototype.slice.call(root.querySelectorAll(".fd-canvas .fd-field"));
+          fields.forEach(function (f) {
+            f.addEventListener("click", function () {
+              fields.forEach(function (x) {
+                x.classList.toggle("is-selected", x === f);
+              });
+            });
+          });
+        })();
+      </script>
+    </div>
+
+    <script>
+      (function () {
+        function go() {
+          if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+        else go();
+        window.addEventListener("load", go);
+      })();
+    </script>
+  </body>
+</html>

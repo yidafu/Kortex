@@ -1,0 +1,1719 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · 工单分派（分派域）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-dispatch" class="dp-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务） */
+        #k2-dispatch {
+          color-scheme: light dark;
+          --dp-bg: light-dark(#f2f4f8, #13161c);
+          --dp-surface: light-dark(#ffffff, #1d222b);
+          --dp-surface2: light-dark(#f7f8fb, #242a36);
+          --dp-border: light-dark(#e2e6ee, #2e3644);
+          --dp-border2: light-dark(#c9d1e0, #3c4557);
+          --dp-text: light-dark(#1d2434, #e8ecf4);
+          --dp-muted: light-dark(#5f6b80, #98a3b8);
+          --dp-primary: light-dark(#2e6be6, #5f8dff);
+          --dp-primary-fg: #ffffff;
+          --dp-primary-soft: light-dark(#e9f0fe, #223252);
+          --dp-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --dp-green: light-dark(#178a4c, #3ecf8e);
+          --dp-green-soft: light-dark(#e4f6ec, #16342a);
+          --dp-red: light-dark(#c73c3c, #ef6f66);
+          --dp-red-soft: light-dark(#fdecec, #3c2224);
+          --dp-amber: light-dark(#a96a08, #e0a84f);
+          --dp-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --dp-violet: light-dark(#6b4fd8, #a795f0);
+          --dp-violet-soft: light-dark(#efecfd, #2b2745);
+          --dp-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --dp-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --dp-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --dp-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHei", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--dp-text);
+          background: var(--dp-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-dispatch {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-dispatch {
+          color-scheme: dark;
+        }
+        #k2-dispatch * {
+          box-sizing: border-box;
+        }
+        #k2-dispatch [hidden] {
+          display: none !important;
+        }
+        #k2-dispatch .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-dispatch .dp-muted {
+          color: var(--dp-muted);
+        }
+        #k2-dispatch button:focus-visible,
+        #k2-dispatch input:focus-visible,
+        #k2-dispatch summary:focus-visible {
+          outline: 2px solid var(--dp-primary);
+          outline-offset: 2px;
+        }
+        #k2-dispatch .dp-app {
+          position: relative;
+          border: 1px solid var(--dp-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--dp-bg);
+          box-shadow: var(--dp-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3） */
+        #k2-dispatch .dp-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--dp-surface);
+          border-bottom: 1px solid var(--dp-border);
+        }
+        #k2-dispatch .dp-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-dispatch .dp-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-dispatch .dp-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--dp-primary);
+          color: var(--dp-primary-fg);
+        }
+        #k2-dispatch .dp-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-dispatch .dp-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-dispatch .dp-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--dp-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-dispatch .dp-nav__part + .dp-nav__part {
+          border-left: 1px solid var(--dp-border);
+        }
+        #k2-dispatch .dp-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-dispatch .dp-nav__part:hover {
+          color: var(--dp-text);
+          background: var(--dp-surface2);
+        }
+        #k2-dispatch .dp-nav__part.is-current {
+          color: var(--dp-primary);
+          font-weight: 500;
+        }
+        #k2-dispatch .dp-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--dp-primary);
+        }
+        #k2-dispatch .dp-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 224px;
+          background: var(--dp-surface);
+          border: 1px solid var(--dp-border);
+          border-radius: 12px;
+          box-shadow: var(--dp-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-dispatch .dp-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--dp-muted);
+        }
+        #k2-dispatch .dp-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--dp-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-dispatch .dp-navdrop button:hover {
+          background: var(--dp-surface2);
+        }
+        #k2-dispatch .dp-navdrop button[disabled] {
+          color: var(--dp-muted);
+          cursor: default;
+        }
+        #k2-dispatch .dp-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-dispatch .dp-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--dp-muted);
+        }
+        #k2-dispatch .dp-flex {
+          flex: 1;
+        }
+        #k2-dispatch .dp-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--dp-muted);
+          cursor: pointer;
+        }
+        #k2-dispatch .dp-bell:hover {
+          background: var(--dp-surface2);
+          color: var(--dp-text);
+        }
+        #k2-dispatch .dp-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-dispatch .dp-bell .dp-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--dp-red);
+        }
+        #k2-dispatch .dp-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-dispatch .dp-user .dp-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--dp-primary-soft);
+          color: var(--dp-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-dispatch .dp-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-dispatch .dp-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--dp-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 面包屑 / §9 稿面设施） */
+        #k2-dispatch .dp-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-dispatch .dp-crumbpath {
+          font-size: 12px;
+          color: var(--dp-muted);
+        }
+        #k2-dispatch .dp-crumbpath b {
+          color: var(--dp-text);
+          font-weight: 500;
+        }
+        #k2-dispatch .dp-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--dp-muted);
+          background: var(--dp-surface2);
+          border: 1px solid var(--dp-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-dispatch .dp-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--dp-border);
+          border-radius: 6px;
+          background: var(--dp-surface);
+          color: var(--dp-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-dispatch .dp-theme:hover {
+          background: var(--dp-surface2);
+          color: var(--dp-text);
+        }
+        #k2-dispatch .dp-theme .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 页面变体页签（稿面 tab 面板体系，§9） */
+        #k2-dispatch .dp-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--dp-surface);
+          border-bottom: 1px solid var(--dp-border);
+        }
+        #k2-dispatch .dp-viewtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px 6px;
+          border: none;
+          background: transparent;
+          color: var(--dp-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        #k2-dispatch .dp-viewtab .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-dispatch .dp-viewtab:hover {
+          color: var(--dp-text);
+        }
+        #k2-dispatch .dp-viewtab.is-active {
+          color: var(--dp-primary);
+          border-bottom-color: var(--dp-primary);
+          font-weight: 500;
+        }
+
+        /* 共享组件基线（§7） */
+        #k2-dispatch .dp-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          min-height: 32px;
+          padding: 5px 14px;
+          border-radius: 6px;
+          border: 1px solid var(--dp-border2);
+          background: var(--dp-surface);
+          color: var(--dp-text);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-dispatch .dp-btn:hover {
+          background: var(--dp-surface2);
+        }
+        #k2-dispatch .dp-btn--sm {
+          min-height: 28px;
+          padding: 3px 10px;
+          font-size: 12px;
+        }
+        #k2-dispatch .dp-btn--primary {
+          background: var(--dp-primary);
+          border-color: var(--dp-primary);
+          color: var(--dp-primary-fg);
+        }
+        #k2-dispatch .dp-btn--primary:hover {
+          background: var(--dp-primary-deep);
+          border-color: var(--dp-primary-deep);
+        }
+        #k2-dispatch .dp-btn--danger {
+          background: var(--dp-red);
+          border-color: var(--dp-red);
+          color: var(--dp-primary-fg);
+        }
+        #k2-dispatch .dp-btn--danger:hover {
+          filter: brightness(0.92);
+        }
+        #k2-dispatch .dp-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 12px;
+          border: 1px solid var(--dp-border);
+          background: var(--dp-surface2);
+          color: var(--dp-muted);
+          white-space: nowrap;
+        }
+        #k2-dispatch .dp-chip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-dispatch .dp-chip--green {
+          background: var(--dp-green-soft);
+          border-color: color-mix(in srgb, var(--dp-green) 30%, transparent);
+          color: var(--dp-green);
+        }
+        #k2-dispatch .dp-chip--red {
+          background: var(--dp-red-soft);
+          border-color: color-mix(in srgb, var(--dp-red) 30%, transparent);
+          color: var(--dp-red);
+        }
+        #k2-dispatch .dp-chip--amber {
+          background: var(--dp-amber-soft);
+          border-color: color-mix(in srgb, var(--dp-amber) 30%, transparent);
+          color: var(--dp-amber);
+        }
+        #k2-dispatch .dp-chip--violet {
+          background: var(--dp-violet-soft);
+          border-color: color-mix(in srgb, var(--dp-violet) 30%, transparent);
+          color: var(--dp-violet);
+        }
+        #k2-dispatch .dp-chip--blue {
+          background: var(--dp-primary-soft);
+          border-color: color-mix(in srgb, var(--dp-primary) 30%, transparent);
+          color: var(--dp-primary);
+        }
+        /* 草稿虚线描边档（§6 启停两轴：草稿→muted 虚线） */
+        #k2-dispatch .dp-chip--draft {
+          border-style: dashed;
+        }
+        /* mono 键名胶囊族（§7：mono 12px · 1px 6px · 圆角 4 · 派生描边，业务号 muted） */
+        #k2-dispatch .dp-chip.dp-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          padding: 1px 6px;
+          border-radius: 4px;
+          background: transparent;
+          border-color: color-mix(in srgb, var(--dp-muted) 30%, transparent);
+          color: var(--dp-muted);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-dispatch .dp-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-dispatch .dp-panel {
+          padding: 16px 24px 8px;
+        }
+        #k2-dispatch .dp-block {
+          background: var(--dp-surface);
+          border: 1px solid var(--dp-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--dp-shadow-card);
+        }
+        #k2-dispatch .dp-block h3 {
+          margin: 0 0 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--dp-border);
+          font-size: 14px;
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+        }
+        #k2-dispatch .dp-block h3 .lucide {
+          color: var(--dp-primary);
+        }
+        #k2-dispatch .dp-block__sub {
+          font-size: 12px;
+          color: var(--dp-muted);
+          margin: -4px 0 10px;
+        }
+        #k2-dispatch .dp-note {
+          font-size: 12px;
+          color: var(--dp-muted);
+          background: var(--dp-surface2);
+          border-radius: 6px;
+          padding: 6px 8px;
+        }
+        #k2-dispatch .dp-duo {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-dispatch .dp-duo--wide {
+          grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        }
+        #k2-dispatch .dp-stack {
+          display: grid;
+          gap: 12px;
+        }
+        #k2-dispatch .dp-filter {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          flex-wrap: wrap;
+          margin-bottom: 12px;
+        }
+
+        /* 表格（§7：表头 surface-2 + 行 hover + 数值列右对齐 tabular-nums） */
+        #k2-dispatch .dp-load {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-dispatch .dp-load th {
+          text-align: left;
+          font-weight: 400;
+          color: var(--dp-muted);
+          font-size: 12px;
+          padding: 6px 8px;
+          background: var(--dp-surface2);
+          border-top: 1px solid var(--dp-border);
+          border-bottom: 1px solid var(--dp-border);
+        }
+        #k2-dispatch .dp-load td {
+          padding: 8px;
+          border-bottom: 1px solid var(--dp-border);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-dispatch .dp-load tbody tr:hover td {
+          background: var(--dp-surface2);
+        }
+        #k2-dispatch .dp-load tr:last-child td {
+          border-bottom: none;
+        }
+        #k2-dispatch .dp-load--num th:nth-child(2),
+        #k2-dispatch .dp-load--num td:nth-child(2) {
+          text-align: right;
+        }
+        #k2-dispatch .dp-queue-item {
+          display: flex;
+          gap: 8px;
+          align-items: flex-start;
+          padding: 8px 10px;
+          border: 1px solid var(--dp-border);
+          border-radius: 6px;
+          margin-bottom: 6px;
+          flex-wrap: wrap;
+          cursor: pointer;
+        }
+        #k2-dispatch .dp-queue-item:hover {
+          background: var(--dp-surface2);
+        }
+        #k2-dispatch .dp-queue-item.is-active {
+          border-color: var(--dp-primary);
+          box-shadow: 0 0 0 3px var(--dp-primary-soft);
+        }
+        #k2-dispatch .dp-queue-item strong {
+          font-size: 12.5px;
+        }
+        #k2-dispatch .dp-alert {
+          display: flex;
+          gap: 8px;
+          align-items: flex-start;
+          background: var(--dp-amber-soft);
+          border: 1px solid color-mix(in srgb, var(--dp-amber) 30%, transparent);
+          border-radius: 6px;
+          padding: 9px 12px;
+          font-size: 12px;
+        }
+        #k2-dispatch .dp-alert .lucide {
+          color: var(--dp-amber);
+          margin-top: 2px;
+        }
+        #k2-dispatch .dp-kv {
+          display: flex;
+          gap: 14px;
+          flex-wrap: wrap;
+          font-size: 12.5px;
+          color: var(--dp-muted);
+        }
+        #k2-dispatch .dp-kv b {
+          color: var(--dp-text);
+          font-weight: 500;
+        }
+
+        /* 状态 / 管道条（§6：跳过/未配置 muted 虚线 · 命中 success） */
+        #k2-dispatch .dp-flow {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          flex-wrap: wrap;
+        }
+        #k2-dispatch .dp-state {
+          display: grid;
+          gap: 0;
+          padding: 4px 10px;
+          border-radius: 6px;
+          border: 1px solid var(--dp-border);
+          background: var(--dp-surface2);
+          text-align: center;
+        }
+        #k2-dispatch .dp-state em {
+          font-style: normal;
+          font-size: 12.5px;
+        }
+        #k2-dispatch .dp-state span {
+          font-size: 12px;
+          color: var(--dp-muted);
+          letter-spacing: 0.02em;
+        }
+        #k2-dispatch .dp-state.is-current {
+          background: var(--dp-primary);
+          border-color: var(--dp-primary);
+          color: var(--dp-primary-fg);
+          box-shadow: 0 0 0 3px var(--dp-primary-soft);
+        }
+        #k2-dispatch .dp-state.is-current span {
+          color: color-mix(in srgb, var(--dp-primary-fg) 75%, transparent);
+        }
+        #k2-dispatch .dp-state.is-done {
+          border-color: var(--dp-green);
+          color: var(--dp-green);
+        }
+        #k2-dispatch .dp-state.is-off {
+          border-style: dashed;
+          color: var(--dp-muted);
+        }
+        #k2-dispatch .dp-flow .dp-harrow {
+          color: var(--dp-muted);
+          display: inline-flex;
+        }
+        #k2-dispatch .dp-flow .dp-branch {
+          font-size: 12px;
+          color: var(--dp-muted);
+        }
+
+        /* 步骤管道卡 */
+        #k2-dispatch .dp-step {
+          display: flex;
+          gap: 8px;
+          align-items: flex-start;
+          border: 1px solid var(--dp-border);
+          border-radius: 6px;
+          padding: 8px 10px;
+          margin-bottom: 6px;
+          flex-wrap: wrap;
+        }
+        #k2-dispatch .dp-step .dp-op {
+          flex: none;
+          width: 74px;
+          text-align: center;
+        }
+        #k2-dispatch .dp-step__body {
+          flex: 1;
+          min-width: 200px;
+          display: flex;
+          gap: 6px;
+          flex-wrap: wrap;
+          align-items: center;
+        }
+        #k2-dispatch .dp-cond {
+          display: flex;
+          gap: 6px;
+          align-items: center;
+          flex-wrap: wrap;
+          font-size: 12px;
+        }
+        #k2-dispatch .dp-cond__node {
+          border: 1px solid var(--dp-border2);
+          border-radius: 6px;
+          padding: 2px 8px;
+          background: var(--dp-surface2);
+        }
+        #k2-dispatch .dp-cond__node.is-root {
+          border-color: var(--dp-violet);
+          color: var(--dp-violet);
+          background: var(--dp-violet-soft);
+        }
+
+        /* 沙箱报告 / 台账留痕 */
+        #k2-dispatch .dp-tl {
+          display: grid;
+          gap: 0;
+          margin-top: 4px;
+        }
+        #k2-dispatch .dp-tl__item {
+          display: flex;
+          gap: 10px;
+          position: relative;
+          padding-bottom: 14px;
+        }
+        #k2-dispatch .dp-tl__item::before {
+          content: "";
+          position: absolute;
+          left: 9px;
+          top: 20px;
+          bottom: 0;
+          width: 2px;
+          background: var(--dp-border);
+        }
+        #k2-dispatch .dp-tl__item:last-child::before {
+          display: none;
+        }
+        #k2-dispatch .dp-tl__dot {
+          flex: none;
+          width: 20px;
+          height: 20px;
+          border-radius: 50%;
+          background: var(--dp-surface2);
+          border: 2px solid var(--dp-border2);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        #k2-dispatch .dp-tl__dot.is-green {
+          border-color: var(--dp-green);
+          color: var(--dp-green);
+        }
+        #k2-dispatch .dp-tl__dot.is-blue {
+          border-color: var(--dp-primary);
+          color: var(--dp-primary);
+        }
+        #k2-dispatch .dp-tl__dot.is-red {
+          border-color: var(--dp-red);
+          color: var(--dp-red);
+        }
+        #k2-dispatch .dp-tl__body {
+          flex: 1;
+          min-width: 0;
+        }
+        #k2-dispatch .dp-tl__head {
+          display: flex;
+          gap: 8px;
+          align-items: baseline;
+          flex-wrap: wrap;
+        }
+        #k2-dispatch .dp-tl__time {
+          margin-left: auto;
+          font-size: 12px;
+          color: var(--dp-muted);
+          font-variant-numeric: tabular-nums;
+        }
+
+        /* 底部状态栏（稿面注记 · 11px 豁免档 §9） */
+        #k2-dispatch .dp-status {
+          display: flex;
+          gap: 14px;
+          align-items: center;
+          flex-wrap: wrap;
+          padding: 8px 24px;
+          background: var(--dp-surface);
+          border-top: 1px solid var(--dp-border);
+          font-size: 11px;
+          color: var(--dp-muted);
+          margin-top: 10px;
+        }
+        #k2-dispatch .dp-status .dp-sep {
+          flex: 1;
+        }
+        #k2-dispatch .dp-status .lucide {
+          width: 11px;
+          height: 11px;
+          vertical-align: -1px;
+        }
+
+        /* 响应式两档（§10） */
+        #k2-dispatch .dp-deskonly {
+          display: none;
+        }
+        @media (max-width: 1279px) {
+          #k2-dispatch .dp-filter {
+            gap: 6px;
+          }
+          #k2-dispatch .dp-step__body {
+            min-width: 160px;
+          }
+        }
+        @media (max-width: 1023px) {
+          #k2-dispatch .dp-deskonly {
+            display: flex;
+            position: absolute;
+            inset: 0;
+            z-index: 99;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--dp-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-dispatch .dp-deskonly .lucide {
+            width: 20px;
+            height: 20px;
+            color: var(--dp-muted);
+          }
+          #k2-dispatch .dp-duo,
+          #k2-dispatch .dp-duo--wide {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+      </style>
+
+      <header class="dp-top">
+        <div class="dp-brand">
+          <span class="dp-logo"><i data-lucide="workflow"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="dp-nav" aria-label="全局导航">
+          <button type="button" class="dp-nav__part" data-part="exec" aria-expanded="false">
+            <i data-lucide="play"></i>执行
+          </button>
+          <button type="button" class="dp-nav__part" data-part="design" aria-expanded="false">
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button
+            type="button"
+            class="dp-nav__part is-current"
+            data-part="admin"
+            aria-expanded="false"
+          >
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="dp-navdrop" id="dp-navdrop" hidden>
+            <div data-navgroup="exec">
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design" hidden>
+              <h4>设计</h4>
+              <button type="button"><i data-lucide="layout-template"></i>表单设计器（C6）</button>
+              <button type="button" disabled>
+                <i data-lucide="git-fork"></i>流程设计器 · 二期
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled><i data-lucide="database"></i>字典与工单类型</button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员</button>
+            </div>
+          </div>
+        </nav>
+        <span class="dp-flex"></span>
+        <button type="button" class="dp-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="dp-dot"></span>
+        </button>
+        <div class="dp-user">
+          <span class="dp-ava">王</span>
+          <div>
+            <strong>王海</strong>
+            <span>配电运检中心</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="dp-crumbar">
+        <span class="dp-crumbpath" id="dp-crumbpath">管理 / <b>工单分派 · 待分派队列</b></span>
+        <span class="dp-proto" id="dp-protochip">P1 列表 · L3 7:5</span>
+        <span class="dp-flex"></span>
+        <button type="button" class="dp-theme" id="dp-theme">
+          <i data-lucide="sun-moon"></i><span id="dp-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <nav class="dp-tabsbar" role="tablist" aria-label="工单分派页面">
+        <button
+          type="button"
+          class="dp-viewtab is-active"
+          data-role="queue"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="inbox"></i>待分派队列
+        </button>
+        <button type="button" class="dp-viewtab" data-role="rules" role="tab" aria-selected="false">
+          <i data-lucide="git-branch"></i>分派规则
+        </button>
+        <button
+          type="button"
+          class="dp-viewtab"
+          data-role="assets"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="map"></i>分派器与网格资产
+        </button>
+        <button
+          type="button"
+          class="dp-viewtab"
+          data-role="sandbox"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="flask-conical"></i>沙箱试跑
+        </button>
+        <button
+          type="button"
+          class="dp-viewtab"
+          data-role="decisions"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="scroll-text"></i>决策台账
+        </button>
+      </nav>
+
+      <!-- ① 调度主管 · 未分配队列人工指派（P1 · L3 7:5） -->
+      <div
+        class="dp-panel"
+        data-panel="queue"
+        data-crumb="管理 / 工单分派 · 待分派队列"
+        data-proto="P1 列表 · L3 7:5"
+      >
+        <div class="dp-filter">
+          <span class="dp-chip"
+            ><i data-lucide="radio"></i>触发面 WO_MANUAL_DISPATCH / WO_TRANSFER /
+            WO_ESCALATION</span
+          >
+          <span class="dp-chip">全空候选 fallback_level=DISPATCH_CENTER + 告警 → 未分配</span>
+          <span class="dp-chip"
+            >决策产物 {decisionId, assigneeKey?, poolKey?, candidates[], degraded,
+            fallbackLevel}</span
+          >
+        </div>
+        <div class="dp-duo dp-duo--wide">
+          <div class="dp-stack">
+            <div class="dp-block">
+              <h3><i data-lucide="inbox"></i>未分配队列 · 待人工指派（指派模型兜底闭环）</h3>
+              <div class="dp-queue-item is-active">
+                <span class="dp-chip dp-mono">GJ01-20261108-009912</span>
+                <strong>配电监测平台越限告警</strong>
+                <span class="dp-chip dp-chip--violet"
+                  ><i data-lucide="radio"></i>WO_CREATED · sys:iot-alarm</span
+                >
+                <span class="dp-chip dp-chip--red">fallback_reason=NO_PERSON</span>
+                <span class="dp-chip">决策 DSP-8807 · duration_ms 612</span>
+              </div>
+              <div class="dp-queue-item">
+                <span class="dp-chip dp-mono">XJ01-20261108-000134</span>
+                <strong>站内照明回路失电</strong>
+                <span class="dp-chip dp-chip--amber">RULE_TIMEOUT（预算超时 500ms）</span>
+                <span class="dp-chip">兜底照走 · 决策行留痕</span>
+              </div>
+              <div class="dp-queue-item">
+                <span class="dp-chip dp-mono">XJ01-20261108-000131</span>
+                <strong>带电显示器异常 · 转派</strong>
+                <span class="dp-chip">WO_TRANSFER · 未签收先收口旧候选</span>
+                <span class="dp-chip">纠偏链 parent_decision_id 回指</span>
+              </div>
+              <div class="dp-note" style="margin-top: 8px">
+                机器建单 started_by =
+                sys:*（不进人员主数据，绩效/部门聚合天然排除）；重派重放不重复写
+                holder（工单命令幂等键 + 状态 CAS + decision_id 关联）。
+              </div>
+            </div>
+            <div class="dp-block">
+              <h3>
+                <i data-lucide="user-check"></i>人工指派 · POST
+                /dispatch/tasks/{taskId}/assign（提案端点）
+              </h3>
+              <div class="dp-kv" style="margin-bottom: 8px">
+                <span class="dp-kv">目标 <b>陈国强（配电运检一班）</b></span>
+                <span class="dp-kv">操作意见 manual_reason <b>告警风暴值班兜底</b></span>
+                <span class="dp-kv">越池 <b>需显式 reason</b></span>
+              </div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap">
+                <button type="button" class="dp-btn dp-btn--primary">
+                  <i data-lucide="check"></i>指派（setAssignee）
+                </button>
+                <button type="button" class="dp-btn">
+                  <i data-lucide="rotate-cw"></i>手动重派 redispatch（幂等键必填）
+                </button>
+              </div>
+              <div class="dp-note" style="margin-top: 8px">
+                guard：目标须在职且为池成员（42201 目标非法）；写回 + MANUAL_*
+                决策行单事务收口（转办回滚决策行同生共死）；已签收 TASK_CLAIMED 整体跳过不自动改派。
+              </div>
+            </div>
+          </div>
+          <div class="dp-stack">
+            <div class="dp-block">
+              <h3><i data-lucide="users"></i>指派 vs 认领双模型</h3>
+              <table class="dp-load">
+                <thead>
+                  <tr>
+                    <th>维度</th>
+                    <th>认领（候选池）</th>
+                    <th>指派（assignee 即定）</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>确定时刻</td>
+                    <td>签收先到先得</td>
+                    <td>操作时刻即定</td>
+                  </tr>
+                  <tr>
+                    <td>通道</td>
+                    <td>addCandidatesIfUnclaimed + 候选组</td>
+                    <td>setAssignee（转单/交接班/升级链）</td>
+                  </tr>
+                  <tr>
+                    <td>决策行</td>
+                    <td>apply_mode=RULE…</td>
+                    <td>apply_mode=MANUAL · 通道 ASSIGNEE</td>
+                  </tr>
+                  <tr>
+                    <td>空结果落点</td>
+                    <td>未分配队列 → 人工指派</td>
+                    <td>—（目标非在职拒绝）</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="dp-block">
+              <h3><i data-lucide="shield"></i>兜底链（每级命中重过安全网）</h3>
+              <div class="dp-flow">
+                <span class="dp-state is-off"><em>NODE</em><span>起步不配置</span></span
+                ><span class="dp-harrow"><i data-lucide="chevron-right"></i></span>
+                <span class="dp-state is-done"><em>REGION</em><span>区域祖先映射</span></span
+                ><span class="dp-harrow"><i data-lucide="chevron-right"></i></span>
+                <span class="dp-state is-off"><em>DUTY</em><span>班表缺位跳过</span></span
+                ><span class="dp-harrow"><i data-lucide="chevron-right"></i></span>
+                <span class="dp-state is-done"><em>SUPERIOR</em><span>组织上溯一级</span></span
+                ><span class="dp-harrow"><i data-lucide="chevron-right"></i></span>
+                <span class="dp-state is-current"
+                  ><em>DISPATCH_CENTER</em><span>公司调度中心</span></span
+                >
+              </div>
+              <div class="dp-note" style="margin-top: 8px">
+                首轮空或降级才进链；全链空候选 → 未分配 +
+                告警，工单仍创建成功（工单侧落兜底池）。安全网 ACTIVE 离职/画像缺失硬过滤、请假按
+                PROXY_POLICY，异常降级保留全量不 fail-closed。
+              </div>
+            </div>
+            <div class="dp-block">
+              <h3><i data-lucide="box-select"></i>poolKey 派生（GRID 落点）</h3>
+              <div class="dp-note" style="margin-top: 6px">
+                WorkOrderDispatchPort 按决策行 matched_region_key + mode
+                查网格/片区映射首个组织型目标（ORG/CREW）键 → 池键 =
+                组织键；池行（kx_wo_pool，scope_type=ORG）为预建资产，缺位 = poolKey 置空 +
+                工单落兜底池注记。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ② 管理员 · 分派规则（P1 · L3 7:5） -->
+      <div
+        class="dp-panel"
+        data-panel="rules"
+        data-crumb="管理 / 工单分派 · 分派规则"
+        data-proto="P1 列表 · L3 7:5"
+        hidden
+      >
+        <div class="dp-duo dp-duo--wide">
+          <div class="dp-stack">
+            <div class="dp-block">
+              <h3>
+                <i data-lucide="git-branch"></i>规则列表 · GET /dispatch-rules（keyword / status
+                筛选）
+              </h3>
+              <div class="dp-block__sub">
+                一行一版本 uk(rule_key, version)；DRAFT / PUBLISHED / DISABLED；停用 / 过期 =
+                空结果参与组合；发布实时生效 ≤1min，改分派不重新部署。
+              </div>
+              <table class="dp-load dp-load--num">
+                <thead>
+                  <tr>
+                    <th>rule_key</th>
+                    <th>v</th>
+                    <th>名称</th>
+                    <th>状态</th>
+                    <th>来源</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="dp-mono">grid-routine</td>
+                    <td>3</td>
+                    <td>网格派单-常规</td>
+                    <td><span class="dp-chip dp-chip--blue">PUBLISHED</span></td>
+                    <td>CUSTOM</td>
+                    <td class="dp-muted">版本 / 停用 / 复制</td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">grid-rescue</td>
+                    <td>2</td>
+                    <td>网格派单-抢修</td>
+                    <td><span class="dp-chip dp-chip--blue">PUBLISHED</span></td>
+                    <td>CUSTOM</td>
+                    <td class="dp-muted">版本 / 复制</td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">alarm-skill-org</td>
+                    <td>1</td>
+                    <td>告警单技能+组织</td>
+                    <td><span class="dp-chip dp-chip--draft">DRAFT</span></td>
+                    <td>CUSTOM</td>
+                    <td class="dp-muted">编辑 / 发布 / 删除</td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">builtin-seed</td>
+                    <td>1</td>
+                    <td>内置本体（首批无 BUILTIN 行）</td>
+                    <td><span class="dp-chip">BUILTIN</span></td>
+                    <td>BUILTIN</td>
+                    <td class="dp-muted">本体锁定 40938 · 可复制</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="dp-note" style="margin-top: 8px">
+                40934 至多一个活动草稿 · 40935 已发布不可修改（调整 = 另存新草稿再发布）· 40936
+                绑定引用删除阻断 · 创建零前置（空 steps 草稿合法）。
+              </div>
+            </div>
+            <div class="dp-block">
+              <h3><i data-lucide="list-plus"></i>入参声明 input_vars（发布校验 42254）</h3>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                <span class="dp-chip dp-mono">wo_type · DICT（wotype 三级树）· 必填</span>
+                <span class="dp-chip dp-mono">coordinate · COORD · GCJ02</span>
+                <span class="dp-chip dp-mono">is_rescue · BOOLEAN</span>
+                <span class="dp-chip"
+                  >封闭十值 TEXT/NUMBER/BOOLEAN/DATE/DATETIME/DICT/REGION/COORD/PERSON/ORG</span
+                >
+              </div>
+              <div class="dp-note" style="margin-top: 6px">
+                投影来源：FORM_FIELD 自 formSnapshot（触发直带零回源）/ VARIABLE / SUBTABLE_AGG
+                六函数（exists·count·sum·min·max·avg）/ CONTEXT kx:*
+                七键（dispatchTime·dateType·slotType·coordinate·businessKey·initiator·prevHandler）。
+              </div>
+            </div>
+          </div>
+          <div class="dp-stack">
+            <div class="dp-block">
+              <h3><i data-lucide="workflow"></i>规则编辑器 · grid-rescue（抢修）</h3>
+              <div class="dp-cond" style="margin-bottom: 8px">
+                <span class="dp-cond__node is-root">And</span>
+                <span class="dp-cond__node">Leaf · wo_type ∈ 抢修类</span>
+                <span class="dp-cond__node">Leaf · is_rescue = true</span>
+                <span class="dp-chip"
+                  >ConditionNode 密封多态（D48）∥ condition_script QuickJS 互斥</span
+                >
+              </div>
+              <div class="dp-note" style="margin-bottom: 8px">
+                抢修 /
+                常规分流归规则条件不进分派器——抢修班组缺位不回落网格员，走兜底链；geo_list_keys
+                限定参与匹配列表（空 = 全部启用）。
+              </div>
+              <div class="dp-step">
+                <span class="dp-op"><span class="dp-chip">REPLACE</span></span>
+                <div class="dp-step__body">
+                  <strong style="font-size: 12.5px">GRID · mode=DISTRICT_CREW</strong>
+                  <span class="dp-chip">regionCode 直配通道</span>
+                  <span class="dp-chip">上溯片区 → 抢修班组 CREW</span>
+                </div>
+              </div>
+              <div class="dp-step">
+                <span class="dp-op"><span class="dp-chip">INTERSECT</span></span>
+                <div class="dp-step__body">
+                  <strong style="font-size: 12.5px">ACTIVE</strong>
+                  <span class="dp-chip dp-chip--amber">安全网 · 仅收窄 · 不可 off</span>
+                  <span class="dp-chip">runIf=ALWAYS</span>
+                </div>
+              </div>
+              <div class="dp-step">
+                <span class="dp-op"><span class="dp-chip">UNION</span></span>
+                <div class="dp-step__body">
+                  <strong style="font-size: 12.5px">ROSTER_DUTY</strong>
+                  <span class="dp-chip">LEADER→PRIMARY→BACKUP 槽位序</span>
+                  <span class="dp-chip">runIf=ONLY_IF_EMPTY（everPopulated 守卫）</span>
+                </div>
+              </div>
+              <div class="dp-note" style="margin-top: 6px">
+                op × runIf 代数：REPLACE 生成替换 / UNION 并入去重 / INTERSECT 收窄（首步禁
+                INTERSECT，保存即拦 42255）；收窄步异常降级跳过不吞候选（U4-8）。
+              </div>
+            </div>
+            <div class="dp-block">
+              <h3><i data-lucide="shield-check"></i>发布校验（逐项聚合，不产生新版本）</h3>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px">
+                <span class="dp-chip dp-chip--red"
+                  >42253 条件树 / 脚本试算不通过（含分派器停用引用）</span
+                >
+                <span class="dp-chip dp-chip--red">42254 入参声明缺类型 / var_key 重复</span>
+                <span class="dp-chip dp-chip--red">42255 步骤配置缺失 / op 越界 / 树外班组</span>
+                <span class="dp-chip dp-chip--red">42256 geo_list_keys 引用停用列表</span>
+              </div>
+              <div class="dp-note">
+                沙箱试算播种 + 前置 compile（D3 QuickJS 栈共用）；发布响应实时生效，缓存 DomainCache
+                TTL≤60s + NULL 标记防穿透。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ③ 管理员 · 分派器与网格资产（P1 · L3 1:1） -->
+      <div
+        class="dp-panel"
+        data-panel="assets"
+        data-crumb="管理 / 工单分派 · 分派器与网格资产"
+        data-proto="P1 列表 · L3 1:1"
+        hidden
+      >
+        <div class="dp-duo">
+          <div class="dp-stack">
+            <div class="dp-block">
+              <h3>
+                <i data-lucide="boxes"></i>分派器注册清单 · 12 类（capabilities 透出 configSchema）
+              </h3>
+              <table class="dp-load">
+                <thead>
+                  <tr>
+                    <th>typeKey</th>
+                    <th>产品语义</th>
+                    <th>起步状态</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="dp-mono">org / role / crew</td>
+                    <td>组织子树 / 角色 / 班组（可限班组树）展开：成员=处置人、负责人=主管</td>
+                    <td><span class="dp-chip dp-chip--green">启用</span></td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">person</td>
+                    <td>直接指定人（画像存在性校验，双键回落）</td>
+                    <td><span class="dp-chip dp-chip--green">启用</span></td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">skill</td>
+                    <td>组织 ∪ 角色候选域内按必需技能收窄（不作全表扫描）</td>
+                    <td><span class="dp-chip dp-chip--green">启用</span></td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">expression</td>
+                    <td>QuickJS 表达式 / 有序路由表（首个命中生效）</td>
+                    <td><span class="dp-chip dp-chip--green">启用</span></td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">region-mapping</td>
+                    <td>区划码优先 → 坐标回落 → 映射目标展开（可服务区域 covers 收窄）</td>
+                    <td><span class="dp-chip dp-chip--green">启用</span></td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">roster-duty</td>
+                    <td>班表值班槽位依序产出；全不在班 = 空进兜底</td>
+                    <td><span class="dp-chip dp-chip--green">启用 · 班表缺位跳过</span></td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">initiator-superior</td>
+                    <td>发起人直属上级（本人上溯一级防自批）</td>
+                    <td><span class="dp-chip dp-chip--green">启用</span></td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">capacity</td>
+                    <td>按在办负载选人（全超容豁免放行）</td>
+                    <td><span class="dp-chip">停用行（D25 / §7-9）</span></td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">active</td>
+                    <td>在职安全网收窄器（管道强制挂载）</td>
+                    <td><span class="dp-chip dp-chip--green">启用 · 仅 INTERSECT</span></td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">grid</td>
+                    <td>网格派单：命中网格 → 网格员；DISTRICT_CREW 上溯片区 → 抢修班组</td>
+                    <td><span class="dp-chip">随切片 B（D5）注册启用</span></td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="dp-note" style="margin-top: 8px">
+                类型级启停 kx_dispatch_dispatcher_state：无行 = 启用（D25 缺省语义）；启停带
+                affectedRules 影响提示，未知注册键 40435；运行期停用步 = 空结果留痕不抛错。
+              </div>
+            </div>
+            <div class="dp-block">
+              <h3>
+                <i data-lucide="wand-2"></i>configSchema 渲染词表（前端核心资产，M06 §4.1 继承）
+              </h3>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                <span class="dp-chip">string / multiline（脚本字段零表达式引擎）</span>
+                <span class="dp-chip">enum / boolean / integer</span>
+                <span class="dp-chip">array&lt;string&gt; × x-keyCatalog → KeySetSelect</span>
+                <span class="dp-chip">array&lt;object&gt; → 结构化行编辑</span>
+                <span class="dp-chip">x-inputVar = 双通道取参提示</span>
+                <span class="dp-chip">JSON 编辑 = 高级逃生口</span>
+              </div>
+              <div class="dp-note" style="margin-top: 6px">
+                GRID config 仅剩 mode（GRID_MEMBER 缺省 / DISTRICT_CREW）+ regionKey / regionCode /
+                geoListKeys——网格调整零改规则；九类目录
+                ORG·CREW·CREW_TREE·ROLE·PERSON·SKILL·ROSTER·REGION·REGION_LIST。
+              </div>
+            </div>
+          </div>
+          <div class="dp-stack">
+            <div class="dp-block">
+              <h3><i data-lucide="map"></i>网格资产 = 区域三表（零新表零新列零新端点）</h3>
+              <table class="dp-load">
+                <thead>
+                  <tr>
+                    <th>资产</th>
+                    <th>落位</th>
+                    <th>约定</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>网格列表</td>
+                    <td class="dp-mono">kx_region_list</td>
+                    <td>list_type=BUSINESS · allowed=[JURISDICTION, GRID]</td>
+                  </tr>
+                  <tr>
+                    <td>片区</td>
+                    <td class="dp-mono">kx_geo_region</td>
+                    <td>JURISDICTION 树父层 · 挂抢修班组 CREW 映射</td>
+                  </tr>
+                  <tr>
+                    <td>网格</td>
+                    <td class="dp-mono">kx_geo_region</td>
+                    <td>GRID，parent_key=片区 · 边界 geojson（P1 JTS）或 admin_code（P0）</td>
+                  </tr>
+                  <tr>
+                    <td>网格员 / 班组</td>
+                    <td class="dp-mono">kx_region_org_mapping</td>
+                    <td>网格→ORG/CREW 主形态 · 人员直挂仅个例</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="dp-note" style="margin-top: 8px">
+                网格只持引用不复制成员（R7 主数据纪律）；停用列表 = 其下全退匹配；内置 SYSTEM 列表
+                ADMIN 禁改禁停禁删（40930）；删除阻断 40931/40932 · 映射重复 40933 ·
+                类型/父子/区划码/几何 42250–42252/42258。
+              </div>
+            </div>
+            <div class="dp-block">
+              <h3><i data-lucide="radio"></i>geo 契约族 7 path（随 D5）</h3>
+              <div class="dp-mono dp-muted" style="line-height: 2">
+                GET/POST /region-lists · GET/PUT/DELETE /region-lists/{listKey} · GET/POST
+                /geo-regions · GET/PUT/DELETE /geo-regions/{regionKey} · POST
+                /geo-regions/import（区划包 / GeoJSON 双通道）· GET/POST /region-org-mappings ·
+                PUT/DELETE /region-org-mappings/{id}
+              </div>
+              <div class="dp-note" style="margin-top: 6px">
+                匹配口径：区划码优先 matchByAdminCode、坐标回落（归一
+                GCJ02）；命中区域祖先链自细至粗；区域变更事件 geo.region.changed
+                失效缓存即时生效。JTS PreparedGeometry 线性扫，数百多边形 P99&lt;50ms。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ④ 管理员 · 沙箱试跑（P2 · L3 7:5） -->
+      <div
+        class="dp-panel"
+        data-panel="sandbox"
+        data-crumb="管理 / 工单分派 · 沙箱试跑"
+        data-proto="P2 详情 · L3 7:5"
+        hidden
+      >
+        <div class="dp-duo dp-duo--wide">
+          <div class="dp-stack">
+            <div class="dp-block">
+              <h3><i data-lucide="flask-conical"></i>沙箱入参 · POST /dispatch-sandbox/dry-run</h3>
+              <div class="dp-block__sub">
+                SandboxDryRunRequest = ruleKey + sampleContext{role, ruleInputs, variables,
+                coordinate, dispatchTime 虚拟时刻}；入参非法 42257 · 规则不存在 40433。
+              </div>
+              <div class="dp-kv" style="margin-bottom: 8px">
+                <span class="dp-kv">规则 <b class="dp-mono">grid-rescue@v2</b></span>
+                <span class="dp-kv">role <b>HANDLER</b></span>
+                <span class="dp-kv">coordinate <b>116.3971, 39.9057 · GCJ02</b></span>
+                <span class="dp-kv">虚拟时刻 <b>2026-11-08 09:12（夜班槽位试算）</b></span>
+                <span class="dp-kv">ruleInputs <b>wo_type=设备抢修 · is_rescue=true</b></span>
+              </div>
+              <div class="dp-alert" style="margin-bottom: 8px">
+                <i data-lucide="shield-check"></i>
+                <div>
+                  <strong>隔离三断言</strong>（dryRun=true 全管道隔离）：决策表零行 · 写回端口零调用
+                  · 仅出写回预案（沙箱隔离，不落库不入箱）。
+                </div>
+              </div>
+              <div class="dp-note">
+                同管道双入口：真实触发与 dry-run 同输入结果一致（验收口径）；kx:*
+                上下文支持虚拟时刻推进（夜班 / 交班场景试算）。
+              </div>
+            </div>
+            <div class="dp-block">
+              <h3><i data-lucide="timer"></i>预算语义（沙箱同真实管道）</h3>
+              <div class="dp-note" style="margin-top: 6px">
+                规则预算 kortex.dispatch.budget.rule-ms 缺省 500ms（钳 200–3000）；管道总预算 =
+                策略预算 + 解析余量 500ms（钳 ≤3s）；超时 → 空结果注记
+                RULE_TIMEOUT，照常走兜底与决策留痕，调用方不阻塞。
+              </div>
+            </div>
+          </div>
+          <div class="dp-block">
+            <h3><i data-lucide="file-search"></i>SandboxReport 回显</h3>
+            <div class="dp-tl" style="margin-top: 8px">
+              <div class="dp-tl__item">
+                <span class="dp-tl__dot is-blue"><i data-lucide="git-branch"></i></span>
+                <div class="dp-tl__body">
+                  <div class="dp-tl__head">
+                    <strong style="font-size: 12.5px">conditionMet = true</strong
+                    ><span class="dp-chip dp-mono">grid-rescue@v2</span>
+                  </div>
+                  <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px">
+                    <span class="dp-chip dp-mono">steps[0] GRID(DISTRICT_CREW) → 网格 GD-0217</span>
+                    <span class="dp-chip dp-chip--green">映射命中 抢修一班 CREW → 4 人</span>
+                  </div>
+                </div>
+              </div>
+              <div class="dp-tl__item">
+                <span class="dp-tl__dot is-blue"><i data-lucide="filter"></i></span>
+                <div class="dp-tl__body">
+                  <div class="dp-tl__head">
+                    <strong style="font-size: 12.5px">filterTrace · dimension=active</strong
+                    ><span class="dp-tl__time">kept 3 / removed 1</span>
+                  </div>
+                  <div class="dp-mono dp-muted">
+                    removed：赵倩（reason=LEAVE 按 PROXY_POLICY 过滤）
+                  </div>
+                </div>
+              </div>
+              <div class="dp-tl__item">
+                <span class="dp-tl__dot is-green"><i data-lucide="corner-down-right"></i></span>
+                <div class="dp-tl__body">
+                  <div class="dp-tl__head">
+                    <strong style="font-size: 12.5px">fallback = 未触发</strong
+                    ><span class="dp-chip">首轮非空无降级透传</span>
+                  </div>
+                  <div class="dp-mono dp-muted">
+                    multi_person_strategy = 全员（网格员缺省）· 结果恒为候选集
+                  </div>
+                </div>
+              </div>
+              <div class="dp-tl__item">
+                <span class="dp-tl__dot"><i data-lucide="clipboard-list"></i></span>
+                <div class="dp-tl__body">
+                  <div class="dp-tl__head">
+                    <strong style="font-size: 12.5px">writeBackPlan（仅预案）</strong>
+                  </div>
+                  <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px">
+                    <span class="dp-chip dp-mono">poolKey=grid-rescue-crew1</span>
+                    <span class="dp-chip dp-mono">candidates[]=陈国强,李敏,周斌</span>
+                    <span class="dp-chip dp-mono">degraded=false</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ⑤ 管理员 · 决策台账（P1 · L3 7:5） -->
+      <div
+        class="dp-panel"
+        data-panel="decisions"
+        data-crumb="管理 / 工单分派 · 决策台账"
+        data-proto="P1 列表 · L3 7:5"
+        hidden
+      >
+        <div class="dp-filter">
+          <span class="dp-chip"
+            >businessKey / taskId / instanceId / nodeKey / ruleKey / assigneeKey / triggerType /
+            时间窗</span
+          >
+          <span class="dp-chip">scope=MINE（缺省，参与方）| ALL（decision_visible=true 放行）</span>
+          <span class="dp-chip">GET /dispatch-decisions/stats · 兜底原因 TOP / 平均耗时</span>
+        </div>
+        <div class="dp-duo dp-duo--wide">
+          <div class="dp-block">
+            <h3><i data-lucide="scroll-text"></i>决策详情 DSP-8812 · 六要素全字段（只追加）</h3>
+            <div class="dp-kv" style="margin-bottom: 8px">
+              <span class="dp-kv">trigger <b>WO_CREATED</b></span>
+              <span class="dp-kv">business_key <b class="dp-mono">XJ01-20261108-000123</b></span>
+              <span class="dp-kv">dispatch_role <b>HANDLER</b></span>
+              <span class="dp-kv">actor <b>SYSTEM</b></span>
+              <span class="dp-kv">matched_region <b class="dp-mono">GD-0217（GRID）</b></span>
+              <span class="dp-kv">fallback <b>—（首轮命中）</b></span>
+            </div>
+            <div class="dp-tl" style="margin-top: 8px">
+              <div class="dp-tl__item">
+                <span class="dp-tl__dot is-green"><i data-lucide="git-branch"></i></span>
+                <div class="dp-tl__body">
+                  <div class="dp-tl__head">
+                    <strong style="font-size: 12.5px"
+                      >命中链 · ruleHitChain[0] alarm-skill-org@v1</strong
+                    ><span class="dp-chip dp-chip--green">conditionMet</span
+                    ><span class="dp-tl__time">duration_ms 612</span>
+                  </div>
+                  <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px">
+                    <span class="dp-chip dp-mono">steps[0] SKILL → 6 人</span>
+                    <span class="dp-chip dp-mono">steps[1] ORG(subtree 配电运检中心) → 4 人</span>
+                    <span class="dp-chip dp-mono">steps[2] ACTIVE → 4 人（kept 4）</span>
+                  </div>
+                </div>
+              </div>
+              <div class="dp-tl__item">
+                <span class="dp-tl__dot is-blue"><i data-lucide="filter"></i></span>
+                <div class="dp-tl__body">
+                  <div class="dp-tl__head">
+                    <strong style="font-size: 12.5px">收窄痕迹 · 谁被谁筛掉、为什么</strong>
+                  </div>
+                  <div class="dp-mono dp-muted" style="line-height: 1.9">
+                    dimension=active · removed=[钱进（RESIGNED 硬淘汰）] · keptCount=4<br />dimension=skill
+                    · removed=[孙浩（无技能 hit）] · keptCount=4
+                  </div>
+                </div>
+              </div>
+              <div class="dp-tl__item">
+                <span class="dp-tl__dot"><i data-lucide="send"></i></span>
+                <div class="dp-tl__body">
+                  <div class="dp-tl__head">
+                    <strong style="font-size: 12.5px">写回快照 write_back_json</strong
+                    ><span class="dp-chip">策略 = 轮流（RR 计数落库持久）</span>
+                  </div>
+                  <div class="dp-mono dp-muted">
+                    plan=[TASK_CANDIDATE, VARIABLE, OUTBOX_PUSH] · failures=[] ·
+                    final_assignee_keys=陈国强,…（username，D23）
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="dp-note" style="margin-top: 8px">
+              输入快照脱敏写入侧先行（mask.keys 整键剥除 / mask.key-rules 宁掩勿漏）；决策日志
+              REQUIRES_NEW 独立短事务（3s 超时），落库失败告警 + 指标
+              kortex.dispatch.decision.log.failure，不回滚业务事务（可解释率 ≥99.9%）。
+            </div>
+          </div>
+          <div class="dp-stack">
+            <div class="dp-block">
+              <h3><i data-lucide="bar-chart-3"></i>决策统计 · 近 24h</h3>
+              <table class="dp-load dp-load--num">
+                <thead>
+                  <tr>
+                    <th>fallback_reason TOP</th>
+                    <th>次数</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="dp-mono">NO_PERSON</td>
+                    <td>7</td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">NO_REGION</td>
+                    <td>3</td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">RULE_TIMEOUT</td>
+                    <td>1</td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">TASK_CLAIMED</td>
+                    <td>1</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="dp-note" style="margin-top: 8px">
+                平均决策耗时 412ms · P99 &lt; 500ms 目标；事件族 dispatch.completed / cc /
+                reassigned / degraded / decision.created（丢失以决策表聚合为权威自愈）。
+              </div>
+            </div>
+            <div class="dp-block">
+              <h3><i data-lucide="eye"></i>可见性裁定</h3>
+              <div class="dp-note" style="margin-top: 6px">
+                规则级 decision_visible 开关：ALL 放行前提；非参与方（initiator ∨
+                final_assignee_keys 含我才算参与）且规则关 → 40434
+                同形拒（越权与不存在同码，不暴露存在性）；可见性判定零跨域依赖。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="dp-status">
+        <span
+          ><i data-lucide="split"></i> kortex-dispatch（切片 B 落码 · D0–D6）· 管道唯一入口
+          resolve</span
+        >
+        <span><i data-lucide="database"></i>kx_dispatch_rule × 7 表（D47 终态起步）</span>
+        <span><i data-lucide="boxes"></i>12 类分派器（GRID = K2 原生第 12 类）</span>
+        <span><i data-lucide="shield-check"></i>兜底 REGION→SUPERIOR→DISPATCH_CENTER</span>
+        <span><i data-lucide="alert-triangle"></i>PRD 硬约束：分派异常不阻塞建单</span>
+        <span
+          ><i data-lucide="file-text"></i> 契约 dispatch.yaml 22 path（D1 15 + geo 7 +
+          resolve）</span
+        >
+        <span>触发收口：调用方组装直调 resolve（不订阅事件）</span>
+        <span>管道恒候选集（认领模型）· 集合代数全在步骤管道</span>
+        <span>错误码段 4043x / 4093x / 4225x</span>
+        <span class="dp-sep"></span>
+        <span>决策行只追加 · REQUIRES_NEW 短事务</span>
+        <span>网格资产自持 · 规则零网格细节</span>
+        <span>D 系列 D0–D6 · GRID 随 D5</span>
+      </footer>
+
+      <div class="dp-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="dp-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-dispatch");
+          /* 视角页签（页面变体切换 + 面包屑/原型注记联动） */
+          var vtabs = Array.prototype.slice.call(root.querySelectorAll(".dp-viewtab"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("dp-crumbpath");
+          var protoEl = document.getElementById("dp-protochip");
+          vtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              vtabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              panels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-role");
+              });
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
+              if (cur && crumbEl) {
+                var segs = cur.getAttribute("data-crumb").split(" / ");
+                crumbEl.innerHTML = "";
+                crumbEl.append(segs[0] + " / ");
+                var b = document.createElement("b");
+                b.textContent = segs[1];
+                crumbEl.append(b);
+              }
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+            });
+          });
+          /* 全局导航分区下拉（§3 三分区；点击分区开合、点外部关闭） */
+          var drop = document.getElementById("dp-navdrop");
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".dp-nav__part"));
+          var groups = drop ? drop.querySelectorAll("[data-navgroup]") : [];
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var willOpen = drop.hidden || p.getAttribute("aria-expanded") !== "true";
+              drop.hidden = !willOpen;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", willOpen && x === p ? "true" : "false");
+              });
+              if (willOpen) {
+                Array.prototype.forEach.call(groups, function (g) {
+                  g.hidden = g.getAttribute("data-navgroup") !== p.getAttribute("data-part");
+                });
+              }
+            });
+          });
+          document.addEventListener("click", function () {
+            if (drop) drop.hidden = true;
+            parts.forEach(function (x) {
+              x.setAttribute("aria-expanded", "false");
+            });
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && drop && !drop.hidden) {
+              drop.hidden = true;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", "false");
+              });
+            }
+          });
+          /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
+          var themeBtn = document.getElementById("dp-theme");
+          var themeOrder = ["auto", "light", "dark"];
+          var themeLabel = { auto: "自动", light: "浅色", dark: "深色" };
+          if (themeBtn)
+            themeBtn.addEventListener("click", function () {
+              var cur = document.documentElement.dataset.theme || "auto";
+              var next = themeOrder[(themeOrder.indexOf(cur) + 1) % themeOrder.length];
+              if (next === "auto") delete document.documentElement.dataset.theme;
+              else document.documentElement.dataset.theme = next;
+              var label = document.getElementById("dp-themelabel");
+              if (label) label.textContent = "主题：" + themeLabel[next];
+            });
+          /* 队列项选中（既有） */
+          var queueItems = Array.prototype.slice.call(root.querySelectorAll(".dp-queue-item"));
+          queueItems.forEach(function (item) {
+            item.addEventListener("click", function () {
+              queueItems.forEach(function (x) {
+                x.classList.toggle("is-active", x === item);
+              });
+            });
+          });
+        })();
+      </script>
+    </div>
+
+    <script>
+      (function () {
+        function go() {
+          if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+        else go();
+        window.addEventListener("load", go);
+      })();
+    </script>
+  </body>
+</html>

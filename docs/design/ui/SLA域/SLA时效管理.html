@@ -1,0 +1,1583 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · SLA 时效管理（SLA 域）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-sla" class="sl-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务） */
+        #k2-sla {
+          color-scheme: light dark;
+          --sl-bg: light-dark(#f2f4f8, #13161c);
+          --sl-surface: light-dark(#ffffff, #1d222b);
+          --sl-surface2: light-dark(#f7f8fb, #242a36);
+          --sl-border: light-dark(#e2e6ee, #2e3644);
+          --sl-border2: light-dark(#c9d1e0, #3c4557);
+          --sl-text: light-dark(#1d2434, #e8ecf4);
+          --sl-muted: light-dark(#5f6b80, #98a3b8);
+          --sl-primary: light-dark(#2e6be6, #5f8dff);
+          --sl-primary-fg: #ffffff;
+          --sl-primary-soft: light-dark(#e9f0fe, #223252);
+          --sl-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --sl-green: light-dark(#178a4c, #3ecf8e);
+          --sl-green-soft: light-dark(#e4f6ec, #16342a);
+          --sl-red: light-dark(#c73c3c, #ef6f66);
+          --sl-red-soft: light-dark(#fdecec, #3c2224);
+          --sl-amber: light-dark(#a96a08, #e0a84f);
+          --sl-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --sl-violet: light-dark(#6b4fd8, #a795f0);
+          --sl-violet-soft: light-dark(#efecfd, #2b2745);
+          --sl-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --sl-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --sl-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --sl-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHei", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--sl-text);
+          background: var(--sl-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-sla {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-sla {
+          color-scheme: dark;
+        }
+        #k2-sla * {
+          box-sizing: border-box;
+        }
+        #k2-sla [hidden] {
+          display: none !important;
+        }
+        #k2-sla .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-sla .sl-muted {
+          color: var(--sl-muted);
+        }
+        #k2-sla button:focus-visible,
+        #k2-sla input:focus-visible,
+        #k2-sla summary:focus-visible {
+          outline: 2px solid var(--sl-primary);
+          outline-offset: 2px;
+        }
+        #k2-sla .sl-app {
+          position: relative;
+          border: 1px solid var(--sl-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--sl-bg);
+          box-shadow: var(--sl-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3） */
+        #k2-sla .sl-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--sl-surface);
+          border-bottom: 1px solid var(--sl-border);
+        }
+        #k2-sla .sl-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-sla .sl-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-sla .sl-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--sl-primary);
+          color: var(--sl-primary-fg);
+        }
+        #k2-sla .sl-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-sla .sl-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-sla .sl-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--sl-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-sla .sl-nav__part + .sl-nav__part {
+          border-left: 1px solid var(--sl-border);
+        }
+        #k2-sla .sl-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-sla .sl-nav__part:hover {
+          color: var(--sl-text);
+          background: var(--sl-surface2);
+        }
+        #k2-sla .sl-nav__part.is-current {
+          color: var(--sl-primary);
+          font-weight: 500;
+        }
+        #k2-sla .sl-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--sl-primary);
+        }
+        #k2-sla .sl-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 224px;
+          background: var(--sl-surface);
+          border: 1px solid var(--sl-border);
+          border-radius: 12px;
+          box-shadow: var(--sl-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-sla .sl-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--sl-muted);
+        }
+        #k2-sla .sl-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--sl-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-sla .sl-navdrop button:hover {
+          background: var(--sl-surface2);
+        }
+        #k2-sla .sl-navdrop button[disabled] {
+          color: var(--sl-muted);
+          cursor: default;
+        }
+        #k2-sla .sl-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-sla .sl-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--sl-muted);
+        }
+        #k2-sla .sl-flex {
+          flex: 1;
+        }
+        #k2-sla .sl-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--sl-muted);
+          cursor: pointer;
+        }
+        #k2-sla .sl-bell:hover {
+          background: var(--sl-surface2);
+          color: var(--sl-text);
+        }
+        #k2-sla .sl-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-sla .sl-bell .sl-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--sl-red);
+        }
+        #k2-sla .sl-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-sla .sl-user .sl-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--sl-primary-soft);
+          color: var(--sl-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-sla .sl-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-sla .sl-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--sl-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 面包屑 / §9 稿面设施） */
+        #k2-sla .sl-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-sla .sl-crumbpath {
+          font-size: 12px;
+          color: var(--sl-muted);
+        }
+        #k2-sla .sl-crumbpath b {
+          color: var(--sl-text);
+          font-weight: 500;
+        }
+        #k2-sla .sl-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--sl-muted);
+          background: var(--sl-surface2);
+          border: 1px solid var(--sl-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-sla .sl-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--sl-border);
+          border-radius: 6px;
+          background: var(--sl-surface);
+          color: var(--sl-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-sla .sl-theme:hover {
+          background: var(--sl-surface2);
+          color: var(--sl-text);
+        }
+        #k2-sla .sl-theme .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 页面变体页签（稿面 tab 面板体系，§9） */
+        #k2-sla .sl-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--sl-surface);
+          border-bottom: 1px solid var(--sl-border);
+        }
+        #k2-sla .sl-viewtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px 6px;
+          border: none;
+          background: transparent;
+          color: var(--sl-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        #k2-sla .sl-viewtab .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-sla .sl-viewtab:hover {
+          color: var(--sl-text);
+        }
+        #k2-sla .sl-viewtab.is-active {
+          color: var(--sl-primary);
+          border-bottom-color: var(--sl-primary);
+          font-weight: 500;
+        }
+
+        /* 共享组件基线（§7） */
+        #k2-sla .sl-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          min-height: 32px;
+          padding: 5px 14px;
+          border-radius: 6px;
+          border: 1px solid var(--sl-border2);
+          background: var(--sl-surface);
+          color: var(--sl-text);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-sla .sl-btn:hover {
+          background: var(--sl-surface2);
+        }
+        #k2-sla .sl-btn--sm {
+          min-height: 28px;
+          padding: 3px 10px;
+          font-size: 12px;
+        }
+        #k2-sla .sl-btn--primary {
+          background: var(--sl-primary);
+          border-color: var(--sl-primary);
+          color: var(--sl-primary-fg);
+        }
+        #k2-sla .sl-btn--primary:hover {
+          background: var(--sl-primary-deep);
+          border-color: var(--sl-primary-deep);
+        }
+        #k2-sla .sl-btn--danger {
+          background: var(--sl-red);
+          border-color: var(--sl-red);
+          color: var(--sl-primary-fg);
+        }
+        #k2-sla .sl-btn--danger:hover {
+          filter: brightness(0.92);
+        }
+        #k2-sla .sl-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 12px;
+          border: 1px solid var(--sl-border);
+          background: var(--sl-surface2);
+          color: var(--sl-muted);
+          white-space: nowrap;
+        }
+        #k2-sla .sl-chip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-sla .sl-chip--green {
+          background: var(--sl-green-soft);
+          border-color: color-mix(in srgb, var(--sl-green) 30%, transparent);
+          color: var(--sl-green);
+        }
+        #k2-sla .sl-chip--red {
+          background: var(--sl-red-soft);
+          border-color: color-mix(in srgb, var(--sl-red) 30%, transparent);
+          color: var(--sl-red);
+        }
+        #k2-sla .sl-chip--amber {
+          background: var(--sl-amber-soft);
+          border-color: color-mix(in srgb, var(--sl-amber) 30%, transparent);
+          color: var(--sl-amber);
+        }
+        #k2-sla .sl-chip--violet {
+          background: var(--sl-violet-soft);
+          border-color: color-mix(in srgb, var(--sl-violet) 30%, transparent);
+          color: var(--sl-violet);
+        }
+        #k2-sla .sl-chip--blue {
+          background: var(--sl-primary-soft);
+          border-color: color-mix(in srgb, var(--sl-primary) 30%, transparent);
+          color: var(--sl-primary);
+        }
+        /* mono 键名胶囊族（§7：mono 12px · 1px 6px · 圆角 4 · 派生描边，业务号 muted） */
+        #k2-sla .sl-chip.sl-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          padding: 1px 6px;
+          border-radius: 4px;
+          background: transparent;
+          border-color: color-mix(in srgb, var(--sl-muted) 30%, transparent);
+          color: var(--sl-muted);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-sla .sl-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-sla .sl-panel {
+          padding: 16px 24px 8px;
+        }
+        #k2-sla .sl-block {
+          background: var(--sl-surface);
+          border: 1px solid var(--sl-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--sl-shadow-card);
+        }
+        #k2-sla .sl-block h3 {
+          margin: 0 0 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--sl-border);
+          font-size: 14px;
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          flex-wrap: wrap;
+        }
+        #k2-sla .sl-block h3 .lucide {
+          color: var(--sl-primary);
+        }
+        #k2-sla .sl-block__sub {
+          font-size: 12px;
+          color: var(--sl-muted);
+          margin: -4px 0 10px;
+        }
+        #k2-sla .sl-note {
+          font-size: 12px;
+          color: var(--sl-muted);
+          background: var(--sl-surface2);
+          border-radius: 6px;
+          padding: 6px 8px;
+        }
+
+        /* L3 双栏分率（§5：比例封闭 {1:1, 7:5}，一律 minmax 包裹） */
+        #k2-sla .sl-duo {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-sla .sl-duo--wide {
+          grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        }
+        #k2-sla .sl-stack {
+          display: grid;
+          gap: 12px;
+        }
+        #k2-sla .sl-filter {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          flex-wrap: wrap;
+          margin-bottom: 12px;
+        }
+
+        /* 数据表基线（§7：表头 surface-2 + 行 hover + 数值/时间列右对齐） */
+        #k2-sla .sl-load {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-sla .sl-load th {
+          text-align: left;
+          font-weight: 400;
+          color: var(--sl-muted);
+          font-size: 12px;
+          padding: 6px 8px;
+          background: var(--sl-surface2);
+          border-top: 1px solid var(--sl-border);
+          border-bottom: 1px solid var(--sl-border);
+        }
+        #k2-sla .sl-load td {
+          padding: 8px;
+          border-bottom: 1px solid var(--sl-border);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-sla .sl-load tbody tr:hover td {
+          background: var(--sl-surface2);
+        }
+        #k2-sla .sl-load tr:last-child td {
+          border-bottom: none;
+        }
+        #k2-sla .sl-load--exec th:first-child,
+        #k2-sla .sl-load--exec td:first-child {
+          text-align: right;
+        }
+        #k2-sla .sl-alert {
+          display: flex;
+          gap: 8px;
+          align-items: flex-start;
+          background: var(--sl-amber-soft);
+          border: 1px solid color-mix(in srgb, var(--sl-amber) 30%, transparent);
+          border-radius: 6px;
+          padding: 9px 12px;
+          font-size: 12px;
+        }
+        #k2-sla .sl-alert .lucide {
+          color: var(--sl-amber);
+          margin-top: 2px;
+        }
+        #k2-sla .sl-kv {
+          display: flex;
+          gap: 14px;
+          flex-wrap: wrap;
+          font-size: 12.5px;
+          color: var(--sl-muted);
+        }
+        #k2-sla .sl-kv b {
+          color: var(--sl-text);
+          font-weight: 500;
+        }
+
+        /* 时钟卡（§6：armed success / 计时中 warning） */
+        #k2-sla .sl-sla {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 12px;
+          background: var(--sl-surface);
+          border: 1px solid var(--sl-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--sl-shadow-card);
+        }
+        #k2-sla .sl-clock {
+          display: grid;
+          gap: 5px;
+        }
+        #k2-sla .sl-clock__row {
+          display: flex;
+          align-items: baseline;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        #k2-sla .sl-clock__val {
+          font-size: 16px;
+          font-weight: 500;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-sla .sl-bar {
+          height: 6px;
+          border-radius: 999px;
+          background: var(--sl-surface2);
+          overflow: hidden;
+        }
+        #k2-sla .sl-bar > i {
+          display: block;
+          height: 100%;
+          border-radius: 999px;
+        }
+
+        /* 状态条（§6 映射：deadlineMark 四态 / conclusion 两态 + NONE 弱化） */
+        #k2-sla .sl-flow {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          flex-wrap: wrap;
+        }
+        #k2-sla .sl-state {
+          padding: 4px 10px;
+          border-radius: 6px;
+          border: 1px solid var(--sl-border);
+          background: var(--sl-surface2);
+          text-align: center;
+        }
+        #k2-sla .sl-state em {
+          font-style: normal;
+          font-size: 12.5px;
+          display: block;
+        }
+        #k2-sla .sl-state span {
+          font-size: 12px;
+          color: var(--sl-muted);
+          letter-spacing: 0.02em;
+        }
+        #k2-sla .sl-state.is-current {
+          background: var(--sl-primary);
+          border-color: var(--sl-primary);
+          color: var(--sl-primary-fg);
+          box-shadow: 0 0 0 3px var(--sl-primary-soft);
+        }
+        #k2-sla .sl-state.is-current span {
+          color: color-mix(in srgb, var(--sl-primary-fg) 75%, transparent);
+        }
+        #k2-sla .sl-state.is-done {
+          border-color: var(--sl-green);
+          color: var(--sl-green);
+        }
+        #k2-sla .sl-state--red {
+          border-color: var(--sl-red);
+          color: var(--sl-red);
+        }
+        #k2-sla .sl-state--amber {
+          border-color: var(--sl-amber);
+          color: var(--sl-amber);
+        }
+        #k2-sla .sl-state--violet {
+          border-color: var(--sl-violet);
+          color: var(--sl-violet);
+        }
+        #k2-sla .sl-state.is-off {
+          border-style: dashed;
+          opacity: 0.7;
+        }
+        #k2-sla .sl-harrow {
+          color: var(--sl-muted);
+          display: inline-flex;
+        }
+
+        /* 档位阶梯 */
+        #k2-sla .sl-tier {
+          display: flex;
+          gap: 8px;
+          align-items: flex-start;
+          border: 1px solid var(--sl-border);
+          border-radius: 6px;
+          padding: 8px 10px;
+          margin-bottom: 6px;
+          flex-wrap: wrap;
+        }
+        #k2-sla .sl-tier__idx {
+          flex: none;
+          width: 30px;
+          height: 30px;
+          border-radius: 6px;
+          background: var(--sl-primary-soft);
+          color: var(--sl-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-weight: 500;
+          font-size: 12px;
+        }
+        #k2-sla .sl-tier__body {
+          flex: 1;
+          min-width: 220px;
+          display: flex;
+          gap: 6px;
+          flex-wrap: wrap;
+          align-items: center;
+        }
+
+        /* 底部状态栏（稿面注记 · 11px 豁免档 §9） */
+        #k2-sla .sl-status {
+          display: flex;
+          gap: 14px;
+          align-items: center;
+          flex-wrap: wrap;
+          padding: 8px 24px;
+          background: var(--sl-surface);
+          border-top: 1px solid var(--sl-border);
+          font-size: 11px;
+          color: var(--sl-muted);
+          margin-top: 10px;
+        }
+        #k2-sla .sl-status .sl-sep {
+          flex: 1;
+        }
+        #k2-sla .sl-status .lucide {
+          width: 11px;
+          height: 11px;
+          vertical-align: -1px;
+        }
+
+        /* 响应式两档（§10） */
+        #k2-sla .sl-deskonly {
+          display: none;
+        }
+        @media (max-width: 1023px) {
+          #k2-sla .sl-deskonly {
+            display: flex;
+            position: absolute;
+            inset: 0;
+            z-index: 99;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--sl-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-sla .sl-deskonly .lucide {
+            width: 20px;
+            height: 20px;
+            color: var(--sl-muted);
+          }
+          #k2-sla .sl-duo,
+          #k2-sla .sl-duo--wide,
+          #k2-sla .sl-sla {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+      </style>
+
+      <header class="sl-top">
+        <div class="sl-brand">
+          <span class="sl-logo"><i data-lucide="workflow"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="sl-nav" aria-label="全局导航">
+          <button type="button" class="sl-nav__part" data-part="exec" aria-expanded="false">
+            <i data-lucide="play"></i>执行
+          </button>
+          <button type="button" class="sl-nav__part" data-part="design" aria-expanded="false">
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button
+            type="button"
+            class="sl-nav__part is-current"
+            data-part="admin"
+            aria-expanded="false"
+          >
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="sl-navdrop" id="sl-navdrop" hidden>
+            <div data-navgroup="exec" hidden>
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design" hidden>
+              <h4>设计</h4>
+              <button type="button"><i data-lucide="layout-template"></i>表单设计器（C6）</button>
+              <button type="button" disabled>
+                <i data-lucide="git-fork"></i>流程设计器 · 二期
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled>
+                <i data-lucide="database"></i>字典与工单类型 · 二期
+              </button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员 · 二期</button>
+            </div>
+          </div>
+        </nav>
+        <span class="sl-flex"></span>
+        <button type="button" class="sl-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="sl-dot"></span>
+        </button>
+        <div class="sl-user">
+          <span class="sl-ava">王</span>
+          <div>
+            <strong>王海</strong>
+            <span>配电运检中心</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="sl-crumbar">
+        <span class="sl-crumbpath" id="sl-crumbpath">管理 / <b>SLA 策略</b></span>
+        <span class="sl-proto" id="sl-protochip">P1 列表 · L3 7:5</span>
+        <span class="sl-flex"></span>
+        <button type="button" class="sl-theme" id="sl-theme">
+          <i data-lucide="sun-moon"></i><span id="sl-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <nav class="sl-tabsbar" role="tablist" aria-label="SLA 管理页">
+        <button
+          type="button"
+          class="sl-viewtab is-active"
+          data-role="policies"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="sliders-horizontal"></i>SLA 策略
+        </button>
+        <button type="button" class="sl-viewtab" data-role="clock" role="tab" aria-selected="false">
+          <i data-lucide="alarm-clock"></i>双钟运行态
+        </button>
+        <button type="button" class="sl-viewtab" data-role="urge" role="tab" aria-selected="false">
+          <i data-lucide="bell-ring"></i>催办与扫描
+        </button>
+        <button
+          type="button"
+          class="sl-viewtab"
+          data-role="escalation"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="trending-up"></i>升级链
+        </button>
+        <button
+          type="button"
+          class="sl-viewtab"
+          data-role="conclusion"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="badge-check"></i>结论与统计
+        </button>
+      </nav>
+
+      <!-- ① 平台管理员 · SLA 策略（P1 · L3 7:5 台账） -->
+      <div
+        class="sl-panel"
+        data-panel="policies"
+        data-crumb="管理 / SLA 策略"
+        data-proto="P1 列表 · L3 7:5"
+      >
+        <div class="sl-duo sl-duo--wide">
+          <div class="sl-stack">
+            <div class="sl-block">
+              <h3>
+                <i data-lucide="sliders-horizontal"></i>策略列表 · /sla-policies（资产数小全量返回）
+              </h3>
+              <div class="sl-block__sub">
+                sla_key 格式
+                ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$，创建后不可改；内容变更实时生效（不进版本三元组）；停用
+                = resolveEnabled 返回 null 无 SLA 退化。
+              </div>
+              <table class="sl-load">
+                <thead>
+                  <tr>
+                    <th>sla_key</th>
+                    <th>名称</th>
+                    <th>TTO</th>
+                    <th>TTR</th>
+                    <th>越限动作</th>
+                    <th>状态</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="sl-mono">net-fault</td>
+                    <td>网络故障承诺</td>
+                    <td><span class="sl-chip">DURATION PT30M</span></td>
+                    <td><span class="sl-chip">ABSOLUTE（截止字段）</span></td>
+                    <td><span class="sl-chip">ESCALATION → net-chain</span></td>
+                    <td><span class="sl-chip sl-chip--green">enabled</span></td>
+                  </tr>
+                  <tr>
+                    <td class="sl-mono">patrol-72h</td>
+                    <td>巡检类承诺</td>
+                    <td><span class="sl-chip">AT 09:30</span></td>
+                    <td><span class="sl-chip">DURATION PT72H</span></td>
+                    <td><span class="sl-chip">REMIND</span></td>
+                    <td><span class="sl-chip sl-chip--green">enabled</span></td>
+                  </tr>
+                  <tr>
+                    <td class="sl-mono">iot-alarm</td>
+                    <td>告警类承诺</td>
+                    <td><span class="sl-chip">DURATION PT15M</span></td>
+                    <td><span class="sl-chip">ABSOLUTE</span></td>
+                    <td><span class="sl-chip">AUTO_ASSIGN</span></td>
+                    <td>
+                      <span class="sl-chip">disabled（在途保留不推进越限）</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="sl-note" style="margin-top: 8px">
+                删除 = 物理删（在途绑定退化无 SLA，引用不回溯改写）；40993 同键二建 · 40994 乐观锁
+                CAS 0 行 · 40492 策略不存在 · 口径 / 键格式校验 422（SlaSpecValidator 分侧值域）。
+              </div>
+            </div>
+            <div class="sl-block">
+              <h3><i data-lucide="link-2"></i>绑定声明面（表单组级发布配置）</h3>
+              <div class="sl-note" style="margin-top: 6px">
+                随发布快照锁定，版本三元组语义自然成立；发布校验链校验键存在性（对齐 binding-check
+                形态）；多类型复用同一策略 = 资产复用；<b>工单类型 / 优先级不参与策略维度</b
+                >——差异化时限 = 不同 sla_key 资产。绑定生效链：创建（无审批）同事务 onCreated 建
+                kx_wo_deadline 投影行 + arm TTR + arm TTO；绑定审批的单在审批通过时 arm 首响钟。
+              </div>
+            </div>
+          </div>
+          <div class="sl-stack">
+            <div class="sl-block">
+              <h3><i data-lucide="clock"></i>双钟口径编辑（clockbox 分侧值域）</h3>
+              <table class="sl-load">
+                <thead>
+                  <tr>
+                    <th>钟</th>
+                    <th>值域</th>
+                    <th>语义</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>TTO 首响</td>
+                    <td class="sl-mono">DURATION / AT</td>
+                    <td>接单时限；起算时口径快照锁定（D26④）</td>
+                  </tr>
+                  <tr>
+                    <td>TTR 解决</td>
+                    <td class="sl-mono">ABSOLUTE（缺省）/ DURATION</td>
+                    <td>截止到办结；AT 被 TTR 拒（分侧校验）</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="sl-note" style="margin-top: 8px">
+                pause_config：suspended 恒 true（服务层门口拒 false「资产毒化」422）+ delegate /
+                waiting 开关（K2 起步无挂起触发源，配置面保留）；TTO 缺省时长回落配置键 PT2H。
+              </div>
+            </div>
+            <div class="sl-block">
+              <h3><i data-lucide="calendar"></i>业务日历（无日历资产表）</h3>
+              <div class="sl-note" style="margin-top: 6px">
+                calendar_key = 可空引用串 + 平台窗口键 kortex.sla.calendar（HH:mm-HH:mm
+                多段逗号分隔，缺省
+                09:00-18:00）；任一段非法整体回退缺省（不部分生效）；不支持跨午夜单段；节假日 =
+                isWorkday false 整日零计时（dateType 缺位回落周一~五）；advanceWorking 超 3660 日
+                null 饱和不造远期假时刻。日历口径分侧：DURATION 型按工作时长累计，AT / 绝对时点 /
+                停留阈值为自然时间不因日历漂移。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ② 双钟运行态（P2 · L3 7:5 单据详情时钟卡） -->
+      <div
+        class="sl-panel"
+        data-panel="clock"
+        data-crumb="管理 / 双钟运行态"
+        data-proto="P2 详情 · L3 7:5"
+        hidden
+      >
+        <div class="sl-filter">
+          <span class="sl-chip sl-mono">XJ01-20261108-000123</span>
+          <span class="sl-chip sl-chip--blue">sla_key = net-fault</span>
+          <span class="sl-chip"
+            >截止权威 = kx_work_order.deadline_at（写入口唯一：创建提取 + 延期批准）</span
+          >
+          <span class="sl-chip">kx_wo_deadline = 降位扫描投影行（副本同事务同步）</span>
+        </div>
+        <div class="sl-duo sl-duo--wide">
+          <div class="sl-stack">
+            <div class="sl-sla">
+              <div class="sl-clock">
+                <div class="sl-clock__row">
+                  <span class="sl-muted">解决钟 TTR</span
+                  ><span class="sl-chip sl-chip--green">armed · ABSOLUTE</span>
+                </div>
+                <div class="sl-clock__row">
+                  <span class="sl-clock__val">4h 32m</span
+                  ><span class="sl-muted" style="font-size: 12px"
+                    >截止 2026-11-08 18:00（deadline_at）</span
+                  >
+                </div>
+                <div class="sl-bar"><i style="width: 76%; background: var(--sl-green)"></i></div>
+              </div>
+              <div class="sl-clock">
+                <div class="sl-clock__row">
+                  <span class="sl-muted">首响钟 TTO（工单级承载）</span
+                  ><span class="sl-chip sl-chip--amber">计时中 · PT30M</span>
+                </div>
+                <div class="sl-clock__row">
+                  <span class="sl-clock__val">已等待 12m</span
+                  ><span class="sl-muted" style="font-size: 12px"
+                    >预计响应 expectedResponseAt 14:35</span
+                  >
+                </div>
+                <div class="sl-bar"><i style="width: 40%; background: var(--sl-amber)"></i></div>
+              </div>
+              <div class="sl-note" style="grid-column: 1/-1">
+                R11 首响接线：审批通过（或无审批创建）onApproved arm、接单 onProcessingStarted
+                停表；首响时点 = processing_started_at 一次写入；提案 = 投影行增
+                response_deadline_at / response_breached_at 两列，不建第三张时钟表；任务级 TTO
+                时钟（kx_task_deadline）随 S6 流程任务面。
+              </div>
+            </div>
+            <div class="sl-block">
+              <h3>
+                <i data-lucide="tags"></i>时限档位投影（deadlineMark 四态 · deadlineFilter 三档）
+              </h3>
+              <div class="sl-flow" style="margin-bottom: 8px">
+                <span class="sl-state sl-state--violet"
+                  ><em>EXTENSION_PENDING</em><span>延期审批中</span></span
+                ><span class="sl-harrow">·</span>
+                <span class="sl-state sl-state--red"
+                  ><em>OVERDUE</em><span>已超期（overdue_at 在场）</span></span
+                ><span class="sl-harrow">·</span>
+                <span class="sl-state sl-state--amber"
+                  ><em>URGED</em><span>已催办（不属三档）</span></span
+                ><span class="sl-harrow">·</span>
+                <span class="sl-state is-off"><em>NONE</em><span>无投影</span></span>
+              </div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                <span class="sl-chip">UPCOMING = [now, now+24h) 未越限未超期</span>
+                <span class="sl-chip">BREACHED = escalated_at 在场</span>
+                <span class="sl-chip">OVERDUE = overdue_at 在场</span>
+                <span class="sl-chip">UPCOMING_WINDOW_MS=24h 前端同值硬编码契约（双端同源）</span>
+              </div>
+              <div class="sl-note" style="margin-top: 6px">
+                谓词单源 SlaProjectionPort 下推，前端不重复计算窗口；主表 idx(deadline_at)
+                为列表到期筛选下推单源（R4）。
+              </div>
+            </div>
+          </div>
+          <div class="sl-stack">
+            <div class="sl-block">
+              <h3><i data-lucide="gavel"></i>conclusion 判定公式（权威在本域）</h3>
+              <div class="sl-tl" style="margin-top: 6px">
+                <div class="sl-tier">
+                  <div class="sl-tier__body">
+                    <span class="sl-chip">escalated_at 非空 → 恒 OVERDUE</span
+                    ><span class="sl-muted" style="font-size: 12px">越限即败不再比对时点</span>
+                  </div>
+                </div>
+                <div class="sl-tier">
+                  <div class="sl-tier__body">
+                    <span class="sl-chip">deadline_at IS NULL ∨ 无口径 → NONE</span
+                    ><span class="sl-muted" style="font-size: 12px">不进统计分母</span>
+                  </div>
+                </div>
+                <div class="sl-tier">
+                  <div class="sl-tier__body">
+                    <span class="sl-chip">overdue_at 非空 ∨ deadline_at &lt; now → OVERDUE</span>
+                  </div>
+                </div>
+                <div class="sl-tier">
+                  <div class="sl-tier__body">
+                    <span class="sl-chip">否则 ON_TIME（writeConclusionAuto SQL CASE）</span>
+                  </div>
+                </div>
+              </div>
+              <div class="sl-note" style="margin-top: 6px">
+                DURATION-TTR
+                办结按同一日历口径精确判定回补；工单执行器禁自算禁写结论（禁止双算）；消费方零复制词表。
+              </div>
+            </div>
+            <div class="sl-block">
+              <h3><i data-lucide="shield-off"></i>退化与降级</h3>
+              <div class="sl-note" style="margin-top: 6px">
+                无策略 / 停用 / 已删 = 无 SLA
+                退化：不计时、不投影、不催办，建单与办理不受阻；预计响应时间
+                null、<b>时钟卡整卡不渲染</b>（无时限不造占位噪音）；口径解析失败该行告警跳过不计时，不拖垮扫描轮；截止为过去时刻
+                42264 拒绝，建单提交整体回滚（onCreated 同事务）。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ③ 催办与扫描（P1 · L3 7:5） -->
+      <div
+        class="sl-panel"
+        data-panel="urge"
+        data-crumb="管理 / 催办与扫描"
+        data-proto="P1 列表 · L3 7:5"
+        hidden
+      >
+        <div class="sl-filter">
+          <span class="sl-chip"><i data-lucide="scan-line"></i>两扫描器收两口（原仓四 → 二）</span>
+          <span class="sl-chip"
+            >DeadlineScanScheduler 四段 · 段间独立 runCatching 单段失败不拖整轮</span
+          >
+          <span class="sl-chip"
+            >游标分页批 200 / 50 页上限防饿死 · 就绪门后开扫 · scan-enabled 关停键</span
+          >
+        </div>
+        <div class="sl-duo sl-duo--wide">
+          <div class="sl-stack">
+            <div class="sl-block">
+              <h3><i data-lucide="scan-line"></i>单据时钟扫描四段（幂等主闸 = CAS 落标）</h3>
+              <table class="sl-load">
+                <thead>
+                  <tr>
+                    <th>段</th>
+                    <th>谓词要点</th>
+                    <th>CAS 落标</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>① 催办</td>
+                    <td>deadline ∈ [now, now+lead 60min) ∧ urge_deadline_at ≠ deadline_at</td>
+                    <td class="sl-mono">markUrged（列间原子占用）</td>
+                  </tr>
+                  <tr>
+                    <td>② 超期</td>
+                    <td>deadline &lt; now ∧ overdue_at IS NULL</td>
+                    <td class="sl-mono">markOverdue（一次）</td>
+                  </tr>
+                  <tr>
+                    <td>③ TTR 越限</td>
+                    <td>
+                      绝对分支 deadline &lt; now；DURATION 分支 next_due_at ≤ now
+                      反解预滤压回本分钟候选
+                    </td>
+                    <td class="sl-mono">markTtrEscalated（一次）</td>
+                  </tr>
+                  <tr>
+                    <td>④ TTO 越限 + 止表兜底</td>
+                    <td>RUNNING 逐行按口径快照判定；兜底止表前活体复查防误止表（随 S6）</td>
+                    <td class="sl-mono">markEscalated / stopClock</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="sl-note" style="margin-top: 8px">
+                事件：workorder.deadline.urge / workorder.overdue / sla.ttr.breach /
+                sla.tto.breach——event_id 确定性 sha256 业务键式；命中行逐条独立短事务
+                REQUIRES_NEW，单行失败不阻塞；多实例天然安全（条件 UPDATE 影响行数判定）。
+              </div>
+            </div>
+            <div class="sl-block">
+              <h3><i data-lucide="rotate-ccw"></i>重臂与复活</h3>
+              <div class="sl-note" style="margin-top: 6px">
+                延期批准 onDeadlineExtended 写新截止 → urge_deadline_at ≠
+                新值不等式自然重新武装（无显式清列）；单行复活制：单据重新发起 UPDATE 原 INVALID
+                行复活，清催办 / 超期 / 结论 / 已升级四标记 + status=ACTIVE 重新计时。
+              </div>
+            </div>
+          </div>
+          <div class="sl-stack">
+            <div class="sl-block">
+              <h3><i data-lucide="bell-ring"></i>催办双通道独立</h3>
+              <table class="sl-load">
+                <thead>
+                  <tr>
+                    <th>通道</th>
+                    <th>防重 / 频控</th>
+                    <th>落点</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>自动（扫描 ① 段）</td>
+                    <td>一次截止值只催一次（markUrged）</td>
+                    <td>kx_wo_deadline 标记 · 不经频控行</td>
+                  </tr>
+                  <tr>
+                    <td>人工（POST documents/{bk}/urge）</td>
+                    <td>同单同人 240min 窗口（kx_urge_record 条件 UPDATE 先行 + UQ 兜底）</td>
+                    <td>回显 {passed, throttled}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="sl-note" style="margin-top: 8px">
+                身份守卫 = 发起人 ∪ 管理员（服务端终判，越权 / 无在途可催 40950）；接收人 =
+                UrgeRecipientPort（分派决策行回查）∪ urge-recipient SPI，异常 / 空回退内置语义；<b
+                  >全部接收人频控命中 → 40975 显式拒绝不静默</b
+                >；并发双插落败方 23505 → 40950 收口。
+              </div>
+            </div>
+            <div class="sl-block">
+              <h3><i data-lucide="bell"></i>人工催办操作</h3>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px">
+                <button type="button" class="sl-btn sl-btn--primary">
+                  <i data-lucide="bell-ring"></i>催办（Idempotency-Key + comment 可省）
+                </button>
+                <span class="sl-chip sl-chip--green">passed 2 · throttled 1（频控计数回显）</span>
+              </div>
+              <div class="sl-note">
+                催办不改变单据状态机（原仓同口径）；通知经 workorder.deadline.urge / task.urged 事件
+                → 消息域 SLA 族预置规则（缺省 MERGE 5min 风暴抑制）。
+              </div>
+            </div>
+            <div class="sl-block">
+              <h3><i data-lucide="settings-2"></i>扫描配置键（kortex.sla.*，重启生效）</h3>
+              <div class="sl-mono sl-muted" style="line-height: 2">
+                urge.lead-minutes=60 · urge.min-interval-minutes=240 · scan.deadline-cron=0 * * * *
+                ? · scan.escalation-cron=0 * * * * ? · scan.batch-size=200 · calendar="09:00-18:00"
+                · tto.default="PT2H" · escalation.min-gap=15 · escalation.batch-budget=200
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ④ 升级链（P1 · L3 7:5） -->
+      <div
+        class="sl-panel"
+        data-panel="escalation"
+        data-crumb="管理 / 升级链"
+        data-proto="P1 列表 · L3 7:5"
+        hidden
+      >
+        <div class="sl-duo sl-duo--wide">
+          <div class="sl-stack">
+            <div class="sl-block">
+              <h3><i data-lucide="trending-up"></i>升级链资产 · /escalation-policies</h3>
+              <div class="sl-block__sub">
+                escalation_key UQ · tiers_json 有序档位 1..20（空列表拒 / 超 20 拒 42278）·
+                min_gap_minutes（缺省 15）· repeat_interval_minutes（缺省 240）· 40954 键冲突 /
+                40955 乐观锁 / 40453 链不存在。
+              </div>
+              <div class="sl-tier">
+                <span class="sl-tier__idx">1</span>
+                <div class="sl-tier__body">
+                  <span class="sl-chip">TTR_BREACH</span>
+                  <span class="sl-chip">action = REMIND</span>
+                  <span class="sl-chip"
+                    >target = SUPERVISOR level 1 · relativeTo CURRENT_HANDLER</span
+                  >
+                  <span class="sl-chip">repeat 240min</span>
+                </div>
+              </div>
+              <div class="sl-tier">
+                <span class="sl-tier__idx">2</span>
+                <div class="sl-tier__body">
+                  <span class="sl-chip">TTR_BREACH</span>
+                  <span class="sl-chip">action = CHANGE_PRIORITY</span>
+                  <span class="sl-chip"
+                    >actionParams.priority = URGENT（DocumentPriorityPort 写回）</span
+                  >
+                </div>
+              </div>
+              <div class="sl-tier">
+                <span class="sl-tier__idx">3</span>
+                <div class="sl-tier__body">
+                  <span class="sl-chip">TTR_BREACH</span>
+                  <span class="sl-chip">action = AUTO_ASSIGN</span>
+                  <span class="sl-chip">target = COMPANY_DISPATCH_CENTER</span>
+                  <span class="sl-chip">→ DispatchPipelineApi.resolve(ESCALATION) 直调</span>
+                </div>
+              </div>
+              <div class="sl-note" style="margin-top: 6px">
+                触发四型：TTO_BREACH / TTR_BREACH / TASK_DWELL / DOC_DWELL（Dwell 阈值必填
+                ISO-8601，自然时间口径）；目标五型：ROLE / ORG / SUPERVISOR（防自批上溯域内自持）/
+                REGION_DISPATCH_CENTER / COMPANY_DISPATCH_CENTER；链解析二级优先：SLA 绑定链 &gt;
+                表单组级 escalationKey（轮内记忆化）。
+              </div>
+            </div>
+            <div class="sl-block">
+              <h3><i data-lucide="shield-alert"></i>防风暴四件套</h3>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px">
+                <span class="sl-chip">min-gap 档位间隔不跃迁（不足本轮该对象停止，下轮继续）</span>
+                <span class="sl-chip">repeat 三级缺省（档位 → 链级 → 平台键 240min）</span>
+                <span class="sl-chip">单轮预算 200（DOC 轮 → TASK 轮预算接力）</span>
+                <span class="sl-chip">对象 × 档位终态幂等（64 条带锁 + 锁内终态复查）</span>
+              </div>
+              <div class="sl-note">
+                FAILED 独立短事务落记录下轮重试，不阻塞其余对象；SUCCESS / SKIPPED
+                为消耗终态（并发先至 SKIPPED 不计预算不记指标）。
+              </div>
+            </div>
+          </div>
+          <div class="sl-stack">
+            <div class="sl-block">
+              <h3><i data-lucide="zap"></i>动作七键落点（内置 ∪ 小写插件键）</h3>
+              <table class="sl-load">
+                <thead>
+                  <tr>
+                    <th>动作</th>
+                    <th>落点</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="sl-mono">REMIND / NOTIFY</td>
+                    <td>escalation.tier.fired 事件 → 消息域消费</td>
+                  </tr>
+                  <tr>
+                    <td class="sl-mono">AUTO_ASSIGN</td>
+                    <td>
+                      resolve(ESCALATION) + setAssignee；<span class="sl-chip"
+                        >已签收 SKIPPED 不自动改派</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="sl-mono">RECALL_REDISPATCH</td>
+                    <td>重走管道刷新候选，不落 assignee</td>
+                  </tr>
+                  <tr>
+                    <td class="sl-mono">CHANGE_PRIORITY</td>
+                    <td>DocumentPriorityPort 端口化写回（缺省 URGENT）</td>
+                  </tr>
+                  <tr>
+                    <td class="sl-mono">MANUAL_QUEUE</td>
+                    <td>分派域 MANUAL_* 决策行入调度池（已签收不入池）</td>
+                  </tr>
+                  <tr>
+                    <td class="sl-mono">AUTO_APPROVE / AUTO_REJECT</td>
+                    <td>执行器缺位供给恒 SKIPPED + detail 注记（流程域引入后启用）</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="sl-note" style="margin-top: 8px">
+                未知 / 停用插件键按 REMIND 兜底 + 告警（D16 同口径）；动作值域取能力清单
+                listCapabilities("sla-escalation-action")——Kortex2 内置七键即全集。
+              </div>
+            </div>
+            <div class="sl-block">
+              <h3><i data-lucide="scroll-text"></i>执行记录 · GET /escalation-executions</h3>
+              <div class="sl-block__sub">
+                kx_escalation_execution 只追加 · businessKey / escalationKey 过滤（至少其一）·
+                status 三值徽标
+              </div>
+              <table class="sl-load sl-load--exec">
+                <thead>
+                  <tr>
+                    <th>tier</th>
+                    <th>trigger</th>
+                    <th>action</th>
+                    <th>status</th>
+                    <th>detail</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>0</td>
+                    <td class="sl-mono">TTO_BREACH</td>
+                    <td class="sl-mono">AUTO_ASSIGN</td>
+                    <td><span class="sl-chip">SKIPPED</span></td>
+                    <td class="sl-muted">已签收（认领守卫）</td>
+                  </tr>
+                  <tr>
+                    <td>1</td>
+                    <td class="sl-mono">TTR_BREACH</td>
+                    <td class="sl-mono">REMIND</td>
+                    <td><span class="sl-chip sl-chip--green">SUCCESS</span></td>
+                    <td class="sl-muted">targets=[班长·李敏]</td>
+                  </tr>
+                  <tr>
+                    <td>2</td>
+                    <td class="sl-mono">TTR_BREACH</td>
+                    <td class="sl-mono">CHANGE_PRIORITY</td>
+                    <td><span class="sl-chip sl-chip--green">SUCCESS</span></td>
+                    <td class="sl-muted">priority→URGENT</td>
+                  </tr>
+                  <tr>
+                    <td>3</td>
+                    <td class="sl-mono">TTR_BREACH</td>
+                    <td class="sl-mono">AUTO_ASSIGN</td>
+                    <td><span class="sl-chip sl-chip--red">FAILED</span></td>
+                    <td class="sl-muted">下轮重试（异常消息截 500）</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="sl-note" style="margin-top: 8px">
+                TTO 越限直接动作行 tier_index 恒 0（escalationKey = 时钟行 slaKey ∣
+                "sla-direct"）；TtoBreachActionListener 域内事件监听承接 AUTO_ASSIGN /
+                RECALL_REDISPATCH。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ⑤ 结论与统计（P1 · L3 1:1） -->
+      <div
+        class="sl-panel"
+        data-panel="conclusion"
+        data-crumb="管理 / 结论与统计"
+        data-proto="P1 列表 · L3 1:1"
+        hidden
+      >
+        <div class="sl-duo">
+          <div class="sl-stack">
+            <div class="sl-block">
+              <h3>
+                <i data-lucide="badge-check"></i>办结出结论（onConcluded 同事务 + 扫描兜底双保险）
+              </h3>
+              <div class="sl-flow" style="margin: 8px 0">
+                <span class="sl-state is-done"><em>ON_TIME</em><span>按时</span></span
+                ><span class="sl-harrow">/</span>
+                <span class="sl-state sl-state--red"><em>OVERDUE</em><span>超时</span></span
+                ><span class="sl-harrow">/</span>
+                <span class="sl-state is-off"><em>NONE</em><span>无截止 · 不进分母</span></span>
+              </div>
+              <div class="sl-note">
+                关闭 / 取消停全部钟 → conclusion 落 kx_wo_deadline 投影行 + status=INVALID
+                退出扫描；统计域按 SlaConclusionPort 消费行取数，按时率公式 = ON_TIME / (ON_TIME +
+                OVERDUE)。
+              </div>
+            </div>
+            <div class="sl-block">
+              <h3><i data-lucide="line-chart"></i>统计消费面（统计报表域）</h3>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px">
+                <span class="sl-chip">SlaConclusionPort：conclusion 行读（按时率 / 超时率）</span>
+                <span class="sl-chip">DeadlineCountPort：UPCOMING 计数（看板临期卡）</span>
+              </div>
+              <div class="sl-note">
+                看板实时 + 月报批处理昨日窗；NONE 不计分母；UPCOMING 谓词 [now, now+24h)
+                单源零复制；升级链台账（触发 / 档位分布）归统计域观测集延后落码。
+              </div>
+            </div>
+          </div>
+          <div class="sl-stack">
+            <div class="sl-block">
+              <h3><i data-lucide="radio"></i>事件族（SlaEventPublisher · afterCommit 默认档）</h3>
+              <div class="sl-mono sl-muted" style="line-height: 2">
+                workorder.deadline.urge · workorder.overdue · sla.tto.breach · sla.ttr.breach ·
+                escalation.tier.fired · task.urged · extension.request.*（随延期移交表单域）
+              </div>
+              <div class="sl-note" style="margin-top: 6px">
+                事件常量与确定性 event_id 保留在载荷供消费方幂等；sla.*.breach 权威口径 = 时钟行 /
+                执行表聚合（事件丢失按表自愈）；通知落地由消息域承接（outbox 升档随其 N1）。
+              </div>
+            </div>
+            <div class="sl-block">
+              <h3><i data-lucide="database"></i>投影行列速览（kx_wo_deadline）</h3>
+              <div class="sl-mono sl-muted" style="line-height: 1.9">
+                deadline_at（副本）/ doc_status（六态投影）/ suspended / urge_deadline_at / urged_at
+                / overdue_at / conclusion / status(ACTIVE·INVALID) / sla_key / escalated_at /
+                next_due_at（DURATION 预滤上界）
+              </div>
+              <div class="sl-note" style="margin-top: 6px">
+                扫描主索引 idx(status, doc_status, deadline_at) + TTR 索引尾列
+                next_due_at（评审修复批新增）；version_no 列在场但不走 CAS——落标全走状态谓词条件
+                UPDATE。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="sl-status">
+        <span
+          ><i data-lucide="database"></i>kx_wo_deadline / kx_sla_policy / kx_escalation_policy × 7
+          表</span
+        >
+        <span><i data-lucide="timer"></i>双钟（TTO 首响 / TTR 解决）· S 系列 S0–S8 步进</span>
+        <span><i data-lucide="gavel"></i>conclusion 词表权威单点（禁止双算）</span>
+        <span><i data-lucide="ban"></i>超时不是状态——六态状态机不受 SLA 影响</span>
+        <span><i data-lucide="link"></i>绑定锚 = 表单组级发布配置（一表单族一键）</span>
+        <span><i data-lucide="file-text"></i> 契约 openapi/sla.yaml ~15 path（S0 提取定形）</span>
+        <span
+          >策略 5 + 链 5 + 执行记录 1 + deadline 1 + task-deadlines 1（S6）+ urge 1 + 延期移交
+          −3</span
+        >
+        <span
+          >错误码 40453 / 40490 / 40492 / 40950 / 40954·40955 / 40975 / 40993·40994 / 42264 /
+          42278</span
+        >
+        <span class="sl-sep"></span>
+        <span>双扫描器分钟级 · CAS 幂等主闸</span>
+        <span>工单状态全程不变</span>
+        <span>S1 策略 / S3 催办 / S5 延期消费可先行</span>
+      </footer>
+
+      <div class="sl-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="sl-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-sla");
+          /* 视角页签（页面变体切换 + 面包屑/原型注记联动） */
+          var vtabs = Array.prototype.slice.call(root.querySelectorAll(".sl-viewtab"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("sl-crumbpath");
+          var protoEl = document.getElementById("sl-protochip");
+          vtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              vtabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              panels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-role");
+              });
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
+              if (cur && crumbEl) {
+                var segs = cur.getAttribute("data-crumb").split(" / ");
+                crumbEl.innerHTML = "";
+                crumbEl.append(segs[0] + " / ");
+                var b = document.createElement("b");
+                b.textContent = segs[1];
+                crumbEl.append(b);
+              }
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+            });
+          });
+          /* 全局导航分区下拉（§3 三分区；点击分区开合、点外部关闭） */
+          var drop = document.getElementById("sl-navdrop");
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".sl-nav__part"));
+          var groups = drop ? drop.querySelectorAll("[data-navgroup]") : [];
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var willOpen = drop.hidden || p.getAttribute("aria-expanded") !== "true";
+              drop.hidden = !willOpen;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", willOpen && x === p ? "true" : "false");
+              });
+              if (willOpen) {
+                Array.prototype.forEach.call(groups, function (g) {
+                  g.hidden = g.getAttribute("data-navgroup") !== p.getAttribute("data-part");
+                });
+              }
+            });
+          });
+          document.addEventListener("click", function () {
+            if (drop) drop.hidden = true;
+            parts.forEach(function (x) {
+              x.setAttribute("aria-expanded", "false");
+            });
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && drop && !drop.hidden) {
+              drop.hidden = true;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", "false");
+              });
+            }
+          });
+          /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
+          var themeBtn = document.getElementById("sl-theme");
+          var themeOrder = ["auto", "light", "dark"];
+          var themeLabel = { auto: "自动", light: "浅色", dark: "深色" };
+          if (themeBtn)
+            themeBtn.addEventListener("click", function () {
+              var cur = document.documentElement.dataset.theme || "auto";
+              var next = themeOrder[(themeOrder.indexOf(cur) + 1) % themeOrder.length];
+              if (next === "auto") delete document.documentElement.dataset.theme;
+              else document.documentElement.dataset.theme = next;
+              var label = document.getElementById("sl-themelabel");
+              if (label) label.textContent = "主题：" + themeLabel[next];
+            });
+        })();
+      </script>
+    </div>
+
+    <script>
+      (function () {
+        function go() {
+          if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+        else go();
+        window.addEventListener("load", go);
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,1770 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · 字典与工单类型管理（工单元数据子域）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-dict" class="dc-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务） */
+        #k2-dict {
+          color-scheme: light dark;
+          --dc-bg: light-dark(#f2f4f8, #13161c);
+          --dc-surface: light-dark(#ffffff, #1d222b);
+          --dc-surface2: light-dark(#f7f8fb, #242a36);
+          --dc-border: light-dark(#e2e6ee, #2e3644);
+          --dc-border2: light-dark(#c9d1e0, #3c4557);
+          --dc-text: light-dark(#1d2434, #e8ecf4);
+          --dc-muted: light-dark(#5f6b80, #98a3b8);
+          --dc-primary: light-dark(#2e6be6, #5f8dff);
+          --dc-primary-fg: #ffffff;
+          --dc-primary-soft: light-dark(#e9f0fe, #223252);
+          --dc-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --dc-green: light-dark(#178a4c, #3ecf8e);
+          --dc-green-soft: light-dark(#e4f6ec, #16342a);
+          --dc-red: light-dark(#c73c3c, #ef6f66);
+          --dc-red-soft: light-dark(#fdecec, #3c2224);
+          --dc-amber: light-dark(#a96a08, #e0a84f);
+          --dc-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --dc-violet: light-dark(#6b4fd8, #a795f0);
+          --dc-violet-soft: light-dark(#efecfd, #2b2745);
+          --dc-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --dc-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --dc-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --dc-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHei", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--dc-text);
+          background: var(--dc-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-dict {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-dict {
+          color-scheme: dark;
+        }
+        #k2-dict * {
+          box-sizing: border-box;
+        }
+        #k2-dict [hidden] {
+          display: none !important;
+        }
+        #k2-dict .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-dict .dc-muted {
+          color: var(--dc-muted);
+        }
+        #k2-dict button:focus-visible,
+        #k2-dict summary:focus-visible {
+          outline: 2px solid var(--dc-primary);
+          outline-offset: 2px;
+        }
+        #k2-dict .dc-app {
+          position: relative;
+          border: 1px solid var(--dc-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--dc-bg);
+          box-shadow: var(--dc-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3） */
+        #k2-dict .dc-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--dc-surface);
+          border-bottom: 1px solid var(--dc-border);
+        }
+        #k2-dict .dc-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-dict .dc-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-dict .dc-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--dc-primary);
+          color: var(--dc-primary-fg);
+        }
+        #k2-dict .dc-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-dict .dc-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-dict .dc-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--dc-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-dict .dc-nav__part + .dc-nav__part {
+          border-left: 1px solid var(--dc-border);
+        }
+        #k2-dict .dc-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-dict .dc-nav__part:hover {
+          color: var(--dc-text);
+          background: var(--dc-surface2);
+        }
+        #k2-dict .dc-nav__part.is-current {
+          color: var(--dc-primary);
+          font-weight: 500;
+        }
+        #k2-dict .dc-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--dc-primary);
+        }
+        #k2-dict .dc-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 224px;
+          background: var(--dc-surface);
+          border: 1px solid var(--dc-border);
+          border-radius: 12px;
+          box-shadow: var(--dc-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-dict .dc-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--dc-muted);
+        }
+        #k2-dict .dc-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--dc-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-dict .dc-navdrop button:hover {
+          background: var(--dc-surface2);
+        }
+        #k2-dict .dc-navdrop button[disabled] {
+          color: var(--dc-muted);
+          cursor: default;
+        }
+        #k2-dict .dc-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-dict .dc-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--dc-muted);
+        }
+        #k2-dict .dc-flex {
+          flex: 1;
+        }
+        #k2-dict .dc-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--dc-muted);
+          cursor: pointer;
+        }
+        #k2-dict .dc-bell:hover {
+          background: var(--dc-surface2);
+          color: var(--dc-text);
+        }
+        #k2-dict .dc-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-dict .dc-bell .dc-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--dc-red);
+        }
+        #k2-dict .dc-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-dict .dc-user .dc-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--dc-primary-soft);
+          color: var(--dc-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-dict .dc-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-dict .dc-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--dc-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 / §9） */
+        #k2-dict .dc-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-dict .dc-crumbpath {
+          font-size: 12px;
+          color: var(--dc-muted);
+        }
+        #k2-dict .dc-crumbpath b {
+          color: var(--dc-text);
+          font-weight: 500;
+        }
+        #k2-dict .dc-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--dc-muted);
+          background: var(--dc-surface2);
+          border: 1px solid var(--dc-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-dict .dc-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--dc-border);
+          border-radius: 6px;
+          background: var(--dc-surface);
+          color: var(--dc-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-dict .dc-theme:hover,
+        #k2-dict .dc-quiet:hover {
+          background: var(--dc-surface2);
+          color: var(--dc-text);
+        }
+        #k2-dict .dc-quiet {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--dc-border);
+          border-radius: 6px;
+          background: var(--dc-surface);
+          color: var(--dc-muted);
+          font-size: 12px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-dict .dc-theme .lucide,
+        #k2-dict .dc-quiet .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 页签条（稿面 tab 面板体系，§9） */
+        #k2-dict .dc-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--dc-surface);
+          border-bottom: 1px solid var(--dc-border);
+          flex-wrap: wrap;
+        }
+        #k2-dict .dc-viewtab {
+          border: none;
+          background: transparent;
+          padding: 7px 12px 6px;
+          font-size: 13px;
+          color: var(--dc-muted);
+          cursor: pointer;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+          font-family: inherit;
+          display: inline-flex;
+          gap: 6px;
+          align-items: center;
+        }
+        #k2-dict .dc-viewtab .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-dict .dc-viewtab:hover {
+          color: var(--dc-text);
+        }
+        #k2-dict .dc-viewtab.is-active {
+          color: var(--dc-primary);
+          border-bottom-color: var(--dc-primary);
+          font-weight: 500;
+        }
+        #k2-dict .dc-panel {
+          padding: 16px 24px 8px;
+        }
+        #k2-dict .dc-block {
+          background: var(--dc-surface);
+          border: 1px solid var(--dc-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--dc-shadow-card);
+        }
+        #k2-dict .dc-block h3 {
+          margin: 0 0 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--dc-border);
+          font-size: 14px;
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          flex-wrap: wrap;
+        }
+        #k2-dict .dc-block h3 .lucide {
+          color: var(--dc-primary);
+        }
+        #k2-dict .dc-block__sub {
+          font-size: 12px;
+          color: var(--dc-muted);
+          margin: -4px 0 10px;
+        }
+        #k2-dict .dc-note {
+          font-size: 12px;
+          color: var(--dc-muted);
+          background: var(--dc-surface2);
+          border-radius: 6px;
+          padding: 6px 8px;
+        }
+        #k2-dict .dc-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          font-variant-numeric: tabular-nums;
+        }
+        /* L2a 左栏 280（§5 栏宽区间） */
+        #k2-dict .dc-split {
+          display: grid;
+          grid-template-columns: 280px minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        /* L2b 右栏 340（绑定/新建面板；原 inline 覆写类化，§5 禁 inline 布局阶） */
+        #k2-dict .dc-split--rev {
+          grid-template-columns: minmax(0, 1fr) 340px;
+        }
+        #k2-dict .dc-duo {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 12px;
+          align-items: start;
+        }
+        #k2-dict .dc-col {
+          display: grid;
+          gap: 12px;
+        }
+        #k2-dict .dc-railexpand {
+          display: none;
+        }
+        /* 侧栏折叠（§5 约束 4） */
+        #k2-dict .dc-panel[data-panel="dict"].is-collapsed {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        #k2-dict .dc-panel[data-panel="dict"].is-collapsed > .dc-split > .dc-railcol {
+          display: none;
+        }
+        #k2-dict .dc-panel[data-panel="dict"].is-collapsed .dc-railexpand {
+          display: inline-flex;
+        }
+        #k2-dict .dc-panel[data-panel="wotype"].is-collapsed {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        #k2-dict .dc-panel[data-panel="wotype"].is-collapsed > .dc-split > .dc-sidecol {
+          display: none;
+        }
+        #k2-dict .dc-panel[data-panel="wotype"].is-collapsed .dc-railexpand {
+          display: inline-flex;
+        }
+        #k2-dict .dc-railcollapse {
+          margin-left: auto;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 22px;
+          height: 22px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--dc-muted);
+          cursor: pointer;
+        }
+        #k2-dict .dc-railcollapse:hover {
+          background: var(--dc-surface2);
+          color: var(--dc-text);
+        }
+        #k2-dict .dc-railcollapse .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-dict .dc-rail-item {
+          padding: 8px 10px;
+          border: 1px solid var(--dc-border);
+          border-radius: 6px;
+          margin-bottom: 6px;
+          cursor: pointer;
+        }
+        #k2-dict .dc-rail-item:hover {
+          background: var(--dc-surface2);
+        }
+        #k2-dict .dc-rail-item.is-active {
+          border-color: var(--dc-primary);
+          box-shadow: 0 0 0 3px var(--dc-primary-soft);
+        }
+        #k2-dict .dc-rail-item strong {
+          display: block;
+          font-size: 12.5px;
+          font-weight: 500;
+        }
+        #k2-dict .dc-rail-item .dc-row {
+          display: flex;
+          gap: 5px;
+          flex-wrap: wrap;
+          margin-top: 4px;
+        }
+        #k2-dict .dc-head {
+          display: flex;
+          align-items: baseline;
+          gap: 10px;
+          flex-wrap: wrap;
+          padding-bottom: 10px;
+          border-bottom: 1px dashed var(--dc-border);
+          margin-bottom: 10px;
+        }
+        #k2-dict .dc-head strong {
+          font-size: 14px;
+          font-weight: 600;
+        }
+        #k2-dict .dc-row {
+          display: flex;
+          gap: 6px;
+          flex-wrap: wrap;
+          align-items: center;
+        }
+        #k2-dict .dc-tr {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          flex-wrap: wrap;
+          padding: 6px 10px;
+          border: 1px solid var(--dc-border);
+          border-radius: 6px;
+          margin-bottom: 5px;
+          background: var(--dc-surface);
+        }
+        #k2-dict .dc-tr.is-leaf {
+          background: var(--dc-surface2);
+        }
+        #k2-dict .dc-tr.is-off {
+          opacity: 0.62;
+        }
+        #k2-dict .dc-tr strong {
+          font-size: 12.5px;
+          font-weight: 500;
+        }
+        #k2-dict .dc-tr .dc-tr__btns {
+          margin-left: auto;
+          display: inline-flex;
+          gap: 4px;
+        }
+        #k2-dict .dc-ibtn {
+          border: 1px solid var(--dc-border2);
+          background: transparent;
+          color: var(--dc-muted);
+          border-radius: 6px;
+          width: 24px;
+          height: 24px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+        }
+        #k2-dict .dc-ibtn:hover {
+          color: var(--dc-primary);
+          border-color: var(--dc-primary);
+        }
+        #k2-dict .dc-fitem {
+          display: grid;
+          gap: 4px;
+        }
+        #k2-dict .dc-flabel {
+          font-size: 12px;
+          display: flex;
+          gap: 6px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+        #k2-dict .dc-fctl {
+          min-height: 32px;
+          border: 1px solid var(--dc-border);
+          border-radius: 6px;
+          background: var(--dc-field);
+          display: flex;
+          align-items: center;
+          padding: 4px 10px;
+          font-size: 12.5px;
+          gap: 6px;
+        }
+        #k2-dict .dc-flow {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        #k2-dict .dc-step {
+          display: grid;
+          padding: 4px 10px;
+          border-radius: 6px;
+          border: 1px solid var(--dc-border);
+          background: var(--dc-surface2);
+          text-align: center;
+        }
+        #k2-dict .dc-step em {
+          font-style: normal;
+          font-size: 12.5px;
+        }
+        #k2-dict .dc-step span {
+          font-size: 12px;
+          color: var(--dc-muted);
+        }
+        #k2-dict .dc-step.is-key {
+          background: var(--dc-primary);
+          border-color: var(--dc-primary);
+          color: var(--dc-primary-fg);
+        }
+        #k2-dict .dc-step.is-key span {
+          color: color-mix(in srgb, var(--dc-primary-fg) 75%, transparent);
+        }
+        #k2-dict .dc-harrow {
+          color: var(--dc-muted);
+          display: inline-flex;
+        }
+        /* 数据表基线（§7） */
+        #k2-dict table.dc-tbl {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-dict table.dc-tbl th {
+          text-align: left;
+          font-weight: 400;
+          color: var(--dc-muted);
+          font-size: 12px;
+          padding: 6px 8px;
+          background: var(--dc-surface2);
+          border-top: 1px solid var(--dc-border);
+          border-bottom: 1px solid var(--dc-border);
+          white-space: nowrap;
+        }
+        #k2-dict table.dc-tbl td {
+          padding: 8px;
+          border-bottom: 1px solid var(--dc-border);
+          vertical-align: top;
+        }
+        #k2-dict table.dc-tbl tbody tr:hover td {
+          background: var(--dc-surface2);
+        }
+        #k2-dict table.dc-tbl tr:last-child td {
+          border-bottom: none;
+        }
+
+        /* 共享组件基线（§7） */
+        #k2-dict .dc-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          min-height: 32px;
+          padding: 5px 14px;
+          border-radius: 6px;
+          border: 1px solid var(--dc-border2);
+          background: var(--dc-surface);
+          color: var(--dc-text);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-dict .dc-btn:hover {
+          background: var(--dc-surface2);
+        }
+        #k2-dict .dc-btn--sm {
+          min-height: 28px;
+          padding: 3px 10px;
+          font-size: 12px;
+        }
+        #k2-dict .dc-btn--primary {
+          background: var(--dc-primary);
+          border-color: var(--dc-primary);
+          color: var(--dc-primary-fg);
+        }
+        #k2-dict .dc-btn--primary:hover {
+          background: var(--dc-primary-deep);
+          border-color: var(--dc-primary-deep);
+        }
+        #k2-dict .dc-btn--danger {
+          background: var(--dc-red);
+          border-color: var(--dc-red);
+          color: var(--dc-primary-fg);
+        }
+        #k2-dict .dc-btn--danger:hover {
+          filter: brightness(0.92);
+        }
+        #k2-dict .dc-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 12px;
+          border: 1px solid var(--dc-border);
+          background: var(--dc-surface2);
+          color: var(--dc-muted);
+          white-space: nowrap;
+        }
+        #k2-dict .dc-chip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-dict .dc-chip--green {
+          background: var(--dc-green-soft);
+          border-color: color-mix(in srgb, var(--dc-green) 30%, transparent);
+          color: var(--dc-green);
+        }
+        #k2-dict .dc-chip--red {
+          background: var(--dc-red-soft);
+          border-color: color-mix(in srgb, var(--dc-red) 30%, transparent);
+          color: var(--dc-red);
+        }
+        #k2-dict .dc-chip--amber {
+          background: var(--dc-amber-soft);
+          border-color: color-mix(in srgb, var(--dc-amber) 30%, transparent);
+          color: var(--dc-amber);
+        }
+        #k2-dict .dc-chip--violet {
+          background: var(--dc-violet-soft);
+          border-color: color-mix(in srgb, var(--dc-violet) 30%, transparent);
+          color: var(--dc-violet);
+        }
+        #k2-dict .dc-chip--blue {
+          background: var(--dc-primary-soft);
+          border-color: color-mix(in srgb, var(--dc-primary) 30%, transparent);
+          color: var(--dc-primary);
+        }
+        /* 停用/草稿 → muted 弱化（§6 启停两轴；草稿虚线描边） */
+        #k2-dict .dc-chip--off {
+          background: transparent;
+          border-color: var(--dc-border);
+          color: var(--dc-muted);
+        }
+        #k2-dict .dc-chip--draft {
+          background: transparent;
+          border-style: dashed;
+          border-color: var(--dc-border2);
+          color: var(--dc-muted);
+        }
+        /* mono 键名胶囊族（§7：mono 12px · 1px 6px · 圆角 4 · 派生描边；业务号/键名 muted） */
+        #k2-dict .dc-chip.dc-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          padding: 1px 6px;
+          border-radius: 4px;
+          background: transparent;
+          border-color: color-mix(in srgb, var(--dc-muted) 30%, transparent);
+          color: var(--dc-muted);
+          font-variant-numeric: tabular-nums;
+        }
+
+        /* 底部状态栏（稿面注记 · 11px 豁免档 §9） */
+        #k2-dict .dc-status {
+          display: flex;
+          gap: 14px;
+          align-items: center;
+          flex-wrap: wrap;
+          padding: 8px 24px;
+          background: var(--dc-surface);
+          border-top: 1px solid var(--dc-border);
+          font-size: 11px;
+          color: var(--dc-muted);
+          margin-top: 10px;
+        }
+        #k2-dict .dc-status .dc-sep {
+          flex: 1;
+        }
+        #k2-dict .dc-status .lucide {
+          width: 11px;
+          height: 11px;
+          vertical-align: -1px;
+        }
+
+        /* 响应式两档（§10） */
+        #k2-dict .dc-deskonly {
+          display: none;
+        }
+        @media (max-width: 1279px) {
+          #k2-dict .dc-panel[data-panel="dict"]:not(.is-expanded) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          #k2-dict .dc-panel[data-panel="dict"]:not(.is-expanded) > .dc-split > .dc-railcol {
+            display: none;
+          }
+          #k2-dict .dc-panel[data-panel="dict"]:not(.is-expanded) .dc-railexpand {
+            display: inline-flex;
+          }
+          #k2-dict .dc-panel[data-panel="wotype"]:not(.is-expanded) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          #k2-dict .dc-panel[data-panel="wotype"]:not(.is-expanded) > .dc-split > .dc-sidecol {
+            display: none;
+          }
+          #k2-dict .dc-panel[data-panel="wotype"]:not(.is-expanded) .dc-railexpand {
+            display: inline-flex;
+          }
+        }
+        @media (max-width: 1023px) {
+          #k2-dict .dc-deskonly {
+            display: flex;
+            position: absolute;
+            inset: 0;
+            z-index: 99;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--dc-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-dict .dc-deskonly .lucide {
+            width: 20px;
+            height: 20px;
+            color: var(--dc-muted);
+          }
+          #k2-dict .dc-split,
+          #k2-dict .dc-duo {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+      </style>
+
+      <header class="dc-top">
+        <div class="dc-brand">
+          <span class="dc-logo"><i data-lucide="workflow"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="dc-nav" aria-label="全局导航">
+          <button type="button" class="dc-nav__part" data-part="exec" aria-expanded="false">
+            <i data-lucide="play"></i>执行
+          </button>
+          <button type="button" class="dc-nav__part" data-part="design" aria-expanded="false">
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button
+            type="button"
+            class="dc-nav__part is-current"
+            data-part="admin"
+            aria-expanded="false"
+          >
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="dc-navdrop" id="dc-navdrop" hidden>
+            <div data-navgroup="exec">
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design" hidden>
+              <h4>设计</h4>
+              <button type="button"><i data-lucide="layout-template"></i>表单设计器（C6）</button>
+              <button type="button" disabled>
+                <i data-lucide="git-fork"></i>流程设计器 · 二期
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled>
+                <i data-lucide="database"></i>字典与工单类型 · 二期
+              </button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员</button>
+            </div>
+          </div>
+        </nav>
+        <span class="dc-flex"></span>
+        <button type="button" class="dc-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="dc-dot"></span>
+        </button>
+        <div class="dc-user">
+          <span class="dc-ava">周</span>
+          <div>
+            <strong>周管理</strong>
+            <span>平台运营部</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="dc-crumbar">
+        <span class="dc-crumbpath" id="dc-crumbpath">管理 / <b>字典管理</b></span>
+        <span class="dc-proto" id="dc-protochip">P1 列表 · L2a 左栏 280</span>
+        <span class="dc-flex"></span>
+        <button type="button" class="dc-quiet" id="dc-print">
+          <i data-lucide="file-text"></i><span>打印</span>
+        </button>
+        <button type="button" class="dc-theme" id="dc-theme">
+          <i data-lucide="sun-moon"></i><span id="dc-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <nav class="dc-tabsbar" role="tablist" aria-label="功能面">
+        <button
+          type="button"
+          class="dc-viewtab is-active"
+          data-tab="dict"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="list-tree"></i>字典管理
+        </button>
+        <button type="button" class="dc-viewtab" data-tab="wotype" role="tab" aria-selected="false">
+          <i data-lucide="git-branch"></i>工单类型树
+        </button>
+        <button
+          type="button"
+          class="dc-viewtab"
+          data-tab="binding"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="link"></i>绑定与发号
+        </button>
+        <button
+          type="button"
+          class="dc-viewtab"
+          data-tab="discipline"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="shield"></i>纪律与契约
+        </button>
+      </nav>
+
+      <!-- ① 字典管理（P1 · L2a 左栏 280 可折叠） -->
+      <div
+        class="dc-panel"
+        data-panel="dict"
+        data-crumb="管理 / 字典管理"
+        data-proto="P1 列表 · L2a 左栏 280"
+      >
+        <div class="dc-split">
+          <aside class="dc-block dc-railcol">
+            <h3>
+              <i data-lucide="database"></i>字典类型 kx_dict_type
+              <button type="button" class="dc-railcollapse" aria-label="收起字典类型栏">
+                <i data-lucide="panel-left-close"></i>
+              </button>
+            </h3>
+            <div class="dc-block__sub">
+              管理面 8 端点 · GET/POST /dict-types · GET/PUT /{dictKey} · POST /{dictKey}/status ·
+              items 三件
+            </div>
+            <div class="dc-rail-item is-active" data-detail="tree">
+              <strong>故障等级 fault_level</strong>
+              <div class="dc-row">
+                <span class="dc-chip dc-chip--violet">TREE</span
+                ><span class="dc-chip dc-chip--green">启用</span>
+                <span class="dc-chip dc-mono">v3</span>
+              </div>
+            </div>
+            <div class="dc-rail-item" data-detail="flat">
+              <strong>电网故障分类 network_fault</strong>
+              <div class="dc-row">
+                <span class="dc-chip dc-chip--violet">TREE</span
+                ><span class="dc-chip dc-chip--green">启用</span>
+                <span class="dc-chip dc-mono">v5</span>
+              </div>
+            </div>
+            <div class="dc-rail-item" data-detail="flat">
+              <strong>受理工序渠道 wo_channel</strong>
+              <div class="dc-row">
+                <span class="dc-chip dc-chip--violet">FLAT</span
+                ><span class="dc-chip dc-chip--green">启用</span>
+                <span class="dc-chip dc-mono">v2</span>
+              </div>
+            </div>
+            <div class="dc-rail-item" data-detail="off">
+              <strong>媒体类型 legacy_media</strong>
+              <div class="dc-row">
+                <span class="dc-chip dc-chip--violet">FLAT</span
+                ><span class="dc-chip dc-chip--off">停用</span>
+                <span class="dc-chip dc-mono">v1</span>
+              </div>
+            </div>
+            <div class="dc-note" style="margin-top: 8px">
+              dict_key 创建后不可改 · kebab 键格式 · KX / SYS 前缀拒；无物理删除（启停制）；结构
+              structure 创建后不可改（DICT_STRUCTURE_IMMUTABLE）。
+            </div>
+          </aside>
+
+          <div class="dc-col">
+            <button type="button" class="dc-btn dc-btn--sm dc-railexpand">
+              <i data-lucide="panel-left-open"></i>展开字典类型栏
+            </button>
+            <!-- TREE 字典详情 -->
+            <div class="dc-block" data-detail-panel="tree">
+              <div class="dc-head">
+                <strong>故障等级 fault_level</strong>
+                <span class="dc-chip dc-chip--violet">structure = TREE（创建后不可改）</span>
+                <span class="dc-chip dc-chip--green">ENABLED</span>
+                <span class="dc-chip">DictMeta.maxDepth = 4（kortex.design.dict.max-depth）</span>
+                <span class="dc-row" style="margin-left: auto">
+                  <button type="button" class="dc-btn dc-btn--primary">
+                    <i data-lucide="plus"></i>新增项
+                  </button>
+                  <button type="button" class="dc-btn dc-btn--danger">
+                    <i data-lucide="x"></i>停用类型
+                  </button>
+                </span>
+              </div>
+              <div class="dc-tr">
+                <span class="dc-mono dc-muted">01</span><strong>电网故障</strong>
+                <span class="dc-chip">根 · parent_code = ''（哨兵空串非 NULL）</span
+                ><span class="dc-chip">sort_no 1</span>
+              </div>
+              <div class="dc-tr" style="margin-left: 28px">
+                <span class="dc-mono dc-muted">0101</span><strong>线路类</strong
+                ><span class="dc-chip">sort_no 1</span>
+              </div>
+              <div class="dc-tr is-leaf" style="margin-left: 56px">
+                <span class="dc-mono dc-muted">010101</span><strong>绝缘子破损</strong>
+                <span class="dc-chip dc-chip--violet"
+                  >ext_json：{"color":"#c73c3c","icon":"zap"}（不透明传输）</span
+                >
+                <span class="dc-chip dc-chip--green">叶子 · dict_leaf_only 可选</span>
+                <span class="dc-tr__btns"
+                  ><button class="dc-ibtn" title="编辑"><i data-lucide="settings-2"></i></button
+                  ><button class="dc-ibtn" title="子树重挂 move">
+                    <i data-lucide="corner-up-right"></i></button
+                ></span>
+              </div>
+              <div class="dc-tr is-leaf" style="margin-left: 56px">
+                <span class="dc-mono dc-muted">010102</span><strong>导线断股</strong
+                ><span class="dc-chip">sort_no 2</span>
+                <span class="dc-tr__btns"
+                  ><button class="dc-ibtn"><i data-lucide="settings-2"></i></button
+                  ><button class="dc-ibtn"><i data-lucide="corner-up-right"></i></button
+                ></span>
+              </div>
+              <div class="dc-tr" style="margin-left: 28px">
+                <span class="dc-mono dc-muted">0102</span><strong>设备类</strong
+                ><span class="dc-chip">sort_no 2</span>
+              </div>
+              <div class="dc-tr is-leaf" style="margin-left: 56px">
+                <span class="dc-mono dc-muted">010201</span><strong>变压器渗油</strong
+                ><span class="dc-chip">sort_no 1</span>
+                <span class="dc-tr__btns"
+                  ><button class="dc-ibtn"><i data-lucide="settings-2"></i></button
+                  ><button class="dc-ibtn"><i data-lucide="corner-up-right"></i></button
+                ></span>
+              </div>
+              <div class="dc-duo" style="margin-top: 10px">
+                <div class="dc-note">
+                  <strong>树维护全内存判定</strong>（整字典加载，项数量级小 · spec/DictTreeSpecs
+                  谓词族）：FLAT 拒 parent <span class="dc-mono">42231 DICT_PARENT_MISMATCH</span> ·
+                  移动成环 <span class="dc-mono">42232 DICT_MOVE_CYCLE</span>（如把祖先挂到子孙下）·
+                  超深 <span class="dc-mono">42233 DICT_DEPTH_EXCEEDED</span>。
+                </div>
+                <div class="dc-note">
+                  <strong>停用返回引用清单不阻断</strong>（FormReferenceAnalyzer 同源：草稿现态 +
+                  发布快照聚合）：引用方 = 设备巡检工单 v4（发布快照）· 设备告警单
+                  v2（草稿）。历史单据按 item_code 解析回显（含停用项）。
+                </div>
+              </div>
+            </div>
+
+            <!-- FLAT 字典详情 -->
+            <div class="dc-block" data-detail-panel="flat" hidden>
+              <div class="dc-head">
+                <strong>受理工序渠道 wo_channel</strong>
+                <span class="dc-chip dc-chip--violet">structure = FLAT（无父子层级）</span>
+                <span class="dc-chip dc-chip--green">ENABLED</span>
+              </div>
+              <div class="dc-tr is-leaf">
+                <span class="dc-mono dc-muted">PHONE</span><strong>电话录入</strong
+                ><span class="dc-chip">sort_no 1</span>
+              </div>
+              <div class="dc-tr is-leaf">
+                <span class="dc-mono dc-muted">APP</span><strong>APP 自助</strong
+                ><span class="dc-chip">sort_no 2</span>
+              </div>
+              <div class="dc-tr is-leaf">
+                <span class="dc-mono dc-muted">API</span><strong>系统 API</strong
+                ><span class="dc-chip">sort_no 3</span>
+              </div>
+              <div class="dc-note" style="margin-top: 8px">
+                FLAT 形态项 parent_code 恒为空串；对 FLAT 项设置父项 →
+                <span class="dc-mono">42231</span> 拒绝（结构与操作不符），数据不变。
+              </div>
+            </div>
+
+            <!-- 停用字典详情 -->
+            <div class="dc-block" data-detail-panel="off" hidden>
+              <div class="dc-head">
+                <strong>媒体类型 legacy_media</strong>
+                <span class="dc-chip dc-chip--off">DISABLED</span>
+                <span class="dc-chip">历史单据仍按码解析回显</span>
+              </div>
+              <div class="dc-note">
+                停用不删：一切停用语义保留历史数据按码回显，不提供物理删除出口；停用节点在发起目录不可选、聚合面
+                includeDisabled=true 时随查随显（历史回显专用）。
+              </div>
+            </div>
+
+            <div class="dc-duo">
+              <div class="dc-block">
+                <h3><i data-lucide="inbox"></i>聚合面四查法（只读 · /dicts*）</h3>
+                <div class="dc-block__sub">
+                  运行态 / 表单设计消费 · 单页供给上限 200 · 未知键不报错
+                </div>
+                <table class="dc-tbl">
+                  <thead>
+                    <tr>
+                      <th>端点</th>
+                      <th>语义</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="dc-mono">GET /dicts/{dictKey}</td>
+                      <td>DictMeta（含 maxDepth）</td>
+                    </tr>
+                    <tr>
+                      <td class="dc-mono">GET /dicts/{dictKey}/items</td>
+                      <td>
+                        mode=flat 全量 / tree 整树 / children 懒加载（parentCode
+                        必填）&amp;includeDisabled
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="dc-mono">POST /dicts/items/batch-query</td>
+                      <td>批量语义不报错：未知 dictKey 返回空数组，前端回显原码</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="dc-block">
+                <h3><i data-lucide="zap"></i>前端消费面（form-runtime dict/）</h3>
+                <div class="dc-block__sub">
+                  R9：声明性无读点缓存不建，DB 直读；staleTime 60s 由上层 Query 承担
+                </div>
+                <div class="dc-row" style="margin-bottom: 6px">
+                  <span class="dc-chip">DictLoader 注入式加载器</span>
+                  <span class="dc-chip">createHttpDictLoader（mode=flat）</span>
+                  <span class="dc-chip">flattenDictOptions 全路径标签</span>
+                </div>
+                <div class="dc-note">
+                  TREE 全路径展开「电网故障 / 线路类 / 绝缘子破损」（环防御 · leafOnly 对应字段
+                  dict_leaf_only）；字典项数据不进表单快照不进设计器（渲染期聚合面拉取）；运行态页面禁用
+                  /dict-types 设计面端点（前端装配隔离）。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ② 工单类型树（P1 · L2b 右栏 340 可折叠） -->
+      <div
+        class="dc-panel"
+        data-panel="wotype"
+        data-crumb="管理 / 工单类型树"
+        data-proto="P1 列表 · L2b 右栏 340"
+        hidden
+      >
+        <div class="dc-split dc-split--rev">
+          <div class="dc-block">
+            <h3><i data-lucide="git-branch"></i>类型树 kx_wo_type · AABBCC 三级路径码</h3>
+            <div class="dc-block__sub">
+              编码即层级即路径：一级 AA0000 / 二级 AABB00 / 三级 AABBCC · char(6) 段值 01–99，00
+              仅父级占位 · 同级名称唯一 (parent_code, name) · 管理面 5 端点
+            </div>
+            <button
+              type="button"
+              class="dc-btn dc-btn--sm dc-railexpand"
+              style="margin-bottom: 10px"
+            >
+              <i data-lucide="panel-right-open"></i>展开新建节点栏
+            </button>
+            <div class="dc-tr">
+              <span class="dc-mono dc-muted">010000</span><strong>设备管理</strong>
+              <span class="dc-chip">L1</span>
+              <span class="dc-chip dc-chip--amber">prefix 无 · 一级禁配（NULL 放行多 NULL）</span>
+              <span class="dc-chip dc-chip--green">启用</span><span class="dc-chip">CUSTOM</span>
+            </div>
+            <div class="dc-tr" style="margin-left: 28px">
+              <span class="dc-mono dc-muted">010200</span><strong>设备告警</strong>
+              <span class="dc-chip">L2</span>
+              <span class="dc-chip dc-mono">GJ01</span>
+              <span class="dc-chip dc-chip--green">启用</span>
+              <span class="dc-chip dc-chip--green">isLaunchable ✓</span>
+            </div>
+            <div class="dc-tr is-leaf" style="margin-left: 56px">
+              <span class="dc-mono dc-muted">010203</span><strong>设备巡检</strong>
+              <span class="dc-chip">L3</span>
+              <span class="dc-chip dc-mono">XJ01</span>
+              <span class="dc-chip dc-chip--green">启用</span>
+              <span class="dc-chip dc-chip--green"
+                >isLaunchable ✓ · 业务号 XJ01-20261108-000123</span
+              >
+            </div>
+            <div class="dc-tr" style="margin-left: 28px">
+              <span class="dc-mono dc-muted">020200</span><strong>杆塔巡视</strong>
+              <span class="dc-chip">L2</span>
+              <span class="dc-chip dc-mono">GT02</span>
+              <span class="dc-chip dc-chip--off">停用</span>
+              <span class="dc-chip dc-chip--amber">isLaunchable ✗（节点停用）</span>
+            </div>
+            <div class="dc-tr is-leaf is-off" style="margin-left: 56px">
+              <span class="dc-mono dc-muted">020201</span><strong>杆塔锈蚀检查</strong>
+              <span class="dc-chip">L3</span>
+              <span class="dc-chip dc-mono">GS03</span>
+              <span class="dc-chip">本节点启用，但祖先停用 → 子树剪枝不可发起</span>
+            </div>
+            <div class="dc-tr" style="margin-left: 28px">
+              <span class="dc-mono dc-muted">020300</span><strong>线路测温</strong>
+              <span class="dc-chip">L2</span>
+              <span class="dc-chip dc-chip--amber">未配前缀 → isLaunchable ✗</span>
+              <span class="dc-chip dc-chip--green">启用</span>
+            </div>
+            <div class="dc-tr">
+              <span class="dc-mono dc-muted">030000</span><strong>客户服务</strong>
+              <span class="dc-chip">L1</span><span class="dc-chip dc-chip--amber">一级禁配</span
+              ><span class="dc-chip dc-chip--green">启用</span>
+            </div>
+            <div class="dc-tr is-leaf" style="margin-left: 28px">
+              <span class="dc-mono dc-muted">030101</span><strong>故障报修热线</strong>
+              <span class="dc-chip">L3</span>
+              <span class="dc-chip dc-mono">RX01</span>
+              <span class="dc-chip dc-chip--green">启用 · isLaunchable ✓</span>
+            </div>
+            <div class="dc-note" style="margin-top: 10px">
+              「30+ 工单种类」为运行规模口径非内置数据——<strong>R10：无 BUILTIN seed</strong
+              >，类型树由运营全量配置；source 值域 BUILTIN|CUSTOM 保留（BUILTIN 行更新受 AssetLocks
+              资产锁，D34 范式，锁位留给未来导入）。变更事件 WO_TYPE_CHANGED（下游失效通知）。
+            </div>
+          </div>
+
+          <div class="dc-col dc-sidecol">
+            <div class="dc-block">
+              <h3>
+                <i data-lucide="plus"></i>新建节点
+                <button
+                  type="button"
+                  class="dc-railcollapse"
+                  aria-label="收起新建节点栏"
+                  data-collapse="wotype"
+                >
+                  <i data-lucide="panel-right-close"></i>
+                </button>
+              </h3>
+              <div class="dc-block__sub">
+                POST /wo-types · WoTypeCodes 定长码校验 + parent 启用链
+              </div>
+              <div class="dc-fitem" style="margin-bottom: 8px">
+                <span class="dc-flabel">上级节点</span>
+                <div class="dc-fctl"><i data-lucide="chevron-down"></i>010000 设备管理（一级）</div>
+              </div>
+              <div class="dc-fitem" style="margin-bottom: 8px">
+                <span class="dc-flabel">名称 <span class="dc-chip">同级唯一</span></span>
+                <div class="dc-fctl">带电作业</div>
+              </div>
+              <div class="dc-fitem" style="margin-bottom: 8px">
+                <span class="dc-flabel"
+                  >编码自动推导 <span class="dc-chip dc-chip--violet">不可手填</span></span
+                >
+                <div class="dc-fctl dc-mono">010400（同级顺序递推 · 段值 01–99）</div>
+              </div>
+              <div class="dc-fitem" style="margin-bottom: 8px">
+                <span class="dc-flabel">业务号前缀（二/三级必填）</span>
+                <div class="dc-fctl dc-mono">DD07</div>
+              </div>
+              <div class="dc-note">
+                前缀纪律：4 位、大写字母开头可含数字、全局唯一 UQ；保留字
+                <span class="dc-mono">KX / SYS / TEST</span> 拒；一级禁配。示例拒绝：GXW1 已存在 →
+                全局唯一冲突。
+              </div>
+              <div class="dc-row" style="margin-top: 10px">
+                <button type="button" class="dc-btn dc-btn--primary">
+                  <i data-lucide="check"></i>创建
+                </button>
+                <button type="button" class="dc-btn"><i data-lucide="rotate-ccw"></i>重置</button>
+              </div>
+            </div>
+            <div class="dc-block">
+              <h3><i data-lucide="lock"></i>结构不可变</h3>
+              <div class="dc-note">
+                type_code / prefix 创建后不可改（纪律谱「键不可变」）；PUT /wo-types/{typeCode} 仅
+                name / sortNo / version + CAS（version_no）；层级调整类「改口径」=
+                新建类型迁移，不原位改码。
+              </div>
+              <div class="dc-note" style="margin-top: 6px">
+                停用语义：节点及子树不可新发起（isLaunchable
+                随祖先链判定收敛）；历史单据按码解析；写路径三段式 = 结构校验 → 仓 CAS → 审计尾调用
+                + WO_TYPE_CHANGED 双档事件。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ③ 绑定与发号（P1 · L1 + L3 内嵌） -->
+      <div
+        class="dc-panel"
+        data-panel="binding"
+        data-crumb="管理 / 绑定与发号"
+        data-proto="P1 列表 · L1 + L3 内嵌"
+        hidden
+      >
+        <div class="dc-duo">
+          <div class="dc-block">
+            <h3><i data-lucide="link"></i>表单单值绑定 · kx_form_def.wo_type_code</h3>
+            <div class="dc-block__sub">
+              varchar(6) 可空（草稿期可暂缓）· UQ = 一类型至多被一表单绑定 · 绑定/换绑唯一入口 =
+              FormDefService.changeBinding
+            </div>
+            <table class="dc-tbl">
+              <thead>
+                <tr>
+                  <th>工单类型</th>
+                  <th>绑定表单</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="dc-mono dc-muted">010203</span> 设备巡检</td>
+                  <td>设备巡检工单 <span class="dc-chip dc-chip--green">已发布 v4</span></td>
+                  <td><span class="dc-chip">UQ 占用</span></td>
+                </tr>
+                <tr>
+                  <td><span class="dc-mono dc-muted">030101</span> 故障报修热线</td>
+                  <td class="dc-muted">—（未绑定）</td>
+                  <td><span class="dc-chip dc-chip--green">可绑定</span></td>
+                </tr>
+                <tr>
+                  <td><span class="dc-mono dc-muted">010200</span> 设备告警</td>
+                  <td>设备告警单 <span class="dc-chip dc-chip--draft">草稿 v2</span></td>
+                  <td><span class="dc-chip">UQ 占用</span></td>
+                </tr>
+                <tr>
+                  <td><span class="dc-mono dc-muted">020200</span> 杆塔巡视</td>
+                  <td>杆塔巡视单 <span class="dc-chip dc-chip--draft">草稿 v1</span></td>
+                  <td><span class="dc-chip dc-chip--red">类型停用 → 发布校验将拒</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="dc-note" style="margin-top: 8px">
+              changeBinding 校验：目标启用 · 限二/三级 · 未被其他表单占用。换绑示例：T1 已绑 F1，F2
+              请求绑定 T1 → 拒绝；解绑 F1 后成功。
+            </div>
+          </div>
+
+          <div class="dc-block">
+            <h3><i data-lucide="zap"></i>发布校验与发号链</h3>
+            <div class="dc-block__sub">
+              发布校验 #3/#4 消费 wotype 查询面 · 发号消费走 kortex-api 手写契约
+            </div>
+            <div class="dc-flow" style="margin-bottom: 10px">
+              <span class="dc-step"
+                ><em>发布校验 #3/#4</em><span>恰好绑定 1 + isLaunchable + 有 prefix</span></span
+              >
+              <span class="dc-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="dc-step"
+                ><em>发布事件载荷</em><span>携 woTypeCode + bizPrefix</span></span
+              >
+              <span class="dc-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="dc-step is-key"
+                ><em>运行态发号</em><span>WoTypeApi.getPrefixByForm(formKey)</span></span
+              >
+              <span class="dc-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="dc-step"
+                ><em>业务号</em><span class="dc-mono">XJ01-20261108-000123</span></span
+              >
+            </div>
+            <div class="dc-note">
+              未绑定前缀拒绝发起（对齐原仓 WorkorderWriteService.kt:106）；跨模块消费走 kortex-api
+              手写契约包（模块解耦裁定，{dict, wotype} 不反向依赖 form）。
+            </div>
+            <div class="dc-flow" style="margin-top: 10px">
+              <span class="dc-step"
+                ><em>发起目录换轨（R10）</em
+                ><span
+                  >类型 → 绑定表单（GET /wo-types/{typeCode}/form 反查）→ 已发布快照</span
+                ></span
+              >
+              <span class="dc-chip dc-chip--red">/wo-types/{typeCode}/process 流程反查已裁</span>
+            </div>
+            <div class="dc-note" style="margin-top: 8px">
+              isLaunchable 剪枝：类型节点父级停用 →
+              该节点及子孙不出现在可发起入口；表单发布校验复核「类型可发起（节点 + 祖先启用 +
+              有前缀）」。
+            </div>
+          </div>
+        </div>
+
+        <div class="dc-block" style="margin-top: 12px">
+          <h3><i data-lucide="layers"></i>快照边界（§5.5 · 运行时数据不进快照的逐实体落点）</h3>
+          <div class="dc-duo" style="margin-top: 6px">
+            <table class="dc-tbl">
+              <thead>
+                <tr>
+                  <th>实体</th>
+                  <th>进快照（键引用）</th>
+                  <th>不进快照（运行时主数据，实时解析）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>字典</td>
+                  <td>
+                    dictRefs 键清单（+ 版本行 dict_keys 冗余列）· 每字段 dictKey + dict_leaf_only
+                  </td>
+                  <td>
+                    字典项行数据——渲染期经聚合面拉取（staleTime 上层 Query
+                    承担）；字典停用不使快照失效（历史按码解析）
+                  </td>
+                </tr>
+                <tr>
+                  <td>工单类型</td>
+                  <td>
+                    wo_type_code + 发布时解析一次的 bizPrefix
+                    <strong>值</strong>（唯一被快照的「值」）
+                  </td>
+                  <td>类型树本体（name/层级/前缀）——发号经契约实时取，统计按码关联</td>
+                </tr>
+                <tr>
+                  <td>组件</td>
+                  <td>每字段 widget 键</td>
+                  <td>
+                    组件定义行（configSchema 等）——form-meta 供给；停用组件经 resolveWidget
+                    降级链不白屏
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="dc-col" style="gap: 8px">
+              <div class="dc-note">
+                <strong>统计三轴供给</strong>：kx_work_order.wo_type_code / wo_type_sub_code
+                主表维度列（承统计报表域三轴「工单类型」维度供数，D40 承继）。
+              </div>
+              <div class="dc-note">
+                <strong>form-meta 聚合面</strong>（GET /form-meta）：dataTypes（兼容 widgetKeys +
+                defaultWidget）+ widgets（仅 ENABLED）+ validationRuleTypes 封闭集 [required,
+                minLength, maxLength, min, max, pattern, dict, validateScript]；与管理面分工 = 治理
+                vs 渲染只读聚合。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ④ 纪律与契约（P1 · L1 + L3 内嵌） -->
+      <div
+        class="dc-panel"
+        data-panel="discipline"
+        data-crumb="管理 / 纪律与契约"
+        data-proto="P1 列表 · L1 + L3 内嵌"
+        hidden
+      >
+        <div class="dc-duo">
+          <div class="dc-block">
+            <h3><i data-lucide="check-check"></i>四项裁定（R7–R10，2026-11-06）</h3>
+            <table class="dc-tbl">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>裁定</th>
+                  <th>要点</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="dc-mono">R7</td>
+                  <td>顶级子域 + 主数据纪律谱</td>
+                  <td>
+                    dict / wotype 落 kortex-design 顶级子域（承原仓 D41
+                    迁出形态）；三子域共用纪律谱；不新增模式条目（职责单一照搬）
+                  </td>
+                </tr>
+                <tr>
+                  <td class="dc-mono">R8</td>
+                  <td>聚合面并入 design.yaml 单文件</td>
+                  <td>
+                    管理面 13 + 聚合面 7 = 20 path 并入 openapi/design.yaml；不承原仓
+                    design/extension 双 spec 拆分；开放面 /open/dicts*（AK 验签）裁
+                  </td>
+                </tr>
+                <tr>
+                  <td class="dc-mono">R9</td>
+                  <td>声明性无读点缓存不建</td>
+                  <td>
+                    原仓三缓存实证只有失效点、无 .get 读点——DB 直读，「注册/停用 ≤1
+                    分钟生效」升级为即时生效；事件族 DICT_CHANGED / WO_TYPE_CHANGED /
+                    FORM_WIDGET_CHANGED 保留（下游失效通知）
+                  </td>
+                </tr>
+                <tr>
+                  <td class="dc-mono">R10</td>
+                  <td>wotype 对齐细节</td>
+                  <td>
+                    无 BUILTIN seed——类型树纯运营数据；/process 流程反查随 R1
+                    去流程化裁（发起目录换轨 = 类型 → 绑定表单 → 已发布快照）；form 反查保留
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="dc-block">
+            <h3><i data-lucide="shield"></i>主数据纪律谱（dict / wotype / widget 同款）</h3>
+            <table class="dc-tbl">
+              <thead>
+                <tr>
+                  <th>纪律</th>
+                  <th>dict</th>
+                  <th>wotype</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>键不可变</td>
+                  <td class="dc-mono">dict_key / item_code</td>
+                  <td class="dc-mono">type_code / prefix</td>
+                </tr>
+                <tr>
+                  <td>无物理删除</td>
+                  <td>启停制（status）</td>
+                  <td>启停制</td>
+                </tr>
+                <tr>
+                  <td>停用语义</td>
+                  <td>返回引用清单提示不阻断；历史数据按码解析</td>
+                  <td>节点及子树不可新发起；历史单据按码解析</td>
+                </tr>
+                <tr>
+                  <td>结构不可变</td>
+                  <td>structure FLAT/TREE 创建后定形</td>
+                  <td>编码即层级即路径（parentOf 定长码推导）</td>
+                </tr>
+                <tr>
+                  <td>保留字/键格式</td>
+                  <td>kebab + KX/SYS 前缀拒</td>
+                  <td>段值 01–99；前缀 KX/SYS/TEST 拒</td>
+                </tr>
+                <tr>
+                  <td>CAS + 审计</td>
+                  <td colspan="2">
+                    version_no 乐观锁 + 审计四件套 + 写路径 AuditRecorder
+                    尾调用（管理面增删改/启停用全量落审计）
+                  </td>
+                </tr>
+                <tr>
+                  <td>变更事件</td>
+                  <td class="dc-mono">DICT_CHANGED</td>
+                  <td class="dc-mono">WO_TYPE_CHANGED</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dc-duo" style="margin-top: 12px">
+          <div class="dc-block">
+            <h3><i data-lucide="book-open"></i>契约组织（R8 执行面）</h3>
+            <div class="dc-block__sub">
+              openapi/design.yaml 为唯一接口来源 · 生成物不入库每构建再生成（后端）/ gen/ 入库走
+              diff 门禁（前端）
+            </div>
+            <div class="dc-row" style="margin-bottom: 6px">
+              <span class="dc-chip dc-chip--blue">管理面 /dict-types* ×8</span>
+              <span class="dc-chip dc-chip--blue">/wo-types* ×5</span>
+              <span class="dc-chip dc-chip--violet">聚合面 /dicts* ×3</span>
+              <span class="dc-chip dc-chip--violet">/wo-types/tree·children·form ×3</span>
+              <span class="dc-chip dc-chip--violet">/form-meta ×1</span>
+            </div>
+            <div class="dc-row">
+              <span class="dc-chip dc-chip--red">裁 /open/dicts* ×3（开放面）</span>
+              <span class="dc-chip dc-chip--red">裁 /wo-types/{typeCode}/process（流程反查）</span>
+            </div>
+            <div class="dc-note" style="margin-top: 8px">
+              提取脚本 extract-form-slice.{sh,rb} 扩路径清单 + 增第二源（原仓
+              extension.yaml）；oasdiff 基线随首提重钉；Kortex2 spec 不设原仓 DESIGNER 角色差异面。
+            </div>
+          </div>
+          <div class="dc-block">
+            <h3><i data-lucide="git-branch"></i>子域落位与依赖方向</h3>
+            <div class="dc-block__sub">
+              两子域不设 infra 层（无 seed R10、无缓存 R9）· 包结构规范 §2.2 子域可裁层
+            </div>
+            <div class="dc-flow">
+              <span class="dc-step"
+                ><em>form</em><span>发布校验 #3/#4/#6 · changeBinding</span></span
+              >
+              <span class="dc-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="dc-step is-key"
+                ><em>dict / wotype</em><span>正向被消费 · 不反向依赖</span></span
+              >
+              <span class="dc-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="dc-step"
+                ><em>kortex-runtime</em><span>发号经 WoTypeApi（跨模块契约）</span></span
+              >
+            </div>
+            <div class="dc-note" style="margin-top: 8px">
+              域内子域间调用：form → {dict, wotype} 同模块直连（WoTypeQueryPort /
+              DictQueryPort）；分派 / SLA 与工单类型无直接关联（规则表单无关 D14 / 节点级
+              D26），不另设耦合面。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="dc-status">
+        <span
+          ><i data-lucide="folder-tree"></i> kortex-design 顶级子域 dict / wotype（R7
+          主数据纪律谱）</span
+        >
+        <span><i data-lucide="book-open"></i>设计权威 表单域核心设计 §5</span>
+        <span><i data-lucide="check-check"></i>裁定 R7–R10 生效</span>
+        <span class="dc-mono">kx_dict_type · kx_dict_item · kx_wo_type</span>
+        <span
+          ><i data-lucide="file-text"></i> 契约 openapi/design.yaml（管理面 13 + 聚合面 7 = 20
+          path）</span
+        >
+        <span>R8 开放面裁 4</span>
+        <span>R9 无缓存直读</span>
+        <span>R10 无 BUILTIN seed</span>
+        <span class="dc-sep"></span>
+        <span>CAS version_no · 启停制无物理删除 · 管理面全量落审计</span>
+        <span>平台管理员专属（聚合面只读开放）</span>
+      </footer>
+
+      <div class="dc-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="dc-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-dict");
+          /* 页签切换 + 面包屑/原型注记联动 */
+          var tabs = Array.prototype.slice.call(root.querySelectorAll(".dc-viewtab[data-tab]"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("dc-crumbpath");
+          var protoEl = document.getElementById("dc-protochip");
+          tabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              tabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              panels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-tab");
+              });
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-tab") + '"]');
+              if (cur && crumbEl) {
+                var segs = cur.getAttribute("data-crumb").split(" / ");
+                crumbEl.innerHTML = "";
+                crumbEl.append(segs[0] + " / ");
+                var b = document.createElement("b");
+                b.textContent = segs[1];
+                crumbEl.append(b);
+              }
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+            });
+          });
+          /* 字典类型 → 详情主从联动（选中驱动 · 页内不跳转） */
+          var rails = Array.prototype.slice.call(
+            root.querySelectorAll(".dc-rail-item[data-detail]"),
+          );
+          var details = Array.prototype.slice.call(root.querySelectorAll("[data-detail-panel]"));
+          rails.forEach(function (r) {
+            r.addEventListener("click", function () {
+              rails.forEach(function (x) {
+                x.classList.toggle("is-active", x === r);
+              });
+              details.forEach(function (p) {
+                p.hidden = p.getAttribute("data-detail-panel") !== r.getAttribute("data-detail");
+              });
+            });
+          });
+          /* 全局导航分区下拉（§3） */
+          var drop = document.getElementById("dc-navdrop");
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".dc-nav__part"));
+          var groups = drop ? drop.querySelectorAll("[data-navgroup]") : [];
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var willOpen = drop.hidden || p.getAttribute("aria-expanded") !== "true";
+              drop.hidden = !willOpen;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", willOpen && x === p ? "true" : "false");
+              });
+              if (willOpen) {
+                Array.prototype.forEach.call(groups, function (g) {
+                  g.hidden = g.getAttribute("data-navgroup") !== p.getAttribute("data-part");
+                });
+              }
+            });
+          });
+          document.addEventListener("click", function () {
+            if (drop) drop.hidden = true;
+            parts.forEach(function (x) {
+              x.setAttribute("aria-expanded", "false");
+            });
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && drop && !drop.hidden) {
+              drop.hidden = true;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", "false");
+              });
+            }
+          });
+          /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
+          var themeBtn = document.getElementById("dc-theme");
+          var themeOrder = ["auto", "light", "dark"];
+          var themeLabel = { auto: "自动", light: "浅色", dark: "深色" };
+          if (themeBtn)
+            themeBtn.addEventListener("click", function () {
+              var cur = document.documentElement.dataset.theme || "auto";
+              var next = themeOrder[(themeOrder.indexOf(cur) + 1) % themeOrder.length];
+              if (next === "auto") delete document.documentElement.dataset.theme;
+              else document.documentElement.dataset.theme = next;
+              var label = document.getElementById("dc-themelabel");
+              if (label) label.textContent = "主题：" + themeLabel[next];
+            });
+          /* L2 侧栏折叠（§5 约束 4：dict 左栏 / wotype 右栏） */
+          var dictPanel = root.querySelector('[data-panel="dict"]');
+          var wotypePanel = root.querySelector('[data-panel="wotype"]');
+          var dictCollapse = root.querySelector('[data-panel="dict"] .dc-railcollapse');
+          var dictExpand = root.querySelector('[data-panel="dict"] .dc-railexpand');
+          if (dictCollapse)
+            dictCollapse.addEventListener("click", function () {
+              dictPanel.classList.add("is-collapsed");
+              dictPanel.classList.remove("is-expanded");
+            });
+          if (dictExpand)
+            dictExpand.addEventListener("click", function () {
+              dictPanel.classList.remove("is-collapsed");
+              dictPanel.classList.add("is-expanded");
+            });
+          var wotypeCollapse = root.querySelector('[data-collapse="wotype"]');
+          var wotypeExpand = root.querySelector('[data-panel="wotype"] .dc-railexpand');
+          if (wotypeCollapse)
+            wotypeCollapse.addEventListener("click", function () {
+              wotypePanel.classList.add("is-collapsed");
+              wotypePanel.classList.remove("is-expanded");
+            });
+          if (wotypeExpand)
+            wotypeExpand.addEventListener("click", function () {
+              wotypePanel.classList.remove("is-collapsed");
+              wotypePanel.classList.add("is-expanded");
+            });
+          /* 打印（稿面设施） */
+          var printBtn = document.getElementById("dc-print");
+          if (printBtn)
+            printBtn.addEventListener("click", function () {
+              window.print();
+            });
+        })();
+      </script>
+    </div>
+
+    <script>
+      (function () {
+        function go() {
+          if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+        else go();
+        window.addEventListener("load", go);
+      })();
+    </script>
+  </body>
+</html>

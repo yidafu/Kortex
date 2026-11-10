@@ -1,0 +1,1686 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · 统计报表（统计报表域）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-report" class="rp-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务；--rp-cyan 仅图表分类色/键名胶囊族消费，§1.3） */
+        #k2-report {
+          color-scheme: light dark;
+          --rp-bg: light-dark(#f2f4f8, #13161c);
+          --rp-surface: light-dark(#ffffff, #1d222b);
+          --rp-surface2: light-dark(#f7f8fb, #242a36);
+          --rp-border: light-dark(#e2e6ee, #2e3644);
+          --rp-border2: light-dark(#c9d1e0, #3c4557);
+          --rp-text: light-dark(#1d2434, #e8ecf4);
+          --rp-muted: light-dark(#5f6b80, #98a3b8);
+          --rp-primary: light-dark(#2e6be6, #5f8dff);
+          --rp-primary-fg: #ffffff;
+          --rp-primary-soft: light-dark(#e9f0fe, #223252);
+          --rp-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --rp-green: light-dark(#178a4c, #3ecf8e);
+          --rp-green-soft: light-dark(#e4f6ec, #16342a);
+          --rp-red: light-dark(#c73c3c, #ef6f66);
+          --rp-red-soft: light-dark(#fdecec, #3c2224);
+          --rp-amber: light-dark(#a96a08, #e0a84f);
+          --rp-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --rp-violet: light-dark(#6b4fd8, #a795f0);
+          --rp-violet-soft: light-dark(#efecfd, #2b2745);
+          --rp-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --rp-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --rp-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --rp-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHei", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--rp-text);
+          background: var(--rp-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-report {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-report {
+          color-scheme: dark;
+        }
+        #k2-report * {
+          box-sizing: border-box;
+        }
+        #k2-report [hidden] {
+          display: none !important;
+        }
+        #k2-report .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-report .rp-muted {
+          color: var(--rp-muted);
+        }
+        #k2-report button:focus-visible,
+        #k2-report input:focus-visible,
+        #k2-report summary:focus-visible {
+          outline: 2px solid var(--rp-primary);
+          outline-offset: 2px;
+        }
+        #k2-report .rp-app {
+          position: relative;
+          border: 1px solid var(--rp-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--rp-bg);
+          box-shadow: var(--rp-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3） */
+        #k2-report .rp-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--rp-surface);
+          border-bottom: 1px solid var(--rp-border);
+        }
+        #k2-report .rp-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-report .rp-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-report .rp-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--rp-primary);
+          color: var(--rp-primary-fg);
+        }
+        #k2-report .rp-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-report .rp-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-report .rp-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--rp-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-report .rp-nav__part + .rp-nav__part {
+          border-left: 1px solid var(--rp-border);
+        }
+        #k2-report .rp-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-report .rp-nav__part:hover {
+          color: var(--rp-text);
+          background: var(--rp-surface2);
+        }
+        #k2-report .rp-nav__part.is-current {
+          color: var(--rp-primary);
+          font-weight: 500;
+        }
+        #k2-report .rp-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--rp-primary);
+        }
+        #k2-report .rp-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 224px;
+          background: var(--rp-surface);
+          border: 1px solid var(--rp-border);
+          border-radius: 12px;
+          box-shadow: var(--rp-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-report .rp-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--rp-muted);
+        }
+        #k2-report .rp-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--rp-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-report .rp-navdrop button:hover {
+          background: var(--rp-surface2);
+        }
+        #k2-report .rp-navdrop button[disabled] {
+          color: var(--rp-muted);
+          cursor: default;
+        }
+        #k2-report .rp-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-report .rp-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--rp-muted);
+        }
+        #k2-report .rp-flex {
+          flex: 1;
+        }
+        #k2-report .rp-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--rp-muted);
+          cursor: pointer;
+        }
+        #k2-report .rp-bell:hover {
+          background: var(--rp-surface2);
+          color: var(--rp-text);
+        }
+        #k2-report .rp-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-report .rp-bell .rp-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--rp-red);
+        }
+        #k2-report .rp-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-report .rp-user .rp-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--rp-primary-soft);
+          color: var(--rp-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-report .rp-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-report .rp-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--rp-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 面包屑 / §9 稿面设施） */
+        #k2-report .rp-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-report .rp-crumbpath {
+          font-size: 12px;
+          color: var(--rp-muted);
+        }
+        #k2-report .rp-crumbpath b {
+          color: var(--rp-text);
+          font-weight: 500;
+        }
+        #k2-report .rp-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--rp-muted);
+          background: var(--rp-surface2);
+          border: 1px solid var(--rp-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-report .rp-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--rp-border);
+          border-radius: 6px;
+          background: var(--rp-surface);
+          color: var(--rp-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-report .rp-theme:hover {
+          background: var(--rp-surface2);
+          color: var(--rp-text);
+        }
+        #k2-report .rp-theme .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 页面变体页签（稿面 tab 面板体系，§9） */
+        #k2-report .rp-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--rp-surface);
+          border-bottom: 1px solid var(--rp-border);
+        }
+        #k2-report .rp-viewtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px 6px;
+          border: none;
+          background: transparent;
+          color: var(--rp-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        #k2-report .rp-viewtab .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-report .rp-viewtab:hover {
+          color: var(--rp-text);
+        }
+        #k2-report .rp-viewtab.is-active {
+          color: var(--rp-primary);
+          border-bottom-color: var(--rp-primary);
+          font-weight: 500;
+        }
+
+        /* 共享组件基线（§7） */
+        #k2-report .rp-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          min-height: 32px;
+          padding: 5px 14px;
+          border-radius: 6px;
+          border: 1px solid var(--rp-border2);
+          background: var(--rp-surface);
+          color: var(--rp-text);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-report .rp-btn:hover {
+          background: var(--rp-surface2);
+        }
+        #k2-report .rp-btn--sm {
+          min-height: 28px;
+          padding: 3px 10px;
+          font-size: 12px;
+        }
+        #k2-report .rp-btn--primary {
+          background: var(--rp-primary);
+          border-color: var(--rp-primary);
+          color: var(--rp-primary-fg);
+        }
+        #k2-report .rp-btn--primary:hover {
+          background: var(--rp-primary-deep);
+          border-color: var(--rp-primary-deep);
+        }
+        #k2-report .rp-btn--danger {
+          background: var(--rp-red);
+          border-color: var(--rp-red);
+          color: var(--rp-primary-fg);
+        }
+        #k2-report .rp-btn--danger:hover {
+          filter: brightness(0.92);
+        }
+        #k2-report .rp-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 12px;
+          border: 1px solid var(--rp-border);
+          background: var(--rp-surface2);
+          color: var(--rp-muted);
+          white-space: nowrap;
+        }
+        #k2-report .rp-chip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-report .rp-chip--green {
+          background: var(--rp-green-soft);
+          border-color: color-mix(in srgb, var(--rp-green) 30%, transparent);
+          color: var(--rp-green);
+        }
+        #k2-report .rp-chip--red {
+          background: var(--rp-red-soft);
+          border-color: color-mix(in srgb, var(--rp-red) 30%, transparent);
+          color: var(--rp-red);
+        }
+        #k2-report .rp-chip--amber {
+          background: var(--rp-amber-soft);
+          border-color: color-mix(in srgb, var(--rp-amber) 30%, transparent);
+          color: var(--rp-amber);
+        }
+        #k2-report .rp-chip--violet {
+          background: var(--rp-violet-soft);
+          border-color: color-mix(in srgb, var(--rp-violet) 30%, transparent);
+          color: var(--rp-violet);
+        }
+        #k2-report .rp-chip--blue {
+          background: var(--rp-primary-soft);
+          border-color: color-mix(in srgb, var(--rp-primary) 30%, transparent);
+          color: var(--rp-primary);
+        }
+        /* mono 键名胶囊族（§7：mono 12px · 1px 6px · 圆角 4 · 派生描边；配置键/维度键 muted） */
+        #k2-report .rp-chip.rp-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          padding: 1px 6px;
+          border-radius: 4px;
+          background: transparent;
+          border-color: color-mix(in srgb, var(--rp-muted) 30%, transparent);
+          color: var(--rp-muted);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-report .rp-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-report .rp-panel {
+          padding: 16px 24px 8px;
+        }
+        #k2-report .rp-block {
+          background: var(--rp-surface);
+          border: 1px solid var(--rp-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--rp-shadow-card);
+        }
+        #k2-report .rp-block h3 {
+          margin: 0 0 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--rp-border);
+          font-size: 14px;
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          flex-wrap: wrap;
+        }
+        #k2-report .rp-block h3 .lucide {
+          color: var(--rp-primary);
+        }
+        #k2-report .rp-block__sub {
+          font-size: 12px;
+          color: var(--rp-muted);
+          margin: -4px 0 10px;
+        }
+        #k2-report .rp-note {
+          font-size: 12px;
+          color: var(--rp-muted);
+          background: var(--rp-surface2);
+          border-radius: 6px;
+          padding: 6px 8px;
+        }
+        #k2-report .rp-row {
+          display: flex;
+          gap: 6px;
+          flex-wrap: wrap;
+          align-items: center;
+        }
+
+        /* L3 双栏 / L4 均分网格（§5：N ∈ {2,3,4}，一律 minmax 包裹） */
+        #k2-report .rp-duo {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-report .rp-stack {
+          display: grid;
+          gap: 12px;
+        }
+        #k2-report .rp-cards {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 12px;
+          margin-bottom: 12px;
+        }
+        #k2-report .rp-card {
+          background: var(--rp-surface);
+          border: 1px solid var(--rp-border);
+          border-radius: 10px;
+          padding: 12px;
+          display: grid;
+          gap: 3px;
+          box-shadow: var(--rp-shadow-card);
+        }
+        #k2-report .rp-card .rp-card__label {
+          font-size: 12px;
+          color: var(--rp-muted);
+          display: flex;
+          gap: 6px;
+          align-items: center;
+        }
+        #k2-report .rp-card .rp-card__val {
+          font-size: 19px;
+          font-weight: 600;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-report .rp-card .rp-card__val em {
+          font-style: normal;
+          font-size: 12px;
+          color: var(--rp-muted);
+          margin-left: 4px;
+        }
+        #k2-report .rp-card.is-null .rp-card__val {
+          color: var(--rp-muted);
+        }
+        #k2-report .rp-card.is-warn .rp-card__val {
+          color: var(--rp-amber);
+        }
+        #k2-report .rp-bar {
+          height: 6px;
+          border-radius: 999px;
+          background: var(--rp-surface2);
+          overflow: hidden;
+        }
+        #k2-report .rp-bar > i {
+          display: block;
+          height: 100%;
+          border-radius: 999px;
+        }
+        #k2-report .rp-hbar {
+          display: grid;
+          gap: 5px;
+        }
+        #k2-report .rp-hbar__row {
+          display: grid;
+          grid-template-columns: 64px minmax(0, 1fr) 44px;
+          gap: 8px;
+          align-items: center;
+          font-size: 12.5px;
+        }
+        #k2-report .rp-hbar__row .rp-bar {
+          height: 14px;
+          border-radius: 6px;
+        }
+        #k2-report .rp-hbar__row .rp-num {
+          text-align: right;
+          font-variant-numeric: tabular-nums;
+          color: var(--rp-muted);
+        }
+        /* 图表占位块（--rp-cyan 消费位：图表分类色，§1.3 扩展色） */
+        #k2-report .rp-chart {
+          border: 1.5px dashed color-mix(in srgb, var(--rp-cyan) 55%, transparent);
+          border-radius: 10px;
+          background: var(--rp-surface2);
+          color: var(--rp-muted);
+          font-size: 12.5px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
+          padding: 10px;
+          min-height: 120px;
+        }
+
+        /* 维度分段控件（sm 内联档） */
+        #k2-report .rp-seg {
+          display: inline-flex;
+          border: 1px solid var(--rp-border2);
+          border-radius: 6px;
+          overflow: hidden;
+        }
+        #k2-report .rp-seg button {
+          border: none;
+          background: transparent;
+          color: var(--rp-muted);
+          padding: 6px 14px;
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-report .rp-seg button + button {
+          border-left: 1px solid var(--rp-border);
+        }
+        #k2-report .rp-seg button.is-active {
+          background: var(--rp-primary);
+          color: var(--rp-primary-fg);
+        }
+
+        /* 数据表基线（§7：表头 surface-2 + 行 hover + 数值列右对齐） */
+        #k2-report table.rp-tbl {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-report table.rp-tbl th {
+          text-align: left;
+          font-weight: 400;
+          color: var(--rp-muted);
+          font-size: 12px;
+          padding: 6px 8px;
+          background: var(--rp-surface2);
+          border-top: 1px solid var(--rp-border);
+          border-bottom: 1px solid var(--rp-border);
+          white-space: nowrap;
+        }
+        #k2-report table.rp-tbl td {
+          padding: 8px;
+          border-bottom: 1px solid var(--rp-border);
+          vertical-align: top;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-report table.rp-tbl tbody tr:hover td {
+          background: var(--rp-surface2);
+        }
+        #k2-report table.rp-tbl tr:last-child td {
+          border-bottom: none;
+        }
+        #k2-report table.rp-tbl tr.rp-total td {
+          border-top: 1px solid var(--rp-border2);
+          font-weight: 500;
+          background: var(--rp-surface2);
+        }
+        #k2-report table.rp-tbl tr.is-clickable {
+          cursor: pointer;
+        }
+        #k2-report .rp-tbl--perf th:nth-child(n + 2):nth-child(-n + 6),
+        #k2-report .rp-tbl--perf td:nth-child(n + 2):nth-child(-n + 6) {
+          text-align: right;
+        }
+        #k2-report .rp-crumb {
+          display: flex;
+          gap: 6px;
+          align-items: center;
+          font-size: 12.5px;
+          color: var(--rp-muted);
+          margin: 10px 0 0;
+          flex-wrap: wrap;
+        }
+
+        /* 底部状态栏（稿面注记 · 11px 豁免档 §9） */
+        #k2-report .rp-status {
+          display: flex;
+          gap: 14px;
+          align-items: center;
+          flex-wrap: wrap;
+          padding: 8px 24px;
+          background: var(--rp-surface);
+          border-top: 1px solid var(--rp-border);
+          font-size: 11px;
+          color: var(--rp-muted);
+          margin-top: 10px;
+        }
+        #k2-report .rp-status .rp-sep {
+          flex: 1;
+        }
+        #k2-report .rp-status .lucide {
+          width: 11px;
+          height: 11px;
+          vertical-align: -1px;
+        }
+
+        /* 响应式两档（§10：1279 P5 KPI/图表网格降 2 栏；1023 桌面端提示 + 单列降级） */
+        #k2-report .rp-deskonly {
+          display: none;
+        }
+        @media (max-width: 1279px) {
+          #k2-report .rp-cards {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+        @media (max-width: 1023px) {
+          #k2-report .rp-deskonly {
+            display: flex;
+            position: absolute;
+            inset: 0;
+            z-index: 99;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--rp-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-report .rp-deskonly .lucide {
+            width: 20px;
+            height: 20px;
+            color: var(--rp-muted);
+          }
+          #k2-report .rp-duo,
+          #k2-report .rp-cards {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+      </style>
+
+      <header class="rp-top">
+        <div class="rp-brand">
+          <span class="rp-logo"><i data-lucide="workflow"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="rp-nav" aria-label="全局导航">
+          <button type="button" class="rp-nav__part" data-part="exec" aria-expanded="false">
+            <i data-lucide="play"></i>执行
+          </button>
+          <button type="button" class="rp-nav__part" data-part="design" aria-expanded="false">
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button
+            type="button"
+            class="rp-nav__part is-current"
+            data-part="admin"
+            aria-expanded="false"
+          >
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="rp-navdrop" id="rp-navdrop" hidden>
+            <div data-navgroup="exec" hidden>
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design" hidden>
+              <h4>设计</h4>
+              <button type="button"><i data-lucide="layout-template"></i>表单设计器（C6）</button>
+              <button type="button" disabled>
+                <i data-lucide="git-fork"></i>流程设计器 · 二期
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled>
+                <i data-lucide="database"></i>字典与工单类型 · 二期
+              </button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员 · 二期</button>
+            </div>
+          </div>
+        </nav>
+        <span class="rp-flex"></span>
+        <button type="button" class="rp-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="rp-dot"></span>
+        </button>
+        <div class="rp-user">
+          <span class="rp-ava">王</span>
+          <div>
+            <strong>王海</strong>
+            <span>配电运检中心</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="rp-crumbar">
+        <span class="rp-crumbpath" id="rp-crumbpath">管理 / <b>实时看板</b></span>
+        <span class="rp-proto" id="rp-protochip">P5 看板 · L1 + L4 内嵌</span>
+        <span class="rp-flex"></span>
+        <button type="button" class="rp-theme" id="rp-theme">
+          <i data-lucide="sun-moon"></i><span id="rp-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <nav class="rp-tabsbar" role="tablist" aria-label="功能面">
+        <button
+          type="button"
+          class="rp-viewtab is-active"
+          data-role="board"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="gauge"></i>实时看板
+        </button>
+        <button
+          type="button"
+          class="rp-viewtab"
+          data-role="performance"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="table"></i>报表查询
+        </button>
+        <button
+          type="button"
+          class="rp-viewtab"
+          data-role="ledger"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="list-checks"></i>指标台账与事实端口
+        </button>
+        <button
+          type="button"
+          class="rp-viewtab"
+          data-role="export"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="download"></i>导出与批处理
+        </button>
+      </nav>
+
+      <!-- ① 实时看板（P5 · L1 + L4 内嵌） -->
+      <div
+        class="rp-panel"
+        data-panel="board"
+        data-crumb="管理 / 实时看板"
+        data-proto="P5 看板 · L1 + L4 内嵌"
+      >
+        <div class="rp-row" style="margin-bottom: 12px">
+          <span class="rp-chip"
+            >GET /report/board · Caffeine TTL 60s（kortex.report.board-cache-ttl）</span
+          >
+          <span class="rp-chip">同键并发回源单飞（CacheLoader）· 风暴期与主库解耦</span>
+          <span class="rp-chip"
+            >逐卡片 runCatching 降级——缺源/异常 → null「—」，不阻塞其余卡片</span
+          >
+        </div>
+
+        <div class="rp-cards">
+          <div class="rp-card">
+            <span class="rp-card__label"><i data-lucide="inbox"></i>今日受理 startedCount</span>
+            <span class="rp-card__val">1,428<em>单</em></span>
+            <span class="rp-note">DocumentFactsPort 今日窗计数（发起索引下推）</span>
+          </div>
+          <div class="rp-card">
+            <span class="rp-card__label"><i data-lucide="timer"></i>当前在途 backlogNow</span>
+            <span class="rp-card__val">6,301<em>单</em></span>
+            <span class="rp-note">时点：状态非终态 ∧ completed_at IS NULL（idx(status) 下推）</span>
+          </div>
+          <div class="rp-card is-warn">
+            <span class="rp-card__label"
+              ><i data-lucide="alarm-clock"></i>临期 upcomingCount（24h）</span
+            >
+            <span class="rp-card__val">312<em>单</em></span>
+            <span class="rp-note">UPCOMING=[now, now+24h) 未越限未超期——谓词单源 = SLA 域投影</span>
+          </div>
+          <div class="rp-card is-null">
+            <span class="rp-card__label"><i data-lucide="check"></i>今日按时率 onTimeRate</span>
+            <span class="rp-card__val">—</span>
+            <span class="rp-note">分母 0 → null 不落 0 掩盖无样本（缺源空态示例卡）</span>
+          </div>
+        </div>
+
+        <div class="rp-duo">
+          <div class="rp-block">
+            <h3><i data-lucide="users"></i>负载分布（WorkloadPort 时点快照直方图）</h3>
+            <div class="rp-block__sub">
+              桶边界 0 / 1-2 / 3-5 / 6-10 / &gt;10 · sampleSize 0 = 数据面空态如实 · 快照缺席 null
+              不落假 0（D31 口径）
+            </div>
+            <div class="rp-hbar">
+              <div class="rp-hbar__row">
+                <span>0</span>
+                <div class="rp-bar"><i style="width: 18%; background: var(--rp-primary)"></i></div>
+                <span class="rp-num">96</span>
+              </div>
+              <div class="rp-hbar__row">
+                <span>1-2</span>
+                <div class="rp-bar"><i style="width: 42%; background: var(--rp-primary)"></i></div>
+                <span class="rp-num">224</span>
+              </div>
+              <div class="rp-hbar__row">
+                <span>3-5</span>
+                <div class="rp-bar"><i style="width: 66%; background: var(--rp-amber)"></i></div>
+                <span class="rp-num">351</span>
+              </div>
+              <div class="rp-hbar__row">
+                <span>6-10</span>
+                <div class="rp-bar"><i style="width: 30%; background: var(--rp-amber)"></i></div>
+                <span class="rp-num">158</span>
+              </div>
+              <div class="rp-hbar__row">
+                <span>&gt;10</span>
+                <div class="rp-bar"><i style="width: 9%; background: var(--rp-red)"></i></div>
+                <span class="rp-num">47</span>
+              </div>
+            </div>
+            <div class="rp-note" style="margin-top: 8px">
+              CSS 条形为示意（真实桶形状标注）：全员负载快照 876 人采样 · 供给 =
+              人员组织域负载事件桥 + 每日校准 Job。
+            </div>
+          </div>
+          <div class="rp-stack">
+            <div class="rp-chart">
+              [柱状图 320×200：今日各类型受理量 TOP8]<br />数据源 = DocumentFactsPort 今日窗按
+              wo_type_code 计数<br />（图表区为标注占位，不画假图）
+            </div>
+            <div class="rp-block">
+              <h3><i data-lucide="zap"></i>热层机制（§2.5.1）</h3>
+              <div class="rp-note">
+                时点指标（在途/临期）本质不可预聚合（状态变迁无序事件流）→
+                <strong>裁定：看板全走端口实时查询 + 缓存</strong>，日聚合表专职冷层；前端
+                refetchInterval 60_000 ↔ 服务端缓存 TTL 同值；isFetching 不清空旧卡（stale
+                展示）。个人视角（我的在途/待办计数）= 工作台域主表直查，两不重叠（读面 §2-7
+                边界）。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="rp-duo" style="margin-top: 12px">
+          <div class="rp-block">
+            <h3><i data-lucide="info"></i>卡片空值语义对照（缺源空态 ≠ 合法 0）</h3>
+            <div class="rp-block__sub">
+              原仓大盘 stale 口径平移——单项失败 runCatching 跳过本轮同键不写，值 null → 卡片「—」
+            </div>
+            <table class="rp-tbl">
+              <thead>
+                <tr>
+                  <th>卡片</th>
+                  <th>0 的语义</th>
+                  <th>null 的语义</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>今日受理</td>
+                  <td>真实零受理（合法）</td>
+                  <td>端口缺源 / 异常（缺源空态）</td>
+                </tr>
+                <tr>
+                  <td>当前在途</td>
+                  <td>真实空积压（合法）</td>
+                  <td>DocumentFactsPort 缺源 null（与 0 区分）</td>
+                </tr>
+                <tr>
+                  <td>临期 24h</td>
+                  <td>真实无临期（合法）</td>
+                  <td>DeadlineCountPort 缺源 null</td>
+                </tr>
+                <tr>
+                  <td>今日按时率</td>
+                  <td colspan="2">
+                    分母 0 → null「—」（不落 0 掩盖无样本——§6 保留优点）；NONE 无截止单不计分母
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="rp-block">
+            <h3><i data-lucide="gauge"></i>可观测与异常轮</h3>
+            <div class="rp-block__sub">
+              Micrometer kortex.report.*（exposition 面随观测批；actuator
+              未引入，暴露通道随观测面落码另议）
+            </div>
+            <div class="rp-row">
+              <span class="rp-chip rp-mono">kortex.report.job.duration</span>
+              <span class="rp-chip rp-mono">kortex.report.job.rows</span>
+              <span class="rp-chip rp-mono">kortex.report.board.miss</span>
+              <span class="rp-chip rp-mono">kortex.report.export.duration</span>
+            </div>
+            <div class="rp-note" style="margin-top: 8px">
+              异常轮不写缓存（避免坏值驻留 TTL
+              窗口）；看板回源并发拉多端口（虚拟线程全局启用口径，无 per-task
+              执行器）；批处理单线程串行（顺序语义简单）。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ② 报表查询（P1 · L1 + L3 1:1 内嵌） -->
+      <div
+        class="rp-panel"
+        data-panel="performance"
+        data-crumb="管理 / 报表查询"
+        data-proto="P1 列表 · L1 + L3 1:1 内嵌"
+        hidden
+      >
+        <div class="rp-block" style="margin-bottom: 12px">
+          <div class="rp-row">
+            <div class="rp-seg" role="tablist" aria-label="维度">
+              <button type="button" class="is-active" data-dim="DEPT">部门</button>
+              <button type="button" data-dim="WO_TYPE">工单类型</button>
+              <button type="button" data-dim="HANDLER">处理人</button>
+              <button type="button" data-dim="DATE">日期</button>
+            </div>
+            <div class="rp-fitem">
+              <span class="rp-chip"
+                ><i data-lucide="building-2"></i>deptCode：配电运检中心（OrgQueryApi
+                子树展开下推）</span
+              >
+            </div>
+            <div class="rp-fitem">
+              <span class="rp-chip"
+                ><i data-lucide="git-branch"></i>woTypeCode：010200（一级前缀 startsWith / 二级等值
+                / 三级 sub 等值）</span
+              >
+            </div>
+            <div class="rp-fitem">
+              <span class="rp-chip rp-mono"
+                >from 2026-11-01 · to 2026-11-09（半开窗 [from,to)）</span
+              >
+            </div>
+            <span style="flex: 1"></span>
+            <button type="button" class="rp-btn"><i data-lucide="download"></i>同步 CSV</button>
+            <button type="button" class="rp-btn rp-btn--primary">
+              <i data-lucide="download"></i>创建导出任务
+            </button>
+          </div>
+        </div>
+
+        <div class="rp-block">
+          <h3>
+            <i data-lucide="table"></i>GET /report/performance · dimension =
+            <span id="rp-dim-label">DEPT</span>（四值 · PROCESS 不设）
+          </h3>
+          <div class="rp-block__sub">
+            日聚合上卷 SUM 单语句 · rows 升序 + TOTAL 合计行 · label 解析失败回退 key 展示 ·
+            服务端无状态
+          </div>
+          <table class="rp-tbl rp-tbl--perf">
+            <thead>
+              <tr>
+                <th id="rp-dim-col">部门</th>
+                <th>受理量</th>
+                <th>办结量</th>
+                <th>按时率</th>
+                <th>超时率</th>
+                <th>TTR 均值</th>
+                <th>TTR 桶分布</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="is-clickable">
+                <td>配电运检一班</td>
+                <td>412</td>
+                <td>386</td>
+                <td>92.4%</td>
+                <td>7.6%</td>
+                <td>5h 12m</td>
+                <td class="rp-mono rp-muted">2–8h 156 · 8–24h 118 · 1–3d 74 · &gt;3d 38</td>
+                <td><button type="button" class="rp-btn rp-btn--sm rp-drill">下钻</button></td>
+              </tr>
+              <tr class="is-clickable">
+                <td>配电运检二班</td>
+                <td>351</td>
+                <td>318</td>
+                <td>88.1%</td>
+                <td>11.9%</td>
+                <td>7h 40m</td>
+                <td class="rp-mono rp-muted">2–8h 132 · 8–24h 96 · 1–3d 62 · &gt;3d 28</td>
+                <td><button type="button" class="rp-btn rp-btn--sm rp-drill">下钻</button></td>
+              </tr>
+              <tr class="is-clickable">
+                <td>输电运检中心</td>
+                <td>298</td>
+                <td>241</td>
+                <td>81.0%</td>
+                <td>19.0%</td>
+                <td>1d 6h</td>
+                <td class="rp-mono rp-muted">8–24h 88 · 1–3d 92 · &gt;3d 61</td>
+                <td><button type="button" class="rp-btn rp-btn--sm rp-drill">下钻</button></td>
+              </tr>
+              <tr>
+                <td>热线班组</td>
+                <td>367</td>
+                <td>352</td>
+                <td>—</td>
+                <td>—</td>
+                <td>38m</td>
+                <td class="rp-mono rp-muted">&lt;2h 344 · 2–8h 8</td>
+                <td class="rp-muted" style="font-size: 12px">
+                  按时/超时「—」= 无截止单（NONE 不计分母）
+                </td>
+              </tr>
+              <tr class="rp-total">
+                <td>TOTAL</td>
+                <td>1,428</td>
+                <td>1,297</td>
+                <td>89.3%</td>
+                <td>10.7%</td>
+                <td>6h 05m</td>
+                <td colspan="2" class="rp-muted" style="font-weight: 400">
+                  比率按分子分母和重算——不落中间比率平均
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="rp-crumb">
+            <i data-lucide="corner-up-right"></i>下钻链（groupKey 回填过滤参数 + 切 dimension
+            再查）：
+            <span class="rp-chip rp-chip--blue" id="rp-crumb-state">DEPT：全部</span>
+            <span class="rp-chip"
+              >服务端无状态 · HANDLER 维对发起/积压族不可得（✗ 空态诚实返回不编造）</span
+            >
+          </div>
+          <div class="rp-row" style="margin-top: 10px">
+            <span class="rp-chip rp-chip--green"
+              >windowComplete = true（窗内每日行齐备，run 无降级未补）</span
+            >
+            <span class="rp-chip rp-chip--amber"
+              >windowComplete = false → 缺数可见不静默（某日 run 降级/失败未补跑）</span
+            >
+            <span class="rp-chip rp-chip--red"
+              >truncated → 分组行 &gt; GROUP_ROW_LIMIT 5000 不静默丢组</span
+            >
+          </div>
+          <div class="rp-note" style="margin-top: 8px">
+            窗口护栏：from ≥ to → 422 VALIDATION_FAILED · 窗口 &gt; max-range-months（12 月）→
+            <span class="rp-mono">42226 REPORT_RANGE_EXCEEDED</span> 收窄提示；inFlightNow
+            仅单日/今日窗富化（时点值不可上卷，多日窗恒 null 不落假值）。
+          </div>
+        </div>
+
+        <div class="rp-duo" style="margin-top: 12px">
+          <div class="rp-block">
+            <h3><i data-lucide="list-checks"></i>维度 × 指标可用性（承原仓矩阵语义）</h3>
+            <div class="rp-block__sub">
+              三轴 × DATE 分桶 + HANDLER 下钻层 · 不可得族 ✗ 空态诚实返回不编造
+            </div>
+            <table class="rp-tbl">
+              <thead>
+                <tr>
+                  <th>维度</th>
+                  <th>可用指标族</th>
+                  <th>不可得</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="rp-chip rp-mono">DEPT</span></td>
+                  <td>受理 / 办结 / 按时率 / 超时率 / TTR（可下钻）</td>
+                  <td class="rp-muted">—</td>
+                </tr>
+                <tr>
+                  <td><span class="rp-chip rp-mono">WO_TYPE</span></td>
+                  <td>受理 / 办结 / 按时率 / 超时率 / TTR（可下钻）</td>
+                  <td class="rp-muted">—</td>
+                </tr>
+                <tr>
+                  <td><span class="rp-chip rp-mono">HANDLER</span></td>
+                  <td>处理量 / 办理时长 / 满意度 / 在办量</td>
+                  <td>发起 / 积压族 ✗（键集交集收敛其余事实）</td>
+                </tr>
+                <tr>
+                  <td><span class="rp-chip rp-mono">DATE</span></td>
+                  <td>全部计数族按事件日分桶（发起日 / 办结日各按自身锚）</td>
+                  <td class="rp-muted">—</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="rp-note" style="margin-top: 8px">
+              handler 过滤参数对全维度生效 = handlerFacts
+              键集交集收敛其余事实（原仓语义承继）；PROCESS 维随 R1 去流程化消失，是否回归 =
+              流程域待裁定③。
+            </div>
+          </div>
+          <div class="rp-stack">
+            <div class="rp-chart">
+              [折线图 480×200：日受理量 × 办结量 趋势（DATE 维切片）]<br />数据源 =
+              kx_report_daily_stat ORDER 行按 stat_date 上卷<br />（标注占位——图表随 R6
+              前端批实现，设计稿不画假图）
+            </div>
+            <div class="rp-block">
+              <h3><i data-lucide="corner-up-right"></i>下钻语义（服务端无状态）</h3>
+              <div class="rp-note">
+                rows[].key 回填过滤参数 + 切换 dimension 再查询——两跳示例：DEPT「配电运检一班」→ 切
+                HANDLER 维（键集交集）→ 行内再按类型过滤；WoTypeApi 类型树标签解析失败回退 key
+                展示；响应原仓 loadDistribution 字段不携带（已收口看板卡）。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ③ 指标台账与事实端口（P1 · L1 + L3 1:1 内嵌） -->
+      <div
+        class="rp-panel"
+        data-panel="ledger"
+        data-crumb="管理 / 指标台账与事实端口"
+        data-proto="P1 列表 · L1 + L3 1:1 内嵌"
+        hidden
+      >
+        <div class="rp-block" style="margin-bottom: 12px">
+          <h3>
+            <i data-lucide="list-checks"></i>指标台账（MetricLedger
+            单一出处——新增/修改任何指标必须先改本表）
+          </h3>
+          <div class="rp-block__sub">
+            窗口恒半开 [from,to) · 日界 = 系统默认时区 · 比率 2 位 HALF_UP
+          </div>
+          <table class="rp-tbl">
+            <thead>
+              <tr>
+                <th>指标</th>
+                <th>口径（计算式）</th>
+                <th>事实锚点</th>
+                <th>落点</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>受理量 startedCount</td>
+                <td>count(单据发起，businessKey 粒度——单据单行计 1)</td>
+                <td>started_at</td>
+                <td>ORDER 行 / 看板今日窗</td>
+              </tr>
+              <tr>
+                <td>办结量 finishedCount</td>
+                <td>count(completed_at ∈ 窗口)——主表管控列终态一次写入</td>
+                <td>completed_at</td>
+                <td>ORDER 行</td>
+              </tr>
+              <tr>
+                <td>按时率 onTimeRate</td>
+                <td class="rp-mono">ON_TIME/(ON_TIME+OVERDUE)×100（NONE 无截止不计分母）</td>
+                <td>办结时刻</td>
+                <td>ORDER 行（on_time/overdue 计数）</td>
+              </tr>
+              <tr>
+                <td>超时率 overdueRate</td>
+                <td class="rp-mono">OVERDUE/(ON_TIME+OVERDUE)×100</td>
+                <td>办结时刻</td>
+                <td>ORDER 行</td>
+              </tr>
+              <tr>
+                <td>平均解决时长 ttrAvg</td>
+                <td>
+                  avg(completed_at − started_at)；桶 &lt;2h / 2–8h / 8–24h / 1–3d /
+                  &gt;3d（左闭右开，负时长钳 0）
+                </td>
+                <td>办结时刻</td>
+                <td>ORDER 行（total_ms/sample 分存，均值月报重算）</td>
+              </tr>
+              <tr>
+                <td>当前积压 backlogNow / 临期 upcomingCount</td>
+                <td>时点指标（不可预聚合，不进日聚合表）</td>
+                <td>查询时点</td>
+                <td>看板</td>
+              </tr>
+              <tr>
+                <td>处理量 handledCount / 平均办理时长</td>
+                <td>
+                  count(办结 outcome 按 assignee 展开)；桶 &lt;15m / 15–60m / 1–4h /
+                  &gt;4h（含等待签收口径如实注明）
+                </td>
+                <td>办结时刻</td>
+                <td>HANDLER 行</td>
+              </tr>
+              <tr>
+                <td>满意度分布 {1..5} + 均值</td>
+                <td>
+                  score 计数 + total/count 重算（越界分值丢弃不计）——原仓空态挂账 F-M06-20
+                  由评价面实供清偿
+                </td>
+                <td>评价时刻</td>
+                <td>HANDLER 行（satisfaction_* 列）</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="rp-duo">
+          <div class="rp-block">
+            <h3>
+              <i data-lucide="git-branch"></i>事实端口族（接口落 kortex-api · 实现 = 各事实源域 ·
+              零跨域表直读）
+            </h3>
+            <div class="rp-block__sub">
+              「任一域缺席直接抛错」（原仓）在 Kortex2 反转：<strong
+                >端口缺席 = 空实现零行事实不抛错</strong
+              >（渐进落地期对缺源诚实空态）
+            </div>
+            <table class="rp-tbl">
+              <thead>
+                <tr>
+                  <th>端口</th>
+                  <th>实现域</th>
+                  <th>供数</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="rp-mono">DocumentFactsPort</td>
+                  <td>表单运行态</td>
+                  <td>发起/在途事实明细（dim 自带三轴列）+ 时点在途</td>
+                </tr>
+                <tr>
+                  <td class="rp-mono">SlaConclusionPort</td>
+                  <td>SLA 域</td>
+                  <td>conclusion 词表 ON_TIME·OVERDUE·NONE（判定权威直供，本域零复制）</td>
+                </tr>
+                <tr>
+                  <td class="rp-mono">HandlerFactsPort</td>
+                  <td>分派域</td>
+                  <td>
+                    处理人办结事实（outcome × assignee 展开 · kx_dispatch_outcome 随 R2 批供）
+                  </td>
+                </tr>
+                <tr>
+                  <td class="rp-mono">SatisfactionFactsPort</td>
+                  <td>表单运行态评价面（R5 起）</td>
+                  <td>评价事实 businessKey / handler 快照 / score 1..5</td>
+                </tr>
+                <tr>
+                  <td class="rp-mono">WorkloadPort / DeadlineCountPort</td>
+                  <td>人员组织域 / SLA 域</td>
+                  <td>负载快照直方图 / 临期·超期时点 COUNT</td>
+                </tr>
+                <tr>
+                  <td class="rp-mono">OrgQueryApi · PersonProfileApi · WoTypeApi</td>
+                  <td>人员组织域 / 表单域</td>
+                  <td>子树展开 / 人员姓名 / 类型树标签解析</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="rp-note" style="margin-top: 8px">
+              聚合排除语义：HANDLER 行天然不含机器主体 sys:*；ORDER 行（部门 ×
+              类型受理面）含机器建单（部门受理量如实含机器通道）。
+            </div>
+            <div class="rp-note" style="margin-top: 6px">
+              换轨注记：原仓「kx_wo_deadline ⋈ rel 最新行」跨表联结 → Kortex2
+              主表双管控列（started_at / completed_at）直取，TTR 起止同源；按时/超时判定权威 = SLA
+              域 conclusion
+              词表（本域零复制谓词）；事实锚点逐指标钉死纪律承继（台账公式变更先改台账表）。
+            </div>
+          </div>
+          <div class="rp-stack">
+            <div class="rp-block">
+              <h3><i data-lucide="database"></i>日聚合表 kx_report_daily_stat（双层冷层地基）</h3>
+              <div class="rp-block__sub">
+                双型行 · 全标量列（月报 SUM 单语句，桶/分布不落 jsonb）· 无 version_no（单写者 =
+                批处理）
+              </div>
+              <div class="rp-row">
+                <span class="rp-chip">ORDER 行：dept × type × 日 · 受理面计数族</span>
+                <span class="rp-chip">HANDLER 行：handler × 日 · 处理面 + 满意度分布</span>
+              </div>
+              <div class="rp-note" style="margin-top: 8px">
+                幂等 = 两条部分唯一索引（uk_daily_stat_order / uk_daily_stat_handler WHERE
+                metric_scope=…）+ 重跑同事务删窗重插；年 ≈40 万行单 PG
+                无压力；transfer_involved_count 为观测集预埋显式例外。
+              </div>
+              <div class="rp-note" style="margin-top: 6px">
+                运行台账 kx_report_aggregation_run（每窗口一行：stat_date / status
+                OK·DEGRADED·FAILED / degraded_reason(512) / row_count /
+                耗时）——既是重跑队列自动补跑的消费源，也是查询面 windowComplete
+                判定的数据源；只追加、乐观锁豁免（单写者 = DailyAggregationJob）。
+              </div>
+            </div>
+            <div class="rp-block">
+              <h3><i data-lucide="clock"></i>观测集（延后落码，台账先登记）</h3>
+              <div class="rp-row">
+                <span class="rp-chip">TTO 签收时效族（依赖任务面 SLA 域 S6 后）</span>
+                <span class="rp-chip">人工转派率（分派域决策事实）</span>
+                <span class="rp-chip">升级触发/档位分布</span>
+                <span class="rp-chip">容量淘汰/豁免率</span>
+              </div>
+              <div class="rp-note" style="margin-top: 8px">
+                核心集指标列在日聚合表不预留观测集列（DDL 只增不删纪律下加列零风险）；PROCESS
+                维是否回归五维 = 流程域待裁定③。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ④ 导出与批处理（P1 · L1 + L3 1:1 内嵌） -->
+      <div
+        class="rp-panel"
+        data-panel="export"
+        data-crumb="管理 / 导出与批处理"
+        data-proto="P1 列表 · L1 + L3 1:1 内嵌"
+        hidden
+      >
+        <div class="rp-duo">
+          <div class="rp-block">
+            <h3>
+              <i data-lucide="download"></i>导出双通道（模式 A 自持 · kx_report_export_task 1:1）
+            </h3>
+            <div class="rp-block__sub">
+              同步 CSV 三护栏 + 异步任务（query_json 快照 + Idempotency-Key 头）·
+              状态与制品分离两端点
+            </div>
+            <div class="rp-row" style="margin-bottom: 8px">
+              <span class="rp-chip rp-chip--red rp-mono">422 窗口无效（from ≥ to）</span>
+              <span class="rp-chip rp-chip--red rp-mono"
+                >42226 REPORT_RANGE_EXCEEDED（&gt; 12 月收窄提示）</span
+              >
+              <span class="rp-chip rp-chip--red rp-mono"
+                >42227 REPORT_ROWS_EXCEEDED（同步行 &gt; 2000 转异步提示）</span
+              >
+              <span class="rp-chip rp-chip--red rp-mono">40448 REPORT_EXPORT_TASK_NOT_FOUND</span>
+              <span class="rp-chip rp-chip--red rp-mono">40901 非 DONE 请求制品</span>
+            </div>
+            <table class="rp-tbl">
+              <thead>
+                <tr>
+                  <th>任务</th>
+                  <th>format</th>
+                  <th>状态</th>
+                  <th>行数 / 制品</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="rp-mono">#2011 · DEPT × 11-01..11-09</td>
+                  <td>CSV</td>
+                  <td><span class="rp-chip rp-chip--green">DONE</span></td>
+                  <td>1,204 · GET /{id} content 文本直返</td>
+                </tr>
+                <tr>
+                  <td class="rp-mono">#2012 · WO_TYPE × 全年</td>
+                  <td>XLSX</td>
+                  <td><span class="rp-chip rp-chip--blue">RUNNING</span></td>
+                  <td class="rp-muted">轮询 2s 终态停 · XLSX 恒走 /artifact 二进制</td>
+                </tr>
+                <tr>
+                  <td class="rp-mono">#2009 · HANDLER × 12 月</td>
+                  <td>XLSX</td>
+                  <td><span class="rp-chip rp-chip--red">FAILED</span></td>
+                  <td style="color: var(--rp-red)">
+                    行数超上限（50,000）FAILED 不静默截断 · error_msg「行数超过上限，请收窄范围」
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="rp-note" style="margin-top: 8px">
+              CSV = UTF-8 BOM + RFC4180 · 空值 → 空串不落 0 · BigDecimal toPlainString
+              防科学计数法；XLSX = Apache POI SXSSF 流式（滑动窗口 100 行防堆撑爆）；导出留痕
+              AUDIT_ACCESS（同事务 + 同步导出独立短事务留痕）。
+            </div>
+            <div class="rp-block__sub" style="margin: 10px 0 6px">
+              创建对话框（查询条件快照带入）→ POST /report/export-tasks · query_json 幂等快照字段：
+            </div>
+            <div class="rp-row">
+              <span class="rp-chip rp-mono">dimension（四值）</span>
+              <span class="rp-chip rp-mono"
+                >from / to（ISO 字符串承载，解析回 Request 零时区歧义）</span
+              >
+              <span class="rp-chip rp-mono">deptCode</span>
+              <span class="rp-chip rp-mono">woTypeCode</span>
+              <span class="rp-chip rp-mono">handler</span>
+              <span class="rp-chip rp-chip--red">processDefKey 随 PROCESS 维不设裁去</span>
+            </div>
+            <div class="rp-note" style="margin-top: 6px">
+              任务行不做去重（原仓同态）；重启不补偿——PENDING/RUNNING 滞留如实暴露（best-effort
+              异步档）；42227 命中 → toast 引导改异步；任务查询无视角过滤（ADMIN
+              全域可查任意任务——模式 A 对齐原仓 findById 直查）。
+            </div>
+          </div>
+          <div class="rp-block">
+            <h3><i data-lucide="refresh-cw"></i>冷层批处理（DailyAggregationJob + 运行台账）</h3>
+            <div class="rp-block__sub">
+              @Scheduled cron 缺省 0 10 0 * * * 跑昨日自然日窗口 · 单线程串行
+            </div>
+            <div class="rp-row" style="margin-bottom: 8px">
+              <span class="rp-chip">四域事实端口拉明细（日 1–2 万行）</span>
+              <span class="rp-chip"
+                >FactBundleAssembler 归组联结（conclusion ⋈ 办结事实按 businessKey）</span
+              >
+              <span class="rp-chip">MetricLedger 公式聚出双型行</span>
+              <span class="rp-chip">幂等整窗重写（同事务 DELETE 当窗行 + 批量 INSERT）</span>
+            </div>
+            <table class="rp-tbl">
+              <thead>
+                <tr>
+                  <th>窗口（kx_report_aggregation_run）</th>
+                  <th>status</th>
+                  <th>degraded_reason / 行数</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="rp-mono">2026-11-08</td>
+                  <td><span class="rp-chip rp-chip--green">OK</span></td>
+                  <td>1,428 行 · 12.4s</td>
+                </tr>
+                <tr>
+                  <td class="rp-mono">2026-11-07</td>
+                  <td><span class="rp-chip rp-chip--amber">DEGRADED</span></td>
+                  <td class="rp-muted">SlaConclusionPort 超时重试后部分成功 · 重跑队列已排</td>
+                </tr>
+                <tr>
+                  <td class="rp-mono">2026-11-06</td>
+                  <td><span class="rp-chip rp-chip--red">FAILED</span></td>
+                  <td class="rp-muted">
+                    整轮回滚不入库（不写 0 假值、保留上一轮真值）· 自动补跑完成 → OK
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="rp-note" style="margin-top: 8px">
+              失败语义 = 回滚 + 自动补跑（重跑队列自动补跑失败窗口 + 手动通道 POST
+              /report/aggregation/rerun——R2 必交付面，不入 R0 契约首批）；月报查询/导出从日聚合 SUM
+              上卷（月/季/年窗 =
+              日行区间求和），<strong>月报制品从日聚合生成、永不触明细</strong>——原仓 12
+              月窗口拉明细的 truncated 风险结构性消失。
+            </div>
+          </div>
+        </div>
+        <div class="rp-block" style="margin-top: 12px">
+          <h3><i data-lucide="settings-2"></i>配置键与常量（kortex.report.* · 重启生效）</h3>
+          <div class="rp-row" style="margin-top: 6px">
+            <span class="rp-chip rp-mono">board-cache-ttl 60s</span>
+            <span class="rp-chip rp-mono">aggregation-cron 0 10 0 * * *</span>
+            <span class="rp-chip rp-mono">export.max-range-months 12</span>
+            <span class="rp-chip rp-mono">export.sync-max-rows 2000</span>
+            <span class="rp-chip rp-mono">export.max-rows 50000</span>
+            <span class="rp-chip rp-mono">export.artifact-dir ./data/report-artifacts</span>
+            <span class="rp-chip rp-mono">queue-capacity 8（常量位）</span>
+          </div>
+          <div class="rp-note" style="margin-top: 8px">
+            常量位：FACT_ROW_LIMIT 200,000（重跑大窗口兜底护栏）/ GROUP_ROW_LIMIT 5000 / TTR 桶
+            2h·8h·24h·3d / 办理桶 15m·60m·4h / 负载桶 0·2·5·10；R 系列步进 R0 契约 → R1
+            事实端口+日聚合表 → R2 批处理+重跑 → R3 查询+导出 → R4 看板 → R5 评价面联动 → R6
+            前端；本域 day-one 零新增错误码（三码继承 + 两 common 复用）；报表端点归 ADMIN。
+          </div>
+        </div>
+      </div>
+
+      <footer class="rp-status">
+        <span><i data-lucide="book-open"></i>设计权威 统计报表域核心设计 §2.4–2.6 / §4</span>
+        <span><i data-lucide="layers"></i>维度 = 部门 × 日 × 工单类型三轴</span>
+        <span><i data-lucide="zap"></i>双层：热看板实时 / 冷层离线批处理</span>
+        <span
+          ><i data-lucide="bar-chart-3"></i>modules/kortex-report（报表只读不新增业务写面 · D29 ③
+          对齐）</span
+        >
+        <span
+          ><i data-lucide="file-text"></i> 契约 openapi/report.yaml（~8 path：board / performance /
+          performance/export / export-tasks ×3 / rerun 提案）</span
+        >
+        <span>dimension 四值 DEPT · WO_TYPE · HANDLER · DATE</span>
+        <span class="rp-sep"></span>
+        <span>按时/超时判定权威 = SLA 域 conclusion 词表（ON_TIME / OVERDUE / NONE）</span>
+        <span>分母 0 → null「—」不落 0</span>
+        <span>报表只读不新增业务写面</span>
+      </footer>
+
+      <div class="rp-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="rp-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-report");
+          /* 视角页签（页面变体切换 + 面包屑/原型注记联动） */
+          var vtabs = Array.prototype.slice.call(root.querySelectorAll(".rp-viewtab"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("rp-crumbpath");
+          var protoEl = document.getElementById("rp-protochip");
+          vtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              vtabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              panels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-role");
+              });
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
+              if (cur && crumbEl) {
+                var segs = cur.getAttribute("data-crumb").split(" / ");
+                crumbEl.innerHTML = "";
+                crumbEl.append(segs[0] + " / ");
+                var b = document.createElement("b");
+                b.textContent = segs[1];
+                crumbEl.append(b);
+              }
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+            });
+          });
+          /* 全局导航分区下拉（§3 三分区；点击分区开合、点外部关闭） */
+          var drop = document.getElementById("rp-navdrop");
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".rp-nav__part"));
+          var groups = drop ? drop.querySelectorAll("[data-navgroup]") : [];
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var willOpen = drop.hidden || p.getAttribute("aria-expanded") !== "true";
+              drop.hidden = !willOpen;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", willOpen && x === p ? "true" : "false");
+              });
+              if (willOpen) {
+                Array.prototype.forEach.call(groups, function (g) {
+                  g.hidden = g.getAttribute("data-navgroup") !== p.getAttribute("data-part");
+                });
+              }
+            });
+          });
+          document.addEventListener("click", function () {
+            if (drop) drop.hidden = true;
+            parts.forEach(function (x) {
+              x.setAttribute("aria-expanded", "false");
+            });
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && drop && !drop.hidden) {
+              drop.hidden = true;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", "false");
+              });
+            }
+          });
+          /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
+          var themeBtn = document.getElementById("rp-theme");
+          var themeOrder = ["auto", "light", "dark"];
+          var themeLabel = { auto: "自动", light: "浅色", dark: "深色" };
+          if (themeBtn)
+            themeBtn.addEventListener("click", function () {
+              var cur = document.documentElement.dataset.theme || "auto";
+              var next = themeOrder[(themeOrder.indexOf(cur) + 1) % themeOrder.length];
+              if (next === "auto") delete document.documentElement.dataset.theme;
+              else document.documentElement.dataset.theme = next;
+              var label = document.getElementById("rp-themelabel");
+              if (label) label.textContent = "主题：" + themeLabel[next];
+            });
+          /* 维度切换 + 下钻链演示（既有） */
+          var dims = { DEPT: "部门", WO_TYPE: "工单类型", HANDLER: "处理人", DATE: "日期" };
+          var segBtns = Array.prototype.slice.call(
+            root.querySelectorAll(".rp-seg button[data-dim]"),
+          );
+          var dimLabel = document.getElementById("rp-dim-label");
+          var dimCol = document.getElementById("rp-dim-col");
+          var crumb = document.getElementById("rp-crumb-state");
+          var chain = [];
+          segBtns.forEach(function (b) {
+            b.addEventListener("click", function () {
+              segBtns.forEach(function (x) {
+                x.classList.toggle("is-active", x === b);
+              });
+              var d = b.getAttribute("data-dim");
+              if (dimLabel) dimLabel.textContent = d;
+              if (dimCol) dimCol.textContent = dims[d] || d;
+              chain.push(d);
+              if (crumb) crumb.textContent = "下钻链：" + chain.join(" → ");
+            });
+          });
+          Array.prototype.slice.call(root.querySelectorAll(".rp-drill")).forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              var d = root.querySelector(".rp-seg button.is-active");
+              var name = d ? d.getAttribute("data-dim") : "DEPT";
+              chain.push(name + ":" + (btn.closest("tr").cells[0].textContent || ""));
+              if (crumb) crumb.textContent = "下钻链：" + chain.join(" → ");
+            });
+          });
+        })();
+      </script>
+    </div>
+
+    <script>
+      (function () {
+        function go() {
+          if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+        else go();
+        window.addEventListener("load", go);
+      })();
+    </script>
+  </body>
+</html>

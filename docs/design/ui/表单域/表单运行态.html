@@ -1,0 +1,1933 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · 表单运行态 / 工单工作台（表单运行域）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-runtime" class="rt-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务） */
+        #k2-runtime {
+          color-scheme: light dark;
+          --rt-bg: light-dark(#f2f4f8, #13161c);
+          --rt-surface: light-dark(#ffffff, #1d222b);
+          --rt-surface2: light-dark(#f7f8fb, #242a36);
+          --rt-border: light-dark(#e2e6ee, #2e3644);
+          --rt-border2: light-dark(#c9d1e0, #3c4557);
+          --rt-text: light-dark(#1d2434, #e8ecf4);
+          --rt-muted: light-dark(#5f6b80, #98a3b8);
+          --rt-primary: light-dark(#2e6be6, #5f8dff);
+          --rt-primary-fg: #ffffff;
+          --rt-primary-soft: light-dark(#e9f0fe, #223252);
+          --rt-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --rt-green: light-dark(#178a4c, #3ecf8e);
+          --rt-green-soft: light-dark(#e4f6ec, #16342a);
+          --rt-red: light-dark(#c73c3c, #ef6f66);
+          --rt-red-soft: light-dark(#fdecec, #3c2224);
+          --rt-amber: light-dark(#a96a08, #e0a84f);
+          --rt-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --rt-violet: light-dark(#6b4fd8, #a795f0);
+          --rt-violet-soft: light-dark(#efecfd, #2b2745);
+          --rt-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --rt-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --rt-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --rt-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHei", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--rt-text);
+          background: var(--rt-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-runtime {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-runtime {
+          color-scheme: dark;
+        }
+        #k2-runtime * {
+          box-sizing: border-box;
+        }
+        #k2-runtime [hidden] {
+          display: none !important;
+        }
+        #k2-runtime .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-runtime .rt-muted {
+          color: var(--rt-muted);
+        }
+        #k2-runtime button:focus-visible,
+        #k2-runtime input:focus-visible,
+        #k2-runtime summary:focus-visible {
+          outline: 2px solid var(--rt-primary);
+          outline-offset: 2px;
+        }
+        #k2-runtime .rt-app {
+          position: relative;
+          border: 1px solid var(--rt-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--rt-bg);
+          box-shadow: var(--rt-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3） */
+        #k2-runtime .rt-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--rt-surface);
+          border-bottom: 1px solid var(--rt-border);
+        }
+        #k2-runtime .rt-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-runtime .rt-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-runtime .rt-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--rt-primary);
+          color: var(--rt-primary-fg);
+        }
+        #k2-runtime .rt-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-runtime .rt-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-runtime .rt-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--rt-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-runtime .rt-nav__part + .rt-nav__part {
+          border-left: 1px solid var(--rt-border);
+        }
+        #k2-runtime .rt-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-runtime .rt-nav__part:hover {
+          color: var(--rt-text);
+          background: var(--rt-surface2);
+        }
+        #k2-runtime .rt-nav__part.is-current {
+          color: var(--rt-primary);
+          font-weight: 500;
+        }
+        #k2-runtime .rt-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--rt-primary);
+        }
+        #k2-runtime .rt-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 224px;
+          background: var(--rt-surface);
+          border: 1px solid var(--rt-border);
+          border-radius: 12px;
+          box-shadow: var(--rt-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-runtime .rt-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--rt-muted);
+        }
+        #k2-runtime .rt-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--rt-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-runtime .rt-navdrop button:hover {
+          background: var(--rt-surface2);
+        }
+        #k2-runtime .rt-navdrop button[disabled] {
+          color: var(--rt-muted);
+          cursor: default;
+        }
+        #k2-runtime .rt-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-runtime .rt-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--rt-muted);
+        }
+        #k2-runtime .rt-flex {
+          flex: 1;
+        }
+        #k2-runtime .rt-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--rt-muted);
+          cursor: pointer;
+        }
+        #k2-runtime .rt-bell:hover {
+          background: var(--rt-surface2);
+          color: var(--rt-text);
+        }
+        #k2-runtime .rt-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-runtime .rt-bell .rt-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--rt-red);
+        }
+        #k2-runtime .rt-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-runtime .rt-user .rt-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--rt-primary-soft);
+          color: var(--rt-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-runtime .rt-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-runtime .rt-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--rt-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 面包屑 / §9 稿面设施） */
+        #k2-runtime .rt-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-runtime .rt-crumbpath {
+          font-size: 12px;
+          color: var(--rt-muted);
+        }
+        #k2-runtime .rt-crumbpath b {
+          color: var(--rt-text);
+          font-weight: 500;
+        }
+        #k2-runtime .rt-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--rt-muted);
+          background: var(--rt-surface2);
+          border: 1px solid var(--rt-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-runtime .rt-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--rt-border);
+          border-radius: 6px;
+          background: var(--rt-surface);
+          color: var(--rt-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-runtime .rt-theme:hover {
+          background: var(--rt-surface2);
+          color: var(--rt-text);
+        }
+        #k2-runtime .rt-theme .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 页面变体页签（稿面 tab 面板体系，§9） */
+        #k2-runtime .rt-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--rt-surface);
+          border-bottom: 1px solid var(--rt-border);
+        }
+        #k2-runtime .rt-viewtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px 6px;
+          border: none;
+          background: transparent;
+          color: var(--rt-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        #k2-runtime .rt-viewtab .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-runtime .rt-viewtab:hover {
+          color: var(--rt-text);
+        }
+        #k2-runtime .rt-viewtab.is-active {
+          color: var(--rt-primary);
+          border-bottom-color: var(--rt-primary);
+          font-weight: 500;
+        }
+
+        /* 共享组件基线（§7） */
+        #k2-runtime .rt-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          min-height: 32px;
+          padding: 5px 14px;
+          border-radius: 6px;
+          border: 1px solid var(--rt-border2);
+          background: var(--rt-surface);
+          color: var(--rt-text);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-runtime .rt-btn:hover {
+          background: var(--rt-surface2);
+        }
+        #k2-runtime .rt-btn--sm {
+          min-height: 28px;
+          padding: 3px 10px;
+          font-size: 12px;
+        }
+        #k2-runtime .rt-btn--primary {
+          background: var(--rt-primary);
+          border-color: var(--rt-primary);
+          color: var(--rt-primary-fg);
+        }
+        #k2-runtime .rt-btn--primary:hover {
+          background: var(--rt-primary-deep);
+          border-color: var(--rt-primary-deep);
+        }
+        #k2-runtime .rt-btn--danger {
+          background: var(--rt-red);
+          border-color: var(--rt-red);
+          color: var(--rt-primary-fg);
+        }
+        #k2-runtime .rt-btn--danger:hover {
+          filter: brightness(0.92);
+        }
+        #k2-runtime .rt-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 12px;
+          border: 1px solid var(--rt-border);
+          background: var(--rt-surface2);
+          color: var(--rt-muted);
+          white-space: nowrap;
+        }
+        #k2-runtime .rt-chip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-runtime .rt-chip--green {
+          background: var(--rt-green-soft);
+          border-color: color-mix(in srgb, var(--rt-green) 30%, transparent);
+          color: var(--rt-green);
+        }
+        #k2-runtime .rt-chip--red {
+          background: var(--rt-red-soft);
+          border-color: color-mix(in srgb, var(--rt-red) 30%, transparent);
+          color: var(--rt-red);
+        }
+        #k2-runtime .rt-chip--amber {
+          background: var(--rt-amber-soft);
+          border-color: color-mix(in srgb, var(--rt-amber) 30%, transparent);
+          color: var(--rt-amber);
+        }
+        #k2-runtime .rt-chip--violet {
+          background: var(--rt-violet-soft);
+          border-color: color-mix(in srgb, var(--rt-violet) 30%, transparent);
+          color: var(--rt-violet);
+        }
+        #k2-runtime .rt-chip--blue {
+          background: var(--rt-primary-soft);
+          border-color: color-mix(in srgb, var(--rt-primary) 30%, transparent);
+          color: var(--rt-primary);
+        }
+        /* mono 键名胶囊族（§7：mono 12px · 1px 6px · 圆角 4 · 派生描边，业务号 muted） */
+        #k2-runtime .rt-chip.rt-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          padding: 1px 6px;
+          border-radius: 4px;
+          background: transparent;
+          border-color: color-mix(in srgb, var(--rt-muted) 30%, transparent);
+          color: var(--rt-muted);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-runtime .rt-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-runtime .rt-panel {
+          padding: 16px 24px 8px;
+        }
+        #k2-runtime .rt-block {
+          background: var(--rt-surface);
+          border: 1px solid var(--rt-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--rt-shadow-card);
+        }
+        #k2-runtime .rt-block h3 {
+          margin: 0 0 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--rt-border);
+          font-size: 14px;
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+        }
+        #k2-runtime .rt-block h3 .lucide {
+          color: var(--rt-primary);
+        }
+        #k2-runtime .rt-block__sub {
+          font-size: 12px;
+          color: var(--rt-muted);
+          margin: -4px 0 10px;
+        }
+        #k2-runtime .rt-note {
+          font-size: 12px;
+          color: var(--rt-muted);
+          background: var(--rt-surface2);
+          border-radius: 6px;
+          padding: 6px 8px;
+        }
+
+        /* ① 申请人填报（P4 表单与向导 · 居中 720） */
+        #k2-runtime .rt-panel[data-panel="applicant"] {
+          display: block;
+        }
+        #k2-runtime .rt-p4col {
+          width: 720px;
+          max-width: 100%;
+          margin: 0 auto;
+          display: grid;
+          gap: 12px;
+        }
+        #k2-runtime .rt-crumb {
+          display: flex;
+          gap: 6px;
+          align-items: center;
+          font-size: 12.5px;
+          color: var(--rt-muted);
+          flex-wrap: wrap;
+        }
+        #k2-runtime .rt-crumb .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-runtime .rt-form {
+          background: var(--rt-surface);
+          border: 1px solid var(--rt-border);
+          border-radius: 10px;
+          padding: 16px;
+          box-shadow: var(--rt-shadow-card);
+        }
+        #k2-runtime .rt-form__head {
+          display: flex;
+          align-items: baseline;
+          gap: 10px;
+          flex-wrap: wrap;
+          padding-bottom: 10px;
+          border-bottom: 1px dashed var(--rt-border);
+          margin-bottom: 12px;
+        }
+        #k2-runtime .rt-form__title {
+          font-size: 16px;
+          font-weight: 500;
+        }
+        #k2-runtime .rt-grid2 {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 12px;
+        }
+        #k2-runtime .rt-fitem {
+          display: grid;
+          gap: 4px;
+        }
+        #k2-runtime .rt-fitem--full {
+          grid-column: 1 / -1;
+        }
+        #k2-runtime .rt-flabel {
+          font-size: 12px;
+          display: flex;
+          gap: 6px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+        #k2-runtime .rt-flabel b {
+          color: var(--rt-red);
+        }
+        #k2-runtime .rt-fctl {
+          min-height: 32px;
+          border: 1px solid var(--rt-border);
+          border-radius: 6px;
+          background: var(--rt-field);
+          display: flex;
+          align-items: center;
+          padding: 4px 10px;
+          font-size: 12.5px;
+          gap: 6px;
+        }
+        #k2-runtime .rt-fctl--area {
+          min-height: 54px;
+          align-items: flex-start;
+          padding-top: 6px;
+        }
+        #k2-runtime .rt-fctl.is-ro {
+          color: var(--rt-muted);
+        }
+        #k2-runtime .rt-form__foot {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          flex-wrap: wrap;
+          margin-top: 12px;
+          padding-top: 10px;
+          border-top: 1px dashed var(--rt-border);
+        }
+        #k2-runtime .rt-receipt {
+          margin-top: 12px;
+          border: 1px solid var(--rt-green);
+          background: var(--rt-green-soft);
+          border-radius: 10px;
+          padding: 12px;
+        }
+        #k2-runtime .rt-receipt strong {
+          color: var(--rt-green);
+          display: flex;
+          gap: 6px;
+          align-items: center;
+        }
+        #k2-runtime .rt-annot {
+          border: 1px dashed var(--rt-border2);
+          border-radius: 10px;
+          background: var(--rt-surface);
+        }
+        #k2-runtime .rt-annot summary {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 8px 12px;
+          font-size: 12px;
+          color: var(--rt-muted);
+          cursor: pointer;
+        }
+        #k2-runtime .rt-annot summary .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-runtime .rt-annot__body {
+          display: grid;
+          gap: 12px;
+          padding: 0 12px 12px;
+        }
+
+        /* 状态机条（六态 R11；§6 映射） */
+        #k2-runtime .rt-flow {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          flex-wrap: wrap;
+        }
+        #k2-runtime .rt-state {
+          display: grid;
+          gap: 0;
+          padding: 4px 10px;
+          border-radius: 6px;
+          border: 1px solid var(--rt-border);
+          background: var(--rt-surface2);
+          text-align: center;
+        }
+        #k2-runtime .rt-state em {
+          font-style: normal;
+          font-size: 12.5px;
+        }
+        #k2-runtime .rt-state span {
+          font-size: 12px;
+          color: var(--rt-muted);
+          letter-spacing: 0.02em;
+        }
+        #k2-runtime .rt-state.is-current {
+          background: var(--rt-primary);
+          border-color: var(--rt-primary);
+          color: var(--rt-primary-fg);
+          box-shadow: 0 0 0 3px var(--rt-primary-soft);
+        }
+        #k2-runtime .rt-state.is-current span {
+          color: color-mix(in srgb, var(--rt-primary-fg) 75%, transparent);
+        }
+        #k2-runtime .rt-state.is-done {
+          border-color: var(--rt-green);
+          color: var(--rt-green);
+        }
+        #k2-runtime .rt-state--cancel {
+          border-style: dashed;
+        }
+        #k2-runtime .rt-flow .rt-harrow {
+          color: var(--rt-muted);
+          display: inline-flex;
+        }
+        #k2-runtime .rt-flow .rt-branch {
+          font-size: 12px;
+          color: var(--rt-muted);
+        }
+
+        /* ② 处理人工作台（P2 · L2a 左栏 250，可折叠 §5-4） */
+        #k2-runtime .rt-panel[data-panel="handler"] {
+          display: grid;
+          grid-template-columns: 250px minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-runtime .rt-railexpand {
+          display: none;
+        }
+        #k2-runtime .rt-panel[data-panel="handler"].is-collapsed {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        #k2-runtime .rt-panel[data-panel="handler"].is-collapsed .rt-rail {
+          display: none;
+        }
+        #k2-runtime .rt-panel[data-panel="handler"].is-collapsed .rt-railexpand {
+          display: inline-flex;
+        }
+        #k2-runtime .rt-rail {
+          background: var(--rt-surface);
+          border: 1px solid var(--rt-border);
+          border-radius: 10px;
+          padding: 10px;
+        }
+        #k2-runtime .rt-rail__tabs {
+          display: flex;
+          gap: 6px;
+          margin-bottom: 8px;
+          align-items: center;
+        }
+        #k2-runtime .rt-railcollapse {
+          margin-left: auto;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 22px;
+          height: 22px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--rt-muted);
+          cursor: pointer;
+        }
+        #k2-runtime .rt-railcollapse:hover {
+          background: var(--rt-surface2);
+          color: var(--rt-text);
+        }
+        #k2-runtime .rt-railcollapse .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-runtime .rt-list-item {
+          padding: 8px 10px;
+          border: 1px solid var(--rt-border);
+          border-radius: 6px;
+          margin-bottom: 6px;
+          cursor: pointer;
+        }
+        #k2-runtime .rt-list-item:hover {
+          background: var(--rt-surface2);
+        }
+        #k2-runtime .rt-list-item.is-active {
+          border-color: var(--rt-primary);
+          box-shadow: 0 0 0 3px var(--rt-primary-soft);
+        }
+        #k2-runtime .rt-list-item strong {
+          display: block;
+          font-size: 12.5px;
+          font-weight: 500;
+        }
+        #k2-runtime .rt-list-item .rt-meta {
+          display: flex;
+          gap: 5px;
+          flex-wrap: wrap;
+          margin-top: 4px;
+        }
+        #k2-runtime .rt-detail {
+          display: grid;
+          gap: 12px;
+        }
+        #k2-runtime .rt-dhead {
+          background: var(--rt-surface);
+          border: 1px solid var(--rt-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--rt-shadow-card);
+        }
+        #k2-runtime .rt-dhead__top {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        #k2-runtime .rt-dhead__top strong {
+          font-size: 19px;
+          font-weight: 600;
+        }
+        #k2-runtime .rt-dhead__meta {
+          display: flex;
+          gap: 14px;
+          flex-wrap: wrap;
+          margin-top: 8px;
+          font-size: 12.5px;
+          color: var(--rt-muted);
+        }
+        #k2-runtime .rt-dhead__meta .rt-kv b {
+          color: var(--rt-text);
+          font-weight: 500;
+        }
+        #k2-runtime .rt-sla {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 12px;
+          background: var(--rt-surface);
+          border: 1px solid var(--rt-border);
+          border-radius: 10px;
+          padding: 12px;
+        }
+        #k2-runtime .rt-clock {
+          display: grid;
+          gap: 5px;
+        }
+        #k2-runtime .rt-clock__row {
+          display: flex;
+          align-items: baseline;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        #k2-runtime .rt-clock__val {
+          font-size: 16px;
+          font-weight: 500;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-runtime .rt-bar {
+          height: 6px;
+          border-radius: 999px;
+          background: var(--rt-surface2);
+          overflow: hidden;
+        }
+        #k2-runtime .rt-bar > i {
+          display: block;
+          height: 100%;
+          border-radius: 999px;
+        }
+        #k2-runtime .rt-tabs {
+          display: flex;
+          gap: 4px;
+          border-bottom: 1px solid var(--rt-border);
+          margin-bottom: 10px;
+          flex-wrap: wrap;
+        }
+        #k2-runtime .rt-tab {
+          border: none;
+          background: transparent;
+          padding: 6px 12px;
+          font-size: 12.5px;
+          color: var(--rt-muted);
+          cursor: pointer;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+          font-family: inherit;
+        }
+        #k2-runtime .rt-tab.is-active {
+          color: var(--rt-primary);
+          border-bottom-color: var(--rt-primary);
+          font-weight: 500;
+        }
+        #k2-runtime .rt-readonly {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 12px;
+        }
+        #k2-runtime .rt-tl {
+          display: grid;
+          gap: 0;
+          margin-top: 4px;
+        }
+        #k2-runtime .rt-tl__item {
+          display: flex;
+          gap: 10px;
+          position: relative;
+          padding-bottom: 14px;
+        }
+        #k2-runtime .rt-tl__item::before {
+          content: "";
+          position: absolute;
+          left: 9px;
+          top: 20px;
+          bottom: 0;
+          width: 2px;
+          background: var(--rt-border);
+        }
+        #k2-runtime .rt-tl__item:last-child::before {
+          display: none;
+        }
+        #k2-runtime .rt-tl__dot {
+          flex: none;
+          width: 20px;
+          height: 20px;
+          border-radius: 50%;
+          background: var(--rt-surface2);
+          border: 2px solid var(--rt-border2);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        #k2-runtime .rt-tl__dot.is-green {
+          border-color: var(--rt-green);
+          color: var(--rt-green);
+        }
+        #k2-runtime .rt-tl__dot.is-blue {
+          border-color: var(--rt-primary);
+          color: var(--rt-primary);
+        }
+        #k2-runtime .rt-tl__body {
+          flex: 1;
+          min-width: 0;
+        }
+        #k2-runtime .rt-tl__head {
+          display: flex;
+          gap: 8px;
+          align-items: baseline;
+          flex-wrap: wrap;
+        }
+        #k2-runtime .rt-tl__time {
+          margin-left: auto;
+          font-size: 12px;
+          color: var(--rt-muted);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-runtime .rt-comments {
+          display: grid;
+          gap: 8px;
+        }
+        #k2-runtime .rt-comment {
+          display: flex;
+          gap: 8px;
+        }
+        #k2-runtime .rt-avatar {
+          flex: none;
+          width: 26px;
+          height: 26px;
+          border-radius: 50%;
+          background: var(--rt-primary-soft);
+          color: var(--rt-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-runtime .rt-bubble {
+          flex: 1;
+          background: var(--rt-surface2);
+          border: 1px solid var(--rt-border);
+          border-radius: 6px;
+          padding: 7px 10px;
+        }
+        #k2-runtime .rt-input {
+          flex: 1;
+          height: 32px;
+          border: 1px solid var(--rt-border);
+          border-radius: 6px;
+          background: var(--rt-field);
+          color: var(--rt-text);
+          padding: 0 10px;
+          font-size: 12.5px;
+          font-family: inherit;
+        }
+        #k2-runtime .rt-actions {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+          align-items: center;
+          background: var(--rt-surface);
+          border: 1px solid var(--rt-border);
+          border-radius: 10px;
+          padding: 10px 12px;
+        }
+        #k2-runtime .rt-actions .rt-hint {
+          margin-left: auto;
+        }
+
+        /* ③ 主管（P1 · L1 堆叠 + L3 1:1 内嵌，深度 2 合规） */
+        #k2-runtime .rt-panel[data-panel="supervisor"] {
+          display: grid;
+          gap: 12px;
+        }
+        #k2-runtime .rt-filter {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+        #k2-runtime .rt-load {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-runtime .rt-load th {
+          text-align: left;
+          font-weight: 400;
+          color: var(--rt-muted);
+          font-size: 12px;
+          padding: 6px 8px;
+          background: var(--rt-surface2);
+          border-top: 1px solid var(--rt-border);
+          border-bottom: 1px solid var(--rt-border);
+        }
+        #k2-runtime .rt-load td {
+          padding: 8px;
+          border-bottom: 1px solid var(--rt-border);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-runtime .rt-load tbody tr:hover td {
+          background: var(--rt-surface2);
+        }
+        #k2-runtime .rt-load th:nth-child(n + 2),
+        #k2-runtime .rt-load td:nth-child(n + 2) {
+          text-align: right;
+        }
+        #k2-runtime .rt-load tr:last-child td {
+          border-bottom: none;
+        }
+        #k2-runtime .rt-loadbar {
+          width: 140px;
+        }
+        #k2-runtime .rt-duo {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-runtime .rt-queue-item {
+          display: flex;
+          gap: 8px;
+          align-items: flex-start;
+          padding: 8px 10px;
+          border: 1px solid var(--rt-border);
+          border-radius: 6px;
+          margin-bottom: 6px;
+          flex-wrap: wrap;
+        }
+        #k2-runtime .rt-alert {
+          display: flex;
+          gap: 8px;
+          align-items: flex-start;
+          background: var(--rt-amber-soft);
+          border: 1px solid color-mix(in srgb, var(--rt-amber) 30%, transparent);
+          border-radius: 6px;
+          padding: 9px 12px;
+          font-size: 12px;
+        }
+        #k2-runtime .rt-alert .lucide {
+          color: var(--rt-amber);
+          margin-top: 2px;
+        }
+
+        /* 底部状态栏（稿面注记 · 11px 豁免档 §9） */
+        #k2-runtime .rt-status {
+          display: flex;
+          gap: 14px;
+          align-items: center;
+          flex-wrap: wrap;
+          padding: 8px 24px;
+          background: var(--rt-surface);
+          border-top: 1px solid var(--rt-border);
+          font-size: 11px;
+          color: var(--rt-muted);
+          margin-top: 10px;
+        }
+        #k2-runtime .rt-status .rt-sep {
+          flex: 1;
+        }
+        #k2-runtime .rt-status .lucide {
+          width: 11px;
+          height: 11px;
+          vertical-align: -1px;
+        }
+
+        /* 响应式两档（§10） */
+        #k2-runtime .rt-deskonly {
+          display: none;
+        }
+        @media (max-width: 1279px) {
+          #k2-runtime .rt-panel[data-panel="handler"]:not(.is-expanded) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          #k2-runtime .rt-panel[data-panel="handler"]:not(.is-expanded) .rt-rail {
+            display: none;
+          }
+          #k2-runtime .rt-panel[data-panel="handler"]:not(.is-expanded) .rt-railexpand {
+            display: inline-flex;
+          }
+          #k2-runtime .rt-loadbar {
+            width: 90px;
+          }
+        }
+        @media (max-width: 1023px) {
+          #k2-runtime .rt-deskonly {
+            display: flex;
+            position: absolute;
+            inset: 0;
+            z-index: 99;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--rt-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-runtime .rt-deskonly .lucide {
+            width: 20px;
+            height: 20px;
+            color: var(--rt-muted);
+          }
+          #k2-runtime .rt-grid2,
+          #k2-runtime .rt-readonly,
+          #k2-runtime .rt-sla,
+          #k2-runtime .rt-duo {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+      </style>
+
+      <header class="rt-top">
+        <div class="rt-brand">
+          <span class="rt-logo"><i data-lucide="workflow"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="rt-nav" aria-label="全局导航">
+          <button
+            type="button"
+            class="rt-nav__part is-current"
+            data-part="exec"
+            aria-expanded="false"
+          >
+            <i data-lucide="play"></i>执行
+          </button>
+          <button type="button" class="rt-nav__part" data-part="design" aria-expanded="false">
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button type="button" class="rt-nav__part" data-part="admin" aria-expanded="false">
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="rt-navdrop" id="rt-navdrop" hidden>
+            <div data-navgroup="exec">
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design" hidden>
+              <h4>设计</h4>
+              <button type="button"><i data-lucide="layout-template"></i>表单设计器（C6）</button>
+              <button type="button" disabled>
+                <i data-lucide="git-fork"></i>流程设计器 · 二期
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled><i data-lucide="database"></i>字典与工单类型</button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员</button>
+            </div>
+          </div>
+        </nav>
+        <span class="rt-flex"></span>
+        <button type="button" class="rt-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="rt-dot"></span>
+        </button>
+        <div class="rt-user">
+          <span class="rt-ava">王</span>
+          <div>
+            <strong>王海</strong>
+            <span>配电运检中心</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="rt-crumbar">
+        <span class="rt-crumbpath" id="rt-crumbpath">执行 / <b>发起工单（WB3）</b></span>
+        <span class="rt-proto" id="rt-protochip">P4 表单与向导 · L1</span>
+        <span class="rt-flex"></span>
+        <button type="button" class="rt-theme" id="rt-theme">
+          <i data-lucide="sun-moon"></i><span id="rt-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <nav class="rt-tabsbar" role="tablist" aria-label="主体视角页面">
+        <button
+          type="button"
+          class="rt-viewtab is-active"
+          data-role="applicant"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="user"></i>申请人填报
+        </button>
+        <button
+          type="button"
+          class="rt-viewtab"
+          data-role="handler"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="wrench"></i>处理人工作台
+        </button>
+        <button
+          type="button"
+          class="rt-viewtab"
+          data-role="supervisor"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="gauge"></i>主管看板
+        </button>
+      </nav>
+
+      <!-- ① 申请人 · 发起填报（P4 · L1） -->
+      <div
+        class="rt-panel"
+        data-panel="applicant"
+        data-crumb="执行 / 发起工单（WB3）"
+        data-proto="P4 表单与向导 · L1"
+      >
+        <div class="rt-p4col">
+          <div class="rt-crumb">
+            发起中心 <i data-lucide="chevron-right"></i> 010000 设备管理
+            <i data-lucide="chevron-right"></i> 010200 设备告警 <i data-lucide="chevron-right"></i>
+            <strong>010203 设备巡检</strong>
+            <span class="rt-chip">X-Actor-Id 王海</span>
+          </div>
+          <div class="rt-form">
+            <div class="rt-form__head">
+              <span class="rt-form__title">设备巡检工单</span>
+              <span class="rt-chip">绑定类型 010203 · 前缀 XJ01</span>
+              <span class="rt-chip rt-chip--violet">渲染快照 v4（发起时版本固定）</span>
+            </div>
+            <div class="rt-grid2">
+              <div class="rt-fitem">
+                <span class="rt-flabel">设备编号 <b>*</b></span>
+                <div class="rt-fctl">BX-0231（110kV 城东线）</div>
+              </div>
+              <div class="rt-fitem">
+                <span class="rt-flabel">设备名称</span>
+                <div class="rt-fctl">绝缘子串 A 相</div>
+              </div>
+              <div class="rt-fitem">
+                <span class="rt-flabel">巡检日期 <b>*</b></span>
+                <div class="rt-fctl"><i data-lucide="calendar"></i>2026-11-08</div>
+              </div>
+              <div class="rt-fitem">
+                <span class="rt-flabel"
+                  >隐患等级 <b>*</b>
+                  <span class="rt-chip rt-chip--violet"
+                    >字典 fault_level · TREE · 仅末级</span
+                  ></span
+                >
+                <div class="rt-fctl"><i data-lucide="chevron-down"></i>重大</div>
+              </div>
+              <div class="rt-fitem">
+                <span class="rt-flabel">联系电话</span>
+                <div class="rt-fctl">13812345678</div>
+              </div>
+              <div class="rt-fitem">
+                <span class="rt-flabel"
+                  >风险分 <span class="rt-chip rt-chip--amber">computeScript 服务端求值</span></span
+                >
+                <div class="rt-fctl is-ro">8（只读）</div>
+              </div>
+              <div class="rt-fitem rt-fitem--full">
+                <span class="rt-flabel">巡检描述 <b>*</b></span>
+                <div class="rt-fctl rt-fctl--area">
+                  A 相第 3 片绝缘子伞裙破损，存在闪络风险，建议尽快更换。
+                </div>
+              </div>
+              <div class="rt-fitem">
+                <span class="rt-flabel"
+                  >处理时限 <b>*</b>
+                  <span class="rt-chip rt-chip--amber"
+                    ><i data-lucide="alarm-clock"></i>semantic_role = deadline</span
+                  ></span
+                >
+                <div class="rt-fctl">
+                  <i data-lucide="calendar-clock"></i>2026-11-11 09:12（默认值脚本 now+72h）
+                </div>
+              </div>
+              <div class="rt-fitem">
+                <span class="rt-flabel"
+                  >应急措施
+                  <span class="rt-chip rt-chip--blue">联动：隐患等级=重大 → 显示且必填</span></span
+                >
+                <div class="rt-fctl rt-fctl--area">已申请停电检修票，现场拉警戒线。</div>
+              </div>
+              <div class="rt-fitem rt-fitem--full">
+                <span class="rt-flabel"
+                  >巡检项明细 <span class="rt-chip">子表 wo_inspection_item</span></span
+                >
+                <div class="rt-fctl rt-fctl--area">
+                  2 行 · 绝缘子外观（异常）· 金具连接（正常）· 可添加 / 删除 / 导入
+                </div>
+              </div>
+            </div>
+            <div class="rt-form__foot">
+              <span class="rt-chip rt-chip--blue"
+                ><i data-lucide="smartphone"></i>source_channel = APP</span
+              >
+              <span class="rt-chip rt-mono">Idempotency-Key: 8f2e-…-a1（机器通道重试防重）</span>
+              <span style="flex: 1"></span>
+              <button type="button" class="rt-btn" id="rt-reset">
+                <i data-lucide="rotate-ccw"></i>重置
+              </button>
+              <button type="button" class="rt-btn rt-btn--primary" id="rt-submit">
+                <i data-lucide="send"></i>提交
+              </button>
+            </div>
+            <div class="rt-receipt" id="rt-receipt" hidden aria-live="polite">
+              <strong><i data-lucide="check"></i>提交成功 · 单事务整体落库</strong>
+              <div style="margin: 8px 0 6px" class="rt-flow">
+                <span class="rt-state is-done"><em>待审批</em><span>PENDING_APPROVAL</span></span
+                ><span class="rt-harrow"><i data-lucide="chevron-right"></i></span>
+                <span class="rt-state is-current"
+                  ><em>待分派</em><span>PENDING_DISPATCH</span></span
+                >
+                <span class="rt-branch">（未绑定审批 → 直接进入；自动派单进行中）</span>
+              </div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px">
+                <span class="rt-chip rt-mono">XJ01-20261108-000123</span>
+                <span class="rt-chip rt-chip--blue"
+                  >SLA onCreated：TTR 截止钟 + TTO 首响钟 armed</span
+                >
+                <span class="rt-chip">预计响应 14:35（SLA TTO 投影）</span>
+                <span class="rt-chip">分派 decision DSP-8812 → 池「配电运检一班」</span>
+              </div>
+              <div class="rt-note" style="margin-top: 8px">
+                申请人可见义务：处理人 / 所属池 · 状态 · 截止 · 预计响应时间 ·
+                迁移时间线与回复记录；「我的单据」列表可见。
+              </div>
+            </div>
+          </div>
+
+          <details class="rt-annot" open>
+            <summary><i data-lucide="info"></i>设计注记（稿面设施 · 不入产品）</summary>
+            <div class="rt-annot__body">
+              <div class="rt-block">
+                <h3><i data-lucide="list-checks"></i>提交校验管线（创建时点）</h3>
+                <div class="rt-note">
+                  幂等判定（Idempotency-Key 命中回放首结果）→ 九规则链（FIELD_EXISTENCE /
+                  DEADLINE_LOCK / EDITABLE_SCOPE / MASK_STRIP / REQUIRED / BUSINESS_VALIDATION /
+                  TAMPER / ROW_OP …）→ 发号 → 主表骨架（渠道溯源 + 机器主体）→ 默认级联或接管 →
+                  截止提取 → SLA onCreated → 事件 wo.created（Outbox 持久化档）
+                </div>
+              </div>
+              <div class="rt-block">
+                <h3><i data-lucide="zap"></i>写接管双载体（E1/E2 互斥）</h3>
+                <div class="rt-note">
+                  本表单未声明 → 默认级联写 FORM_MAIN / FORM_SUB（快照绑定投影 + 管控列双闸 + 列级
+                  diff 审计）。业务可声明 dataWriteKey（SPI Handler）或 dataWriteScript（QuickJS
+                  buildWriteData → 结构化变更集），声明即整体让位。
+                </div>
+              </div>
+              <div class="rt-block">
+                <h3><i data-lucide="lock"></i>管控列不受表单影响</h3>
+                <div class="rt-note">
+                  status / handler / pool / deadline_at /
+                  各时刻列为管控列：表单侧写入一律拒绝（DEADLINE_LOCK 42293 等）；deadline
+                  全链只读，唯一变更途径 = 延期申请审批。
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <!-- ② 处理人 · 工单工作台（P2 · L2a 左栏 250 可折叠） -->
+      <div
+        class="rt-panel"
+        data-panel="handler"
+        data-crumb="执行 / 工单工作台（WB2）"
+        data-proto="P2 详情 · L2a 左栏 250"
+        hidden
+      >
+        <aside class="rt-rail">
+          <div class="rt-rail__tabs">
+            <span class="rt-chip">scope=MINE (1)</span>
+            <span class="rt-chip">scope=POOL (3)</span>
+            <button type="button" class="rt-railcollapse" aria-label="收起工单列表">
+              <i data-lucide="panel-left-close"></i>
+            </button>
+          </div>
+          <div class="rt-list-item">
+            <strong>台区计量箱更换</strong>
+            <div class="rt-meta">
+              <span class="rt-mono rt-muted">…-000118</span
+              ><span class="rt-chip rt-chip--blue">处理中</span>
+            </div>
+          </div>
+          <div class="rt-list-item is-active">
+            <strong>110kV 城东线绝缘子破损</strong>
+            <div class="rt-meta">
+              <span class="rt-mono rt-muted">…-000123</span
+              ><span class="rt-chip rt-chip--blue">待接单</span
+              ><span class="rt-chip">池·配电运检一班</span>
+            </div>
+          </div>
+          <div class="rt-list-item">
+            <strong>环网柜局放异常</strong>
+            <div class="rt-meta">
+              <span class="rt-mono rt-muted">…-000127</span
+              ><span class="rt-chip rt-chip--blue">待接单</span
+              ><span class="rt-chip rt-chip--red">已超时 22m</span>
+            </div>
+          </div>
+          <div class="rt-list-item">
+            <strong>带电显示器异常</strong>
+            <div class="rt-meta">
+              <span class="rt-mono rt-muted">…-000131</span
+              ><span class="rt-chip rt-chip--blue">待接单</span>
+            </div>
+          </div>
+          <div class="rt-note" style="margin-top: 8px">
+            可见域判定单点 WorkOrderVisibilityService：本人持有 ∪ 本人工单池成员（ORG / ROLE / SKILL
+            派生）· 谓词下推，禁止后过滤。
+          </div>
+        </aside>
+
+        <div class="rt-detail">
+          <button type="button" class="rt-btn rt-btn--sm rt-railexpand">
+            <i data-lucide="panel-left-open"></i>展开工单列表
+          </button>
+          <div class="rt-dhead">
+            <div class="rt-dhead__top">
+              <strong>110kV 城东线巡视发现绝缘子破损</strong>
+              <span class="rt-chip rt-chip--blue"
+                ><i data-lucide="timer"></i>待接单 · PENDING_ACCEPT</span
+              >
+              <span class="rt-chip rt-chip--red">优先级 HIGH</span>
+              <span class="rt-chip"><i data-lucide="smartphone"></i>渠道 APP</span>
+              <span class="rt-chip rt-mono">XJ01-20261108-000123</span>
+            </div>
+            <div class="rt-dhead__meta">
+              <span class="rt-kv">申请人 <b>王海</b></span>
+              <span class="rt-kv">当前处理人 <b>—（池待认领）</b></span>
+              <span class="rt-kv">工单池 <b>配电运检一班</b></span>
+              <span class="rt-kv">归属部门 <b>配电运检中心</b></span>
+              <span class="rt-kv">来源系统 <b>—（人工通道）</b></span>
+              <span class="rt-kv"
+                ><i data-lucide="map-pin"></i> <b>116.3971, 39.9057 · GCJ02</b></span
+              >
+            </div>
+          </div>
+
+          <div class="rt-sla">
+            <div class="rt-clock">
+              <div class="rt-clock__row">
+                <span class="rt-muted">截止钟 TTR</span
+                ><span class="rt-chip rt-chip--green">armed</span>
+              </div>
+              <div class="rt-clock__row">
+                <span class="rt-clock__val">4h 32m</span>
+                <span class="rt-muted" style="font-size: 12px"
+                  >截止 2026-11-08 18:00（deadline_at）</span
+                >
+              </div>
+              <div class="rt-bar"><i style="width: 76%; background: var(--rt-green)"></i></div>
+            </div>
+            <div class="rt-clock">
+              <div class="rt-clock__row">
+                <span class="rt-muted">首响钟 TTO</span>
+                <span class="rt-chip rt-chip--amber">计时中 · 策略 30m</span>
+              </div>
+              <div class="rt-clock__row">
+                <span class="rt-clock__val">已等待 12m</span>
+                <span class="rt-muted" style="font-size: 12px"
+                  >预计响应 expectedResponseAt 14:35</span
+                >
+              </div>
+              <div class="rt-bar"><i style="width: 40%; background: var(--rt-amber)"></i></div>
+            </div>
+            <div class="rt-note" style="grid-column: 1 / -1">
+              超时触发的是「升级 / 通知 / 留痕」，不改状态；conclusion（ON_TIME / OVERDUE）由 SLA
+              域判定，执行器不双算；转派不重置首响（防洗时效）。
+            </div>
+          </div>
+
+          <div class="rt-block">
+            <div class="rt-flow" style="margin-bottom: 4px">
+              <span class="rt-state"><em>待审批</em><span>PENDING_APPROVAL</span></span
+              ><span class="rt-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="rt-state is-done"><em>待分派</em><span>PENDING_DISPATCH</span></span
+              ><span class="rt-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="rt-state is-current"><em>待接单</em><span>PENDING_ACCEPT</span></span
+              ><span class="rt-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="rt-state"><em>处理中</em><span>PROCESSING</span></span
+              ><span class="rt-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="rt-state"><em>已关闭</em><span>CLOSED</span></span>
+              <span class="rt-branch">┈ 分支：</span>
+              <span class="rt-state rt-state--cancel"><em>已取消</em><span>CANCELLED</span></span>
+            </div>
+          </div>
+
+          <div class="rt-block">
+            <div class="rt-tabs" role="tablist" aria-label="工单详情">
+              <button
+                type="button"
+                class="rt-tab is-active"
+                data-dtab="data"
+                role="tab"
+                aria-selected="true"
+              >
+                表单数据
+              </button>
+              <button
+                type="button"
+                class="rt-tab"
+                data-dtab="timeline"
+                role="tab"
+                aria-selected="false"
+              >
+                处理动态
+              </button>
+              <button
+                type="button"
+                class="rt-tab"
+                data-dtab="reply"
+                role="tab"
+                aria-selected="false"
+              >
+                回复沟通
+              </button>
+            </div>
+
+            <div data-dpanel="data">
+              <div class="rt-readonly">
+                <div class="rt-fitem">
+                  <span class="rt-flabel">设备编号</span>
+                  <div class="rt-fctl">BX-0231</div>
+                </div>
+                <div class="rt-fitem">
+                  <span class="rt-flabel">隐患等级</span>
+                  <div class="rt-fctl">重大</div>
+                </div>
+                <div class="rt-fitem">
+                  <span class="rt-flabel"
+                    >联系电话
+                    <span class="rt-chip rt-chip--violet">掩码 mask:phone · 敏感级 LOW</span></span
+                  >
+                  <div class="rt-fctl">138****5678</div>
+                </div>
+                <div class="rt-fitem">
+                  <span class="rt-flabel"
+                    >处理时限
+                    <span class="rt-chip rt-chip--amber">全链只读（R3）· 延期走审批</span></span
+                  >
+                  <div class="rt-fctl"><i data-lucide="calendar-clock"></i>2026-11-11 09:12</div>
+                </div>
+                <div class="rt-fitem rt-fitem--full" style="grid-column: 1 / -1">
+                  <span class="rt-flabel">巡检项明细</span>
+                  <div class="rt-fctl rt-fctl--area">2 行 · 只读投影 · 主记录标记 isPrimary</div>
+                </div>
+              </div>
+              <div class="rt-note" style="margin-top: 8px">
+                掩码值提交视同未修改（不进载荷也不进 clearedKeys）· 敏感级中/高 fail-open 掩码 ·
+                deadline 字段提交变更硬拒（42293）。
+              </div>
+            </div>
+
+            <div data-dpanel="timeline" hidden>
+              <div class="rt-tl">
+                <div class="rt-tl__item">
+                  <span class="rt-tl__dot is-green"><i data-lucide="plus"></i></span>
+                  <div class="rt-tl__body">
+                    <div class="rt-tl__head">
+                      <strong style="font-size: 12.5px">创建 · CREATE</strong
+                      ><span class="rt-chip">王海 · APP</span
+                      ><span class="rt-chip">→ PENDING_DISPATCH</span
+                      ><span class="rt-tl__time">09:12:03</span>
+                    </div>
+                    <div class="rt-muted" style="font-size: 12px">
+                      wo.created · 截止提取 2026-11-11 09:12 · SLA onCreated（TTR+TTO）
+                    </div>
+                    <div class="rt-mono rt-muted">event_id 9f3c…a1 · seq=1</div>
+                  </div>
+                </div>
+                <div class="rt-tl__item">
+                  <span class="rt-tl__dot is-blue"><i data-lucide="corner-up-right"></i></span>
+                  <div class="rt-tl__body">
+                    <div class="rt-tl__head">
+                      <strong style="font-size: 12.5px">自动分派 · DISPATCH</strong
+                      ><span class="rt-chip">SYSTEM · WO_CREATED</span
+                      ><span class="rt-chip">→ PENDING_ACCEPT</span
+                      ><span class="rt-tl__time">09:12:04</span>
+                    </div>
+                    <div class="rt-muted" style="font-size: 12px">
+                      分派端口返回 pool=配电运检一班（decision DSP-8812）· 写 pool + assigned_at
+                    </div>
+                    <div class="rt-mono rt-muted">event_id 4b8d…77 · seq=2</div>
+                  </div>
+                </div>
+                <div class="rt-tl__item">
+                  <span class="rt-tl__dot"><i data-lucide="timer"></i></span>
+                  <div class="rt-tl__body">
+                    <div class="rt-tl__head">
+                      <strong style="font-size: 12.5px">当前 · 待接单</strong
+                      ><span class="rt-chip rt-chip--amber">TTO 计时中</span
+                      ><span class="rt-tl__time">进行中</span>
+                    </div>
+                    <div class="rt-muted" style="font-size: 12px">
+                      迁移日志只增 · seq = 迁移后 version_no · (business_key, seq) 唯一 · event_id
+                      幂等闸
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div data-dpanel="reply" hidden>
+              <div class="rt-comments">
+                <div class="rt-comment">
+                  <span class="rt-avatar">陈</span>
+                  <div class="rt-bubble">
+                    <div style="font-size: 12px"><strong>陈晨</strong> · 10:02</div>
+                    已联系班内备班，预计 30 分钟内接单。
+                  </div>
+                </div>
+                <div class="rt-comment">
+                  <span class="rt-avatar">王</span>
+                  <div class="rt-bubble">
+                    <div style="font-size: 12px"><strong>王海</strong> · 10:05</div>
+                    现场已拉警戒线，注意脚下电缆沟。
+                  </div>
+                </div>
+              </div>
+              <div style="display: flex; gap: 8px; margin-top: 10px">
+                <input
+                  class="rt-input"
+                  placeholder="回复内容（REPLY · 不改状态）"
+                  aria-label="回复内容"
+                />
+                <button type="button" class="rt-btn rt-btn--primary">
+                  <i data-lucide="send"></i>回复
+                </button>
+              </div>
+              <div class="rt-note" style="margin-top: 8px">
+                回复正文 / 附件走审计域 DOCUMENT_OP 评论明细（field_path=comment）· 执行器只追加
+                wo.replied 事件与时间线。
+              </div>
+            </div>
+          </div>
+
+          <div class="rt-actions">
+            <button type="button" class="rt-btn rt-btn--primary">
+              <i data-lucide="check"></i>接单（ACCEPT）
+            </button>
+            <button type="button" class="rt-btn"><i data-lucide="corner-up-right"></i>转派</button>
+            <button type="button" class="rt-btn"><i data-lucide="rotate-ccw"></i>退回池</button>
+            <button type="button" class="rt-btn"><i data-lucide="check-check"></i>关闭</button>
+            <button type="button" class="rt-btn rt-btn--danger"><i data-lucide="x"></i>取消</button>
+            <span class="rt-chip rt-hint rt-mono"
+              >POST /form-data/{businessKey}/actions · Idempotency-Key</span
+            >
+            <span class="rt-chip">非法迁移 40901 · CAS 40902 · 越权/非池成员 40302</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ③ 主管 · 负载看板（P1 · L1 + L3 1:1 内嵌） -->
+      <div
+        class="rt-panel"
+        data-panel="supervisor"
+        data-crumb="执行 / 工单负载看板"
+        data-proto="P1 列表 · L1 + L3 内嵌"
+        hidden
+      >
+        <div class="rt-filter">
+          <span class="rt-chip"
+            ><i data-lucide="building-2"></i>scope=DEPT · 配电运检中心（子树）</span
+          >
+          <span class="rt-chip">groupBy = HANDLER</span>
+          <span class="rt-chip">实时读主表 · 不落日聚合</span>
+          <span class="rt-chip">超时判定复用 SLA conclusion（ON_TIME / OVERDUE）</span>
+        </div>
+
+        <div class="rt-block">
+          <h3><i data-lucide="gauge"></i>负载概览 · GET /form-data/load-summary</h3>
+          <div class="rt-block__sub">
+            openCount 在办 · overdueCount 超时 · avgAgeMinutes 平均滞留 · oldestAt 最老单
+          </div>
+          <table class="rt-load">
+            <thead>
+              <tr>
+                <th>处理人</th>
+                <th>在办</th>
+                <th>超时</th>
+                <th>平均滞留</th>
+                <th>最老单</th>
+                <th>负载</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>李敏</td>
+                <td>6</td>
+                <td style="color: var(--rt-red)">1</td>
+                <td>182m</td>
+                <td>2d 4h</td>
+                <td>
+                  <div class="rt-loadbar rt-bar">
+                    <i style="width: 86%; background: var(--rt-amber)"></i>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>赵倩</td>
+                <td>3</td>
+                <td style="color: var(--rt-red)">1</td>
+                <td>240m</td>
+                <td>3d 1h</td>
+                <td>
+                  <div class="rt-loadbar rt-bar">
+                    <i style="width: 52%; background: var(--rt-amber)"></i>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>陈国强</td>
+                <td>4</td>
+                <td>0</td>
+                <td>95m</td>
+                <td>1d 2h</td>
+                <td>
+                  <div class="rt-loadbar rt-bar">
+                    <i style="width: 64%; background: var(--rt-primary)"></i>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>周斌</td>
+                <td>2</td>
+                <td>0</td>
+                <td>51m</td>
+                <td>8h</td>
+                <td>
+                  <div class="rt-loadbar rt-bar">
+                    <i style="width: 30%; background: var(--rt-primary)"></i>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px">
+            <span class="rt-chip rt-chip--violet"
+              ><i data-lucide="inbox"></i>池「配电运检一班」待接单 3 · 超时 1 · 平均等待 42m</span
+            >
+            <span class="rt-chip rt-chip--violet"
+              ><i data-lucide="inbox"></i>池「配电运检二班」待接单 1 · 超时 0</span
+            >
+          </div>
+        </div>
+
+        <div class="rt-duo">
+          <div class="rt-block">
+            <h3><i data-lucide="inbox"></i>待分派队列 · PENDING_DISPATCH</h3>
+            <div class="rt-queue-item">
+              <span class="rt-chip rt-mono">GJ01-20261108-009912</span>
+              <strong style="font-size: 12.5px">配电监测平台越限告警</strong>
+              <span class="rt-chip rt-chip--violet"
+                ><i data-lucide="radio"></i>IOT_ALARM · sys:iot-alarm</span
+              >
+              <span class="rt-chip">source_system 配电监测平台</span>
+            </div>
+            <div class="rt-queue-item">
+              <span class="rt-chip rt-mono">XJ01-20261108-000134</span>
+              <strong style="font-size: 12.5px">站内照明回路失电</strong>
+              <span class="rt-chip rt-chip--amber">无候选 → 落兜底池 · degraded</span>
+              <span class="rt-chip">分派异常不阻塞建单 · 决策行留痕</span>
+            </div>
+            <div class="rt-note" style="margin-top: 6px">
+              机器建单：started_by = sys:*（不进人员主数据，绩效/部门聚合天然排除）·
+              渠道轴与操作者轴正交。
+            </div>
+          </div>
+          <div class="rt-block">
+            <h3><i data-lucide="alert-triangle"></i>超时与升级</h3>
+            <div class="rt-alert" style="margin-bottom: 8px">
+              <i data-lucide="alert-triangle"></i>
+              <div>
+                <strong>sla.deadline.overdue</strong>（幂等 event_id）· XJ01-…-000127 已超时 22m →
+                升级链已触发：通知班长 · <em>工单状态不变，仍为待接单</em>。
+              </div>
+            </div>
+            <div class="rt-note">
+              执行器只消费超时事件（记 wo.sla.overdue + 调升级链 / 通知）；策略计算、两扫描器、催办
+              / conclusion 判定全归 SLA 域。
+            </div>
+            <div class="rt-note" style="margin-top: 6px">
+              异常追溯 = 迁移日志 + 审计时间线 +
+              分派决策行三源联查：可还原「谁在何时把单从谁转给谁、为什么」。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="rt-status">
+        <span
+          ><i data-lucide="workflow"></i> kortex-runtime → runtime.formdata（R11
+          状态机执行器）</span
+        >
+        <span><i data-lucide="database"></i>快照二元锁定 equipment-inspection@v4</span>
+        <span><i data-lucide="zap"></i>写接管双载体（SPI / QuickJS）</span>
+        <span><i data-lucide="timer"></i>SLA 时钟：arm / disarm + 消费</span>
+        <span><i data-lucide="file-text"></i>契约 runtime.yaml（10 path）</span>
+        <span>actions / transitions / load-summary / extensions×3</span>
+        <span>列表 scope = MINE | POOL | DEPT</span>
+        <span>身份头 X-Actor-Id（auth 落码前最小载体）</span>
+        <span class="rt-sep"></span>
+        <span>六态封闭集 · 单写者 CAS · 迁移日志只增</span>
+        <span>工单不建流程实例（R11-4）</span>
+      </footer>
+
+      <div class="rt-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="rt-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-runtime");
+          /* 视角页签（页面变体切换 + 面包屑/原型注记联动） */
+          var vtabs = Array.prototype.slice.call(root.querySelectorAll(".rt-viewtab"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("rt-crumbpath");
+          var protoEl = document.getElementById("rt-protochip");
+          vtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              vtabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              panels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-role");
+              });
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
+              if (cur && crumbEl) {
+                var segs = cur.getAttribute("data-crumb").split(" / ");
+                crumbEl.innerHTML = "";
+                crumbEl.append(segs[0] + " / ");
+                var b = document.createElement("b");
+                b.textContent = segs[1];
+                crumbEl.append(b);
+              }
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+            });
+          });
+          /* 全局导航分区下拉（§3 三分区；点击分区开合、点外部关闭） */
+          var drop = document.getElementById("rt-navdrop");
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".rt-nav__part"));
+          var groups = drop ? drop.querySelectorAll("[data-navgroup]") : [];
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var willOpen = drop.hidden || p.getAttribute("aria-expanded") !== "true";
+              drop.hidden = !willOpen;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", willOpen && x === p ? "true" : "false");
+              });
+              if (willOpen) {
+                Array.prototype.forEach.call(groups, function (g) {
+                  g.hidden = g.getAttribute("data-navgroup") !== p.getAttribute("data-part");
+                });
+              }
+            });
+          });
+          document.addEventListener("click", function () {
+            if (drop) drop.hidden = true;
+            parts.forEach(function (x) {
+              x.setAttribute("aria-expanded", "false");
+            });
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && drop && !drop.hidden) {
+              drop.hidden = true;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", "false");
+              });
+            }
+          });
+          /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
+          var themeBtn = document.getElementById("rt-theme");
+          var themeOrder = ["auto", "light", "dark"];
+          var themeLabel = { auto: "自动", light: "浅色", dark: "深色" };
+          if (themeBtn)
+            themeBtn.addEventListener("click", function () {
+              var cur = document.documentElement.dataset.theme || "auto";
+              var next = themeOrder[(themeOrder.indexOf(cur) + 1) % themeOrder.length];
+              if (next === "auto") delete document.documentElement.dataset.theme;
+              else document.documentElement.dataset.theme = next;
+              var label = document.getElementById("rt-themelabel");
+              if (label) label.textContent = "主题：" + themeLabel[next];
+            });
+          /* 工单列表侧栏折叠（L2 侧栏必可折叠 §5-4） */
+          var handlerPanel = root.querySelector('[data-panel="handler"]');
+          var collapseBtn = root.querySelector(".rt-railcollapse");
+          var expandBtn = root.querySelector(".rt-railexpand");
+          if (collapseBtn)
+            collapseBtn.addEventListener("click", function () {
+              handlerPanel.classList.add("is-collapsed");
+              handlerPanel.classList.remove("is-expanded");
+            });
+          if (expandBtn)
+            expandBtn.addEventListener("click", function () {
+              handlerPanel.classList.remove("is-collapsed");
+              handlerPanel.classList.add("is-expanded");
+            });
+          /* 详情内页签（既有） */
+          var dtabs = Array.prototype.slice.call(root.querySelectorAll(".rt-tab[data-dtab]"));
+          var dpanels = Array.prototype.slice.call(root.querySelectorAll("[data-dpanel]"));
+          dtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              dtabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              dpanels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-dpanel") !== t.getAttribute("data-dtab");
+              });
+            });
+          });
+          /* 提交回执演示（既有） */
+          var submit = document.getElementById("rt-submit");
+          var reset = document.getElementById("rt-reset");
+          var receipt = document.getElementById("rt-receipt");
+          if (submit)
+            submit.addEventListener("click", function () {
+              receipt.hidden = false;
+              if (receipt.scrollIntoView)
+                receipt.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            });
+          if (reset)
+            reset.addEventListener("click", function () {
+              receipt.hidden = true;
+            });
+        })();
+      </script>
+    </div>
+
+    <script>
+      (function () {
+        function go() {
+          if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+        else go();
+        window.addEventListener("load", go);
+      })();
+    </script>
+  </body>
+</html>

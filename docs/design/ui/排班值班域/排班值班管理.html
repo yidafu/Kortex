@@ -1,0 +1,1857 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · 排班值班管理（排班值班域）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-roster" class="rs-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务） */
+        #k2-roster {
+          color-scheme: light dark;
+          --rs-bg: light-dark(#f2f4f8, #13161c);
+          --rs-surface: light-dark(#ffffff, #1d222b);
+          --rs-surface2: light-dark(#f7f8fb, #242a36);
+          --rs-border: light-dark(#e2e6ee, #2e3644);
+          --rs-border2: light-dark(#c9d1e0, #3c4557);
+          --rs-text: light-dark(#1d2434, #e8ecf4);
+          --rs-muted: light-dark(#5f6b80, #98a3b8);
+          --rs-primary: light-dark(#2e6be6, #5f8dff);
+          --rs-primary-fg: #ffffff;
+          --rs-primary-soft: light-dark(#e9f0fe, #223252);
+          --rs-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --rs-green: light-dark(#178a4c, #3ecf8e);
+          --rs-green-soft: light-dark(#e4f6ec, #16342a);
+          --rs-red: light-dark(#c73c3c, #ef6f66);
+          --rs-red-soft: light-dark(#fdecec, #3c2224);
+          --rs-amber: light-dark(#a96a08, #e0a84f);
+          --rs-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --rs-violet: light-dark(#6b4fd8, #a795f0);
+          --rs-violet-soft: light-dark(#efecfd, #2b2745);
+          --rs-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --rs-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --rs-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --rs-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHei", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--rs-text);
+          background: var(--rs-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-roster {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-roster {
+          color-scheme: dark;
+        }
+        #k2-roster * {
+          box-sizing: border-box;
+        }
+        #k2-roster [hidden] {
+          display: none !important;
+        }
+        #k2-roster .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-roster .rs-muted {
+          color: var(--rs-muted);
+        }
+        #k2-roster button:focus-visible,
+        #k2-roster input:focus-visible,
+        #k2-roster summary:focus-visible {
+          outline: 2px solid var(--rs-primary);
+          outline-offset: 2px;
+        }
+        #k2-roster .rs-app {
+          position: relative;
+          border: 1px solid var(--rs-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--rs-bg);
+          box-shadow: var(--rs-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3） */
+        #k2-roster .rs-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--rs-surface);
+          border-bottom: 1px solid var(--rs-border);
+        }
+        #k2-roster .rs-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-roster .rs-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-roster .rs-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--rs-primary);
+          color: var(--rs-primary-fg);
+        }
+        #k2-roster .rs-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-roster .rs-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-roster .rs-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--rs-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-roster .rs-nav__part + .rs-nav__part {
+          border-left: 1px solid var(--rs-border);
+        }
+        #k2-roster .rs-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-roster .rs-nav__part:hover {
+          color: var(--rs-text);
+          background: var(--rs-surface2);
+        }
+        #k2-roster .rs-nav__part.is-current {
+          color: var(--rs-primary);
+          font-weight: 500;
+        }
+        #k2-roster .rs-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--rs-primary);
+        }
+        #k2-roster .rs-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 224px;
+          background: var(--rs-surface);
+          border: 1px solid var(--rs-border);
+          border-radius: 12px;
+          box-shadow: var(--rs-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-roster .rs-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--rs-muted);
+        }
+        #k2-roster .rs-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--rs-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-roster .rs-navdrop button:hover {
+          background: var(--rs-surface2);
+        }
+        #k2-roster .rs-navdrop button[disabled] {
+          color: var(--rs-muted);
+          cursor: default;
+        }
+        #k2-roster .rs-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-roster .rs-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--rs-muted);
+        }
+        #k2-roster .rs-flex {
+          flex: 1;
+        }
+        #k2-roster .rs-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--rs-muted);
+          cursor: pointer;
+        }
+        #k2-roster .rs-bell:hover {
+          background: var(--rs-surface2);
+          color: var(--rs-text);
+        }
+        #k2-roster .rs-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-roster .rs-bell .rs-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--rs-red);
+        }
+        #k2-roster .rs-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-roster .rs-user .rs-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--rs-primary-soft);
+          color: var(--rs-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-roster .rs-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-roster .rs-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--rs-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 面包屑 / §9 稿面设施） */
+        #k2-roster .rs-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-roster .rs-crumbpath {
+          font-size: 12px;
+          color: var(--rs-muted);
+        }
+        #k2-roster .rs-crumbpath b {
+          color: var(--rs-text);
+          font-weight: 500;
+        }
+        #k2-roster .rs-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--rs-muted);
+          background: var(--rs-surface2);
+          border: 1px solid var(--rs-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-roster .rs-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--rs-border);
+          border-radius: 6px;
+          background: var(--rs-surface);
+          color: var(--rs-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-roster .rs-theme:hover {
+          background: var(--rs-surface2);
+          color: var(--rs-text);
+        }
+        #k2-roster .rs-theme .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 页面变体页签（稿面 tab 面板体系，§9） */
+        #k2-roster .rs-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--rs-surface);
+          border-bottom: 1px solid var(--rs-border);
+        }
+        #k2-roster .rs-viewtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px 6px;
+          border: none;
+          background: transparent;
+          color: var(--rs-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        #k2-roster .rs-viewtab .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-roster .rs-viewtab:hover {
+          color: var(--rs-text);
+        }
+        #k2-roster .rs-viewtab.is-active {
+          color: var(--rs-primary);
+          border-bottom-color: var(--rs-primary);
+          font-weight: 500;
+        }
+
+        /* 共享组件基线（§7） */
+        #k2-roster .rs-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          min-height: 32px;
+          padding: 5px 14px;
+          border-radius: 6px;
+          border: 1px solid var(--rs-border2);
+          background: var(--rs-surface);
+          color: var(--rs-text);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-roster .rs-btn:hover {
+          background: var(--rs-surface2);
+        }
+        #k2-roster .rs-btn--sm {
+          min-height: 28px;
+          padding: 3px 10px;
+          font-size: 12px;
+        }
+        #k2-roster .rs-btn--primary {
+          background: var(--rs-primary);
+          border-color: var(--rs-primary);
+          color: var(--rs-primary-fg);
+        }
+        #k2-roster .rs-btn--primary:hover {
+          background: var(--rs-primary-deep);
+          border-color: var(--rs-primary-deep);
+        }
+        #k2-roster .rs-btn--danger {
+          background: var(--rs-red);
+          border-color: var(--rs-red);
+          color: var(--rs-primary-fg);
+        }
+        #k2-roster .rs-btn--danger:hover {
+          filter: brightness(0.92);
+        }
+        #k2-roster .rs-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 12px;
+          border: 1px solid var(--rs-border);
+          background: var(--rs-surface2);
+          color: var(--rs-muted);
+          white-space: nowrap;
+        }
+        #k2-roster .rs-chip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-roster .rs-chip--green {
+          background: var(--rs-green-soft);
+          border-color: color-mix(in srgb, var(--rs-green) 30%, transparent);
+          color: var(--rs-green);
+        }
+        #k2-roster .rs-chip--red {
+          background: var(--rs-red-soft);
+          border-color: color-mix(in srgb, var(--rs-red) 30%, transparent);
+          color: var(--rs-red);
+        }
+        #k2-roster .rs-chip--amber {
+          background: var(--rs-amber-soft);
+          border-color: color-mix(in srgb, var(--rs-amber) 30%, transparent);
+          color: var(--rs-amber);
+        }
+        #k2-roster .rs-chip--violet {
+          background: var(--rs-violet-soft);
+          border-color: color-mix(in srgb, var(--rs-violet) 30%, transparent);
+          color: var(--rs-violet);
+        }
+        #k2-roster .rs-chip--blue {
+          background: var(--rs-primary-soft);
+          border-color: color-mix(in srgb, var(--rs-primary) 30%, transparent);
+          color: var(--rs-primary);
+        }
+        /* mono 键名胶囊族（§7：mono 12px · 1px 6px · 圆角 4 · 派生描边，键名/业务号 muted） */
+        #k2-roster .rs-chip.rs-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          padding: 1px 6px;
+          border-radius: 4px;
+          background: transparent;
+          border-color: color-mix(in srgb, var(--rs-muted) 30%, transparent);
+          color: var(--rs-muted);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-roster .rs-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-roster .rs-panel {
+          padding: 16px 24px 8px;
+        }
+        #k2-roster .rs-panel[data-panel="assets"],
+        #k2-roster .rs-panel[data-panel="publish"],
+        #k2-roster .rs-panel[data-panel="duty"],
+        #k2-roster .rs-panel[data-panel="self"] {
+          display: grid;
+          gap: 12px;
+        }
+        #k2-roster .rs-block {
+          background: var(--rs-surface);
+          border: 1px solid var(--rs-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--rs-shadow-card);
+        }
+        #k2-roster .rs-block h3,
+        #k2-roster .rs-detail-card h3 {
+          margin: 0 0 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--rs-border);
+          font-size: 14px;
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+        }
+        #k2-roster .rs-block h3 .lucide,
+        #k2-roster .rs-detail-card h3 .lucide {
+          color: var(--rs-primary);
+        }
+        #k2-roster .rs-block__sub {
+          font-size: 12px;
+          color: var(--rs-muted);
+          margin: -4px 0 10px;
+        }
+        #k2-roster .rs-note {
+          font-size: 12px;
+          color: var(--rs-muted);
+          background: var(--rs-surface2);
+          border-radius: 6px;
+          padding: 6px 8px;
+        }
+        #k2-roster .rs-kv {
+          display: flex;
+          gap: 8px;
+          align-items: baseline;
+          padding: 4px 0;
+          border-bottom: 1px dashed var(--rs-border);
+          font-size: 12.5px;
+          flex-wrap: wrap;
+        }
+        #k2-roster .rs-kv:last-child {
+          border-bottom: none;
+        }
+        #k2-roster .rs-kv .rs-muted {
+          min-width: 84px;
+          font-size: 12px;
+          flex: none;
+        }
+        #k2-roster .rs-kv b {
+          font-weight: 500;
+        }
+        #k2-roster .rs-duo {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-roster .rs-trio {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 12px;
+          align-items: start;
+        }
+        #k2-roster .rs-actions {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+          align-items: center;
+          background: var(--rs-surface);
+          border: 1px solid var(--rs-border);
+          border-radius: 10px;
+          padding: 10px 12px;
+          box-shadow: var(--rs-shadow-card);
+        }
+
+        /* 流程段条（§6：进行 primary · 完成 success · 取消 muted） */
+        #k2-roster .rs-flow {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          flex-wrap: wrap;
+        }
+        #k2-roster .rs-state {
+          display: grid;
+          gap: 0;
+          padding: 4px 10px;
+          border-radius: 6px;
+          border: 1px solid var(--rs-border);
+          background: var(--rs-surface2);
+          text-align: center;
+        }
+        #k2-roster .rs-state em {
+          font-style: normal;
+          font-size: 12.5px;
+        }
+        #k2-roster .rs-state span {
+          font-size: 12px;
+          color: var(--rs-muted);
+          letter-spacing: 0.02em;
+        }
+        #k2-roster .rs-state.is-current {
+          background: var(--rs-primary);
+          border-color: var(--rs-primary);
+          color: var(--rs-primary-fg);
+          box-shadow: 0 0 0 3px var(--rs-primary-soft);
+        }
+        #k2-roster .rs-state.is-current span {
+          color: color-mix(in srgb, var(--rs-primary-fg) 75%, transparent);
+        }
+        #k2-roster .rs-state.is-done {
+          border-color: var(--rs-green);
+          color: var(--rs-green);
+        }
+        #k2-roster .rs-state--cancel {
+          border-style: dashed;
+          color: var(--rs-muted);
+        }
+        #k2-roster .rs-flow .rs-harrow {
+          color: var(--rs-muted);
+          display: inline-flex;
+        }
+        #k2-roster .rs-flow .rs-branch {
+          font-size: 12px;
+          color: var(--rs-muted);
+        }
+
+        /* ② 网格编排（P2 · L2b 右栏 300 可折叠 §5-4；月历 7 列 = L4 日历族登记特例） */
+        #k2-roster .rs-railexpand {
+          display: none;
+        }
+        #k2-roster .rs-split {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 300px;
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-roster .rs-split.is-collapsed {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        #k2-roster .rs-split.is-collapsed .rs-side {
+          display: none;
+        }
+        #k2-roster .rs-split.is-collapsed .rs-railexpand {
+          display: inline-flex;
+        }
+        #k2-roster .rs-calwrap {
+          background: var(--rs-surface);
+          border: 1px solid var(--rs-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--rs-shadow-card);
+        }
+        #k2-roster .rs-calhead {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          flex-wrap: wrap;
+          margin-bottom: 10px;
+        }
+        #k2-roster .rs-calhead strong {
+          font-size: 14px;
+          font-weight: 600;
+        }
+        #k2-roster .rs-cal {
+          display: grid;
+          grid-template-columns: repeat(7, minmax(0, 1fr));
+          gap: 4px;
+        }
+        #k2-roster .rs-dow {
+          text-align: center;
+          font-size: 12px;
+          color: var(--rs-muted);
+          padding: 2px 0;
+        }
+        #k2-roster .rs-cell {
+          min-height: 68px;
+          border: 1px solid var(--rs-border);
+          border-radius: 6px;
+          padding: 4px 5px;
+          background: var(--rs-surface2);
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+        }
+        #k2-roster .rs-cell.is-empty {
+          border-style: dashed;
+          opacity: 0.4;
+        }
+        #k2-roster .rs-cell.is-today {
+          border-color: var(--rs-primary);
+          box-shadow: 0 0 0 2px var(--rs-primary-soft);
+        }
+        #k2-roster .rs-day {
+          font-size: 12px;
+          color: var(--rs-muted);
+          font-variant-numeric: tabular-nums;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+        }
+        #k2-roster .rs-day .rs-hol {
+          color: var(--rs-red);
+        }
+        #k2-roster .rs-entry {
+          font-size: 12px;
+          border-radius: 6px;
+          padding: 1px 5px;
+          border: 1px solid transparent;
+          cursor: pointer;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          font-family: inherit;
+          text-align: left;
+          display: block;
+          width: 100%;
+        }
+        #k2-roster .rs-entry--day {
+          background: var(--rs-primary-soft);
+          color: var(--rs-primary);
+        }
+        #k2-roster .rs-entry--night {
+          background: var(--rs-violet-soft);
+          color: var(--rs-violet);
+        }
+        #k2-roster .rs-entry--backup {
+          background: var(--rs-amber-soft);
+          color: var(--rs-amber);
+        }
+        #k2-roster .rs-entry--open {
+          background: transparent;
+          color: var(--rs-red);
+          border-style: dashed;
+          border-color: currentColor;
+        }
+        #k2-roster .rs-entry.is-active {
+          outline: 2px solid var(--rs-primary);
+          outline-offset: 1px;
+        }
+        #k2-roster .rs-entry.is-locked::after {
+          content: " 🔒";
+        }
+
+        /* 侧栏（L2b 右栏） */
+        #k2-roster .rs-side {
+          display: grid;
+          gap: 12px;
+        }
+        #k2-roster .rs-sidehead {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-roster .rs-sidehead .rs-chip {
+          flex: 1;
+        }
+        #k2-roster .rs-railcollapse {
+          flex: none;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 22px;
+          height: 22px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--rs-muted);
+          cursor: pointer;
+        }
+        #k2-roster .rs-railcollapse:hover {
+          background: var(--rs-surface2);
+          color: var(--rs-text);
+        }
+        #k2-roster .rs-railcollapse .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-roster .rs-detail-card {
+          background: var(--rs-surface);
+          border: 1px solid var(--rs-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--rs-shadow-card);
+        }
+
+        /* 表格 */
+        #k2-roster .rs-load {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-roster .rs-load th {
+          text-align: left;
+          font-weight: 400;
+          color: var(--rs-muted);
+          font-size: 12px;
+          padding: 6px 8px;
+          background: var(--rs-surface2);
+          border-top: 1px solid var(--rs-border);
+          border-bottom: 1px solid var(--rs-border);
+        }
+        #k2-roster .rs-load td {
+          padding: 8px;
+          border-bottom: 1px solid var(--rs-border);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-roster .rs-load tbody tr:hover td {
+          background: var(--rs-surface2);
+        }
+        #k2-roster .rs-load tr:last-child td {
+          border-bottom: none;
+        }
+
+        /* 底部状态栏（稿面注记 · 11px 豁免档 §9） */
+        #k2-roster .rs-status {
+          display: flex;
+          gap: 14px;
+          align-items: center;
+          flex-wrap: wrap;
+          padding: 8px 24px;
+          background: var(--rs-surface);
+          border-top: 1px solid var(--rs-border);
+          font-size: 11px;
+          color: var(--rs-muted);
+          margin-top: 10px;
+        }
+        #k2-roster .rs-status .rs-sep {
+          flex: 1;
+        }
+        #k2-roster .rs-status .lucide {
+          width: 11px;
+          height: 11px;
+          vertical-align: -1px;
+        }
+
+        /* 响应式两档（§10） */
+        #k2-roster .rs-deskonly {
+          display: none;
+        }
+        @media (max-width: 1279px) {
+          #k2-roster .rs-split:not(.is-expanded) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          #k2-roster .rs-split:not(.is-expanded) .rs-side {
+            display: none;
+          }
+          #k2-roster .rs-split:not(.is-expanded) .rs-railexpand {
+            display: inline-flex;
+          }
+        }
+        @media (max-width: 1023px) {
+          #k2-roster .rs-deskonly {
+            display: flex;
+            position: absolute;
+            inset: 0;
+            z-index: 99;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--rs-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-roster .rs-deskonly .lucide {
+            width: 20px;
+            height: 20px;
+            color: var(--rs-muted);
+          }
+          #k2-roster .rs-duo,
+          #k2-roster .rs-trio {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+      </style>
+
+      <header class="rs-top">
+        <div class="rs-brand">
+          <span class="rs-logo"><i data-lucide="workflow"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="rs-nav" aria-label="全局导航">
+          <button type="button" class="rs-nav__part" data-part="exec" aria-expanded="false">
+            <i data-lucide="play"></i>执行
+          </button>
+          <button type="button" class="rs-nav__part" data-part="design" aria-expanded="false">
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button
+            type="button"
+            class="rs-nav__part is-current"
+            data-part="admin"
+            aria-expanded="false"
+          >
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="rs-navdrop" id="rs-navdrop" hidden>
+            <div data-navgroup="exec">
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design" hidden>
+              <h4>设计</h4>
+              <button type="button"><i data-lucide="layout-template"></i>表单设计器（C6）</button>
+              <button type="button" disabled>
+                <i data-lucide="git-fork"></i>流程设计器 · 二期
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled><i data-lucide="database"></i>字典与工单类型</button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员</button>
+            </div>
+          </div>
+        </nav>
+        <span class="rs-flex"></span>
+        <button type="button" class="rs-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="rs-dot"></span>
+        </button>
+        <div class="rs-user">
+          <span class="rs-ava">王</span>
+          <div>
+            <strong>王海</strong>
+            <span>配电运检中心</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="rs-crumbar">
+        <span class="rs-crumbpath" id="rs-crumbpath">管理 / <b>排班值班 · 定义资产</b></span>
+        <span class="rs-proto" id="rs-protochip">P1 列表 · L1 + L3</span>
+        <span class="rs-flex"></span>
+        <button type="button" class="rs-theme" id="rs-theme">
+          <i data-lucide="sun-moon"></i><span id="rs-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <nav class="rs-tabsbar" role="tablist" aria-label="排班值班管理页面">
+        <button
+          type="button"
+          class="rs-viewtab is-active"
+          data-role="assets"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="layers"></i>定义资产
+        </button>
+        <button type="button" class="rs-viewtab" data-role="grid" role="tab" aria-selected="false">
+          <i data-lucide="calendar"></i>网格编排
+        </button>
+        <button
+          type="button"
+          class="rs-viewtab"
+          data-role="publish"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="check-check"></i>发布与调班
+        </button>
+        <button type="button" class="rs-viewtab" data-role="duty" role="tab" aria-selected="false">
+          <i data-lucide="moon"></i>值班运行
+        </button>
+        <button type="button" class="rs-viewtab" data-role="self" role="tab" aria-selected="false">
+          <i data-lucide="user"></i>自助与供给
+        </button>
+      </nav>
+
+      <!-- ① 定义资产（P1 · L1 + L3） -->
+      <div
+        class="rs-panel"
+        data-panel="assets"
+        data-crumb="管理 / 排班值班 · 定义资产"
+        data-proto="P1 列表 · L1 + L3"
+      >
+        <div class="rs-duo">
+          <div class="rs-block">
+            <h3><i data-lucide="clock"></i>班次（/shift-templates）</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">shift_key</span
+              ><b>白班 08:00–20:00 / 夜班 20:00–08:00 / 休息班（restFlag 与时段互斥）</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">编辑边界</span
+              ><b>shift_key 不可改；编辑不回刷已生成条目；被 pattern 引用删除拒（409）</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">时区</span
+              ><b>班表级固定（缺省 Asia/Shanghai，不取部署机时区）；跨零点夜班归属开始日</b>
+            </div>
+          </div>
+          <div class="rs-block">
+            <h3><i data-lucide="key-round"></i>角色槽位（/role-slots）</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">内置 10 行</span
+              ><b>不可停用（40909 ROLE_SLOT_BUILTIN_IMMUTABLE）；自定义可增</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">值班视图</span
+              ><b>取 LEADER / PRIMARY / BACKUP 三类——值班序定序权重即此序</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">引用保护</span
+              ><b>仍被班次实例引用停用拒（40919，引用明细随响应）；TTL ≤1min 缓存</b>
+            </div>
+          </div>
+          <div class="rs-block">
+            <h3><i data-lucide="target"></i>需求（/roster-demands）</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">四元组</span
+              ><b>班表 × 班次 × 槽位 × 日期类型 / 星期掩码 → min / target / max</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">预置模板</span
+              ><b
+                >DT-24H-DUTY 一键应用（复制为班表级 CUSTOM + applied_from_demand_key
+                回指）；撤销仅删未被条目引用行</b
+              >
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">判据地位</span
+              ><b>需求是合格性唯一判据——发布管线②需求覆盖段逐日核对</b>
+            </div>
+          </div>
+          <div class="rs-block">
+            <h3><i data-lucide="scale"></i>规则三层（/roster-rules）</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">封闭类型集</span
+              ><b
+                >HARD 7 / LEGAL 8 / SOFT 4 + config 参数——参数化配置，不走 QuickJS
+                业务规则表达式通道（D32⑤）；预置工时规则模板 RT-CN-STD 一键应用</b
+              >
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">BUILTIN 行</span
+              ><b>仅 config 参数与启停可改；每次保存 version_no 递增</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">违规分级</span
+              ><b>BLOCK（发布拒）/ WARN（可豁免）/ INFO（仅提示）——管线产出 problem 列表</b>
+            </div>
+          </div>
+          <div class="rs-block">
+            <h3><i data-lucide="calendar-check"></i>节假日（/holiday-calendars）</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">年度导入</span
+              ><b>批量导入覆盖语义；条目日期须与 year 一致；空年跳过不清库</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">手动同步</span
+              ><b>公开接口同步（缺省当前年 + 次年）；月度自动同步默认停用（§7-4 提案）</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">消费</span
+              ><b>dateType 判定：日历 HOLIDAY / ADJUSTED_WORKDAY 命中即返 → 未命中按星期</b>
+            </div>
+          </div>
+          <div class="rs-block">
+            <h3><i data-lucide="refresh-cw"></i>轮转模板（/rotation-templates）</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">内置 5 条</span
+              ><b
+                >四班两运转等；pattern / 锚点日（缺省 2026-01-05）/ 倒班方向 / 适用日期类型 /
+                班组参与序 / 错相策略</b
+              >
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">覆盖策略</span
+              ><b
+                >FILL_GAP 跳过重叠 / OVERWRITE 仅覆盖 locked=false ∧ start_at &gt;
+                now——锁定或已开始条目进跳过清单（结果字段随响应，非错误码）</b
+              >
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">三步走</span
+              ><b
+                >dry-run preview（applyId 恒 null，同管线同结果）→ apply 单事务（participant 快照 +
+                apply_id 回指）→ rollback（40912 重复撤销拒）</b
+              >
+            </div>
+            <div class="rs-note" style="margin-top: 8px">
+              锚点相位公式 = ((天偏移 from anchor + 错相偏移) × 方向符号) mod
+              pattern.size——同模板同参与序跨窗口续排同日同相位；REQUIRED 缺人留 OPEN。
+            </div>
+          </div>
+        </div>
+        <div class="rs-duo">
+          <div class="rs-block">
+            <h3><i data-lucide="calendar-range"></i>班表（/rosters · 排班的常设容器）</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">roster_key</span
+              ><b
+                >不可改；班表级固定时区 + 提前下发 + 冻结窗 freeze_days + 确认策略（require_confirm
+                → 发布后条目置 confirm_status=PENDING）</b
+              >
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">启停</span
+              ><b
+                >停用后排班 / 值班视图不返回其数据（值班序查询 = null
+                走兜底「值班表无安排」）；enable 可逆</b
+              >
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">消费开关</span
+              ><b>班组整组排班开关（crew_group_roster_enabled，人员组织域）为班组条目前置</b>
+            </div>
+          </div>
+          <div class="rs-block">
+            <h3><i data-lucide="layers"></i>周期与发布状态机（S1–S5）</h3>
+            <div class="rs-flow" style="margin: 6px 0 8px">
+              <span class="rs-state is-current"
+                ><em>DRAFT</em><span>缺省 · 窗口 ⊆ 班表生效期</span></span
+              >
+              <span class="rs-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="rs-state is-done"
+                ><em>PUBLISHED</em><span>快照冻结 · version+1</span></span
+              >
+              <span class="rs-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="rs-state"
+                ><em>DRAFT（取消发布）</em><span>version 不变，重发布再 +1</span></span
+              >
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">S1 建周期</span
+              ><b
+                >POST /rosters/{id}/periods（独立事务）；S3 校验评分零写；S4 发布单事务；S5 消费可见
+                = roster-period:&lt;date&gt; 缓存失效</b
+              >
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">失败路径</span
+              ><b>事件丢失容忍——可见性权威 = 表状态，事件仅为失效触发</b>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ② 网格编排（P2 · L2b 右栏 300 可折叠；月历 7 列特例） -->
+      <div
+        class="rs-panel"
+        data-panel="grid"
+        data-crumb="管理 / 排班值班 · 网格编排"
+        data-proto="P2 详情 · L2b 右栏 300"
+        hidden
+      >
+        <div class="rs-split" data-split>
+          <div class="rs-calwrap">
+            <div class="rs-calhead">
+              <strong>配电运检一班 · 2026-11 周期（DRAFT）</strong>
+              <span class="rs-chip rs-mono">11-01 → 11-30 · 时区 Asia/Shanghai</span>
+              <span class="rs-chip">班表 配电值班表 A</span>
+              <span class="rs-chip rs-chip--amber"
+                >冻结窗 3 天（窗口起始日 − today ≤ freeze_days → 写操作 40904）</span
+              >
+              <span style="flex: 1"></span>
+              <button type="button" class="rs-btn rs-btn--sm rs-railexpand">
+                <i data-lucide="panel-right-open"></i>展开详情栏
+              </button>
+              <span class="rs-chip rs-chip--blue">白班</span>
+              <span class="rs-chip rs-chip--violet">夜班</span>
+              <span class="rs-chip rs-chip--amber">备班</span>
+              <span class="rs-chip rs-chip--red">OPEN 缺位</span>
+            </div>
+            <div class="rs-cal">
+              <div class="rs-dow">日</div>
+              <div class="rs-dow">一</div>
+              <div class="rs-dow">二</div>
+              <div class="rs-dow">三</div>
+              <div class="rs-dow">四</div>
+              <div class="rs-dow">五</div>
+              <div class="rs-dow">六</div>
+              <div class="rs-cell">
+                <span class="rs-day">11-01</span
+                ><button type="button" class="rs-entry rs-entry--day" data-e="a">
+                  王海 · 白班 LEADER</button
+                ><button type="button" class="rs-entry rs-entry--night" data-e="b">
+                  赵倩 · 夜班 PRIMARY
+                </button>
+              </div>
+              <div class="rs-cell">
+                <span class="rs-day">11-02</span
+                ><button type="button" class="rs-entry rs-entry--day" data-e="a">
+                  陈晨 · 白班 PRIMARY</button
+                ><span class="rs-entry rs-entry--backup">备班 孙磊</span>
+              </div>
+              <div class="rs-cell">
+                <span class="rs-day">11-03</span
+                ><button type="button" class="rs-entry rs-entry--night is-locked" data-e="c">
+                  李敏 · 夜班 PRIMARY
+                </button>
+              </div>
+              <div class="rs-cell">
+                <span class="rs-day">11-04</span
+                ><button type="button" class="rs-entry rs-entry--day" data-e="a">
+                  王海 · 白班 LEADER
+                </button>
+              </div>
+              <div class="rs-cell">
+                <span class="rs-day">11-05</span
+                ><button type="button" class="rs-entry rs-entry--day" data-e="a">
+                  陈晨 · 白班 PRIMARY</button
+                ><button type="button" class="rs-entry rs-entry--backup" data-e="d">
+                  备班 周斌
+                </button>
+              </div>
+              <div class="rs-cell">
+                <span class="rs-day">11-06</span
+                ><button type="button" class="rs-entry rs-entry--night" data-e="b">
+                  赵倩 · 夜班 PRIMARY
+                </button>
+              </div>
+              <div class="rs-cell">
+                <span class="rs-day">11-07</span
+                ><span class="rs-entry rs-entry--open" data-e="e">OPEN · 白班 PRIMARY 缺位</span>
+              </div>
+              <div class="rs-cell">
+                <span class="rs-day">11-08</span
+                ><button type="button" class="rs-entry rs-entry--day" data-e="a">
+                  王海 · 白班 LEADER
+                </button>
+              </div>
+              <div class="rs-cell is-today">
+                <span class="rs-day"><b>11-09 今天</b></span
+                ><button type="button" class="rs-entry rs-entry--day is-active" data-e="a">
+                  陈晨 · 白班 PRIMARY</button
+                ><span class="rs-entry rs-entry--backup">备班 孙磊</span>
+              </div>
+              <div class="rs-cell">
+                <span class="rs-day">11-10</span
+                ><button type="button" class="rs-entry rs-entry--night" data-e="b">
+                  李敏 · 夜班 PRIMARY
+                </button>
+              </div>
+              <div class="rs-cell">
+                <span class="rs-day">11-11</span
+                ><button type="button" class="rs-entry rs-entry--day" data-e="a">
+                  王海 · 白班 LEADER
+                </button>
+              </div>
+              <div class="rs-cell">
+                <span class="rs-day">11-12</span
+                ><button type="button" class="rs-entry rs-entry--day" data-e="a">
+                  陈晨 · 白班 PRIMARY
+                </button>
+              </div>
+              <div class="rs-cell">
+                <span class="rs-day">11-13</span
+                ><span class="rs-entry rs-entry--open" data-e="e">OPEN · 夜班 BACKUP</span>
+              </div>
+              <div class="rs-cell">
+                <span class="rs-day">11-14</span
+                ><button type="button" class="rs-entry rs-entry--night" data-e="b">
+                  赵倩 · 夜班 PRIMARY
+                </button>
+              </div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-15</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-16</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-17</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-18</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-19</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-20</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-21</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-22</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-23</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-24</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-25</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-26</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-27</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-28</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-29</span></div>
+              <div class="rs-cell is-empty"><span class="rs-day">11-30</span></div>
+              <div class="rs-cell is-empty"></div>
+            </div>
+            <div class="rs-note" style="margin-top: 10px">
+              网格单行编辑 = 单行 CAS PUT（version 不匹配 40902 后到刷新重试；写路径自动置
+              locked——人工修改即锁定，轮转 OVERWRITE
+              不覆盖）；批量落格按业务键判存、同格并发部分唯一索引兜底恰一生效；草稿期删除 = 物理
+              DELETE，PUBLISHED 一律 40905 走 cancel 状态迁移。
+            </div>
+          </div>
+
+          <aside class="rs-side">
+            <div class="rs-sidehead">
+              <span class="rs-chip">选中条目 · 联动校验</span>
+              <button type="button" class="rs-railcollapse" aria-label="收起详情栏">
+                <i data-lucide="panel-right-close"></i>
+              </button>
+            </div>
+            <div class="rs-detail-card" id="rs-detail-a">
+              <h3><i data-lucide="sun"></i>条目详情 · 白班</h3>
+              <div class="rs-kv">
+                <span class="rs-muted">人员 / 槽位</span
+                ><b>陈晨 · PRIMARY（值班条目必须落个人，排班组 42214）</b>
+              </div>
+              <div class="rs-kv">
+                <span class="rs-muted">时段</span><b>08:00–20:00 · shift_key=day</b>
+              </div>
+              <div class="rs-kv">
+                <span class="rs-muted">状态</span
+                ><b>PLANNED → confirm 后 CONFIRMED；start 后 ON_DUTY</b>
+              </div>
+              <div class="rs-kv">
+                <span class="rs-muted">version</span><b>3（CAS）· locked = false</b>
+              </div>
+            </div>
+            <div class="rs-detail-card" id="rs-detail-c" hidden>
+              <h3><i data-lucide="lock" style="color: var(--rs-amber)"></i>条目详情 · 已锁定</h3>
+              <div class="rs-kv">
+                <span class="rs-muted">人员 / 槽位</span
+                ><b>李敏 · 夜班 PRIMARY · 20:00–08:00（跨零点归属开始日）</b>
+              </div>
+              <div class="rs-kv">
+                <span class="rs-muted">锁定</span
+                ><b>locked = true（人工改过）——轮转 OVERWRITE 进跳过清单，不静默覆盖</b>
+              </div>
+              <div class="rs-kv">
+                <span class="rs-muted">状态</span><b>ON_DUTY（已开始）——撤销 / 撤回均不物理删除</b>
+              </div>
+            </div>
+            <div class="rs-detail-card" id="rs-detail-d" hidden>
+              <h3>
+                <i data-lucide="user-check" style="color: var(--rs-amber)"></i
+                >备班激活（activate-backup）
+              </h3>
+              <div class="rs-kv">
+                <span class="rs-muted">动作</span
+                ><b
+                  >POST /roster-entries/{id}/activate-backup：原备班置 REPLACED + 激活目标转实际值班
+                  + 置 locked</b
+                >
+              </div>
+              <div class="rs-kv">
+                <span class="rs-muted">即时性</span
+                ><b>不受周期态限制——已发布周期的运营态调整通道</b>
+              </div>
+              <div class="rs-kv">
+                <span class="rs-muted">查询效果</span
+                ><b
+                  >原备班条目（REPLACED）不再命中当班集与值班序（三元白名单
+                  PLANNED/CONFIRMED/ON_DUTY）</b
+                >
+              </div>
+            </div>
+            <div class="rs-block">
+              <h3><i data-lucide="pen-line"></i>手动调整 · D34 承接（管理员落格）</h3>
+              <div class="rs-kv">
+                <span class="rs-muted">换班</span
+                ><b>两条目各一次单行 CAS 改派（同人时段冲突由管线双排/重叠校验把守）</b>
+              </div>
+              <div class="rs-kv">
+                <span class="rs-muted">替班 / 顶班</span><b>单条目改派；退班 = cancel 状态迁移</b>
+              </div>
+              <div class="rs-kv">
+                <span class="rs-muted">留痕权威</span
+                ><b
+                  >变更账只追加：REASSIGN / CANCEL / ASSIGN + before/after 快照 +
+                  reason（线下沟通结论）；CLAIM 类预留无写入口</b
+                >
+              </div>
+            </div>
+            <div class="rs-block">
+              <h3><i data-lucide="gauge"></i>编辑即校验（/roster-validations/score）</h3>
+              <div class="rs-flow" style="margin: 6px 0 8px">
+                <span class="rs-state is-current"
+                  ><em>本次草稿集</em><span>score 87 / 100</span></span
+                >
+                <span class="rs-branch">零写 · 不要求周期存在</span>
+              </div>
+              <div class="rs-note">
+                返回结构化违规清单 + 打分（0–100）；与发布共用同一管线实例（四场景一管线）。
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      <!-- ③ 发布与调班（P1 · L1 + L4） -->
+      <div
+        class="rs-panel"
+        data-panel="publish"
+        data-crumb="管理 / 排班值班 · 发布与调班"
+        data-proto="P1 列表 · L1 + L4"
+        hidden
+      >
+        <div class="rs-block">
+          <h3>
+            <i data-lucide="check-check"></i>发布管线五段（POST /roster-periods/{id}/publish ·
+            单事务）
+          </h3>
+          <div class="rs-flow" style="margin: 8px 0 10px">
+            <span class="rs-state is-done"><em>① 结构</em><span>42214 值班禁落班组</span></span>
+            <span class="rs-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="rs-state is-current"
+              ><em>② 需求覆盖</em><span>min/target/max 缺口明细</span></span
+            >
+            <span class="rs-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="rs-state"><em>③ 硬约束</em><span>HARD 7 类型</span></span>
+            <span class="rs-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="rs-state"><em>④ 法务工时</em><span>LEGAL 8 类型 · CN 工时</span></span>
+            <span class="rs-harrow"><i data-lucide="chevron-right"></i></span>
+            <span class="rs-state"
+              ><em>⑤ 软偏好 + 可用性</em><span>SOFT 4 · UNAVAILABLE 覆盖 = BLOCK</span></span
+            >
+          </div>
+          <div class="rs-actions">
+            <button type="button" class="rs-btn rs-btn--primary" id="rs-publish">
+              <i data-lucide="play"></i>执行发布（含豁免清单）
+            </button>
+            <button type="button" class="rs-btn">
+              <i data-lucide="undo-2"></i>取消发布（PUBLISHED → DRAFT，重发布版本 +1）
+            </button>
+            <span class="rs-chip rs-mono"
+              >通过 → status=PUBLISHED + version_no+1 + validation_snapshot 冻结 +
+              roster.period.published</span
+            >
+          </div>
+          <div class="rs-note" id="rs-problem" style="margin-top: 10px" hidden aria-live="polite">
+            <strong style="color: var(--rs-red)">42218 ROSTER_VALIDATION_BLOCKED（示例）</strong
+            >——存在未豁免 BLOCK 级违规，发布被拒、事务回滚零副作用，problem 列表随响应：① 11-07 白班
+            PRIMARY 覆盖缺口（min=1，实际 0）② 11-13 夜班 BACKUP 缺位 ③ 周斌 11-05 申报 UNAVAILABLE
+            覆盖排班时段。逐条修复或豁免留痕后重发布。
+          </div>
+        </div>
+        <div class="rs-trio">
+          <div class="rs-block">
+            <h3><i data-lucide="lock"></i>草稿 / 发布隔离 + 冻结窗</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">只读已发布</span
+              ><b
+                >当班 / 值班查询、自助月历、分派、SLA 日历只读 PUBLISHED
+                周期（roster-period:&lt;date&gt; 缓存失效即时可见）</b
+              >
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">快照冻结</span><b>发布校验快照冻结，不随规则变更漂移</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">40904 / 40905</span
+              ><b
+                >冻结窗内写操作拒（窗口起始 − today ≤ freeze_days）；非 DRAFT
+                周期直接编辑条目拒——整段改排 = 取消发布 → 改 → 重发布，全程留痕</b
+              >
+            </div>
+          </div>
+          <div class="rs-block">
+            <h3><i data-lucide="git-branch"></i>条目状态机（七值封闭）</h3>
+            <div class="rs-flow" style="margin: 6px 0 8px">
+              <span class="rs-state"><em>OPEN</em><span>缺位展示</span></span>
+              <span class="rs-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="rs-state is-current"><em>PLANNED</em><span>已排</span></span>
+              <span class="rs-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="rs-state"><em>CONFIRMED</em><span>本人确认</span></span>
+              <span class="rs-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="rs-state"><em>ON_DUTY</em><span>值班中</span></span>
+              <span class="rs-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="rs-state is-done"><em>DONE</em><span>已结束</span></span>
+            </div>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap">
+              <span class="rs-chip">CANCELLED 退班（取消行保留审计并移出同格键域）</span>
+              <span class="rs-chip">REPLACED 被顶替（备班激活 / 改派旧条目）</span>
+            </div>
+            <div class="rs-note" style="margin-top: 8px">
+              取消与被顶替 = 状态迁移不物理删除；终态不可再改。
+            </div>
+          </div>
+          <div class="rs-block">
+            <h3><i data-lucide="scale"></i>调班审批通道先裁（D34，2026-11-06 用户裁定）</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">整体不建</span
+              ><b
+                >五类申请（SWAP / GIVE_AWAY / CLAIM / TRANSFER / REPLACE）+ 对方确认 / 领导审批 /
+                备案闸 + 空缺挂出与认领 + /shift-requests 族 7 path</b
+              >
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">承接形态</span
+              ><b
+                >线下沟通 + 管理员网格落格 + 变更账留痕（RosterChangeService）——结构面净删 −1 表 −7
+                path</b
+              >
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">空缺 OPEN</span><b>仅作展示位，处置回管理员重排或轮转再生成</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">复活时机</span
+              ><b>需求实证再议（域内轻量状态机 vs 工单化承载，§7-2）</b>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ④ 值班运行（P1 · L1 + L3） -->
+      <div
+        class="rs-panel"
+        data-panel="duty"
+        data-crumb="管理 / 排班值班 · 值班运行"
+        data-proto="P1 列表 · L1 + L3"
+        hidden
+      >
+        <div class="rs-duo">
+          <div class="rs-block">
+            <h3><i data-lucide="radar"></i>交接班扫描（@Scheduled 每分钟单事务七步）</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">① 读位点</span
+              ><b>kx_duty_scan_state（空表 = now − 90s 回看，scan-lookback-seconds）</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">② 扫边界</span
+              ><b>值班槽位个人条目（kind ∈ LEADER/PRIMARY/BACKUP）边界 ∈ (cursor, now]</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">③ 分组对齐</span
+              ><b>交班方 = end_at 落窗 / 接班方 = start_at 落窗，按 start_at 对齐</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">④ 生成待签单</span
+              ><b>uk(entry_id, handover_at) 幂等——重放零重复事件；预填上一班 unfinished_items</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">⑤ 发事件</span
+              ><b>duty.handover.created（生成即发、不等双签——交接重派挂此事件）</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">⑥ expireStale</span
+              ><b>超签字窗 15min → OVERDUE（可补签）；无接班人 = 生成即 OVERDUE</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">⑦ 写位点</span
+              ><b>now + 指标 handover.cursor.lag；位点写失败仅告警，下轮回看窗兜底</b>
+            </div>
+          </div>
+          <div class="rs-block">
+            <h3><i data-lucide="moon"></i>待签单（示例 · uk(entry_id, handover_at) 幂等生成）</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">交班 → 接班</span><b>赵倩（夜班 11-08）→ 李敏（夜班 11-09）</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">未完事项</span
+              ><b>1 条：城东站环网柜局放复测（自动带入下一班交接单）</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">双签</span
+              ><b>身份闸 = 交接双方本人（代签须显式 party，40302）；双方齐 → SIGNED</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">拒绝</span
+              ><b
+                >refused_flag + 理由必填 + REFUSED 终态（再签 40901）；升级上报按开关
+                kortex.roster.handover.escalation-enabled（拒时零入箱）</b
+              >
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap">
+              <button type="button" class="rs-btn rs-btn--primary">
+                <i data-lucide="pen-line"></i>签字
+              </button>
+              <button type="button" class="rs-btn rs-btn--danger">
+                <i data-lucide="x"></i>拒绝交接
+              </button>
+              <span class="rs-chip rs-chip--amber">剩余签字窗 07:42</span>
+            </div>
+          </div>
+        </div>
+        <div class="rs-duo">
+          <div class="rs-block">
+            <h3><i data-lucide="corner-up-right"></i>交接重派链路</h3>
+            <div class="rs-flow" style="margin: 6px 0 8px">
+              <span class="rs-state"><em>待签单生成</em><span>duty.handover.created</span></span>
+              <span class="rs-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="rs-state is-current"
+                ><em>装配层编排</em><span>DispatchTrigger(DUTY_HANDOVER)</span></span
+              >
+              <span class="rs-harrow"><i data-lucide="chevron-right"></i></span>
+              <span class="rs-state"
+                ><em>分派域</em
+                ><span>DispatchPipelineApi.resolve → setAssignee（指派例外通道）</span></span
+              >
+            </div>
+            <div class="rs-note">
+              对 fromPerson 名下待签收任务重走管道（removeUser = fromPerson，值班来源归因
+              dutySourceOnly）；signed / refused / overdue
+              事件仅供消息域消费面。本域只发事件不做转派。
+            </div>
+          </div>
+          <div class="rs-block">
+            <h3><i data-lucide="clipboard-list"></i>值班日志（/duty-logs · 一事一记）</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">六分类</span><b>分类 + 标签 + 未完事项 + 关联工单（弱引用）</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">不可删</span
+              ><b>编辑为更正路径（同事务审计）；未完事项 = 下一班交接单预填源</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">台账</span
+              ><b>roster / 人员 / 时段 / 分类 / 标签 / 关联工单 / 关键字过滤</b>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ⑤ 自助与供给（P1 · L1 + L3） -->
+      <div
+        class="rs-panel"
+        data-panel="self"
+        data-crumb="管理 / 排班值班 · 自助与供给"
+        data-proto="P1 列表 · L1 + L3"
+        hidden
+      >
+        <div class="rs-trio">
+          <div class="rs-block">
+            <h3><i data-lucide="calendar-check"></i>我的排班（/my-rosters · 仅本人已发布条目）</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">月历</span><b>本人条目 + 同班同事；窗口分页</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">confirm</span><b>幂等 → CONFIRMED（重复提交幂等返回）</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">decline</span
+              ><b>→ DECLINED + roster.entry.declined 提醒事件——只发提醒不改班表数据</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">身份闸</span
+              ><b>被安排者本人（非本人 40302 ROLE_ACCESS_DENIED）</b>
+            </div>
+          </div>
+          <div class="rs-block">
+            <h3><i data-lucide="activity"></i>可用性五值申报（/person-availabilities）</h3>
+            <div style="display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px">
+              <span class="rs-chip rs-chip--green">AVAILABLE</span>
+              <span class="rs-chip rs-chip--blue">PREFER</span>
+              <span class="rs-chip rs-chip--amber">PREFER_TIME_OFF</span>
+              <span class="rs-chip rs-chip--red">UNAVAILABLE（覆盖排班时段 → 管线 BLOCK）</span>
+              <span class="rs-chip">UNKNOWN（缺省不得当可用）</span>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">流转</span
+              ><b
+                >SUBMITTED 即生效进校验 → 主管 decide（ACCEPTED / REJECTED）→ 可编辑 / 撤回
+                WITHDRAWN（历史保留）</b
+              >
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">判重</span
+              ><b
+                >同人 + 类型 + 窗口 + 时段——服务层先判 + PG
+                原生约束兜底，并发双提交恰一成功（409）</b
+              >
+            </div>
+          </div>
+          <div class="rs-block">
+            <h3><i data-lucide="radio"></i>RosterViewApi 四查询（分批真实供给）</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">onDuty</span
+              ><b
+                >当班判定（条目白名单 PLANNED/CONFIRMED/ON_DUTY；CREW 查询时展开兼职成员）——随
+                RS6</b
+              >
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">dutySequence</span
+              ><b
+                >值班序 LEADER→PRIMARY→BACKUP 有序；作用域三选一 rosterKey &gt; orgKey &gt;
+                regionChain；班表停用 / 未发布 = null（走兜底），命中但无条目 = 空序（非 null）</b
+              >
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">dateType / slotType</span
+              ><b
+                >日历优先 → 星期回落；工作窗口（缺省 09:00-18:00）内 WORK_SLOT 否则
+                DUTY_SLOT——dateType 随 RS1 先行供 SLA</b
+              >
+            </div>
+            <div class="rs-note" style="margin-top: 8px">
+              消费方：分派域 ROSTER_DUTY 分派器 / DUTY 兜底级 / DUTY_SEQUENCE 多人策略 + SLA
+              业务日历。缺位期（班表恒空）：分派器自动跳过、SLA 回落周一~五，消费方零感知——装配层
+              bean 切换接管，接口签名跨批稳定。
+            </div>
+          </div>
+        </div>
+        <div class="rs-duo">
+          <div class="rs-block">
+            <h3><i data-lucide="bar-chart-3"></i>月度统计六口径（/roster-stats · 只读派生）</h3>
+            <div style="display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px">
+              <span class="rs-chip">班次数</span>
+              <span class="rs-chip">时长</span>
+              <span class="rs-chip">夜班数</span>
+              <span class="rs-chip">周末班</span>
+              <span class="rs-chip">节假日加权（equity_weight）</span>
+              <span class="rs-chip">距上次值班天数</span>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">口径边界</span
+              ><b>仅已发布周期计入、生成期快照不漂移（不随规则重算）</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">导出</span
+              ><b
+                >CSV（/roster-stats/export 同参数同口径）；折算规则 mutex_with
+                互斥生效、零薪资字段（薪资 / 考勤 D32⑧ 不做）</b
+              >
+            </div>
+          </div>
+          <div class="rs-block">
+            <h3><i data-lucide="sliders-horizontal"></i>配置键（kortex.roster.* 单点）</h3>
+            <div class="rs-kv">
+              <span class="rs-muted">handover.*</span
+              ><b>escalation-enabled = true / scan-lookback-seconds = 90 / scan-interval 每分钟</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">worktime-window</span
+              ><b>09:00-18:00 多段 `HH:mm-HH:mm,…`；班表级覆盖承载待裁定 §7-10</b>
+            </div>
+            <div class="rs-kv">
+              <span class="rs-muted">holiday-sync</span
+              ><b>enabled = false（提案默认停用，手工导入为主通道）；api-url 启用时必填</b>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="rs-status">
+        <span
+          ><i data-lucide="calendar-range"></i> kortex-roster · 定义一次、长期复用的排班编排面</span
+        >
+        <span><i data-lucide="database"></i>16+1 表（调班族 1 表先裁 · D34）</span>
+        <span><i data-lucide="check-check"></i>发布五段校验 · 未豁免 BLOCK 拒发布</span>
+        <span
+          ><i data-lucide="radio"></i>RosterViewApi 分批供给：dateType 随 RS1 / 当班值班序随
+          RS6</span
+        >
+        <span
+          ><i data-lucide="file-text"></i> 契约 roster.yaml（55 path / 72 op；调班族 7 path
+          先裁不进）</span
+        >
+        <span>定义 7 + 班表面 6 + 自助 1 + 值班 3（含扫描位点表）</span>
+        <span
+          >错误码 40411 / 40904 / 40905 / 40909 / 40912 / 40919 / 42203 / 42214 / 42218 /
+          42219</span
+        >
+        <span class="rs-sep"></span>
+        <span>RS0–RS8（RS7/RS8 前端双页随 M7 批）</span>
+        <span>D32 / D34</span>
+      </footer>
+
+      <div class="rs-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="rs-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-roster");
+          /* 视角页签（页面变体切换 + 面包屑/原型注记联动） */
+          var vtabs = Array.prototype.slice.call(root.querySelectorAll(".rs-viewtab"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("rs-crumbpath");
+          var protoEl = document.getElementById("rs-protochip");
+          vtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              vtabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              panels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-role");
+              });
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
+              if (cur && crumbEl) {
+                var segs = cur.getAttribute("data-crumb").split(" / ");
+                crumbEl.innerHTML = "";
+                crumbEl.append(segs[0] + " / ");
+                var b = document.createElement("b");
+                b.textContent = segs[1];
+                crumbEl.append(b);
+              }
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+            });
+          });
+          /* 全局导航分区下拉（§3 三分区；点击分区开合、点外部关闭） */
+          var drop = document.getElementById("rs-navdrop");
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".rs-nav__part"));
+          var groups = drop ? drop.querySelectorAll("[data-navgroup]") : [];
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var willOpen = drop.hidden || p.getAttribute("aria-expanded") !== "true";
+              drop.hidden = !willOpen;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", willOpen && x === p ? "true" : "false");
+              });
+              if (willOpen) {
+                Array.prototype.forEach.call(groups, function (g) {
+                  g.hidden = g.getAttribute("data-navgroup") !== p.getAttribute("data-part");
+                });
+              }
+            });
+          });
+          document.addEventListener("click", function () {
+            if (drop) drop.hidden = true;
+            parts.forEach(function (x) {
+              x.setAttribute("aria-expanded", "false");
+            });
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && drop && !drop.hidden) {
+              drop.hidden = true;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", "false");
+              });
+            }
+          });
+          /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
+          var themeBtn = document.getElementById("rs-theme");
+          var themeOrder = ["auto", "light", "dark"];
+          var themeLabel = { auto: "自动", light: "浅色", dark: "深色" };
+          if (themeBtn)
+            themeBtn.addEventListener("click", function () {
+              var cur = document.documentElement.dataset.theme || "auto";
+              var next = themeOrder[(themeOrder.indexOf(cur) + 1) % themeOrder.length];
+              if (next === "auto") delete document.documentElement.dataset.theme;
+              else document.documentElement.dataset.theme = next;
+              var label = document.getElementById("rs-themelabel");
+              if (label) label.textContent = "主题：" + themeLabel[next];
+            });
+          /* 详情栏折叠（L2 侧栏必可折叠 §5-4；右栏形态） */
+          Array.prototype.forEach.call(root.querySelectorAll("[data-split]"), function (sp) {
+            var collapseBtn = sp.querySelector(".rs-railcollapse");
+            var expandBtn = sp.querySelector(".rs-railexpand");
+            if (collapseBtn)
+              collapseBtn.addEventListener("click", function () {
+                sp.classList.add("is-collapsed");
+                sp.classList.remove("is-expanded");
+              });
+            if (expandBtn)
+              expandBtn.addEventListener("click", function () {
+                sp.classList.remove("is-collapsed");
+                sp.classList.add("is-expanded");
+              });
+          });
+          /* 日历条目选中 → 详情卡切换（既有） */
+          var entries = Array.prototype.slice.call(root.querySelectorAll(".rs-entry"));
+          var detailMap = {
+            a: "rs-detail-a",
+            c: "rs-detail-c",
+            d: "rs-detail-d",
+            b: "rs-detail-a",
+            e: "rs-detail-d",
+          };
+          var cards = Array.prototype.slice.call(root.querySelectorAll(".rs-detail-card"));
+          entries.forEach(function (en) {
+            en.addEventListener("click", function () {
+              entries.forEach(function (x) {
+                x.classList.toggle("is-active", x === en);
+              });
+              var key = (en.getAttribute("data-e") || "a").charAt(0);
+              cards.forEach(function (c) {
+                c.hidden = c.id !== detailMap[key];
+              });
+            });
+          });
+          /* 发布拦截演示（既有） */
+          var pub = document.getElementById("rs-publish");
+          var problem = document.getElementById("rs-problem");
+          if (pub)
+            pub.addEventListener("click", function () {
+              problem.hidden = false;
+            });
+        })();
+      </script>
+    </div>
+
+    <script>
+      (function () {
+        function go() {
+          if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+        else go();
+        window.addEventListener("load", go);
+      })();
+    </script>
+  </body>
+</html>
