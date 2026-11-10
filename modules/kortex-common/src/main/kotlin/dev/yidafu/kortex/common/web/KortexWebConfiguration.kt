@@ -3,8 +3,10 @@ package dev.yidafu.kortex.common.web
 import dev.yidafu.kortex.common.json.KJson
 import kotlinx.serialization.json.Json
 import org.springframework.boot.http.converter.autoconfigure.ServerHttpMessageConvertersCustomizer
+import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.Ordered
 import org.springframework.web.method.HandlerTypePredicate
 import org.springframework.web.servlet.config.annotation.PathMatchConfigurer
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
@@ -30,6 +32,15 @@ class KortexWebConfiguration : WebMvcConfigurer {
             builder.withKotlinSerializationJsonConverter(EnvelopeKotlinSerializationHttpMessageConverter(KJson.default))
         }
 
+    /** X-Actor-Id → ActorContext 装配（平台统一身份头，auth 面落码前最小载体） */
+    @Bean
+    fun actorContextFilter(): FilterRegistrationBean<ActorContextFilter> {
+        val registration = FilterRegistrationBean(ActorContextFilter())
+        registration.addUrlPatterns("/*")
+        registration.order = ACTOR_FILTER_ORDER
+        return registration
+    }
+
     override fun configurePathMatch(configurer: PathMatchConfigurer) {
         configurer.addPathPrefix(API_VERSION_PREFIX, HandlerTypePredicate.forBasePackage(PLATFORM_PACKAGE_PREFIX))
     }
@@ -37,5 +48,8 @@ class KortexWebConfiguration : WebMvcConfigurer {
     companion object {
         const val API_VERSION_PREFIX = "/api"
         const val PLATFORM_PACKAGE_PREFIX = "dev.yidafu.kortex"
+
+        /** 身份过滤器先于业务链（HIGHEST_PRECEDENCE + 100，留并发上下文装饰余量） */
+        const val ACTOR_FILTER_ORDER = Ordered.HIGHEST_PRECEDENCE + 100
     }
 }

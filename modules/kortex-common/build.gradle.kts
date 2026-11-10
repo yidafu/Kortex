@@ -12,6 +12,12 @@ dependencies {
     implementation(platform(libs.spring.boot.dependencies))
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.exposed.core)
+    // 平台自有表（幂等/发件箱/审计壳）jsonb 列与 timestamptz 列载体 + JDBC DSL（幂等/发件箱仓储）
+    implementation(libs.exposed.jdbc)
+    implementation(libs.exposed.json)
+    implementation(libs.exposed.java.time)
+    // 幂等 begin/complete 独立短事务注解（@Transactional REQUIRES_NEW，SpringTransactionManager 桥接）
+    implementation("org.springframework:spring-tx")
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     // Boot 4 模块化拆分：converter 定制通道（ServerHttpMessageConvertersCustomizer）独立模块
     implementation("org.springframework.boot:spring-boot-http-converter")

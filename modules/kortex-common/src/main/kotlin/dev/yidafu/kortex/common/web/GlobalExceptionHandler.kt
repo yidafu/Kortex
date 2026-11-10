@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.api.ApiEnvelope
 import dev.yidafu.kortex.common.api.ErrorCode
 import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.FieldIssue
+import dev.yidafu.kortex.common.api.KortexException
 import java.util.UUID
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
@@ -53,6 +54,13 @@ class GlobalExceptionHandler {
     @ExceptionHandler(NotImplementedError::class)
     fun handleNotImplemented(ex: NotImplementedError): ResponseEntity<ApiEnvelope<Unit>> =
         envelope(HttpStatus.NOT_IMPLEMENTED, ErrorCodes.NOT_IMPLEMENTED, "端点未实现（脚手架占位）：${ex.message}", null)
+
+    /** 平台业务异常 → 按五位码前三位映射 HTTP 状态，同构信封 + messageKey（域错误码不重编不包装） */
+    @ExceptionHandler(KortexException::class)
+    fun handleKortex(ex: KortexException): ResponseEntity<ApiEnvelope<List<FieldIssue>>> {
+        val status = HttpStatus.resolve(ex.httpStatus) ?: HttpStatus.INTERNAL_SERVER_ERROR
+        return envelope(status, ex.errorCode, ex.message ?: ex.errorCode.messageKey, ex.issues)
+    }
 
     /** 兜底：未预期异常 → 50001，traceId 随机生成（链路追踪接入后取真实 traceId） */
     @ExceptionHandler(Exception::class)

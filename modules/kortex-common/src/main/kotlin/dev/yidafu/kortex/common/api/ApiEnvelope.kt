@@ -51,4 +51,21 @@ object ErrorCodes {
     val VALIDATION_FAILED = ErrorCode(42201, "VALIDATION_FAILED")
     val NOT_IMPLEMENTED = ErrorCode(50101, "NOT_IMPLEMENTED")
     val INTERNAL_ERROR = ErrorCode(50001, "INTERNAL_ERROR")
+
+    // —— 40x 平台共享冲突/权限段（域内独占码不在此扩）——
+
+    /** 状态冲突（非法迁移 / 终态操作；表单域 R11 状态机与各域状态机共用语义） */
+    val STATE_CONFLICT = ErrorCode(40901, "STATE_CONFLICT")
+
+    /** 版本冲突（乐观锁 CAS 0 行 / 幂等在途重入） */
+    val VERSION_CONFLICT = ErrorCode(40902, "VERSION_CONFLICT")
+
+    /** 幂等键摘要不一致（同 idem_key 异请求体；接入集成域 I2 段位，幂等底座暂收平台段） */
+    val IDEMPOTENCY_DIGEST_MISMATCH = ErrorCode(40903, "IDEMPOTENCY_DIGEST_MISMATCH")
+
+    /** 访问拒绝（角色/可见域越权） */
+    val FORBIDDEN = ErrorCode(40302, "FORBIDDEN")
+
+    /** 工单不存在（SLA 域段声明；工单工作台/表单域同码同义——businessKey 权威查无此行） */
+    val WO_NOT_FOUND = ErrorCode(40490, "WO_NOT_FOUND")
 }
