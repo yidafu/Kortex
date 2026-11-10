@@ -6,15 +6,16 @@
 
 ## 1 现状基线（2026-11-05 实测）
 
-| 项 | 状态 |
-|---|---|
-| 后端脚手架 | 已落：kortex-bom（platform 约束）、kortex-common（信封/异常/KJson/审计列/迁移 runner/MVC 装配，7 文件）、kortex-api 与 kortex-design（**空壳，仅 build.gradle.kts**）、kortex-app（入口 + ScaffoldBootIT + migrations/.gitkeep） |
-| 契约 | openapi/design.yaml 仅 **1 path 占位**（36 行）；common.yaml 113 行；切片工具链已备（`tools/contract-gen/`：extract-form-slice / gen / check-breaking） |
-| 前端 workspace | 骨架已落：apps/web 壳（Vite+React+路由+smoke 测试）、六包占位（api-client 含 gen/design.d.ts、test-utils 含 stubFetch、ui 含 tokens.css）、`pnpm gate` 全门禁脚本 + tools/verify-web-build.mjs 产物冒烟 |
-| git | 已 init，main **无首 commit**（oasdiff 基线 tag 未打） |
-| 未落 | 契约切片本体、kortex-design 域代码（0 行）、QuickJS 表达式栈、form-runtime / form-designer 实现、Playwright E2E |
+| 项             | 状态                                                                                                                                                                                                                             |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 后端脚手架     | 已落：kortex-bom（platform 约束）、kortex-common（信封/异常/KJson/审计列/迁移 runner/MVC 装配，7 文件）、kortex-api 与 kortex-design（**空壳，仅 build.gradle.kts**）、kortex-app（入口 + ScaffoldBootIT + migrations/.gitkeep） |
+| 契约           | openapi/design.yaml 仅 **1 path 占位**（36 行）；common.yaml 113 行；切片工具链已备（`tools/contract-gen/`：extract-form-slice / gen / check-breaking）                                                                          |
+| 前端 workspace | 骨架已落：apps/web 壳（Vite+React+路由+smoke 测试）、六包占位（api-client 含 gen/design.d.ts、test-utils 含 stubFetch、ui 含 tokens.css）、`pnpm gate` 全门禁脚本 + tools/verify-web-build.mjs 产物冒烟                          |
+| git            | 已 init，main **无首 commit**（oasdiff 基线 tag 未打）                                                                                                                                                                           |
+| 未落           | 契约切片本体、kortex-design 域代码（0 行）、QuickJS 表达式栈、form-runtime / form-designer 实现、Playwright E2E                                                                                                                  |
 
 **与 AGENTS.md 的偏差（P0.1 回填）**：
+
 1. 「kortex-design form 子域纵切片（kx_form_def 清单读链路）已落」——不实，模块空壳；
 2. 「入口模块 :kortex-app 未落」——过时，入口与 boot IT 已在；
 3. toolchain 表述——原仓实测根 build.gradle.kts:24-30 已钉 Java toolchain 25（缺 Kotlin 侧 jvmToolchain），Kortex2 真实增量是 Kotlin 侧统一钉版；
@@ -30,15 +31,15 @@
 
 ## 3 原仓取材速查
 
-| 面 | 原仓路径 | 规模 |
-|---|---|---|
-| 表单后端域 | `modules/kortex-design/.../design/modeling/form/{core,domain,web,infra}` | main 5,370 / test 1,179 行 |
-| 版本/发布/校验 | 同模块 `release/`、`process/` 子包（落码时按需确认） | — |
-| 表达式栈（D2） | `modules/kortex-platform/.../platform/{quickjs,script,config}`；消费面 `kortex-runtime/.../FormDataWriteScriptExecutor.kt` | 20 文件 |
-| 渲染器 | `packages/form-runtime`（registry/condition/pipeline/subtable/validate/dict/mask/sanitize/normalize/json-schema/fields） | 8,958 行 |
-| 设计器 | `packages/form-designer`（canvas/widget-panel/property-panel/schema/sql-keywords/agg-rules）+ `apps/web/src/pages/design/**` | 3,958 + ~14,228 行 |
-| 契约源 | 原仓 `openapi/design.yaml`（90 path，取 21 表单面） | 3,967 行 |
-| 文档 | `docs/design/tech/{M03,M04,M05,M07}.md`、`docs/decisions.md`（D2/D20/D34/D35/D40/D44） | 378KB + 578 行 |
+| 面             | 原仓路径                                                                                                                     | 规模                       |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| 表单后端域     | `modules/kortex-design/.../design/modeling/form/{core,domain,web,infra}`                                                     | main 5,370 / test 1,179 行 |
+| 版本/发布/校验 | 同模块 `release/`、`process/` 子包（落码时按需确认）                                                                         | —                          |
+| 表达式栈（D2） | `modules/kortex-platform/.../platform/{quickjs,script,config}`；消费面 `kortex-runtime/.../FormDataWriteScriptExecutor.kt`   | 20 文件                    |
+| 渲染器         | `packages/form-runtime`（registry/condition/pipeline/subtable/validate/dict/mask/sanitize/normalize/json-schema/fields）     | 8,958 行                   |
+| 设计器         | `packages/form-designer`（canvas/widget-panel/property-panel/schema/sql-keywords/agg-rules）+ `apps/web/src/pages/design/**` | 3,958 + ~14,228 行         |
+| 契约源         | 原仓 `openapi/design.yaml`（90 path，取 21 表单面）                                                                          | 3,967 行                   |
+| 文档           | `docs/design/tech/{M03,M04,M05,M07}.md`、`docs/decisions.md`（D2/D20/D34/D35/D40/D44）                                       | 378KB + 578 行             |
 
 **设计依据（P2.0 产出）**：后端表单域与 form-runtime 的落码结构见 `docs/design/表单域核心设计.md`——系统性模式映射（原仓痛点 file:line 证据 → 新结构）、职责覆盖矩阵（原仓 34 文件零遗漏）、§6 对本计划 P2/P4 各步的取材与落点对照。P2/P4 各步执行时以该文为结构权威。
 
@@ -46,69 +47,124 @@
 
 ### P0 基线收口（仓可提交、门禁可跑、风险前置）
 
-| # | 步骤 | 取材 / 说明 | 验证门禁 |
-|---|---|---|---|
-| 0.1 | 现状回填 AGENTS.md | 修 §1 所列 4 处偏差 | 文内自洽，git diff 评审 |
-| 0.2 | 门禁全链路首跑 | podman + Testcontainers 环境联调 | `./gradlew test` + `pnpm gate` 全绿 |
-| 0.3 | git 首 commit + `contract-baseline` tag | oasdiff 门禁前提 | tag 存在，`pnpm contract:breaking` 跑通 |
-| 0.4 | 组合重验 spike（丢弃式） | quickjs-kt 1.0.15 × coroutines ≥1.11 供版（platform() 口径钉版补丁能否退役）；detekt alpha.6 跑通 | spike 结论记入 AGENTS.md 重验清单 |
-| 0.5 | 文档归档掘取 | M03/M04/M05/M07 + decisions.md 全文拷入 `docs/`（存档），表单相关决策做摘要索引 | docs/ 就位 |
+| #   | 步骤                                    | 取材 / 说明                                                                                       | 验证门禁                                |
+| --- | --------------------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| 0.1 | 现状回填 AGENTS.md                      | 修 §1 所列 4 处偏差                                                                               | 文内自洽，git diff 评审                 |
+| 0.2 | 门禁全链路首跑                          | podman + Testcontainers 环境联调                                                                  | `./gradlew test` + `pnpm gate` 全绿     |
+| 0.3 | git 首 commit + `contract-baseline` tag | oasdiff 门禁前提                                                                                  | tag 存在，`pnpm contract:breaking` 跑通 |
+| 0.4 | 组合重验 spike（丢弃式）                | quickjs-kt 1.0.15 × coroutines ≥1.11 供版（platform() 口径钉版补丁能否退役）；detekt alpha.6 跑通 | spike 结论记入 AGENTS.md 重验清单       |
+| 0.5 | 文档归档掘取                            | M03/M04/M05/M07 + decisions.md 全文拷入 `docs/`（存档），表单相关决策做摘要索引                   | docs/ 就位                              |
 
 ### P1 契约切片（spec-first 双侧类型落地）
 
-| # | 步骤 | 取材 / 说明 | 验证门禁 |
-|---|---|---|---|
-| 1.1 | 运行并校准 extract-form-slice | 原仓 design.yaml 90 path → 21 表单面 path + 依赖 components | 生成 spec 评审：21 path、无悬空 $ref |
-| 1.2 | kortex-api 生成链路 | openapi-generator Kotlin 接口（kotlinx_serialization，生成物不入库） | `./gradlew :kortex-api:build` 产接口 |
-| 1.3 | 前端类型再生成 + 门禁闭环 | openapi-typescript → api-client/src/gen | `pnpm contract:check` + `contract:breaking` 绿 |
+| #   | 步骤                          | 取材 / 说明                                                          | 验证门禁                                       |
+| --- | ----------------------------- | -------------------------------------------------------------------- | ---------------------------------------------- |
+| 1.1 | 运行并校准 extract-form-slice | 原仓 design.yaml 90 path → 21 表单面 path + 依赖 components          | 生成 spec 评审：21 path、无悬空 $ref           |
+| 1.2 | kortex-api 生成链路           | openapi-generator Kotlin 接口（kotlinx_serialization，生成物不入库） | `./gradlew :kortex-api:build` 产接口           |
+| 1.3 | 前端类型再生成 + 门禁闭环     | openapi-typescript → api-client/src/gen                              | `pnpm contract:check` + `contract:breaking` 绿 |
 
 ### P2 后端表单域（读 → 写 → widget → 版本）
 
-| # | 步骤 | 取材 / 说明 | 验证门禁 |
-|---|---|---|---|
-| 2.1 | `kx_form_def` Table + 首迁移 | Exposed Migrations：Table → diff SQL → 人工审核 → runner | 迁移脚本评审 + ScaffoldBootIT 起服应用成功 |
-| 2.2 | GET /forms 清单 | form/core+domain+web 对齐（分页钳制 1..200、信封） | Testcontainers IT 对齐原仓行为样例 |
-| 2.3 | 表单详情读 | fields/layout JSONB 经 KJson 解码（`ignoreUnknownKeys` 语义回归） | IT + 契约样例反序列化测试 |
-| 2.4 | 创建 / 更新 | draft 语义、乐观锁 CAS | IT（并发更新冲突用例） |
-| 2.5 | widget 注册表（D20） | `kx_form_widget` + BUILTIN 种子迁移 + GET /form-widgets*（3 path）；dataType 封闭集校验、默认组件唯一 | IT + 种子数据断言 |
-| 2.6 | 版本 / 发布快照 | `kx_form_version` / publish；版本三元组挂点留接口 | IT：发布打快照、快照不可变 |
-| 2.7 | 切片内端点收口 | FormMetaAggregate 等剩余 path；50101 占位清零 | 21 path 全实现或有显式延后裁定 |
+| #   | 步骤                         | 取材 / 说明                                                                                           | 验证门禁                                   |
+| --- | ---------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| 2.1 | `kx_form_def` Table + 首迁移 | Exposed Migrations：Table → diff SQL → 人工审核 → runner                                              | 迁移脚本评审 + ScaffoldBootIT 起服应用成功 |
+| 2.2 | GET /forms 清单              | form/core+domain+web 对齐（分页钳制 1..200、信封）                                                    | Testcontainers IT 对齐原仓行为样例         |
+| 2.3 | 表单详情读                   | fields/layout JSONB 经 KJson 解码（`ignoreUnknownKeys` 语义回归）                                     | IT + 契约样例反序列化测试                  |
+| 2.4 | 创建 / 更新                  | draft 语义、乐观锁 CAS                                                                                | IT（并发更新冲突用例）                     |
+| 2.5 | widget 注册表（D20）         | `kx_form_widget` + BUILTIN 种子迁移 + GET /form-widgets*（3 path）；dataType 封闭集校验、默认组件唯一 | IT + 种子数据断言                          |
+| 2.6 | 版本 / 发布快照              | `kx_form_version` / publish；版本三元组挂点留接口                                                     | IT：发布打快照、快照不可变                 |
+| 2.7 | 切片内端点收口               | FormMetaAggregate 等剩余 path；50101 占位清零                                                         | 21 path 全实现或有显式延后裁定             |
 
-### P3 表达式栈（D2，服务端 QuickJS）
+### P3 表达式栈（D2，服务端 QuickJS；2026-11-07 FL2 修订：单栈——流程网关条件同栈，JUEL 收敛）
 
-| # | 步骤 | 取材 / 说明 | 验证门禁 |
-|---|---|---|---|
-| 3.1 | 沙箱本体移植 | platform/{quickjs,script}：Runner/Limits/求值接口；coroutines 供版结论落地 | 单测：超时/配额/异常隔离 |
-| 3.2 | 接入表单校验/计算/默认值 | form core 对应服务 | 集成测试：表单级求值绿 |
+| #   | 步骤                     | 取材 / 说明                                                                | 验证门禁                 |
+| --- | ------------------------ | -------------------------------------------------------------------------- | ------------------------ |
+| 3.1 | 沙箱本体移植             | platform/{quickjs,script}：Runner/Limits/求值接口；coroutines 供版结论落地 | 单测：超时/配额/异常隔离 |
+| 3.2 | 接入表单校验/计算/默认值 | form core 对应服务                                                         | 集成测试：表单级求值绿   |
 
 ### P4 form-runtime 渲染器（designer→runtime 单向依赖，先建被依赖方）
 
-| # | 步骤 | 取材 / 说明 | 验证门禁 |
-|---|---|---|---|
-| 4.1 | 包内架构起步 | registry + renderer 骨架 + api-client/TanStack Query/Form 接线 | vitest + typecheck 绿 |
-| 4.2 | 基础字段集第一批 | 原仓 fields 清单首批 + validate | 组件测试对齐行为样例 |
-| 4.3 | 联动 + 管线 + 字典 | condition / mask/sanitize/normalize / dict（字典契约若缺 → 走 P1 门禁增补） | 组件测试 + 契约门禁 |
-| 4.4 | subtable + json-schema + 字段集收尾 | 剩余 fields | 手动冒烟页（apps/web 挂渲染路由）+ 产物冒烟 |
+| #   | 步骤                                | 取材 / 说明                                                                 | 验证门禁                                    |
+| --- | ----------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------- |
+| 4.1 | 包内架构起步                        | registry + renderer 骨架 + api-client/TanStack Query/Form 接线              | vitest + typecheck 绿                       |
+| 4.2 | 基础字段集第一批                    | 原仓 fields 清单首批 + validate                                             | 组件测试对齐行为样例                        |
+| 4.3 | 联动 + 管线 + 字典                  | condition / mask/sanitize/normalize / dict（字典契约若缺 → 走 P1 门禁增补） | 组件测试 + 契约门禁                         |
+| 4.4 | subtable + json-schema + 字段集收尾 | 剩余 fields                                                                 | 手动冒烟页（apps/web 挂渲染路由）+ 产物冒烟 |
 
 ### P5 form-designer 设计器
 
-| # | 步骤 | 取材 / 说明 | 验证门禁 |
-|---|---|---|---|
-| 5.1 | canvas + widget-panel 基础 | M03 + 原仓 designer | 交互冒烟 |
-| 5.2 | property-panel：basic/options 卡 | 对齐属性卡行为 | 组件测试 |
-| 5.3 | validation / linkage / compute 卡 | 联动 P3 求值 | 组件测试 |
-| 5.4 | agg / semantic / storage / default 卡 + schema 视图 + sql-keywords / agg-rules | — | 组件测试 |
-| 5.5 | 工作台页接入 | apps/web 路由 + 保存/发布流 | 真后端冒烟：搭 → 存 → 发布 |
+步表 2026-11-07 随表单设计器核心设计 §5 评审并入（P5.0 增步 + 5.4 两半拆分）；权威 = 该文，本文为登记面。
+
+| #   | 步骤                            | 取材 / 说明                                                                                                                                                              | 验证门禁                                                        |
+| --- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| 5.0 | 包骨架（新增步）                | model/（field-tree + schema 工具 + rows⇄fields 收编）+ property/panel/shared 骨架 + 导出面白名单（表单设计器 §5）                                                        | vitest + typecheck 绿（model 纯函数单测先行）                   |
+| 5.1 | 分节表 + widget 面板            | FieldListCard/AddFieldDialog/WidgetPanel（FD1；+搜索框）+ form-meta 单源接线（FD4）                                                                                      | 组件测试（受控回路 + 兼容集过滤）                               |
+| 5.2 | basic/options 卡                | basic 卡（键校验三连 U10）+ dict 段 + options 卡（绑字典退场）+ sql-keywords 镜像锚定                                                                                    | 组件测试 + 纯函数单测                                           |
+| 5.3 | validation/linkage/compute 卡   | 三卡 + linkage parse/serialize 纯函数；脚本三键编辑器（求值服务端 P3.2，前端不经手）                                                                                     | 组件测试（联动 P3 求值语义）                                    |
+| 5.4 | agg/semantic/default + 两半收尾 | 半一：agg/semantic/default 卡 + SchemaIo/Version/PublishResult 弹框；半二：storage 绑定编辑器（R6，依赖 modeling.table 最小注册读面 + TableSeedCatalog——表单域 §4.10.2） | 组件测试；半二 IT 依赖 seed 表（搭 → 绑 → 存 → 发布完备性可见） |
+| 5.5 | 工作台页接入                    | apps/web 路由 + use-form-designer 管线 + 保存/发布流（脏守卫/先落盘/CAS 40922/发布结果分组）                                                                             | 真后端冒烟：搭 → 绑 → 存 → 发布（seed 表；P6.1 前置）           |
 
 ### P6 主链路 E2E + 治理深化
 
-| # | 步骤 | 取材 / 说明 | 验证门禁 |
-|---|---|---|---|
-| 6.1 | Playwright 主链路 1 条 | 设计器搭表单 → 发布 → 渲染器回填提交 | E2E 绿（CI 候选） |
-| 6.2 | M04 表单驱动建表 | DDL 只增不删 + 人工审核通道 + 回滚 SQL 归档 | 审核流 IT |
-| 6.3 | M05 节点表单绑定 | 字段权限/绑定面，按直接依赖裁剪 | IT |
-| 6.4 | M07 §12 自由表组运行态 | 读写链，裁剪深度见待裁定② | IT |
-| 6.5 | 对齐回归收口 | 逐 widget/管线对照清单；React Compiler chunk 量化 vs 首包预算；AGENTS.md 状态节收口为真实命令/结构 | 清单全勾 + 全门禁绿 |
+| #   | 步骤                                  | 取材 / 说明                                                                                                                                                                                                                    | 验证门禁                                                                        |
+| --- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| 6.1 | Playwright 主链路 1 条                | 设计器搭表单 → 发布 → 渲染器回填提交                                                                                                                                                                                           | E2E 绿（CI 候选）                                                               |
+| 6.2 | 表结构先行（R6）：独立建模 + 引用绑定 | 内置表建模器 + DDL 审核通道（只增不删 / 人工审核 / 回滚 SQL 归档承 M04 治理面）+ 表单引用绑定全量（表单域 §4.10；字段定稿触发链 / 混合模式 / 反向生成不取）                                                                    | 审核流 IT + 绑定发布校验 IT                                                     |
+| 6.3 | M05 节点表单绑定                      | 字段权限/绑定面，按直接依赖裁剪                                                                                                                                                                                                | IT                                                                              |
+| 6.4 | M07 §12 自由表组运行态                | 读写链，裁剪深度见待裁定②                                                                                                                                                                                                      | IT                                                                              |
+| 6.5 | 对齐回归收口                          | 逐 widget/管线对照清单；React Compiler chunk 量化 vs 首包预算；AGENTS.md 状态节收口为真实命令/结构                                                                                                                             | 清单全勾 + 全门禁绿                                                             |
+| 6.6 | 工单状态机执行器（R11）               | 表单域 §4.11：主表增列（handler/pool/description/priority/assigned_at/close_reason）+ `kx_wo_transition` / `kx_wo_pool` + 六态迁移表 + 命令服务 + 派单/SLA/审批端口 + 三轴可见域与负载摘要；原仓无此生命周期，行为基线 = §4.11 | 迁移矩阵 IT + 并发/幂等 IT + 可见域 IT + E2E 主链路（建单→审批→分派→接单→关闭） |
+
+### 全域里程碑排期（M1–M8 执行序权威，2026-11-07 依赖图重排裁定）
+
+**裁定**（2026-11-07 用户四项）：① 按依赖图全面重排（本节）；② F0 spike = P6 后 F 系列启动前；③ 绑定面契约随 P5.4 前置小批；④ 域内待裁定批量默认生效 + 例外反选。**批次 ID 不重命名**——P2.6 仍叫 P2.6、F5 仍叫 F5，全部既有锚点（AGENTS.md/域文档互指）零破坏；重排的是**执行序**，以本节为唯一权威（上文 P0–P6 步表 = 表单域主链批次定义，执行位以下表为准）。依赖边依据 = 12 篇域文档步进节声明的 44 条硬依赖（提取存档 .zcode 会话，2026-11-07）。
+
+| 里程碑                      | 含批次（执行序内）                                                                                                                                                                                                                                                                                                                                                         | 关键解锁 / 汇合点                                                             | 收口门禁                                          |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------- |
+| **M1 基线与契约切片**       | P0 全部；P1 全部（P1.1 扩提取含 dict/wotype 聚合面，R8）                                                                                                                                                                                                                                                                                                                   | —                                                                             | 双链门禁绿 + 契约基线 tag                         |
+| **M2 后端主链+平台底座**    | P2.1–P2.4 → **P2.5 → dict/wotype 独立小步**（表+查询面+管理端点，嵌 P2.6 前——原待裁定⑦）→ P2.6（N1 四域 Publisher 升档**同批**接线）→ P2.7；N0+N1；W0+D0 合批；I1 凭证验签 + I2 幂等底座（底座先行，接线随 M5）；W1/W2 并行                                                                                                                                                | 发件箱/幂等两大底座与发布面同窗就绪                                           | P2.7 端点收口 + N1/I2 IT 绿                       |
+| **M3 表达式栈+端口供给**    | P3.1/P3.2；W3+W4（五端口供给+dev 种子）；D1；S0+S1（日历——RS1 dateType 同窗后段供给，缺位回落周一~五）+S3+S5 fake；RS0+RS1（←W4）；A1（双表首迁移，kx_form_data_change 前置建表）；N2（←P3 合批）+N3；R0+R1（fake 端口）+R3                                                                                                                                                | W4 端口 = D2/RS1/S4 前置；QuickJS 三消费方（P3.2/D3 前置/N2）合批验证         | W4 端口 IT + QuickJS 求值族绿                     |
+| **M4 渲染器+设计器+域主体** | P4.1–P4.4；P5.0–P5.3；**P5.4 前置小批**（/tables 族 + /forms/{formKey}/bindings 契约增补 + oasdiff 重钉——裁定③）→ P5.4 两半 → P5.5；D2 管道核心（11 分派器；TaskAssignmentPort 写回 = 降级注入缺位形态〔其 §7-11 提案〕+ fake 班表 IT）+D3；RS2–RS5；A2 管线与掩码（P6.4 接线随 M5）；S2 fake；R2 批处理（fake 供给 + kx_dispatch_outcome 落表，已裁定）；W5；WB3（←P4.4） | 前端双包（runtime+designer）+ 绑定编辑器真契约                                | P5.5 真后端冒烟（搭→绑→存→发布）                  |
+| **M5 运行态汇合+R11+E2E**   | P6.2（建模器全量）→ P6.3 → **P6.4 运行态本体（汇合接线：S2 真实 / A2 接线 / I2·I3 开放面 / R2 真实供给 / WB1·WB2·WB4 读原语）**；R11-a…e（派单走 D2 解析真实、写回降级不变）；P6.1 Playwright 主链路；P6.5 收口（首包预算 = 待裁定③在此定基线）                                                                                                                            | 运行态 = 全域接线汇合点                                                       | E2E 主链路绿 + 全门禁绿                           |
+| **M6 流程域全系列**         | **F0 spike（P6 后立即——裁定②）**→ F1（←P2.6✓）→ F2（←P3✓）→ F3 → F4 → F5（任务面+契约族）→ F6（差分 CI 全量）→ F7（迁移四表）→ F8（bpmn 前端 ←P5✓）                                                                                                                                                                                                                        | F5 解锁：kx_flow_task 就绪（D2 真实写回 / S6 TTO / WB 跨域 tab / R11 审批桥） | 差分 CI 门禁绿 + 三放大镜并发 IT                  |
+| **M7 跨域汇流批**           | D2 写回升级真实 + D4+D5（geo/GRID）+D6（前端四页）；S4（←D2+W4）+S6（←F5 outbox 事件）+S7+S8；RS6（视图真实→分派 ROSTER_DUTY IT 换真）+RS7+RS8；R4（←S2）+R5（满意度）+R6（前端）；A3+A5（时间线）+A6（导出自用）；I4 推+I5 拉；N4+N5；WB5（跨域 tab）+WB6（工作台聚合）；**R11-f 审批桥真实化 + E2E 全链复验**                                                            | F5 后全域汇流                                                                 | R11-f E2E 全链绿（建单→审批→分派→接单→关闭）      |
+| **M8 治理深化+压测收口**    | R7+ 观测集（TTO 族 ←S6）；A7+ 归档；N 留存清理；I6 背压定参（告警去重窗口/并发闸钉值）；多实例/压测族（SLA §7-8 / 统计 §7-5 / 消息 §7-7·§7-10 / 接入 §7-14）；CI 引入（待裁定④）；观测面落码（待裁定⑩）                                                                                                                                                                    | 压测结论回填 AGENTS.md 实证节                                                 | 压测报告留证（JFR VirtualThreadPinned）+ 最终收口 |
+
+拆半注记（依赖所致，域文档批次定义不改动）：D2 = 管道核心（M4）+ kx_flow_task 真实写回升级（M7，F5 后）；S2 = fake（M4）+ 真实接线（M5 P6.4）；I2 = 底座（M2）+ 接线（M5）；WB = WB3（M4）/ WB1·WB2·WB4（M5）/ WB5·WB6（M7）；R11 = a–e（M5，审批桥 stub）/ f（M7 审批桥真实化）。主链连续性：P0–P1→M1、P2→M2、P3→M3、P4+P5→M4、P6→M5、F→M6——表单域主链无中断，域系列穿插 M2–M5 并于 M7 汇流。
+
+**垂直切片注记（2026-11-07 用户裁定，实施启动）**：三需求（表单运行态写接口 + 参数校验 + 自定义分派器）触发实施，方式 = **垂直切片 A/B 两轮**——切片 A（本轮，**写面先行**）：① Phase 0 工程与契约底座（**已完成**：settings 注册 `:kortex-runtime`/`:kortex-dispatch`、libs.versions.toml+kortex-bom 增 quickjs-kt 1.0.15〔coroutines 1.11 地板〕/jts-core 1.20.0、契约三域切片 design 37 path〔含 dict/wotype 与 extension.yaml 聚合面，P1.1 口径〕+ dispatch 22 path + runtime.yaml 手铸 10 path〔K2 原生 R11 面〕、kortex-api 三域生成 + ConditionNode 手写密封族、/ping 删除；contract-baseline 重钉随切片首提交）；② A1 平台底座子集（SpiRegistry/AuditRecorder/ActorContext/手写契约包/幂等 I2/发件箱 N1 最小/审计壳表/迁移首跑）；③ A2 表单设计态最小面（P2 子集：五表+CRUD+发布快照+widget 种子+kx_table_registry+绑定+wotype 前缀）；④ A3 QuickJS 栈（P3.1；含 R12-b 函数库缝：`ScriptFunctionContributor` SPI + typeKey `script-function-contributor` 随 SpiTypeKeys 续编——表单域核心设计 §4.13.2，2026-11-08 用户裁定顺带落码）；⑤ A4 运行态写面（P6.4+R11-a..c 最小：九规则校验+写接管双载体+Gateway/Port 落库+六态命令面；**WorkOrderDispatchPort = stub 落池**）；⑥ A5 收口（主链路 IT+全门禁+本文件/AGENTS.md 回填）。切片 B（下一轮，**分派域整段**）：D1+D2+geo/GRID（§2.4.5 文件树全量、区域三表、GRID 分派器与网格全链 IT）+ WorkOrderDispatchPort 真实（WorkOrderDispatchAdapter + poolKey 派生）+ R11-c 派单接线换真。**批次 ID 不重命名**，切片对账：A ≈ M2 子集+P3.1+P6.4+R11-a..c（D0/W0 契约面随 Phase 0 已切好）；B = D1/D2/D5 前移。前端双包（P4/P5）与其余域全量批（W/S/R/N/A 完整面）维持本表排期待命。切片 C/D 与一/二/三期期属见下节「分期规划」（2026-11-09 用户裁定）。
+
+### 分期规划（一期 / 二期 / 三期，2026-11-09 用户裁定）
+
+**一期目标（2026-11-09 用户裁定）**：开发的功能能支持 `docs/工单业务流程` 覆盖的工单能够**走完全部流程（新建 + 运行）**，控制功能点、聚焦核心。全链闭环 = 表单设计（设计器）→ R6 建表绑定 → 发布 → 建单（人工渲染回填 + 机器通道 API 两形态）→ 审批前置段（通过/驳回）→ 派单 → 接单 → 处理 → SLA 超期标记 → 办结关闭/取消。**先导三族**（沿 `_模板与口径.md` §九推荐序）：20100 营帐（通用建单，无专用表单）、60100 一网统管告警（机器建单 + 延迟自动派单即接单）、80100 水力模型（流程引擎转换样板档，状态机化 + 审批桥）。两项范围裁定：① **一期含最小审批面**——F0 spike + F1–F5（审批任务面 + 契约族）前移一期，BPMN 子集 = 审批前置段最小面（顺序用户任务 + 排他网关 + 通过/驳回，T0 既有定义内），流程定义资产 = 种子预置固定审批模板（人工绘制 F8 后移二期），80100 等流程引擎形态样板档一期即走通含审批全链；② **一期前端全含**——渲染器 P4 + 设计器 P5 + 工作台最小面（WB3/WB1/WB2/WB4）全部落一期，Playwright 主链路 E2E = 一期验收门禁。
+
+**普适流程一期最小深度约定**（显式裁剪，防蔓延）：超期 = 标记不提醒（提醒二期 = N2/N3+S6）；延期/终止一期 = 直接改 deadline_at / 直接 CANCELLED + 审计留痕（审批化延期/终止随流程域场外审批聚合二期；与原系统两节点审批的行为差异确认项随 P0-1 收口一并裁定）。
+
+| 期                                  | 切片/批次构成（执行序）                                                                                                                                                                                                                                                                                                                                                                 | 收口门禁                             |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| **一期**（全链闭环含最小审批）      | 切片 A（进行中，既定）→ 切片 B（既定）→ **切片 C（新）** → **切片 D（新）**                                                                                                                                                                                                                                                                                                             | 一期验收判据（见下）                 |
+| **二期**（审批深化+全域汇流真实化） | F6–F8；M7 全量（D2 写回真实+D4+D6、S4/S6–S8、RS0–RS8 全量、R0–R6 统计全量+报表前端、A2 全量+A3/A5/A6、I4/I5、N2–N5、WB5/WB6）；**P0-1 中后置审核收口**（审批闸承载形态裁定落地，六态迁移表补路径）；解锁流程引擎族换轨（10100/90200/90300/90500/YS10100/60400）                                                                                                                         | 汇流 E2E 复验（含多级审核/会签场景） |
+| **三期**（全量换轨铺开+治理收口）   | M8 全量（压测/CI 引入〔待裁定④维持〕/观测面〔待裁定⑩，/api/health 提前随切片 C2〕）；**P0-2 出站回写立项落地**（外部系统状态回写 6+ 族）；剩余族全量铺开（50100 热线全环节、30100–30600 巡检外部主体+排班联动、110100 外部镜像、40100/50200/90301/YS20100 空壳码处置、80600 特级/60100 转派死端等转换裁定项批量收口、58 码全量实例化验收）；统计观测 4 族 + PROCESS 维（流程域待裁定③） | 压测报告留证 + 58 码全量验收         |
+
+**切片 C（新，设计态收口+端口供给+前端双包+运行态汇合）**：一期内串行执行，吸收 M2 尾/M3/M4/M5 一期子集——
+
+- C1 P2.7 端点收口（design 37 path 全实现或有显式延后裁定——设计器一期全含，design 面须全真）+ dict/wotype 管理面补全（类型树 + 字典类型/项管理端点与查询面，前缀规则 A2 已落）；
+- C2 平台底座补全：N0+N1（N1 自 A1 最小升全）、I1 凭证验签、I2 收尾核对（底座 A1 已落）、A1 审计全量（kx_form_data_change 前置建表）、W0/W1/W2；同批以 kortex-common 横切小节登记自研 /api/health（待裁定⑩前移项）；
+- C3 W3+W4 五端口供给 + dev 种子 + P3.2（QuickJS 接入表单校验/计算/默认值）；
+- C4 SLA 最小面：S0+S1+S2（类型时限 → deadline_at 计算、arm/disarm、超期标记扫描两口——conclusion 词表为按时/超时判定权威；节假日历缺位回落周一~五）；
+- C5 渲染器 P4.1–P4.4；
+- C6 设计器 P5.4 前置契约小批（/tables 族 + bindings 契约增补 + oasdiff 重钉）→ P5.0–P5.5；＋ R14 业务建模工作台最小壳（建模路由壳 + 类型树导航 + 两画布 mount 嵌入 + 绑定总览只读 + 类型卡 + 建模步骤条四态——权威 = 表单设计器核心设计 §2-11，跨域预检/预警闭环/warn 态二期）；
+- C7 表结构先行 P6.2（R6 建模器全量 + DDL 审核通道）+ P6.3 最小（仅审批前置节点绑定，全量二期）；
+- C8 工作台最小面 WB3 + WB1/WB2/WB4（工单列表/详情/筛选读原语）；
+- C9 运行态汇合 P6.4 全量（S2 真实 / A2 审计接线 / I2·I3 开放面机器建单 / WB 读原语）+ R11-a…e（派单走 D2 真实〔切片 B 已换真〕、写回降级不变、审批桥 stub、SLA 首响端口接 S2、三轴可见域与负载摘要）+ P6.1 Playwright 主链路 + P6.5 收口（首包预算待裁定③在此收口）。
+
+**切片 D（新，流程域最小审批+全链收口）**：F0 spike（裁定②「P6 后立即」由 C9 完成满足）→ F1（←P2.6✓）→ F2（←P3✓）→ F3 → F4 → F5（任务面+契约族）→ R11-f 审批桥最小真实化（PENDING_APPROVAL 进出；D2 TaskAssignmentPort 写回真实化仍二期）→ E2E 全链 1 条（建单 → 审批 → 分派 → 接单 → 处理 → 办结关闭 + 取消支 + 超期标记断言）→ 一期验收收口。
+
+**一期验收判据**：① Playwright 全链 E2E 绿；② I2/I3 幂等机器建单 IT 绿（60100 形态：自动建单 → 延迟自动派单即接单）；③ 三先导族实例化走通（各按族档 §五测试要点抽核心条入 IT/E2E）；④ 双链门禁 + 三域契约门禁（oasdiff 无 ERR）绿。
+
+**一期显式顺延清单（控制功能点）**：F6（差分 CI 全量）/F7（迁移四表）/F8（bpmn 前端）；S3/S4/S6–S8；RS0–RS8 全量（一期 fake 班表）；N2–N5；R0–R7 统计全量（一期零统计落码）；A2 管线全量+A3/A5/A6（一期审计仅事件落表最小）；I4/I5（一期仅最小建单开放面）；WB5/WB6；D2 写回真实化/D4/D6；P6.3 全量；中后置审核全项（**P0-1 缺口二期随流程域完备统一收口**：办结/终止/报备审核、会签）。
+
+**权威覆盖条款**：批次 ID 与定义零改动；本节期属为**执行序顶层权威（2026-11-09）**——§4.7 M 表执行位凡与本节冲突处以本节为准：F0–F5 由 M6 前移一期切片 D、R11-f 最小真实化由 M7 前移一期、M3/M4/M5 一期子集重排进切片 C，其余批次位不变。域文档互指与 §4.7 引用零破坏。
 
 ## 5 技术组合重验清单（随步兑现）
 
@@ -120,11 +176,21 @@
 
 ## 6 待裁定
 
-1. 字典（dict）契约是否扩入切片——P4.3 按渲染器实际消费面提案；
-2. M05 / M07 裁剪深度（绑定与运行态读写做到哪层）——**提案已给出**（2026-11-06 `docs/design/表单域核心设计.md` §4 裁定 R1–R3：单据模型去流程化 + 接管管道收口 + 全量扩展点目录，随 P2.0(续) 批准生效；简化绑定面是否增建 P6.3 落码时再议）；
-3. Kortex2 首包预算数值（React Compiler 冲突裁定基准）——P4.1 定基线；
+1. 字典（dict）契约是否扩入切片——**提案已给出**（2026-11-06 `docs/design/表单域核心设计.md` §5 追加，裁定 R7–R10：dict / wotype 落 kortex-design 顶级子域 + 主数据纪律谱；契约 = 管理面（/dict-types* /wo-types*）与聚合面（/dicts* /wo-types 聚合 /form-meta）**并入 design.yaml 单文件**、开放面 /open/* 裁、提取脚本扩路径并增第二源 extension.yaml；声明性无读点缓存不建（仅留 form:snapshot）；wotype 无 BUILTIN seed、process 反查随 R1 去流程化裁）。落码批次见待裁定⑦；
+2. M05 / M07 裁剪深度（绑定与运行态读写做到哪层）——**提案已给出**（2026-11-06 `docs/design/表单域核心设计.md` §4 裁定 R1–R3：单据模型去流程化 + 接管管道收口 + 全量扩展点目录，随 P2.0(续) 批准生效；简化绑定面是否增建 P6.3 落码时再议；同日追加裁定 **R4**（§4.9）：工单主表基本信息列集〔截止/坐标/主子类型/开始处理/完成时刻〕+ **所有工单普适延期**——deadline_at 权威上移主表、延期状态机落 kortex-runtime，SLA 域提案经其 §7-10 修订对齐；**2026-11-07 追加 R11**（§4.11）：工单状态机执行器 + 主表 handler/pool/description/priority 列 + 六态迁移表，落码批次见待裁定 9）；
+3. Kortex2 首包预算数值（React Compiler 冲突裁定基准）——P4.1 定初值、P6.5 收口（2026-11-09 分期规划统一口径，两步均在一期内）；
 4. CI 引入与否及跑哪条门禁——P1 后可议。
+5. 统计报表面——**设计已产出**（2026-11-06 `docs/design/统计报表域核心设计.md` 提案：独立 kortex-report 域〔报表只读，D29 ③〕+ 双层形态〔看板 = 端口实时查询 + Caffeine TTL；月报 = kx_report_daily_stat 日聚合表 + 批处理，明细消费仅日窗口——原仓 12 月在线拉明细形态结构性消解〕+ 指标台账裁剪集〔核心 12 族 day-one + 观测 4 族延后〕+ 四族事实端口 + R0-R7 步进）。口径 = 用户两批输入（三轴 / 五职责 / 双层，AGENTS.md 运行规模假设节单一出处）；满意度评价面挂表单运行态（原仓 F-M06-20 空态挂账的清偿，R5 联动步）；按时/超时判定权威 = SLA conclusion 词表（R4 降位投影行口径，表单域 §4.9.3）。**落码批次待定**：R 系列与 P/D/S/W 次序随里程碑排期裁定（该文 §7-1）。
+6. 排班值班面——**设计已产出**（2026-11-06 `docs/design/排班值班域核心设计.md` 提案：用户裁定排班管理单独设计，自人员组织域 §7-3 延后面拆出；独立 kortex-roster 域 + D32/D33 重建终态模型携带 16 表 + 契约 roster.yaml 55 path + 前端 rosters/my-rosters〔RS0–RS8 步进，对应原仓 P1-a/b/c 分期〕）。关键裁定：**D34 调班审批族先删除（2026-11-06 用户裁定）**——调班/换班/认领申请-审批通道与空缺挂出认领整体不建，变更走管理员手动调整（班表人工编辑 + 变更账留痕承接；−1 表 −7 path，复活形态届时再议）；RosterViewApi 分批真实供给（dateType RS1 先行供 SLA 日历 / 视图 RS6 供分派域 ROSTER_DUTY·DUTY 兜底·DUTY_SEQUENCE）；duty.handover 事件族供消息域与装配层 DUTY_HANDOVER 触发编排。**落码批次待定**：RS 系列与 P/D/W/S 次序随里程碑排期裁定（该文 §7-3，硬依赖仅 RS1←W4 端口、RS6→分派域 IT 真实班表面）。
+7. 元数据子域（dict / wotype）落码批次——设计已产出（表单域核心设计 §5，见待裁定①），三依赖锚：发布校验 #3/#4/#6 → 最迟随 P2.6 前落表 + 查询面；P4.3 字典消费 → 聚合面契约随 P1.1 扩提取先行；P6.4 发号 → WoTypeApi 随 kortex-api 手写契约包。步位（提案倾向 P2.5 后独立小步）随里程碑排期裁定（该文 §5.8）。
+8. 流程引擎面——**设计已产出（同日三案，自建等价终局；2026-11-07 用户裁定：维持自建，流程规范 = BPMN 2.0 子集，不另设 DSL/规范设计议题；BPMN XML 作者层 + 发布期编译 IR，运行时零 XML）**（2026-11-06 `docs/design/流程域核心设计.md`：R1 去流程化经四类真实场景〔办理后审核打回 / 多领导会签 / 异常上报双审核打回 / 检漏处置数据分支〕证伪共享单状态机 → L1 受限步骤流提案〔单游标，废止〕→ 误读为换 Flowable 的提案〔废止〕→ **用户终局裁定：自建引擎须具备 Flowable 等价的流程执行/任务状态/定时器/历史能力；并发/超时/人工干预/版本迁移下状态始终可预期、可追溯、可恢复；并行驳回/会签或签/SLA 交互为并发正确性放大镜**。要点〔FL0–FL8〕：**自研 BPMN 2.0 子集解释器**（T0 含并行网关 join/MI 会签/边界定时改道/嵌入子流程/打回；T1 含含网关/调用活动/事件子流程；T2 延后），定义 = BPMN XML + kortex 扩展（bpmn-js 画布原生 + moddle 掘取，**与 Flowable 定义双向可移植 = 升级门**）独立资产 + 发布快照锁三元〔修订表单域 §4.7〕；**表达式单栈 QuickJS〔D2 修订：JUEL 乃 Flowable 倒逼〕**；内核 = **执行树（token）+ 命令执行器 + 乐观锁单写者**（join 行与 MI 计数行 = 串行化点，I1–I7 不变量含执行树守恒）；调度器自建（job 表 + SKIP LOCKED 认领 + 锁回收/重试/死信）；历史三表同步写 + 转移日志 append-only 权威；迁移命令 + 原仓四表治理；**Flowable 仅 test-scope 作差分测试 oracle，等价性 = 差分 CI 门禁非声明**；M4 挂起/撤回/超时复活；场外审批聚合（延期族）。相对换轨案收益：Jackson 例外取消（回归全仓零 Jackson）、Flowable×Boot 4.1×VT 风险消失；代价 = 语义正确性自担（T0 ≈ 8–15k 行 + 等量测试，里程碑级）。三放大镜语义：**并行驳回 = 域级打断**（作用域全取消 + 回退重建，单点命令）；**会签/或签 = MI 计数行串行化 + 完成条件**（ALL 短路/ANY/M_OF_N 双收敛）；**SLA = 双钟分工**（步骤钟归引擎，工单钟归 SLA 域，挂起联动 M4①）。涟漪回填已完成（2026-11-07 用户批准 FL0–FL9 生效）：表单域 §4.1 触发收窄 / §4.8 编排器族 / §4.10.3 三元分流 / R1 表述收窄 + D2 单栈修订（AGENTS.md 规则 9、本文 P3 节）；SLA/分派域随 2026-11-07 联裁先行回填（其 §7-12/§7-13、§7-8）；消息域 §7-14 flow.* 起步集回填解除阻塞（随评审修复批执行）；统计域 PROCESS 维是否回归 D29 五维 = 流程域待裁定③提案态；packages/bpmn 前端复活已登记（包结构规范 §3.3）。**落码批次待定**（该文 §7；F0 内核 spike 先行——执行树/join 记账/乐观锁并发，F2 起依赖 P3、F1 依赖 P2.6、F8 依赖 P5）。
+9. 工单生命周期状态机执行器（R11）——**设计已产出**（2026-11-07 用户裁定，`docs/design/表单域核心设计.md` §4.11：工单表单 = 工作台非审批附属品；自研对象 = 状态机执行器非通用流程引擎，四项职责封闭〔合法跃迁 / SLA arm-disarm + 超时消费 / 派单规则执行 / 审计幂等〕；主表增 handler/pool/description/priority/assigned_at/close_reason；六态 PENDING_APPROVAL / PENDING_DISPATCH / PENDING_ACCEPT / PROCESSING / CLOSED / CANCELLED；审批前置段归流程域、工单不建流程实例；三轴可见域 + 负载摘要）。**落码批次 = P6.6 提案**（R11-a…f；硬依赖 = P6.4 主表/写路径、流程域审批事件、分派域 `WorkOrderDispatchPort`、SLA 域首响时钟、人员组织域成员解析）；与 F/D/S 系列次序随里程碑排期裁定。
+10. 观测面（平台级小板块，2026-11-07 盘点新增）——现状零承载：actuator 暂缓（Jackson 全移除后 HealthComponent 不可写，落地实证）后承诺的自研 `/api/health` 与 metrics/日志规范无域文档承载（审计域 = 业务审计，≠ 技术观测）。提案 = 不设独立设计文档，随首个域落码里程碑以 kortex-common 横切面小节登记（health 端点 + 结构化日志口径）；metrics 面是否引入随压测里程碑（P6.5 后）再议。落位 = M8（§4.7 排期表）。
+
+**批次类待裁定整体收口（2026-11-07 排期联裁）**：⑤⑥⑦⑧⑨ 及各域文档 §7 的系列次序条目（分派 §7-1 / SLA §7-1 / 人员组织 §7-1 / 排班 §7-3 / 统计 §7-1 / 审计 §7-5 / 接入 §7-7 / 消息 §7-1 / 工作台 §7-7 / 流程域 §7-7 / 设计器 §7-6·§7-7·§7-8 / 表单域 §5.8）已随依赖图重排裁定收口——批次位见「§4.7 全域里程碑排期」；上列各条描述保留作背景，其「落码批次待定」字样按本条覆盖，域文档 §7 回填随批量默认批执行。
 
 ## 7 总完成判据
 
 21 契约端点全实现；渲染器/设计器行为对齐清单过；Playwright 主链路绿；四文档 + 相关决策掘取归档完毕；AGENTS.md「当前状态」收口为可运行命令 + 真实目录结构；全仓门禁（`./gradlew test` + `pnpm gate`）绿。
+
+一期出口判据（含最小审批全链 E2E 绿、三先导族实例化走通、双链 + 契约门禁绿）与各期边界见 §4「分期规划」（2026-11-09）。
