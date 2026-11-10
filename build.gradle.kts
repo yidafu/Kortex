@@ -11,6 +11,7 @@ plugins {
     alias(libs.plugins.detekt) apply false
     alias(libs.plugins.ktlint) apply false
     alias(libs.plugins.openapi.generator) apply false
+    alias(libs.plugins.kover) apply false
 }
 
 // 多模块：各子工程 build 文件只声明插件与依赖，group / 工具链 / 编译参数等横切配置集中在此；

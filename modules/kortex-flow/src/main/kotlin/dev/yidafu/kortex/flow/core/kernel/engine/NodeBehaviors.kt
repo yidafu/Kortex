@@ -1,0 +1,364 @@
+package dev.yidafu.kortex.flow.core.kernel.engine
+
+import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.flow.core.definition.ir.IrEdge
+import dev.yidafu.kortex.flow.core.definition.ir.IrNode
+import dev.yidafu.kortex.flow.core.definition.ir.NodeType
+import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
+import dev.yidafu.kortex.flow.core.kernel.WaitReason
+import dev.yidafu.kortex.flow.core.kernel.command.CommandContext
+import kotlin.time.Duration
+
+/**
+ * 行为模型（§2.5.7 NodeBehavior 契约）：enter = 停靠 / 穿越 / 收尾判定；行为实现无状态，
+ * 状态全在聚合行（差分与单测替身面就绪）。完成触发（onComplete）归各命令 handler——
+ * 触发源即命令（行为卡 onComplete 列 = TASK_COMPLETE / job 到点命令 / 到达分支推进）；
+ * 取消集枚举单点 = [ExecutionAggregate.activeInScope]（CancelSet）——与 §2.5.7 行为卡逐行对应。
+ */
+sealed interface DockOrPass {
+    /** 停靠等待点（userTask / MI / 定时捕获 / join 未满 / 子流程作用域） */
+    data class Dock(
+        val wait: WaitReason,
+    ) : DockOrPass
+
+    /** 网关 / start / join 放行：沿选中边继续（chosen > 1 = fork 派生） */
+    data class Pass(
+        val chosen: List<IrEdge>,
+    ) : DockOrPass
+
+    /** end：作用域收尾 / 全树终结 */
+    data class Complete(
+        val terminate: Boolean,
+    ) : DockOrPass
+}
+
+/** NodeType → Behavior 注册表（sealed 注册——T1 新型 = 增 Behavior 不改旧，§2.5.7） */
+interface NodeBehavior {
+    fun enter(
+        ctx: CommandContext,
+        node: IrNode,
+        exec: ExecutionRow,
+    ): DockOrPass
+}
+
+object NodeBehaviors {
+    /** 注册表单点（exhaustive when——编译期保证 T0 全型覆盖） */
+    fun of(type: NodeType): NodeBehavior =
+        when (type) {
+            NodeType.START -> StartBehavior
+            NodeType.END -> EndBehavior
+            NodeType.USER_TASK -> UserTaskBehavior
+            NodeType.EXCLUSIVE_GATEWAY -> ExclusiveGatewayBehavior
+            NodeType.PARALLEL_GATEWAY -> ParallelGatewayBehavior
+            NodeType.MI_TASK -> MiTaskBehavior
+            NodeType.INTERMEDIATE_TIMER -> IntermediateTimerBehavior
+            NodeType.BOUNDARY_TIMER -> BoundaryTimerBehavior
+            NodeType.SUBPROCESS -> SubprocessBehavior
+        }
+}
+
+/** start：瞬态 Pass（出边数 = 1 由 V1 保证；运行期残余多出边按 fork 形态处理） */
+object StartBehavior : NodeBehavior {
+    override fun enter(
+        ctx: CommandContext,
+        node: IrNode,
+        exec: ExecutionRow,
+    ): DockOrPass {
+        val out = ctx.ir.outgoing(node.key)
+        if (out.isEmpty()) {
+            throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "start 无出边（V1 配平拦截面外）：${node.key}")
+        }
+        return DockOrPass.Pass(out)
+    }
+}
+
+/** end：Complete（terminate 位由 IR 承载——§2.3 endEvent 卡；错误 end = T0 语义位同无类型处理） */
+object EndBehavior : NodeBehavior {
+    override fun enter(
+        ctx: CommandContext,
+        node: IrNode,
+        exec: ExecutionRow,
+    ): DockOrPass = DockOrPass.Complete(node.terminate)
+}
+
+/**
+ * userTask：活动实例 ACTIVE + 候选集解析（AssignmentPort 唯一入口）→ 任务行 + 边界 / 超时作业登记。
+ * 候选集空 = 分派解析配置错误 → 40950（DenyReason.TASK——任务面不可开工）。
+ */
+object UserTaskBehavior : NodeBehavior {
+    override fun enter(
+        ctx: CommandContext,
+        node: IrNode,
+        exec: ExecutionRow,
+    ): DockOrPass {
+        val candidates = ctx.assignment.resolve(node, ctx.projection.projectionFor(node.key))
+        if (candidates.isEmpty()) {
+            throw KortexException(FlowErrorCodes.OPERATION_NOT_ALLOWED, "候选集解析为空（任务面不可开工）：${node.key}")
+        }
+        val inst = ctx.aggregate.newActivityInst(exec, node.key, ctx.now())
+        ctx.aggregate.newTask(inst, node.name, candidates)
+        registerHostJobs(ctx, node, inst.id)
+        return DockOrPass.Dock(WaitReason.USER_TASK)
+    }
+}
+
+/**
+ * MI：父实例（计数四列）+ 并行全展开 / 顺序仅首个（§2.5.8②）。基数 = 候选集 size——
+ * 不开放 loopCardinality 字面量（§2.3 防漂移）；空候选 = 40950 同 userTask。
+ */
+object MiTaskBehavior : NodeBehavior {
+    override fun enter(
+        ctx: CommandContext,
+        node: IrNode,
+        exec: ExecutionRow,
+    ): DockOrPass {
+        val approval = requireApproval(node)
+        val assignees = ctx.assignment.resolve(node, ctx.projection.projectionFor(node.key))
+        if (assignees.isEmpty()) {
+            throw KortexException(FlowErrorCodes.OPERATION_NOT_ALLOWED, "MI 基数解析为空（会签不可展开）：${node.key}")
+        }
+        val parent =
+            ctx.aggregate.newActivityInst(exec, node.key, ctx.now()).apply {
+                miRole = MiRole.PARENT
+                miTotal = assignees.size
+                miActive = if (approval.sequential) 1 else assignees.size
+            }
+        val count = if (approval.sequential) 1 else assignees.size
+        expand(ctx, node, parent, exec, assignees.take(count))
+        registerHostJobs(ctx, node, parent.id)
+        return DockOrPass.Dock(WaitReason.MI)
+    }
+
+    /** 顺序 MI 递产下一个子任务（完成推进时调用——§2.5.8②「完成递产下一个」） */
+    fun spawnNext(
+        ctx: CommandContext,
+        node: IrNode,
+        parent: ActivityInstRow,
+    ) {
+        val assignees = ctx.assignment.resolve(node, ctx.projection.projectionFor(node.key))
+        val nextIndex = parent.miCompleted + parent.miReject
+        if (nextIndex < assignees.size && parent.miActive < 1) {
+            val exec =
+                ctx.aggregate.execution(parent.executionId)
+                    ?: throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "聚合行引用缺失（I7 违例路径）")
+            val child =
+                ctx.aggregate.newActivityInst(exec, node.key, ctx.now()).apply {
+                    parentInstId = parent.id
+                    miRole = MiRole.CHILD
+                    miIndex = nextIndex
+                }
+            ctx.aggregate.newTask(child, node.name, listOf(assignees[nextIndex]), miInstId = parent.id)
+            parent.miActive = 1
+            ctx.aggregate.markDirty(parent)
+        }
+    }
+
+    private fun expand(
+        ctx: CommandContext,
+        node: IrNode,
+        parent: ActivityInstRow,
+        exec: ExecutionRow,
+        assignees: List<String>,
+    ) {
+        for (index in assignees.indices) {
+            val child =
+                ctx.aggregate.newActivityInst(exec, node.key, ctx.now()).apply {
+                    parentInstId = parent.id
+                    miRole = MiRole.CHILD
+                    miIndex = index
+                }
+            ctx.aggregate.newTask(child, node.name, listOf(assignees[index]), miInstId = parent.id)
+        }
+    }
+
+    private fun requireApproval(node: IrNode) =
+        node.approval ?: throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "MI 节点缺 approval 声明（V5 拦截面外）：${node.key}")
+}
+
+/** 排他网关：条件序求值首真 + default 兜底（无真无默认 = V1 已拦，运行期残余 50001） */
+object ExclusiveGatewayBehavior : NodeBehavior {
+    override fun enter(
+        ctx: CommandContext,
+        node: IrNode,
+        exec: ExecutionRow,
+    ): DockOrPass {
+        val outgoing = ctx.ir.outgoing(node.key)
+        val firstTrue = outgoing.firstOrNull { !it.isDefault && ctx.evaluateCondition(it) }
+        if (firstTrue != null) {
+            return DockOrPass.Pass(listOf(firstTrue))
+        }
+        val defaultEdge = outgoing.firstOrNull { it.isDefault }
+        if (defaultEdge != null) {
+            return DockOrPass.Pass(listOf(defaultEdge))
+        }
+        throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "排他网关无真无默认出边（V1 拦截面外）：${node.key}")
+    }
+}
+
+/**
+ * 并行网关：fork（入度 1）= Pass 全出边（每出边一子执行）；join（入度 > 1）= 到达记账——
+ * 未满 Dock（本执行停靠等待 join）、满 = 放行（§2.5.8①：其余到达执行 TERMINATED + 记账行
+ * COMPLETED + 计数清零〔循环重入合法〕 + 本执行〔最后到达分支〕续走——「最后到达分支续走」
+ * 形态差 = 实现自由度，§2.5.1 已声明投影不可辨）。
+ */
+object ParallelGatewayBehavior : NodeBehavior {
+    override fun enter(
+        ctx: CommandContext,
+        node: IrNode,
+        exec: ExecutionRow,
+    ): DockOrPass {
+        val inDegree = ctx.ir.inDegree(node.key)
+        val outgoing = ctx.ir.outgoing(node.key)
+        if (inDegree <= 1) {
+            if (outgoing.isEmpty()) {
+                throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "网关无出边（V1 拦截面外）：${node.key}")
+            }
+            return DockOrPass.Pass(outgoing)
+        }
+        val record = arriveAtJoin(ctx, node, exec, inDegree)
+        if (record.arrivedCount < inDegree) {
+            return DockOrPass.Dock(WaitReason.JOIN)
+        }
+        // 满 = 放行：消耗其余停靠执行 + 记账行 COMPLETED 清零 + 本执行续走（join + fork 组合 = 全出边派生）
+        ctx.aggregate
+            .runningExecutionsAt(node.key)
+            .filter { it.id != exec.id }
+            .forEach { ctx.aggregate.endExecution(it, dev.yidafu.kortex.flow.core.kernel.ExecutionState.TERMINATED, ctx.now()) }
+        record.arrivedCount = 0
+        ctx.aggregate.completeActivityInst(record, ctx.now())
+        ctx.aggregate.markDirty(record)
+        return DockOrPass.Pass(outgoing)
+    }
+
+    /** 到达记账（并发首达竞态 = 活跃记账行部分唯一索引拦一 → 冲突重试收敛，§2.5.8①） */
+    private fun arriveAtJoin(
+        ctx: CommandContext,
+        node: IrNode,
+        exec: ExecutionRow,
+        inDegree: Int,
+    ): ActivityInstRow {
+        val record =
+            ctx.aggregate.activeJoinRecord(node.key)
+                ?: ctx.aggregate.newActivityInst(exec, node.key, ctx.now()).apply { forkBase = inDegree }
+        record.arrivedCount += 1
+        ctx.aggregate.markDirty(record)
+        return record
+    }
+}
+
+/** 中间定时捕获：活动实例 ACTIVE + TIMER job（timeDuration ISO-8601）→ 停靠等待到点命令 */
+object IntermediateTimerBehavior : NodeBehavior {
+    override fun enter(
+        ctx: CommandContext,
+        node: IrNode,
+        exec: ExecutionRow,
+    ): DockOrPass {
+        val timer = node.timer ?: throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "定时捕获缺 timeDuration（V1 拦截面外）：${node.key}")
+        ctx.aggregate.newActivityInst(exec, node.key, ctx.now())
+        ctx.aggregate.newIntermediateJob(node.key, ctx.now() + parseDuration(timer.timeDuration, node.key))
+        return DockOrPass.Dock(WaitReason.TIMER)
+    }
+}
+
+/** 边界事件不独立停靠（随宿主登记 job）——直接进入 = 编译期配平漏网，防御 50001 */
+object BoundaryTimerBehavior : NodeBehavior {
+    override fun enter(
+        ctx: CommandContext,
+        node: IrNode,
+        exec: ExecutionRow,
+    ): DockOrPass = throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "边界事件不可独立进入（挂接宿主经随行作业）：${node.key}")
+}
+
+/**
+ * 嵌入子流程：作用域锚活动实例（挂当前执行，当前执行停靠等待内部收尾）+ 作用域子执行进入
+ * 内部 start 推进（§2.5.7 行为卡 SUBPROCESS 行）；内部 end → 作用域收尾续外层（ScopeResolver）。
+ */
+object SubprocessBehavior : NodeBehavior {
+    override fun enter(
+        ctx: CommandContext,
+        node: IrNode,
+        exec: ExecutionRow,
+    ): DockOrPass {
+        ctx.aggregate.newActivityInst(exec, node.key, ctx.now())
+        val start =
+            ctx.ir.startOf(node.key)
+                ?: throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "子流程缺内部 start（V1 拦截面外）：${node.key}")
+        val scopeExec = ctx.aggregate.newChildExecution(exec, ScopeType.SUBPROCESS, start.key, ctx.now())
+        val inner = AdvanceEngine.advance(ctx, scopeExec)
+        return if (inner == DockResult.InstanceCompleted || inner == DockResult.InstanceTerminated) {
+            inner.toDockOrPass()
+        } else {
+            DockOrPass.Dock(WaitReason.SUBPROCESS)
+        }
+    }
+}
+
+/** 停靠 / 穿越后的推进结果（AdvanceEngine 返回面） */
+sealed interface DockResult {
+    data class Docked(
+        val wait: WaitReason,
+    ) : DockResult
+
+    /** 根作用域收尾完成（§2.5.8⑤——根执行 COMPLETED + 无其余活跃执行） */
+    data object InstanceCompleted : DockResult
+
+    /** terminate end / 全树终结 */
+    data object InstanceTerminated : DockResult
+
+    fun toDockOrPass(): DockOrPass =
+        when (this) {
+            is Docked -> DockOrPass.Dock(wait)
+            InstanceCompleted -> DockOrPass.Complete(false)
+            InstanceTerminated -> DockOrPass.Complete(true)
+        }
+}
+
+/** 宿主活动随行作业登记：边界定时（中断 / 非中断）+ M4③ 超时动作集（§2.5.7 行为卡） */
+internal fun registerHostJobs(
+    ctx: CommandContext,
+    host: IrNode,
+    hostInstId: Long,
+) {
+    ctx.ir.nodes
+        .filter { it.type == NodeType.BOUNDARY_TIMER && it.attachedTo == host.key }
+        .forEach { boundary ->
+            val timer =
+                boundary.timer
+                    ?: throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "边界事件缺 timeDuration（V1 拦截面外）：${boundary.key}")
+            val task = ctx.aggregate.tasksOfInst(hostInstId).firstOrNull()
+            ctx.aggregate.newBoundaryJob(
+                boundary.key,
+                host.key,
+                ctx.now() + parseDuration(timer.timeDuration, boundary.key),
+                task?.id,
+                boundary.cancelActivity ?: true,
+            )
+        }
+    val timeout = host.timeout
+    val timer = host.timer
+    if (timeout != null && timer != null && timeout.actions.isNotEmpty()) {
+        val task = ctx.aggregate.tasksOfInst(hostInstId).firstOrNull()
+        timeout.actions.forEach { action ->
+            ctx.aggregate.newTimeoutActionJob(
+                host.key,
+                host.key,
+                ctx.now() + parseDuration(timer.timeDuration, host.key),
+                task?.id,
+                dev.yidafu.kortex.flow.core.kernel
+                    .TimeoutJobPayload(action.name, task?.id, host.key),
+            )
+        }
+    }
+}
+
+/** ISO-8601 duration 解析（非法 = 运行期防御 50001——V1 应拦；原因串入消息，异常体不透传内核边界） */
+@Suppress("SwallowedException")
+internal fun parseDuration(
+    timeDuration: String,
+    nodeKey: String,
+): Duration =
+    try {
+        Duration.parseIsoString(timeDuration)
+    } catch (e: IllegalArgumentException) {
+        throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "timeDuration 非法 ISO-8601：$nodeKey/$timeDuration（${e.message}）")
+    }
