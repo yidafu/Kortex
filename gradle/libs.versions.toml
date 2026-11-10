@@ -17,6 +17,13 @@ detekt = "2.0.0-alpha.6"
 # Kotlin 代码风格门禁（ktlint Gradle 插件，承原仓 14.2.0）：ktlint*Check 默认并入 check 任务链，
 # 格式口径统一收口仓库根 .editorconfig，Gradle 侧零配置
 ktlint = "14.2.0"
+# D2 表达式单栈（QuickJS 沙箱，表单校验/计算/默认值与分派条件/EXPRESSION 同栈）
+quickjsKt = "1.0.15"
+# quickjs-kt 按 coroutines 1.11 编译（module metadata 硬依赖 requires 1.11.0，运行时供版必须 ≥ 编译期）：
+# boot BOM 供版低于此值，此处钉地板版本——platform() 口径下 Gradle 冲突消解自动取高版，此约束即下限保证
+kotlinxCoroutines = "1.11.0"
+# 分派域 geo：JTS 拓扑库（几何有效性校验修复 buffer(0)、PreparedGeometry 线性扫；GRID/REGION_MAPPING 消费）
+jts = "1.20.0"
 
 [libraries]
 # Spring Boot BOM：非 boot 子工程经 platform() 引入，与 kortex-app 同源同版取 Spring 生态坐标
@@ -33,6 +40,11 @@ exposed-migration-jdbc = { module = "org.jetbrains.exposed:exposed-migration-jdb
 # JSON 序列化统一 kotlinx.serialization（2026-11-05 裁定，取代 Jackson；插件随 Kotlin 钉版）
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
+# D2 表达式单栈：QuickJS 沙箱求值（服务端权威，不下放前端；超时/配额/异常隔离一套机制）
+quickjs-kt = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjsKt" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
+# 分派域 geo 匹配基元（区域几何校验/包含判定）
+jts-core = { module = "org.locationtech.jts:jts-core", version.ref = "jts" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

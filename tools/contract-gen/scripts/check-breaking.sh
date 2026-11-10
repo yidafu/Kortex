@@ -20,7 +20,7 @@ command -v oasdiff >/dev/null 2>&1 || {
   exit 1
 }
 cd "$(dirname "$0")/../../.."
-domains=(design common)
+domains=(design common runtime dispatch)
 status=0
 for domain in "${domains[@]}"; do
   if ! git cat-file -e "${BASE}:openapi/${domain}.yaml" 2>/dev/null; then

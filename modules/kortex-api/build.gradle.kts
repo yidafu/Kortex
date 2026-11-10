@@ -13,6 +13,24 @@ plugins {
 val domainApiBasePackages =
     mapOf(
         "design" to "dev.yidafu.kortex.design.api",
+        "runtime" to "dev.yidafu.kortex.runtime.api",
+        "dispatch" to "dev.yidafu.kortex.dispatch.api",
+    )
+
+// oneOf + discriminator 形态的 schema：生成器跳过建模（schemaMappings 短名），指向本模块手写强类型类
+// （承原仓口径——spec 供前端类型生成与文档，后端单一密封类贯穿 wire → 领域 → jsonb 边界；
+// kotlinx 全仓栈下多态标注 = @JsonClassDiscriminator + @SerialName，见 ConditionNode.kt 头注）。
+// oneOf 的各分支 schema 一并登记以免生成无人引用的孤儿模型；键 = 域名，值 = schema 名 → 全限定类名。
+val handWrittenSchemas: Map<String, Map<String, String>> =
+    mapOf(
+        "dispatch" to
+            mapOf(
+                "ConditionNode" to "dev.yidafu.kortex.dispatch.api.ConditionNode",
+                "ConditionAnd" to "dev.yidafu.kortex.dispatch.api.ConditionNode.And",
+                "ConditionOr" to "dev.yidafu.kortex.dispatch.api.ConditionNode.Or",
+                "ConditionNot" to "dev.yidafu.kortex.dispatch.api.ConditionNode.Not",
+                "ConditionLeaf" to "dev.yidafu.kortex.dispatch.api.ConditionNode.Leaf",
+            ),
     )
 
 // date-time 一律钉成 java.time.Instant（UTC 瞬时，与领域行载体一致）；自由形态对象
@@ -36,19 +54,26 @@ val openApiGenerateTasks =
                 mapOf(
                     // date-time 钉 kotlinx.datetime.Instant（UTC 瞬时；自带 @Serializable——java.time.Instant
                     // 在 kotlinx serialization 无插件内置 serializer，编译实证）；自由形态对象（type: object
-                    // 无 properties）钉 kotlinx JsonElement（对应原仓 Jackson ObjectNode 的 JSON 树载体）。
+                    // 无 properties）钉 kotlinx JsonElement（对应原仓 Jackson ObjectNode 的 JSON 树载体）；
+                    // 无 format 的 number 生成器缺省出 BigDecimal（kotlinx 无内置 serializer）——钉 Double
+                    // （坐标/评分等标量场景足够；高精度列走字符串契约，本仓 spec 无此形态）。
                     // 映射值必须用短名，全限定名走 importMappings——带点号的值会被当 model 名 sanitize
                     // 成 KotlinxdatetimeInstant（原仓同款坑）
                     "DateTime" to "Instant",
                     "object" to "JsonElement",
+                    "number" to "Double",
                 ),
             )
+            val handWritten = handWrittenSchemas[domain].orEmpty()
             importMappings.set(
                 mapOf(
                     "JsonElement" to "kotlinx.serialization.json.JsonElement",
                     "Instant" to "kotlinx.datetime.Instant",
-                ),
+                    // typeMappings 值都会被生成器补 import——基础类型也要给全限定名（缺省输出裸 import Double 即崩）
+                    "Double" to "kotlin.Double",
+                ) + handWritten.values.associateBy { fqn -> fqn.substringAfterLast('.') },
             )
+            schemaMappings.set(handWritten.mapValues { (_, fqn) -> fqn.substringAfterLast('.') })
             configOptions.set(
                 mapOf(
                     "interfaceOnly" to "true",

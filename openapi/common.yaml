@@ -1,13 +1,56 @@
-# Kortex2 共享契约组件（spec-first，各域 spec 经相对 $ref 引用本文件）。
-# 成功信封 ApiEnvelope{code,message,data,traceId} 由平台信封 converter 包装，spec 不逐端点包裹
-# （"数据面"建模）；错误响应是真实线格式（GlobalExceptionHandler），以 ErrorEnvelope 落组件。
-# 空脚手架阶段即按原仓口径备齐平台级组件：分页参数 / 幂等键 / 标准错误响应。
+# Kortex2 契约（spec-first，前后端唯一接口来源）。
+# 本文件由原仓 Kortex openapi 机械切片提取（schema $ref 闭包完整，口径见脚本头注），
+# 字段语义注释随域落码逐步回填；改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。
+---
 openapi: 3.1.0
 info:
-  title: Kortex2 共享契约组件
+  title: Kortex2 共享契约组件（切片 + 平台标准白名单）
   version: 0.1.0
 paths: {}
 components:
+  schemas:
+    FieldIssue:
+      type: object
+      description: 校验失败字段级明细单项（kortex-common FieldError 同构）
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+    ErrorEnvelope:
+      type: object
+      description:
+        错误信封（与成功信封同构；code 为数字，五位 = 三位 HTTP 状态 + 段内序号，成功码 0；data 仅 42201
+        校验失败时承载字段明细；messageKey 为错误码稳定标识——FE i18n 检索键，成功信封不携带）
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: integer
+          format: int32
+          examples:
+            - 40101
+            - 42201
+            - 50001
+        message:
+          type: string
+        data:
+          type:
+            - array
+            - "null"
+          items:
+            "$ref": "#/components/schemas/FieldIssue"
+        traceId:
+          type: string
+        messageKey:
+          type: string
+          description:
+            错误码稳定标识（= 各域 api 包 ErrorCode.messageKey 常量名，如 VALIDATION_FAILED）；缺失时
+            FE 回落 message 直显
   parameters:
     IdempotencyKey:
       name: Idempotency-Key
@@ -35,45 +78,6 @@ components:
         minimum: 1
         maximum: 200
         default: 20
-  schemas:
-    FieldIssue:
-      type: object
-      description: 校验失败字段级明细单项（kortex-common FieldIssue 同构）
-      required:
-        - field
-        - message
-      properties:
-        field:
-          type: string
-        message:
-          type: string
-    ErrorEnvelope:
-      type: object
-      description: 错误信封（与成功信封同构；code 五位 = 三位 HTTP 状态 + 段内序号，成功码 0；data 仅 42201 校验失败时承载字段明细；messageKey 为错误码稳定标识——FE i18n 检索键，成功信封不携带）
-      required:
-        - code
-        - message
-      properties:
-        code:
-          type: integer
-          format: int32
-          examples:
-            - 40101
-            - 42201
-            - 50001
-        message:
-          type: string
-        data:
-          type:
-            - array
-            - "null"
-          items:
-            "$ref": "#/components/schemas/FieldIssue"
-        traceId:
-          type: string
-        messageKey:
-          type: string
-          description: 错误码稳定标识（= ErrorCodes.MessageKeys 常量名）；缺失时 FE 回落 message 直显
   responses:
     Unauthorized:
       description: 操作人透传头缺失或非法（40101/40102/40103）
@@ -81,32 +85,32 @@ components:
         application/json:
           schema:
             "$ref": "#/components/schemas/ErrorEnvelope"
-    Forbidden:
-      description: 当前操作人角色不足（40302）
-      content:
-        application/json:
-          schema:
-            "$ref": "#/components/schemas/ErrorEnvelope"
-    NotFound:
-      description: 资源不存在（40401）
+    ServerError:
+      description: 平台内部错误（50001 兜底，traceId 透出）
       content:
         application/json:
           schema:
             "$ref": "#/components/schemas/ErrorEnvelope"
     ValidationError:
-      description: 请求参数校验失败（42201，data 承载字段明细）
+      description: 校验失败（42201，data 承载字段级明细）
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"
+    NotFound:
+      description: 资源不存在（404xx）
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"
+    Forbidden:
+      description: 数据视角拒绝（403xx，M11 §4.1.2——40301 DATA_VIEW_DENIED 等）
       content:
         application/json:
           schema:
             "$ref": "#/components/schemas/ErrorEnvelope"
     Conflict:
-      description: 状态冲突/乐观锁失败（40902）
-      content:
-        application/json:
-          schema:
-            "$ref": "#/components/schemas/ErrorEnvelope"
-    ServerError:
-      description: 平台内部错误（50001 兜底，traceId 透出）
+      description: 乐观锁/状态冲突（409xx，统一语义提示刷新不合并）
       content:
         application/json:
           schema:

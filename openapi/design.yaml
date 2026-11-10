@@ -1,36 +1,2573 @@
 # Kortex2 契约（spec-first，前后端唯一接口来源）。
-# 空脚手架（2026-11-05 用户裁定）：本文件仅含管线验证用最小探针端点，不携带表单契约内容。
-# 表单子系统契约随 M03 落码，经 tools/contract-gen/scripts/extract-form-slice.sh 从原仓
-# Kortex（openapi/design.yaml）一键重提（/forms*、/form-widgets* 路径 + schema $ref 闭包完整）；
-# 届时删除 /ping 探针并随提交重钉 contract-baseline tag。
-# 改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。
+# 本文件由原仓 Kortex openapi 机械切片提取（schema $ref 闭包完整，口径见脚本头注），
+# 字段语义注释随域落码逐步回填；改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。
+---
 openapi: 3.1.0
 info:
-  title: Kortex2 设计域 API
+  title: Kortex2 设计域 API（原仓切片）
   version: 0.1.0
 paths:
-  /ping:
+  "/forms":
     get:
       tags:
-        - Ping
-      operationId: ping
-      summary: 管线探针（空脚手架占位——双端代码生成 / 信封建模 / 门禁链路验证用）
+        - Forms
+      operationId: listForms
+      summary: 流程表单清单（表单 + 流程反查投影；分类、状态过滤）
+      parameters:
+        - &1
+          "$ref": "./common.yaml#/components/parameters/PageParam"
+        - &2
+          "$ref": "./common.yaml#/components/parameters/SizeParam"
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
       responses:
         "200":
-          description: 探针应答
+          description: 表单分页
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/PingResponse"
+                "$ref": "#/components/schemas/FormDefPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    post:
+      tags:
+        - Forms
+      operationId: createForm
+      summary: 创建表单（F-M03-14 基本信息弹框：名称/form_key/描述/分类/工单类型绑定；前缀随绑定类型派生）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FormCreate"
+      responses:
+        "200":
+          description: 创建后的表单
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormDef"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/import":
+    post:
+      tags:
+        - Forms
+      operationId: importForm
+      summary: 导入 schema JSON（新 form_key 草稿）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: 导入后的表单草稿
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormDef"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/references":
+    get:
+      tags:
+        - Forms
+      operationId: listFormReferences
+      summary: "引用分析（query: dictKey/dataType/fieldKey，字段级；流程引用经 M02/M05 api 聚合随 P1）"
+      parameters:
+        - name: dictKey
+          in: query
+          schema:
+            type: string
+        - name: dataType
+          in: query
+          schema:
+            type: string
+        - name: fieldKey
+          in: query
+          schema:
+            type: string
+        - name: widget
+          in: query
+          schema:
+            type: string
+        - name: sensitiveLevel
+          in: query
+          schema:
+            type: string
+            enum:
+              - NONE
+              - LOW
+              - MEDIUM
+              - HIGH
+      responses:
+        "200":
+          description: 引用清单
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/FormReference"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - Forms
+      operationId: getForm
+      summary: 表单详情（含 M04 就绪状态聚合与表单→流程反查投影）
+      responses:
+        "200":
+          description: 表单定义
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormDef"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    put:
+      tags:
+        - Forms
+      operationId: updateForm
+      summary: 草稿保存（乐观锁；基本信息元数据不进版本快照）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FormMetaUpdate"
+      responses:
+        "200":
+          description: 更新后的表单
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormDef"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    delete:
+      tags:
+        - Forms
+      operationId: discardForm
+      summary: 废弃表单（逻辑删除 + 清绑定）
+      responses:
+        "200":
+          description: 废弃成功
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/fields":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - Forms
+      operationId: listFormFields
+      summary: 草稿字段行读取（扁平形态，含废弃行——设计器现态数据源）
+      responses:
+        "200":
+          description: 草稿字段行清单
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/FormFieldRow"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    put:
+      tags:
+        - Forms
+      operationId: saveFormFields
+      summary: 草稿字段批量保存（整批替换——缺席行置废弃；widget 换绑、sensitivity_level 敏感级标记；乐观锁）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                "$ref": "#/components/schemas/FormFieldRow"
+      responses:
+        "200":
+          description: 保存成功
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/fields/finalize":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Forms
+      operationId: finalizeFormFields
+      summary: 字段定稿（同步调 M04 生成方案 + FORM_FIELD_FINALIZED 事件）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: 定稿成功
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/layout":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - Forms
+      operationId: getFormLayout
+      summary: 布局树读取
+      responses:
+        "200":
+          description: 布局树
+          content:
+            application/json:
+              schema:
+                type: object
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    put:
+      tags:
+        - Forms
+      operationId: saveFormLayout
+      summary: 布局树保存（乐观锁）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: 保存成功
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/publish":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Forms
+      operationId: publishForm
+      summary: 表单发布（校验流水线——未通过返回 published:false + issues 全量明细）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: 发布结果（版本号 + 问题清单）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PublishResult"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/disable":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Forms
+      operationId: disableForm
+      summary: 表单停用
+      responses:
+        "200":
+          description: 停用成功
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/enable":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Forms
+      operationId: enableForm
+      summary: 表单启用
+      responses:
+        "200":
+          description: 启用成功
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/versions":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - Forms
+      operationId: listFormVersions
+      summary: 表单版本列表
+      responses:
+        "200":
+          description: 版本列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/FormVersionSummary"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/versions/{version}":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - Forms
+      operationId: getFormVersion
+      summary: 表单版本快照
+      responses:
+        "200":
+          description: 快照
+          content:
+            application/json:
+              schema:
+                type: object
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/versions/diff":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - Forms
+      operationId: diffFormVersions
+      summary: 表单版本对比（base/target）
+      parameters:
+        - name: base
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: target
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 对比报告
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormDiffReport"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/copy":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Forms
+      operationId: copyForm
+      summary: 复制表单
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: 新表单草稿
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormDef"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/export":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Forms
+      operationId: exportForm
+      summary: 导出 schema JSON
+      responses:
+        "200":
+          description: schema JSON
+          content:
+            application/json:
+              schema:
+                type: object
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/binding":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags:
+        - Forms
+      operationId: bindFormWoType
+      summary: 绑定/换绑工单类型节点（绑定唯一入口，写表单侧 wo_type_code，v0.42；置空=解绑仅草稿态）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FormBindingUpdate"
+      responses:
+        "200":
+          description: 绑定成功
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/schema-versions":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - SchemaPlans
+      operationId: listFormSchemaVersions
+      summary: 表结构版本列表（M04）
+      responses:
+        "200":
+          description: 表结构版本列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/schema-versions/{version}":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - SchemaPlans
+      operationId: getFormSchemaVersion
+      summary: 表结构版本快照
+      responses:
+        "200":
+          description: 快照
+          content:
+            application/json:
+              schema:
+                type: object
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dict-types":
+    get:
+      tags:
+        - DictTypes
+      operationId: listDictTypes
+      summary: 字典类型分页（status/structure/keyword 过滤，F-M03-11-01）
+      parameters:
+        - *1
+        - *2
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - ENABLED
+              - DISABLED
+        - name: structure
+          in: query
+          schema:
+            type: string
+            enum:
+              - FLAT
+              - TREE
+        - name: keyword
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 字典类型分页
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DictTypePage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    post:
+      tags:
+        - DictTypes
+      operationId: createDictType
+      summary: 新增字典类型（dict_key 格式/保留字/唯一；structure 创建后不可改）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DictTypeCreate"
+      responses:
+        "200":
+          description: 创建后的字典类型
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DictType"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dict-types/{dictKey}":
+    parameters:
+      - name: dictKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - DictTypes
+      operationId: getDictType
+      summary: 字典类型详情（按 dict_key）
+      responses:
+        "200":
+          description: 字典类型
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DictType"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    put:
+      tags:
+        - DictTypes
+      operationId: updateDictType
+      summary: 编辑字典类型（name/description；structure 传值且与现值不同 → 42230）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DictTypeUpdate"
+      responses:
+        "200":
+          description: 更新后的字典类型
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DictType"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dict-types/{dictKey}/status":
+    parameters:
+      - name: dictKey
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - DictTypes
+      operationId: changeDictTypeStatus
+      summary: 字典类型停用/启用（停用返回引用清单提示不阻断，F-M03-11-01）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/StatusChangeRequest"
+      responses:
+        "200":
+          description: 变更结果（含引用清单）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DictTypeStatusResult"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dict-types/{dictKey}/items":
+    parameters:
+      - name: dictKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - DictTypes
+      operationId: listDictItems
+      summary: 字典项清单（平铺全量，含停用项由 includeDisabled 控制；树由 parent_code 自关联构成）
+      parameters:
+        - name: includeDisabled
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: 字典项清单（按同级排序号与编码升序）
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/DictItem"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    post:
+      tags:
+        - DictTypes
+      operationId: createDictItem
+      summary: 字典项新增（item_code 创建后不可改；FLAT 不可挂父级 42231；TREE 层级上限 42233）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DictItemCreate"
+      responses:
+        "200":
+          description: 创建后的字典项
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DictItem"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dict-types/{dictKey}/items/{itemCode}":
+    parameters:
+      - name: dictKey
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: itemCode
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags:
+        - DictTypes
+      operationId: updateDictItem
+      summary: 字典项修改/启停/排序（label/sortNo/status/ext_json；item_code 不可改）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DictItemUpdate"
+      responses:
+        "200":
+          description: 更新后的字典项
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DictItem"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dict-types/{dictKey}/items/{itemCode}/move":
+    parameters:
+      - name: dictKey
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: itemCode
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - DictTypes
+      operationId: moveDictItem
+      summary: 级联树字典项子树移动（防环 42232 + 层级上限 42233；FLAT 拒绝 42231）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DictItemMove"
+      responses:
+        "200":
+          description: 移动后的字典项
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DictItem"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/wo-types":
+    get:
+      tags:
+        - WoTypes
+      operationId: getWoTypeTree
+      summary: 工单类型树查询（mode=ENABLED 启用树/FULL 全量/LAZY 按父级懒加载；一级 AA0000 仅分类容器）
+      parameters:
+        - name: mode
+          in: query
+          schema:
+            type: string
+            enum:
+              - ENABLED
+              - FULL
+              - LAZY
+        - name: parentCode
+          in: query
+          schema:
+            type: string
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum:
+              - BUILTIN
+              - CUSTOM
+          description: 资产来源筛选（D34 内置资产可视化；缺省不过滤）
+      responses:
+        "200":
+          description: 类型节点扁平清单（树由 parent_code 构成；按层级与同级排序号排列）
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/WoType"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    post:
+      tags:
+        - WoTypes
+      operationId: createWoType
+      summary: 新增工单类型（AABBCC 编码 42234 + 二/三级前缀必填 42235/唯一 42236，F-M03-12-01）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WoTypeCreate"
+      responses:
+        "200":
+          description: 创建后的类型节点
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/WoType"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/wo-types/{typeCode}":
+    parameters:
+      - name: typeCode
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - WoTypes
+      operationId: getWoType
+      summary: 工单类型节点详情（按 type_code）
+      responses:
+        "200":
+          description: 类型节点
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/WoType"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    put:
+      tags:
+        - WoTypes
+      operationId: updateWoType
+      summary: 类型改名/同级排序（编码与前缀创建后不可改，不在请求体）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WoTypeUpdate"
+      responses:
+        "200":
+          description: 更新后的类型节点
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/WoType"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/wo-types/{typeCode}/status":
+    parameters:
+      - name: typeCode
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - WoTypes
+      operationId: changeWoTypeStatus
+      summary: 类型停用/启用（停用级联子树不可新发起；无物理删除）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/StatusChangeRequest"
+      responses:
+        "200":
+          description: 变更后的类型节点
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/WoType"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/form-widgets":
+    get:
+      tags:
+        - FormWidgets
+      operationId: listFormWidgets
+      summary: 组件类型清单（source/status/category/keyword 过滤，D20/F-M03-10-01）
+      parameters:
+        - *1
+        - *2
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum:
+              - BUILTIN
+              - CUSTOM
+              - PLUGIN
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - ENABLED
+              - DISABLED
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: keyword
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 组件类型分页（清单行不含 config_schema，详情端点取）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormWidgetPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    post:
+      tags:
+        - FormWidgets
+      operationId: registerFormWidget
+      summary: 注册 CUSTOM 组件（dataType 封闭集不开放注册 42238；default_for 全表唯一 42239，F-M03-10-02）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FormWidgetRegister"
+      responses:
+        "200":
+          description: 注册后的组件类型（详情形态）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormWidgetDetail"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/form-widgets/{widgetKey}":
+    parameters:
+      - name: widgetKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - FormWidgets
+      operationId: getFormWidget
+      summary: 组件类型详情（含 config_schema 与引用清单提示，F-M03-10-01）
+      responses:
+        "200":
+          description: 组件类型详情
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormWidgetDetail"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    put:
+      tags:
+        - FormWidgets
+      operationId: updateFormWidget
+      summary: 更新组件类型（按来源校验可改列——BUILTIN 结构列锁定/CUSTOM 全量/PLUGIN 仅 sort_no，越界 40920）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FormWidgetUpdate"
+      responses:
+        "200":
+          description: 更新后的组件类型
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormWidgetDetail"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/form-widgets/{widgetKey}/status":
+    parameters:
+      - name: widgetKey
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - FormWidgets
+      operationId: changeFormWidgetStatus
+      summary: 组件启用/停用（default_for 非空停用拒绝 40921；停用不删，F-M03-10-04）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/StatusChangeRequest"
+      responses:
+        "200":
+          description: 变更后的组件类型
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormWidgetDetail"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dicts/{dictKey}":
+    get:
+      tags:
+        - AggregateDicts
+      operationId: getDictMeta
+      summary: 字典类型元数据（M03 数据，M11 聚合契约；停用类型仍可查询——历史数据按码解析依赖）
+      parameters:
+        - name: dictKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 字典元数据
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DictMeta"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dicts/{dictKey}/items":
+    get:
+      tags:
+        - AggregateDicts
+      operationId: getDictItems
+      summary: 字典项四查法（flat 平铺全量 / tree 树形全量 / children 按父级懒加载；第四查 = POST /dicts/items/batch-query）
+      parameters:
+        - name: dictKey
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: mode
+          in: query
+          schema:
+            type: string
+            enum:
+              - flat
+              - tree
+              - children
+            default: flat
+        - name: parentCode
+          in: query
+          schema:
+            type: string
+          description: mode=children 必填（父项码；FLAT 字典退化为按 parent_code 过滤）
+        - name: includeDisabled
+          in: query
+          schema:
+            type: boolean
+            default: false
+          description: 含停用项（历史数据解析依赖；缺省仅启用项）
+      responses:
+        "200":
+          description: 字典项（tree 模式嵌套 children；flat/children 模式平铺）
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/DictItemNode"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dicts/items/batch-query":
+    post:
+      tags:
+        - AggregateDicts
+      operationId: batchQueryDictItems
+      summary: 字典项批量查询（四查法之四，渲染包 dictRefs 一次预取多字典；未知 dictKey 不报错、键值为空数组）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DictItemsBatchQuery"
+      responses:
+        "200":
+          description: 批量结果
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DictItemsBatch"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/form-meta":
+    get:
+      tags:
+        - AggregateFormMeta
+      operationId: getFormMeta
+      summary:
+        表单字段元数据聚合（F-M11-03，tech M11 §5.2 / M03 §5 注记，C-37 补齐）：dataType×widget
+        兼容矩阵、默认组件、校验规则类型一次取齐——第三方前端动态渲染与未知组件按 dataType 默认 组件降级（D20）的元数据依据。数据源 = M03
+        kx_form_widget 注册表（仅 ENABLED 条目， 注册/停用 ≤1 分钟生效）。与 GET /form-widgets（管理端组件注册表面）双通道并存：管理面
+        面向设计器的组件治理（含 DISABLED 行与 CRUD），本端点面向渲染元数据消费的只读聚合。
+      responses:
+        "200":
+          description: 表单字段元数据聚合
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormMetaAggregate"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/wo-types/tree":
+    get:
+      tags:
+        - AggregateWoTypes
+      operationId: getWoTypeMetaTree
+      summary: 工单类型树（M03 数据，M11 聚合契约；enabled 发起侧启用树 / full 管理端全量树）
+      parameters:
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum:
+              - enabled
+              - full
+            default: enabled
+      responses:
+        "200":
+          description: 类型树（嵌套 children；启用树中被停用祖先的子树整体不可见——启用语义 = 节点及祖先全启用）
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/WoTypeNode"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/wo-types/{parentCode}/children":
+    get:
+      tags:
+        - AggregateWoTypes
+      operationId: getWoTypeChildren
+      summary: 工单类型懒加载（父节点不存在 40422；子节点按同级排序号排列）
+      parameters:
+        - name: parentCode
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 子节点（平铺，children 为 null）
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/WoTypeNode"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/wo-types/{typeCode}/form":
+    get:
+      tags:
+        - AggregateWoTypes
+      operationId: getWoTypeBoundForm
+      summary:
+        类型绑定表单解析（归属唯一存表单侧 kx_form_def.wo_type_code 反查；类型不存在 40422、未绑定 data
+        null；实现 M03 web，契约载体 M11 聚合段——原 design.yaml 同 URL 双声明已收口至此）
+      parameters:
+        - name: typeCode
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 绑定表单（未绑定时 data 为 null）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/WoTypeBoundForm"
+                nullable: true
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
         "500":
           "$ref": "./common.yaml#/components/responses/ServerError"
 components:
   schemas:
-    PingResponse:
+    DataType:
+      type: string
+      description: 数据字段类型封闭集（不开放注册，D20；存储映射唯一输入）
+      enum:
+        - string
+        - text
+        - integer
+        - decimal
+        - money
+        - boolean
+        - date
+        - datetime
+        - enum
+        - enum_multi
+        - attachment
+        - richtext
+        - person
+        - person_multi
+        - org
+        - org_multi
+        - geo_point
+        - address
+        - region
+        - subtable
+    DictItem:
+      type: object
+      description: 字典项（kx_dict_item；item_code 创建后不可改即存储码；parent_code 哨兵空串为根，FLAT 恒空串）
+      required:
+        - id
+        - dictKey
+        - itemCode
+        - label
+        - parentCode
+        - sortNo
+        - status
+        - versionNo
+      properties:
+        id:
+          type: integer
+          format: int64
+        dictKey:
+          type: string
+        itemCode:
+          type: string
+          maxLength: 64
+        label:
+          type: string
+          maxLength: 128
+        parentCode:
+          type: string
+          description: 父项码，根为空串
+        sortNo:
+          type: integer
+          format: int32
+        status:
+          type: string
+          enum:
+            - ENABLED
+            - DISABLED
+        extJson:
+          type: object
+          nullable: true
+          description: 图标/颜色/业务扩展（透明传输）
+        versionNo:
+          type: integer
+          format: int64
+    DictItemCreate:
       type: object
       required:
+        - itemCode
+        - label
+      properties:
+        itemCode:
+          type: string
+          maxLength: 64
+        label:
+          type: string
+          maxLength: 128
+        parentCode:
+          type: string
+          nullable: true
+          description: 仅 TREE 字典可挂父级（FLAT 42231）
+        sortNo:
+          type: integer
+          format: int32
+        extJson:
+          type: object
+          nullable: true
+    DictItemMove:
+      type: object
+      description: 子树移动（重挂父级）；parentCode 空串 = 移到根
+      required:
+        - parentCode
+        - version
+      properties:
+        parentCode:
+          type: string
+        version:
+          type: integer
+          format: int64
+    DictItemUpdate:
+      type: object
+      description: label/sort/ext 编辑与启停；item_code/parent 不可改（移动走 /move）
+      required:
+        - version
+      properties:
+        label:
+          type: string
+          nullable: true
+          maxLength: 128
+        sortNo:
+          type: integer
+          format: int32
+          nullable: true
+        status:
+          type: string
+          enum:
+            - ENABLED
+            - DISABLED
+          nullable: true
+        extJson:
+          type: object
+          nullable: true
+        version:
+          type: integer
+          format: int64
+    DictReference:
+      type: object
+      description: 字典引用单项（表单侧 kx_form_field.dict_key 聚合；表单资产未落码前为空清单）
+      required:
+        - formKey
+        - fieldKey
+      properties:
+        formKey:
+          type: string
+        formName:
+          type: string
+          nullable: true
+        fieldKey:
+          type: string
+        widget:
+          type: string
+          nullable: true
+        state:
+          type: string
+          description: DRAFT / PUBLISHED v N 等
+    DictType:
+      type: object
+      description: 数据字典类型（kx_dict_type；dict_key/structure 创建后不可改，无物理删除）
+      required:
+        - id
+        - dictKey
+        - name
+        - structure
+        - status
+        - versionNo
+      properties:
+        id:
+          type: integer
+          format: int64
+        dictKey:
+          type: string
+          description: 建议正则 ^[a-z][a-z0-9_]{1,63}$，创建后不可改
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        structure:
+          type: string
+          enum:
+            - FLAT
+            - TREE
+          description: 结构形态，创建后不可改（改形态 = 新建字典 + 字段换绑）
+        status:
+          type: string
+          enum:
+            - ENABLED
+            - DISABLED
+        versionNo:
+          type: integer
+          format: int64
+        createTime:
+          type: string
+          format: date-time
+        updateTime:
+          type: string
+          format: date-time
+    DictTypeCreate:
+      type: object
+      required:
+        - dictKey
+        - name
+        - structure
+      properties:
+        dictKey:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 128
+        description:
+          type: string
+          nullable: true
+          maxLength: 512
+        structure:
+          type: string
+          enum:
+            - FLAT
+            - TREE
+    DictTypePage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DictType"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    DictTypeStatusResult:
+      type: object
+      description: 启停结果 + 引用清单提示（kx_form_field 现态 + 发布态聚合，不阻断）
+      required:
+        - dictType
+        - references
+      properties:
+        dictType:
+          "$ref": "#/components/schemas/DictType"
+        references:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DictReference"
+    DictTypeUpdate:
+      type: object
+      description: 名称/描述编辑；structure 仅作断言——传值且与现值不同 → 42230 DICT_STRUCTURE_IMMUTABLE
+      required:
+        - version
+      properties:
+        name:
+          type: string
+          nullable: true
+          maxLength: 128
+        description:
+          type: string
+          nullable: true
+          maxLength: 512
+        structure:
+          type: string
+          enum:
+            - FLAT
+            - TREE
+          nullable: true
+        version:
+          type: integer
+          format: int64
+    FormBindingUpdate:
+      type: object
+      description: 绑定/换绑工单类型节点（绑定唯一入口；置空 = 解绑，仅草稿态）
+      required:
+        - woTypeCode
+      properties:
+        woTypeCode:
+          type: string
+          nullable: true
+    FormCreate:
+      type: object
+      description: 创建表单（F-M03-14 基本信息弹框——向导第①步启动与"就近创建"共用；前缀不收，随绑定类型派生）
+      required:
+        - formKey
+        - name
+      properties:
+        formKey:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        woTypeCode:
+          type: string
+          nullable: true
+          description: 绑定的二级/三级类型码（可空=草稿期暂缓）
+    FormDef:
+      type: object
+      description:
+        表单定义（kx_form_def；wo_type_code 绑定唯一存表单侧，v0.42；乐观锁 version_no 为主锁，tech
+        M03 §4.1）
+      required:
+        - formKey
+        - name
+        - status
+        - currentVersion
+        - versionNo
+      properties:
+        formKey:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        woTypeCode:
+          type: string
+          nullable: true
+          description: 绑定的二级/三级类型码（可空=未绑定）
+        bizPrefix:
+          type: string
+          nullable: true
+          description: 编号前缀 = 绑定节点 kx_wo_type.prefix 只读派生
+        status:
+          type: string
+          enum:
+            - DRAFT
+            - PUBLISHED
+            - DISABLED
+        currentVersion:
+          type: integer
+          format: int32
+          description: 当前已发布版本号（0=从未发布）
+        fieldsFinalized:
+          type: boolean
+          description: 字段定稿标记（定稿置位、再保存重置）
+        schemaReady:
+          type: boolean
+          description: 表结构就绪态（M04 TableRegistryApi.isSchemaReady 实时聚合）
+        source:
+          type: string
+          enum:
+            - BUILTIN
+            - CUSTOM
+          description: 资产来源（D34 内置流程资产；读面字段，创建请求忽略）
+        processDefinition:
+          nullable: true
+          allOf:
+            - "$ref": "#/components/schemas/ProcessDefinition"
+          description:
+            表单→流程反查投影（已发布快照 FORM 引用优先、草稿 kortex:form 兜底；仅 GET /forms 列表与
+            GET /forms/{formKey} 详情填充，create/update/import/copy 恒 null；null = 尚未建流程）
+        versionNo:
+          type: integer
+          format: int64
+          description: 乐观锁（草稿保存/绑定换绑携带）
+        updateTime:
+          type: string
+          format: date-time
+          nullable: true
+    FormDefPage:
+      type: object
+      required:
+        - items
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FormDef"
+        total:
+          type: integer
+          format: int64
+    FormDiffEntry:
+      type: object
+      description: 版本对比条目（服务端结构化 diff——字段集增/删/改 + 废弃追溯）
+      required:
+        - path
+        - change
+      properties:
+        path:
+          type: string
+        change:
+          type: string
+          enum:
+            - ADDED
+            - REMOVED
+            - MODIFIED
+        before:
+          type: string
+          nullable: true
+          description: 变更前值投影（非字符串值 JSON 序列化）
+        after:
+          type: string
+          nullable: true
+          description: 变更后值投影（非字符串值 JSON 序列化）
+    FormDiffReport:
+      type: object
+      required:
+        - entries
+      properties:
+        entries:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FormDiffEntry"
+    FormFieldRow:
+      type: object
+      description: 草稿字段行（扁平形态——子表列经 parentFieldKey 关联，tech M03 §3.2）
+      required:
+        - fieldKey
+        - label
+        - dataType
+        - widget
+      properties:
+        fieldKey:
+          type: string
+          description: 子表列以 `父键.子键` 路径表示层级
+        parentFieldKey:
+          type: string
+          nullable: true
+        label:
+          type: string
+        dataType:
+          type: string
+        widget:
+          type: string
+        required:
+          type: boolean
+        readonly:
+          type: boolean
+        hidden:
+          type: boolean
+        dictKey:
+          type: string
+          nullable: true
+        dictLeafOnly:
+          type: boolean
+        semanticRole:
+          type: string
+          nullable: true
+          description: 当前唯一取值 deadline
+        sensitiveLevel:
+          type: string
+          nullable: true
+          description: 敏感级 NONE/LOW/MEDIUM/HIGH（可空=未标记）
+        sortNo:
+          type: integer
+          format: int32
+        groupName:
+          type: string
+          nullable: true
+        extJson:
+          type: object
+          nullable: true
+          description:
+            字段级业务配置 + 组件配置项（fieldConfig 平铺 + widgetConfig 子对象；校验规则服务端权威执行，M03
+            §2.2 ext_json 载体）。 column 子对象（与 widgetConfig 同构）承载数据建模字段级列属性，随字段定稿进表结构
+            DDL—— `column.type` 物理类型调色板 11 值：varchar（varchar(maxLength||255)，钳 1..255）/
+            text / smallint / int（渲染 integer）/ bigint / decimal（decimal(20,precision||dataType
+            缺省 MONEY→2 其余→6），钳 0..18）/ boolean / date / timestamp / timestamptz /
+            jsonb， 未知值忽略走 dataType 标准映射；`column.nullable`（JSON boolean，显式 false =
+            NOT NULL， 缺省可空；新增列恒可空、属性收紧走 ALTER_COL_ATTR）；`column.default`（列默认值字面量：
+            整数/小数或单引号包裹字符串，钳长 256，非法忽略）；`column.comment`（列注释， 敏感级非 NONE 时 `KX:SENSITIVE=<LEVEL>;LABEL=<label>`
+            标记殿后 `;` 拼接）。
+        deprecated:
+          type: boolean
+          description: 废弃标记（key 永不复用）
+    FormMetaUpdate:
+      type: object
+      description: 表单基本信息保存（乐观锁；绑定变更走 /binding 唯一入口）
+      required:
+        - version
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        version:
+          type: integer
+          format: int64
+    FormReference:
+      type: object
+      description: 字段级引用分析条目（P1 前仅表单侧维度——流程引用反查随 M02 api 落码聚合）
+      required:
+        - formKey
+        - fieldKey
+        - state
+      properties:
+        formKey:
+          type: string
+        formName:
+          type: string
+          nullable: true
+        fieldKey:
+          type: string
+        widget:
+          type: string
+          nullable: true
+        state:
+          type: string
+          description: DRAFT / PUBLISHED（草稿现态或发布态版本级命中）
+    FormVersionSummary:
+      type: object
+      description: 表单版本摘要（kx_form_version 行投影；快照不可变）
+      required:
+        - version
+      properties:
+        version:
+          type: integer
+          format: int32
+        status:
+          type: string
+          nullable: true
+        publishedBy:
+          type: string
+          nullable: true
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        fieldCount:
+          type: integer
+          format: int32
+          nullable: true
+        remark:
+          type: string
+          nullable: true
+    FormWidget:
+      type: object
+      description: 组件类型注册表条目（kx_form_widget；widget_key 创建后不可改，停用不删除）
+      required:
+        - id
+        - widgetKey
+        - name
+        - dataTypes
+        - source
+        - status
+        - versionNo
+      properties:
+        id:
+          type: integer
+          format: int64
+        widgetKey:
+          type: string
+          description: 建议正则 ^[a-z][a-z0-9_]{1,63}$，创建后不可改
+        name:
+          type: string
+          maxLength: 128
+        description:
+          type: string
+          nullable: true
+        icon:
+          type: string
+          nullable: true
+          maxLength: 64
+        category:
+          type: string
+          nullable: true
+          maxLength: 32
+          description: 面板分组
+        sortNo:
+          type: integer
+          format: int32
+        dataTypes:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DataType"
+          description: 兼容 dataType 集合（值域限封闭集，42238）
+        defaultFor:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DataType"
+          description:
+            默认组件声明的 dataType 集（须 ⊆ data_types；同 dataType × 字典形态全表唯一 42239；非空条目不可停用
+            40921）
+        dictStructure:
+          type: string
+          enum:
+            - FLAT
+            - TREE
+          nullable: true
+          description: 字典形态限定（enum 系组件兼容集合扩展）
+        renderer:
+          type: string
+          nullable: true
+          maxLength: 64
+          description: 前端渲染器契约键（缺省 = widget_key）
+        source:
+          type: string
+          enum:
+            - BUILTIN
+            - CUSTOM
+            - PLUGIN
+        pluginId:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - ENABLED
+            - DISABLED
+        versionNo:
+          type: integer
+          format: int64
+    FormWidgetDetail:
+      type: object
+      description: 组件类型详情（含 config_schema 与引用清单提示）
+      required:
+        - id
+        - widgetKey
+        - name
+        - dataTypes
+        - source
+        - status
+        - versionNo
+        - referenceCount
+        - references
+      properties:
+        id:
+          type: integer
+          format: int64
+        widgetKey:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        icon:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        sortNo:
+          type: integer
+          format: int32
+        dataTypes:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DataType"
+        defaultFor:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DataType"
+        dictStructure:
+          type: string
+          enum:
+            - FLAT
+            - TREE
+          nullable: true
+        configSchema:
+          type: object
+          nullable: true
+          description: 属性面板配置 schema（JSON Schema 子集）
+        renderer:
+          type: string
+          nullable: true
+        source:
+          type: string
+          enum:
+            - BUILTIN
+            - CUSTOM
+            - PLUGIN
+        pluginId:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - ENABLED
+            - DISABLED
+        versionNo:
+          type: integer
+          format: int64
+        referenceCount:
+          type: integer
+          format: int64
+          description: 引用字段数（草稿现态 + 发布态聚合；kx_form_field 未落码前恒 0）
+        references:
+          type: array
+          items:
+            "$ref": "#/components/schemas/WidgetReference"
+    FormWidgetPage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FormWidget"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    FormWidgetRegister:
+      type: object
+      description: 注册 CUSTOM 组件（source 由服务端固定 CUSTOM，请求体不含）
+      required:
+        - widgetKey
+        - name
+        - dataTypes
+      properties:
+        widgetKey:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 128
+        description:
+          type: string
+          nullable: true
+          maxLength: 512
+        icon:
+          type: string
+          nullable: true
+          maxLength: 64
+        category:
+          type: string
+          nullable: true
+          maxLength: 32
+        sortNo:
+          type: integer
+          format: int32
+        dataTypes:
+          type: array
+          items:
+            type: string
+            description: 数据字段类型封闭集值（违规 42238）
+        defaultFor:
+          type: array
+          items:
+            type: string
+            description: 数据字段类型封闭集值（违规 42238）
+        dictStructure:
+          type: string
+          enum:
+            - FLAT
+            - TREE
+          nullable: true
+        configSchema:
+          type: object
+          nullable: true
+        renderer:
+          type: string
+          nullable: true
+          maxLength: 64
+    FormWidgetUpdate:
+      type: object
+      description: 更新（按来源校验可改列——BUILTIN 仅元数据、CUSTOM 全量、PLUGIN 仅 sort_no；越界 40920）
+      required:
+        - version
+      properties:
+        name:
+          type: string
+          nullable: true
+          maxLength: 128
+        description:
+          type: string
+          nullable: true
+          maxLength: 512
+        icon:
+          type: string
+          nullable: true
+          maxLength: 64
+        category:
+          type: string
+          nullable: true
+          maxLength: 32
+        sortNo:
+          type: integer
+          format: int32
+          nullable: true
+        dataTypes:
+          type: array
+          items:
+            type: string
+            description: 数据字段类型封闭集值（违规 42238）
+          nullable: true
+        defaultFor:
+          type: array
+          items:
+            type: string
+            description: 数据字段类型封闭集值（违规 42238）
+          nullable: true
+        dictStructure:
+          type: string
+          enum:
+            - FLAT
+            - TREE
+          nullable: true
+        configSchema:
+          type: object
+          nullable: true
+        renderer:
+          type: string
+          nullable: true
+          maxLength: 64
+        version:
+          type: integer
+          format: int64
+    ProcessDefinition:
+      type: object
+      description:
+        流程定义（kx_process_def；草稿/版本链见 kx_process_draft/kx_process_def_version；状态机
+        = M02 §4.4 EDITING→PUBLISHED⇄SUSPENDED→DELETED；status/latestVersion/source
+        响应面字段——创建请求仅携 defKey/name/categoryKey/description）
+      required:
+        - defKey
+        - name
+      properties:
+        defKey:
+          type: string
+        name:
+          type: string
+        categoryKey:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - EDITING
+            - PUBLISHED
+            - SUSPENDED
+            - DELETED
+        source:
+          type: string
+          enum:
+            - BUILTIN
+            - CUSTOM
+          description: 资产来源（D34 内置流程资产；读面字段，创建请求忽略）
+        latestVersion:
+          type: integer
+          description: 最新已发布版本号；从未发布 = 0
+        draftVersionNo:
+          type: integer
+          format: int64
+          nullable: true
+          description: 草稿乐观锁版本号（草稿侧 CAS 携带值）
+        createTime:
+          type: string
+          format: date-time
+        updateTime:
+          type: string
+          format: date-time
+    PublishIssue:
+      type: object
+      description: 发布校验明细（tech M03 §4.6 流水线项，checkId 1–10）
+      required:
+        - checkId
+        - level
         - message
       properties:
+        checkId:
+          type: string
+        level:
+          type: string
+          enum:
+            - ERROR
+            - WARN
+        fieldKey:
+          type: string
+          nullable: true
         message:
           type: string
-          description: 探针应答文案
+    PublishResult:
+      type: object
+      description: 发布结果（校验未通过 = published:false + issues 全量明细；全部通过才产生版本号）
+      required:
+        - published
+        - issues
+      properties:
+        published:
+          type: boolean
+        version:
+          type: integer
+          format: int32
+          nullable: true
+        issues:
+          type: array
+          items:
+            "$ref": "#/components/schemas/PublishIssue"
+    StatusChangeRequest:
+      type: object
+      description: 通用启停请求（乐观锁 CAS，冲突 40902）
+      required:
+        - status
+        - version
+      properties:
+        status:
+          type: string
+          enum:
+            - ENABLED
+            - DISABLED
+        version:
+          type: integer
+          format: int64
+    WidgetReference:
+      type: object
+      required:
+        - formKey
+        - fieldKey
+      properties:
+        formKey:
+          type: string
+        formName:
+          type: string
+          nullable: true
+        fieldKey:
+          type: string
+        state:
+          type: string
+    WoType:
+      type: object
+      description: 工单类型树节点（kx_wo_type；type_code 即路径创建后不可改，prefix 二/三级必填创建后不可改）
+      required:
+        - typeCode
+        - name
+        - level
+        - parentCode
+        - sortNo
+        - status
+        - versionNo
+      properties:
+        typeCode:
+          type: string
+          description: char(6) AABBCC 纯数字
+        name:
+          type: string
+          maxLength: 64
+          description: 同级内唯一
+        parentCode:
+          type: string
+          description: 一级为空串、二级 AA0000、三级 AABB00
+        level:
+          type: integer
+          description: 1/2/3，由编码推导
+        prefix:
+          type: string
+          nullable: true
+          description: 工单前缀 char(4)，二级/三级必填；一级仅分类容器不配置
+        sortNo:
+          type: integer
+          format: int32
+        status:
+          type: string
+          enum:
+            - ENABLED
+            - DISABLED
+        source:
+          type: string
+          enum:
+            - BUILTIN
+            - CUSTOM
+          description: 资产来源（D34 内置流程资产；读面字段，创建请求忽略）
+        versionNo:
+          type: integer
+          format: int64
+    WoTypeCreate:
+      type: object
+      required:
+        - typeCode
+        - name
+      properties:
+        typeCode:
+          type: string
+          description: AABBCC 六位数字（段值 01–99、`00` 仅父级占位；违规 42234）
+        name:
+          type: string
+          maxLength: 64
+        parentCode:
+          type: string
+          nullable: true
+          description: 一级不传；二级必为 AA0000、三级必为 AABB00 形态且父节点存在
+        prefix:
+          type: string
+          nullable: true
+          description: 二级/三级必填（42235）；一级不可配置（42236）
+        sortNo:
+          type: integer
+          format: int32
+    WoTypeUpdate:
+      type: object
+      required:
+        - version
+      properties:
+        name:
+          type: string
+          nullable: true
+          maxLength: 64
+        sortNo:
+          type: integer
+          format: int32
+          nullable: true
+        version:
+          type: integer
+          format: int64
+    DictItemNode:
+      type: object
+      description: 字典项运行时投影（命名对齐渲染包协议 code/label，区别于 M03 管理面 itemCode；parentCode 根为空串）
+      required:
+        - code
+        - label
+        - parentCode
+        - status
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        parentCode:
+          type: string
+        status:
+          type: string
+          enum:
+            - ENABLED
+            - DISABLED
+        ext:
+          type: object
+          nullable: true
+          description: 图标/颜色/业务扩展（透明传输）
+        children:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DictItemNode"
+          nullable: true
+          description: mode=tree 嵌套子项（叶子空数组）；flat/children 模式为 null
+    DictItemsBatch:
+      type: object
+      description: 批量结果（dictKey → 平铺项；未知 dictKey 键值为空数组——批量语义不报错）
+      required:
+        - items
+      properties:
+        items:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              "$ref": "#/components/schemas/DictItemNode"
+    DictItemsBatchQuery:
+      type: object
+      description: 字典项批量查询请求（渲染包 dictRefs 预取）
+      required:
+        - dictKeys
+      properties:
+        dictKeys:
+          type: array
+          items:
+            type: string
+          maxItems: 50
+        includeDisabled:
+          type: boolean
+          default: false
+    DictMeta:
+      type: object
+      description: 字典类型元数据（kx_dict_type 运行时投影；maxDepth 为平台层级上限配置现值，写路径校验权威）
+      required:
+        - dictKey
+        - name
+        - structure
+        - status
+        - maxDepth
+      properties:
+        dictKey:
+          type: string
+        name:
+          type: string
+        structure:
+          type: string
+          enum:
+            - FLAT
+            - TREE
+        status:
+          type: string
+          enum:
+            - ENABLED
+            - DISABLED
+        maxDepth:
+          type: integer
+          format: int32
+    FormDataTypeMeta:
+      type: object
+      required:
+        - dataType
+        - widgetKeys
+      properties:
+        dataType:
+          "$ref": "./design.yaml#/components/schemas/DataType"
+        widgetKeys:
+          type: array
+          items:
+            type: string
+          description: 兼容组件键集合（ENABLED）
+        defaultWidget:
+          type: string
+          nullable: true
+          description: 默认组件键（同 dataType × 字典形态全表唯一声明；通用作用域兜底）
+    FormMetaAggregate:
+      type: object
+      description: 表单字段元数据聚合（kx_form_widget 注册表 ENABLED 条目导出 + 平台校验规则类型封闭集）
+      required:
+        - dataTypes
+        - widgets
+        - validationRuleTypes
+      properties:
+        dataTypes:
+          type: array
+          description:
+            dataType×widget 兼容矩阵（按 dataType 聚合；defaultWidget 为该维度默认组件键，无默认声明为
+            null）
+          items:
+            "$ref": "#/components/schemas/FormDataTypeMeta"
+        widgets:
+          type: array
+          description: 启用中组件元数据清单（BUILTIN/CUSTOM/PLUGIN 三来源统一，D20）
+          items:
+            "$ref": "#/components/schemas/FormWidgetMeta"
+        validationRuleTypes:
+          type: array
+          items:
+            type: string
+          description: 校验规则类型封闭集（服务端 BusinessValidationRule 消费键：required/minLength/maxLength/min/max/pattern/dict/validateScript）
+    FormWidgetMeta:
+      type: object
+      required:
+        - widgetKey
+        - name
+        - dataTypes
+        - source
+        - status
+      properties:
+        widgetKey:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        icon:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        sortNo:
+          type: integer
+          format: int32
+        dataTypes:
+          type: array
+          items:
+            "$ref": "./design.yaml#/components/schemas/DataType"
+        defaultFor:
+          type: array
+          items:
+            "$ref": "./design.yaml#/components/schemas/DataType"
+          nullable: true
+        dictStructure:
+          type: string
+          enum:
+            - FLAT
+            - TREE
+          nullable: true
+        configSchema:
+          type: object
+          nullable: true
+        source:
+          type: string
+          enum:
+            - BUILTIN
+            - CUSTOM
+            - PLUGIN
+        status:
+          type: string
+          enum:
+            - ENABLED
+            - DISABLED
+    WoTypeBoundForm:
+      type: object
+      description: 绑定表单引用投影（归属唯一绑定，存表单侧 kx_form_def.wo_type_code；未绑定 data null）
+      required:
+        - formKey
+        - name
+      properties:
+        formKey:
+          type: string
+        name:
+          type: string
+    WoTypeNode:
+      type: object
+      description: 工单类型树节点运行时投影（只读面，无乐观锁列；parentCode 一级为空串）
+      required:
+        - typeCode
+        - name
+        - level
+        - parentCode
+        - sortNo
+        - status
+      properties:
+        typeCode:
+          type: string
+        name:
+          type: string
+        level:
+          type: integer
+          description: 1/2/3，由编码推导
+        parentCode:
+          type: string
+        prefix:
+          type: string
+          nullable: true
+          description: 工单前缀，二级/三级有值；一级 null
+        sortNo:
+          type: integer
+          format: int32
+        status:
+          type: string
+          enum:
+            - ENABLED
+            - DISABLED
+        children:
+          type: array
+          items:
+            "$ref": "#/components/schemas/WoTypeNode"
+          nullable: true
+          description: "/wo-types/tree 嵌套子节点（叶子空数组）；懒加载为 null"

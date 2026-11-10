@@ -1,4 +1,4 @@
-package dev.yidafu.kortex.app
+package dev.yidafu.kortex
 
 import javax.sql.DataSource
 import kotlin.test.assertTrue

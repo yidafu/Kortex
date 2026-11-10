@@ -21,5 +21,10 @@ dependencies {
         // JSON 统一 kotlinx.serialization（2026-11-05 裁定，取代 Jackson）；时间载体 kotlinx.datetime.Instant
         api(libs.kotlinx.serialization.json)
         api(libs.kotlinx.datetime)
+        // D2 表达式单栈：QuickJS 沙箱（coroutines 1.11 地板约束随库 metadata，平台面兜底钉版）
+        api(libs.quickjs.kt)
+        api(libs.kotlinx.coroutines.core)
+        // 分派域 geo：JTS 拓扑库
+        api(libs.jts.core)
     }
 }

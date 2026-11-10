@@ -4,15 +4,691 @@
  */
 
 export interface paths {
-    "/ping": {
+    "/forms": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 管线探针（空脚手架占位——双端代码生成 / 信封建模 / 门禁链路验证用） */
-        get: operations["ping"];
+        /** 流程表单清单（表单 + 流程反查投影；分类、状态过滤） */
+        get: operations["listForms"];
+        put?: never;
+        /** 创建表单（F-M03-14 基本信息弹框：名称/form_key/描述/分类/工单类型绑定；前缀随绑定类型派生） */
+        post: operations["createForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导入 schema JSON（新 form_key 草稿） */
+        post: operations["importForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 引用分析（query: dictKey/dataType/fieldKey，字段级；流程引用经 M02/M05 api 聚合随 P1） */
+        get: operations["listFormReferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        /** 表单详情（含 M04 就绪状态聚合与表单→流程反查投影） */
+        get: operations["getForm"];
+        /** 草稿保存（乐观锁；基本信息元数据不进版本快照） */
+        put: operations["updateForm"];
+        post?: never;
+        /** 废弃表单（逻辑删除 + 清绑定） */
+        delete: operations["discardForm"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        /** 草稿字段行读取（扁平形态，含废弃行——设计器现态数据源） */
+        get: operations["listFormFields"];
+        /** 草稿字段批量保存（整批替换——缺席行置废弃；widget 换绑、sensitivity_level 敏感级标记；乐观锁） */
+        put: operations["saveFormFields"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}/fields/finalize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 字段定稿（同步调 M04 生成方案 + FORM_FIELD_FINALIZED 事件） */
+        post: operations["finalizeFormFields"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        /** 布局树读取 */
+        get: operations["getFormLayout"];
+        /** 布局树保存（乐观锁） */
+        put: operations["saveFormLayout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 表单发布（校验流水线——未通过返回 published:false + issues 全量明细） */
+        post: operations["publishForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 表单停用 */
+        post: operations["disableForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 表单启用 */
+        post: operations["enableForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        /** 表单版本列表 */
+        get: operations["listFormVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        /** 表单版本快照 */
+        get: operations["getFormVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}/versions/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        /** 表单版本对比（base/target） */
+        get: operations["diffFormVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 复制表单 */
+        post: operations["copyForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导出 schema JSON */
+        post: operations["exportForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}/binding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 绑定/换绑工单类型节点（绑定唯一入口，写表单侧 wo_type_code，v0.42；置空=解绑仅草稿态） */
+        put: operations["bindFormWoType"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}/schema-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        /** 表结构版本列表（M04） */
+        get: operations["listFormSchemaVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forms/{formKey}/schema-versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        /** 表结构版本快照 */
+        get: operations["getFormSchemaVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dict-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 字典类型分页（status/structure/keyword 过滤，F-M03-11-01） */
+        get: operations["listDictTypes"];
+        put?: never;
+        /** 新增字典类型（dict_key 格式/保留字/唯一；structure 创建后不可改） */
+        post: operations["createDictType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dict-types/{dictKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dictKey: string;
+            };
+            cookie?: never;
+        };
+        /** 字典类型详情（按 dict_key） */
+        get: operations["getDictType"];
+        /** 编辑字典类型（name/description；structure 传值且与现值不同 → 42230） */
+        put: operations["updateDictType"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dict-types/{dictKey}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dictKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 字典类型停用/启用（停用返回引用清单提示不阻断，F-M03-11-01） */
+        post: operations["changeDictTypeStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dict-types/{dictKey}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dictKey: string;
+            };
+            cookie?: never;
+        };
+        /** 字典项清单（平铺全量，含停用项由 includeDisabled 控制；树由 parent_code 自关联构成） */
+        get: operations["listDictItems"];
+        put?: never;
+        /** 字典项新增（item_code 创建后不可改；FLAT 不可挂父级 42231；TREE 层级上限 42233） */
+        post: operations["createDictItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dict-types/{dictKey}/items/{itemCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dictKey: string;
+                itemCode: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 字典项修改/启停/排序（label/sortNo/status/ext_json；item_code 不可改） */
+        put: operations["updateDictItem"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dict-types/{dictKey}/items/{itemCode}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dictKey: string;
+                itemCode: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 级联树字典项子树移动（防环 42232 + 层级上限 42233；FLAT 拒绝 42231） */
+        post: operations["moveDictItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wo-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 工单类型树查询（mode=ENABLED 启用树/FULL 全量/LAZY 按父级懒加载；一级 AA0000 仅分类容器） */
+        get: operations["getWoTypeTree"];
+        put?: never;
+        /** 新增工单类型（AABBCC 编码 42234 + 二/三级前缀必填 42235/唯一 42236，F-M03-12-01） */
+        post: operations["createWoType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wo-types/{typeCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                typeCode: string;
+            };
+            cookie?: never;
+        };
+        /** 工单类型节点详情（按 type_code） */
+        get: operations["getWoType"];
+        /** 类型改名/同级排序（编码与前缀创建后不可改，不在请求体） */
+        put: operations["updateWoType"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wo-types/{typeCode}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                typeCode: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 类型停用/启用（停用级联子树不可新发起；无物理删除） */
+        post: operations["changeWoTypeStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/form-widgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 组件类型清单（source/status/category/keyword 过滤，D20/F-M03-10-01） */
+        get: operations["listFormWidgets"];
+        put?: never;
+        /** 注册 CUSTOM 组件（dataType 封闭集不开放注册 42238；default_for 全表唯一 42239，F-M03-10-02） */
+        post: operations["registerFormWidget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/form-widgets/{widgetKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                widgetKey: string;
+            };
+            cookie?: never;
+        };
+        /** 组件类型详情（含 config_schema 与引用清单提示，F-M03-10-01） */
+        get: operations["getFormWidget"];
+        /** 更新组件类型（按来源校验可改列——BUILTIN 结构列锁定/CUSTOM 全量/PLUGIN 仅 sort_no，越界 40920） */
+        put: operations["updateFormWidget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/form-widgets/{widgetKey}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                widgetKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 组件启用/停用（default_for 非空停用拒绝 40921；停用不删，F-M03-10-04） */
+        post: operations["changeFormWidgetStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dicts/{dictKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 字典类型元数据（M03 数据，M11 聚合契约；停用类型仍可查询——历史数据按码解析依赖） */
+        get: operations["getDictMeta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dicts/{dictKey}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 字典项四查法（flat 平铺全量 / tree 树形全量 / children 按父级懒加载；第四查 = POST /dicts/items/batch-query） */
+        get: operations["getDictItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dicts/items/batch-query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 字典项批量查询（四查法之四，渲染包 dictRefs 一次预取多字典；未知 dictKey 不报错、键值为空数组） */
+        post: operations["batchQueryDictItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/form-meta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 表单字段元数据聚合（F-M11-03，tech M11 §5.2 / M03 §5 注记，C-37 补齐）：dataType×widget 兼容矩阵、默认组件、校验规则类型一次取齐——第三方前端动态渲染与未知组件按 dataType 默认 组件降级（D20）的元数据依据。数据源 = M03 kx_form_widget 注册表（仅 ENABLED 条目， 注册/停用 ≤1 分钟生效）。与 GET /form-widgets（管理端组件注册表面）双通道并存：管理面 面向设计器的组件治理（含 DISABLED 行与 CRUD），本端点面向渲染元数据消费的只读聚合。 */
+        get: operations["getFormMeta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wo-types/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 工单类型树（M03 数据，M11 聚合契约；enabled 发起侧启用树 / full 管理端全量树） */
+        get: operations["getWoTypeMetaTree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wo-types/{parentCode}/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 工单类型懒加载（父节点不存在 40422；子节点按同级排序号排列） */
+        get: operations["getWoTypeChildren"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wo-types/{typeCode}/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 类型绑定表单解析（归属唯一存表单侧 kx_form_def.wo_type_code 反查；类型不存在 40422、未绑定 data null；实现 M03 web，契约载体 M11 聚合段——原 design.yaml 同 URL 双声明已收口至此） */
+        get: operations["getWoTypeBoundForm"];
         put?: never;
         post?: never;
         delete?: never;
@@ -25,16 +701,538 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        PingResponse: {
-            /** @description 探针应答文案 */
+        /**
+         * @description 数据字段类型封闭集（不开放注册，D20；存储映射唯一输入）
+         * @enum {string}
+         */
+        DataType: "string" | "text" | "integer" | "decimal" | "money" | "boolean" | "date" | "datetime" | "enum" | "enum_multi" | "attachment" | "richtext" | "person" | "person_multi" | "org" | "org_multi" | "geo_point" | "address" | "region" | "subtable";
+        /** @description 字典项（kx_dict_item；item_code 创建后不可改即存储码；parent_code 哨兵空串为根，FLAT 恒空串） */
+        DictItem: {
+            /** Format: int64 */
+            id: number;
+            dictKey: string;
+            itemCode: string;
+            label: string;
+            /** @description 父项码，根为空串 */
+            parentCode: string;
+            /** Format: int32 */
+            sortNo: number;
+            /** @enum {string} */
+            status: "ENABLED" | "DISABLED";
+            /** @description 图标/颜色/业务扩展（透明传输） */
+            extJson?: Record<string, unknown> | null;
+            /** Format: int64 */
+            versionNo: number;
+        };
+        DictItemCreate: {
+            itemCode: string;
+            label: string;
+            /** @description 仅 TREE 字典可挂父级（FLAT 42231） */
+            parentCode?: string | null;
+            /** Format: int32 */
+            sortNo?: number;
+            extJson?: Record<string, unknown> | null;
+        };
+        /** @description 子树移动（重挂父级）；parentCode 空串 = 移到根 */
+        DictItemMove: {
+            parentCode: string;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description label/sort/ext 编辑与启停；item_code/parent 不可改（移动走 /move） */
+        DictItemUpdate: {
+            label?: string | null;
+            /** Format: int32 */
+            sortNo?: number | null;
+            /** @enum {string|null} */
+            status?: "ENABLED" | "DISABLED" | null;
+            extJson?: Record<string, unknown> | null;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description 字典引用单项（表单侧 kx_form_field.dict_key 聚合；表单资产未落码前为空清单） */
+        DictReference: {
+            formKey: string;
+            formName?: string | null;
+            fieldKey: string;
+            widget?: string | null;
+            /** @description DRAFT / PUBLISHED v N 等 */
+            state?: string;
+        };
+        /** @description 数据字典类型（kx_dict_type；dict_key/structure 创建后不可改，无物理删除） */
+        DictType: {
+            /** Format: int64 */
+            id: number;
+            /** @description 建议正则 ^[a-z][a-z0-9_]{1,63}$，创建后不可改 */
+            dictKey: string;
+            name: string;
+            description?: string | null;
+            /**
+             * @description 结构形态，创建后不可改（改形态 = 新建字典 + 字段换绑）
+             * @enum {string}
+             */
+            structure: "FLAT" | "TREE";
+            /** @enum {string} */
+            status: "ENABLED" | "DISABLED";
+            /** Format: int64 */
+            versionNo: number;
+            /** Format: date-time */
+            createTime?: string;
+            /** Format: date-time */
+            updateTime?: string;
+        };
+        DictTypeCreate: {
+            dictKey: string;
+            name: string;
+            description?: string | null;
+            /** @enum {string} */
+            structure: "FLAT" | "TREE";
+        };
+        DictTypePage: {
+            items: components["schemas"]["DictType"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        /** @description 启停结果 + 引用清单提示（kx_form_field 现态 + 发布态聚合，不阻断） */
+        DictTypeStatusResult: {
+            dictType: components["schemas"]["DictType"];
+            references: components["schemas"]["DictReference"][];
+        };
+        /** @description 名称/描述编辑；structure 仅作断言——传值且与现值不同 → 42230 DICT_STRUCTURE_IMMUTABLE */
+        DictTypeUpdate: {
+            name?: string | null;
+            description?: string | null;
+            /** @enum {string|null} */
+            structure?: "FLAT" | "TREE" | null;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description 绑定/换绑工单类型节点（绑定唯一入口；置空 = 解绑，仅草稿态） */
+        FormBindingUpdate: {
+            woTypeCode: string | null;
+        };
+        /** @description 创建表单（F-M03-14 基本信息弹框——向导第①步启动与"就近创建"共用；前缀不收，随绑定类型派生） */
+        FormCreate: {
+            formKey: string;
+            name: string;
+            description?: string | null;
+            category?: string | null;
+            /** @description 绑定的二级/三级类型码（可空=草稿期暂缓） */
+            woTypeCode?: string | null;
+        };
+        /** @description 表单定义（kx_form_def；wo_type_code 绑定唯一存表单侧，v0.42；乐观锁 version_no 为主锁，tech M03 §4.1） */
+        FormDef: {
+            formKey: string;
+            name: string;
+            description?: string | null;
+            category?: string | null;
+            /** @description 绑定的二级/三级类型码（可空=未绑定） */
+            woTypeCode?: string | null;
+            /** @description 编号前缀 = 绑定节点 kx_wo_type.prefix 只读派生 */
+            bizPrefix?: string | null;
+            /** @enum {string} */
+            status: "DRAFT" | "PUBLISHED" | "DISABLED";
+            /**
+             * Format: int32
+             * @description 当前已发布版本号（0=从未发布）
+             */
+            currentVersion: number;
+            /** @description 字段定稿标记（定稿置位、再保存重置） */
+            fieldsFinalized?: boolean;
+            /** @description 表结构就绪态（M04 TableRegistryApi.isSchemaReady 实时聚合） */
+            schemaReady?: boolean;
+            /**
+             * @description 资产来源（D34 内置流程资产；读面字段，创建请求忽略）
+             * @enum {string}
+             */
+            source?: "BUILTIN" | "CUSTOM";
+            /** @description 表单→流程反查投影（已发布快照 FORM 引用优先、草稿 kortex:form 兜底；仅 GET /forms 列表与 GET /forms/{formKey} 详情填充，create/update/import/copy 恒 null；null = 尚未建流程） */
+            processDefinition?: components["schemas"]["ProcessDefinition"] | null;
+            /**
+             * Format: int64
+             * @description 乐观锁（草稿保存/绑定换绑携带）
+             */
+            versionNo: number;
+            /** Format: date-time */
+            updateTime?: string | null;
+        };
+        FormDefPage: {
+            items: components["schemas"]["FormDef"][];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description 版本对比条目（服务端结构化 diff——字段集增/删/改 + 废弃追溯） */
+        FormDiffEntry: {
+            path: string;
+            /** @enum {string} */
+            change: "ADDED" | "REMOVED" | "MODIFIED";
+            /** @description 变更前值投影（非字符串值 JSON 序列化） */
+            before?: string | null;
+            /** @description 变更后值投影（非字符串值 JSON 序列化） */
+            after?: string | null;
+        };
+        FormDiffReport: {
+            entries: components["schemas"]["FormDiffEntry"][];
+        };
+        /** @description 草稿字段行（扁平形态——子表列经 parentFieldKey 关联，tech M03 §3.2） */
+        FormFieldRow: {
+            /** @description 子表列以 `父键.子键` 路径表示层级 */
+            fieldKey: string;
+            parentFieldKey?: string | null;
+            label: string;
+            dataType: string;
+            widget: string;
+            required?: boolean;
+            readonly?: boolean;
+            hidden?: boolean;
+            dictKey?: string | null;
+            dictLeafOnly?: boolean;
+            /** @description 当前唯一取值 deadline */
+            semanticRole?: string | null;
+            /** @description 敏感级 NONE/LOW/MEDIUM/HIGH（可空=未标记） */
+            sensitiveLevel?: string | null;
+            /** Format: int32 */
+            sortNo?: number;
+            groupName?: string | null;
+            /** @description 字段级业务配置 + 组件配置项（fieldConfig 平铺 + widgetConfig 子对象；校验规则服务端权威执行，M03 §2.2 ext_json 载体）。 column 子对象（与 widgetConfig 同构）承载数据建模字段级列属性，随字段定稿进表结构 DDL—— `column.type` 物理类型调色板 11 值：varchar（varchar(maxLength||255)，钳 1..255）/ text / smallint / int（渲染 integer）/ bigint / decimal（decimal(20,precision||dataType 缺省 MONEY→2 其余→6），钳 0..18）/ boolean / date / timestamp / timestamptz / jsonb， 未知值忽略走 dataType 标准映射；`column.nullable`（JSON boolean，显式 false = NOT NULL， 缺省可空；新增列恒可空、属性收紧走 ALTER_COL_ATTR）；`column.default`（列默认值字面量： 整数/小数或单引号包裹字符串，钳长 256，非法忽略）；`column.comment`（列注释， 敏感级非 NONE 时 `KX:SENSITIVE=<LEVEL>;LABEL=<label>` 标记殿后 `;` 拼接）。 */
+            extJson?: Record<string, unknown> | null;
+            /** @description 废弃标记（key 永不复用） */
+            deprecated?: boolean;
+        };
+        /** @description 表单基本信息保存（乐观锁；绑定变更走 /binding 唯一入口） */
+        FormMetaUpdate: {
+            name?: string;
+            description?: string | null;
+            category?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description 字段级引用分析条目（P1 前仅表单侧维度——流程引用反查随 M02 api 落码聚合） */
+        FormReference: {
+            formKey: string;
+            formName?: string | null;
+            fieldKey: string;
+            widget?: string | null;
+            /** @description DRAFT / PUBLISHED（草稿现态或发布态版本级命中） */
+            state: string;
+        };
+        /** @description 表单版本摘要（kx_form_version 行投影；快照不可变） */
+        FormVersionSummary: {
+            /** Format: int32 */
+            version: number;
+            status?: string | null;
+            publishedBy?: string | null;
+            /** Format: date-time */
+            publishedAt?: string | null;
+            /** Format: int32 */
+            fieldCount?: number | null;
+            remark?: string | null;
+        };
+        /** @description 组件类型注册表条目（kx_form_widget；widget_key 创建后不可改，停用不删除） */
+        FormWidget: {
+            /** Format: int64 */
+            id: number;
+            /** @description 建议正则 ^[a-z][a-z0-9_]{1,63}$，创建后不可改 */
+            widgetKey: string;
+            name: string;
+            description?: string | null;
+            icon?: string | null;
+            /** @description 面板分组 */
+            category?: string | null;
+            /** Format: int32 */
+            sortNo?: number;
+            /** @description 兼容 dataType 集合（值域限封闭集，42238） */
+            dataTypes: components["schemas"]["DataType"][];
+            /** @description 默认组件声明的 dataType 集（须 ⊆ data_types；同 dataType × 字典形态全表唯一 42239；非空条目不可停用 40921） */
+            defaultFor?: components["schemas"]["DataType"][];
+            /**
+             * @description 字典形态限定（enum 系组件兼容集合扩展）
+             * @enum {string|null}
+             */
+            dictStructure?: "FLAT" | "TREE" | null;
+            /** @description 前端渲染器契约键（缺省 = widget_key） */
+            renderer?: string | null;
+            /** @enum {string} */
+            source: "BUILTIN" | "CUSTOM" | "PLUGIN";
+            pluginId?: string | null;
+            /** @enum {string} */
+            status: "ENABLED" | "DISABLED";
+            /** Format: int64 */
+            versionNo: number;
+        };
+        /** @description 组件类型详情（含 config_schema 与引用清单提示） */
+        FormWidgetDetail: {
+            /** Format: int64 */
+            id: number;
+            widgetKey: string;
+            name: string;
+            description?: string | null;
+            icon?: string | null;
+            category?: string | null;
+            /** Format: int32 */
+            sortNo?: number;
+            dataTypes: components["schemas"]["DataType"][];
+            defaultFor?: components["schemas"]["DataType"][];
+            /** @enum {string|null} */
+            dictStructure?: "FLAT" | "TREE" | null;
+            /** @description 属性面板配置 schema（JSON Schema 子集） */
+            configSchema?: Record<string, unknown> | null;
+            renderer?: string | null;
+            /** @enum {string} */
+            source: "BUILTIN" | "CUSTOM" | "PLUGIN";
+            pluginId?: string | null;
+            /** @enum {string} */
+            status: "ENABLED" | "DISABLED";
+            /** Format: int64 */
+            versionNo: number;
+            /**
+             * Format: int64
+             * @description 引用字段数（草稿现态 + 发布态聚合；kx_form_field 未落码前恒 0）
+             */
+            referenceCount: number;
+            references: components["schemas"]["WidgetReference"][];
+        };
+        FormWidgetPage: {
+            items: components["schemas"]["FormWidget"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        /** @description 注册 CUSTOM 组件（source 由服务端固定 CUSTOM，请求体不含） */
+        FormWidgetRegister: {
+            widgetKey: string;
+            name: string;
+            description?: string | null;
+            icon?: string | null;
+            category?: string | null;
+            /** Format: int32 */
+            sortNo?: number;
+            dataTypes: string[];
+            defaultFor?: string[];
+            /** @enum {string|null} */
+            dictStructure?: "FLAT" | "TREE" | null;
+            configSchema?: Record<string, unknown> | null;
+            renderer?: string | null;
+        };
+        /** @description 更新（按来源校验可改列——BUILTIN 仅元数据、CUSTOM 全量、PLUGIN 仅 sort_no；越界 40920） */
+        FormWidgetUpdate: {
+            name?: string | null;
+            description?: string | null;
+            icon?: string | null;
+            category?: string | null;
+            /** Format: int32 */
+            sortNo?: number | null;
+            dataTypes?: string[] | null;
+            defaultFor?: string[] | null;
+            /** @enum {string|null} */
+            dictStructure?: "FLAT" | "TREE" | null;
+            configSchema?: Record<string, unknown> | null;
+            renderer?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description 流程定义（kx_process_def；草稿/版本链见 kx_process_draft/kx_process_def_version；状态机 = M02 §4.4 EDITING→PUBLISHED⇄SUSPENDED→DELETED；status/latestVersion/source 响应面字段——创建请求仅携 defKey/name/categoryKey/description） */
+        ProcessDefinition: {
+            defKey: string;
+            name: string;
+            categoryKey?: string | null;
+            description?: string | null;
+            /** @enum {string} */
+            status?: "EDITING" | "PUBLISHED" | "SUSPENDED" | "DELETED";
+            /**
+             * @description 资产来源（D34 内置流程资产；读面字段，创建请求忽略）
+             * @enum {string}
+             */
+            source?: "BUILTIN" | "CUSTOM";
+            /** @description 最新已发布版本号；从未发布 = 0 */
+            latestVersion?: number;
+            /**
+             * Format: int64
+             * @description 草稿乐观锁版本号（草稿侧 CAS 携带值）
+             */
+            draftVersionNo?: number | null;
+            /** Format: date-time */
+            createTime?: string;
+            /** Format: date-time */
+            updateTime?: string;
+        };
+        /** @description 发布校验明细（tech M03 §4.6 流水线项，checkId 1–10） */
+        PublishIssue: {
+            checkId: string;
+            /** @enum {string} */
+            level: "ERROR" | "WARN";
+            fieldKey?: string | null;
             message: string;
         };
-        /** @description 校验失败字段级明细单项（kortex-common FieldIssue 同构） */
+        /** @description 发布结果（校验未通过 = published:false + issues 全量明细；全部通过才产生版本号） */
+        PublishResult: {
+            published: boolean;
+            /** Format: int32 */
+            version?: number | null;
+            issues: components["schemas"]["PublishIssue"][];
+        };
+        /** @description 通用启停请求（乐观锁 CAS，冲突 40902） */
+        StatusChangeRequest: {
+            /** @enum {string} */
+            status: "ENABLED" | "DISABLED";
+            /** Format: int64 */
+            version: number;
+        };
+        WidgetReference: {
+            formKey: string;
+            formName?: string | null;
+            fieldKey: string;
+            state?: string;
+        };
+        /** @description 工单类型树节点（kx_wo_type；type_code 即路径创建后不可改，prefix 二/三级必填创建后不可改） */
+        WoType: {
+            /** @description char(6) AABBCC 纯数字 */
+            typeCode: string;
+            /** @description 同级内唯一 */
+            name: string;
+            /** @description 一级为空串、二级 AA0000、三级 AABB00 */
+            parentCode: string;
+            /** @description 1/2/3，由编码推导 */
+            level: number;
+            /** @description 工单前缀 char(4)，二级/三级必填；一级仅分类容器不配置 */
+            prefix?: string | null;
+            /** Format: int32 */
+            sortNo: number;
+            /** @enum {string} */
+            status: "ENABLED" | "DISABLED";
+            /**
+             * @description 资产来源（D34 内置流程资产；读面字段，创建请求忽略）
+             * @enum {string}
+             */
+            source?: "BUILTIN" | "CUSTOM";
+            /** Format: int64 */
+            versionNo: number;
+        };
+        WoTypeCreate: {
+            /** @description AABBCC 六位数字（段值 01–99、`00` 仅父级占位；违规 42234） */
+            typeCode: string;
+            name: string;
+            /** @description 一级不传；二级必为 AA0000、三级必为 AABB00 形态且父节点存在 */
+            parentCode?: string | null;
+            /** @description 二级/三级必填（42235）；一级不可配置（42236） */
+            prefix?: string | null;
+            /** Format: int32 */
+            sortNo?: number;
+        };
+        WoTypeUpdate: {
+            name?: string | null;
+            /** Format: int32 */
+            sortNo?: number | null;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description 字典项运行时投影（命名对齐渲染包协议 code/label，区别于 M03 管理面 itemCode；parentCode 根为空串） */
+        DictItemNode: {
+            code: string;
+            label: string;
+            parentCode: string;
+            /** @enum {string} */
+            status: "ENABLED" | "DISABLED";
+            /** @description 图标/颜色/业务扩展（透明传输） */
+            ext?: Record<string, unknown> | null;
+            /** @description mode=tree 嵌套子项（叶子空数组）；flat/children 模式为 null */
+            children?: components["schemas"]["DictItemNode"][] | null;
+        };
+        /** @description 批量结果（dictKey → 平铺项；未知 dictKey 键值为空数组——批量语义不报错） */
+        DictItemsBatch: {
+            items: {
+                [key: string]: components["schemas"]["DictItemNode"][];
+            };
+        };
+        /** @description 字典项批量查询请求（渲染包 dictRefs 预取） */
+        DictItemsBatchQuery: {
+            dictKeys: string[];
+            /** @default false */
+            includeDisabled: boolean;
+        };
+        /** @description 字典类型元数据（kx_dict_type 运行时投影；maxDepth 为平台层级上限配置现值，写路径校验权威） */
+        DictMeta: {
+            dictKey: string;
+            name: string;
+            /** @enum {string} */
+            structure: "FLAT" | "TREE";
+            /** @enum {string} */
+            status: "ENABLED" | "DISABLED";
+            /** Format: int32 */
+            maxDepth: number;
+        };
+        FormDataTypeMeta: {
+            dataType: components["schemas"]["DataType"];
+            /** @description 兼容组件键集合（ENABLED） */
+            widgetKeys: string[];
+            /** @description 默认组件键（同 dataType × 字典形态全表唯一声明；通用作用域兜底） */
+            defaultWidget?: string | null;
+        };
+        /** @description 表单字段元数据聚合（kx_form_widget 注册表 ENABLED 条目导出 + 平台校验规则类型封闭集） */
+        FormMetaAggregate: {
+            /** @description dataType×widget 兼容矩阵（按 dataType 聚合；defaultWidget 为该维度默认组件键，无默认声明为 null） */
+            dataTypes: components["schemas"]["FormDataTypeMeta"][];
+            /** @description 启用中组件元数据清单（BUILTIN/CUSTOM/PLUGIN 三来源统一，D20） */
+            widgets: components["schemas"]["FormWidgetMeta"][];
+            /** @description 校验规则类型封闭集（服务端 BusinessValidationRule 消费键：required/minLength/maxLength/min/max/pattern/dict/validateScript） */
+            validationRuleTypes: string[];
+        };
+        FormWidgetMeta: {
+            widgetKey: string;
+            name: string;
+            description?: string | null;
+            icon?: string | null;
+            category?: string | null;
+            /** Format: int32 */
+            sortNo?: number;
+            dataTypes: components["schemas"]["DataType"][];
+            defaultFor?: components["schemas"]["DataType"][] | null;
+            /** @enum {string|null} */
+            dictStructure?: "FLAT" | "TREE" | null;
+            configSchema?: Record<string, unknown> | null;
+            /** @enum {string} */
+            source: "BUILTIN" | "CUSTOM" | "PLUGIN";
+            /** @enum {string} */
+            status: "ENABLED" | "DISABLED";
+        };
+        /** @description 绑定表单引用投影（归属唯一绑定，存表单侧 kx_form_def.wo_type_code；未绑定 data null） */
+        WoTypeBoundForm: {
+            formKey: string;
+            name: string;
+        };
+        /** @description 工单类型树节点运行时投影（只读面，无乐观锁列；parentCode 一级为空串） */
+        WoTypeNode: {
+            typeCode: string;
+            name: string;
+            /** @description 1/2/3，由编码推导 */
+            level: number;
+            parentCode: string;
+            /** @description 工单前缀，二级/三级有值；一级 null */
+            prefix?: string | null;
+            /** Format: int32 */
+            sortNo: number;
+            /** @enum {string} */
+            status: "ENABLED" | "DISABLED";
+            /** @description /wo-types/tree 嵌套子节点（叶子空数组）；懒加载为 null */
+            children?: components["schemas"]["WoTypeNode"][] | null;
+        };
+        /** @description 校验失败字段级明细单项（kortex-common FieldError 同构） */
         FieldIssue: {
             field: string;
             message: string;
         };
-        /** @description 错误信封（与成功信封同构；code 五位 = 三位 HTTP 状态 + 段内序号，成功码 0；data 仅 42201 校验失败时承载字段明细；messageKey 为错误码稳定标识——FE i18n 检索键，成功信封不携带） */
+        /** @description 错误信封（与成功信封同构；code 为数字，五位 = 三位 HTTP 状态 + 段内序号，成功码 0；data 仅 42201 校验失败时承载字段明细；messageKey 为错误码稳定标识——FE i18n 检索键，成功信封不携带） */
         ErrorEnvelope: {
             /**
              * Format: int32
@@ -46,11 +1244,20 @@ export interface components {
             message: string;
             data?: components["schemas"]["FieldIssue"][] | null;
             traceId?: string;
-            /** @description 错误码稳定标识（= ErrorCodes.MessageKeys 常量名）；缺失时 FE 回落 message 直显 */
+            /** @description 错误码稳定标识（= 各域 api 包 ErrorCode.messageKey 常量名，如 VALIDATION_FAILED）；缺失时 FE 回落 message 直显 */
             messageKey?: string;
         };
     };
     responses: {
+        /** @description 操作人透传头缺失或非法（40101/40102/40103） */
+        Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
         /** @description 平台内部错误（50001 兜底，traceId 透出） */
         ServerError: {
             headers: {
@@ -60,15 +1267,1254 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
+        /** @description 校验失败（42201，data 承载字段级明细） */
+        ValidationError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description 资源不存在（404xx） */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description 乐观锁/状态冲突（409xx，统一语义提示刷新不合并） */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
     };
-    parameters: never;
+    parameters: {
+        /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+        PageParam: number;
+        /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+        SizeParam: number;
+        /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+        IdempotencyKey: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    ping: {
+    listForms: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+                category?: string;
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 表单分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormDefPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createForm: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormCreate"];
+            };
+        };
+        responses: {
+            /** @description 创建后的表单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormDef"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    importForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, unknown>;
+            };
+        };
+        responses: {
+            /** @description 导入后的表单草稿 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormDef"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFormReferences: {
+        parameters: {
+            query?: {
+                dictKey?: string;
+                dataType?: string;
+                fieldKey?: string;
+                widget?: string;
+                sensitiveLevel?: "NONE" | "LOW" | "MEDIUM" | "HIGH";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 引用清单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormReference"][];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 表单定义 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormDef"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    updateForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormMetaUpdate"];
+            };
+        };
+        responses: {
+            /** @description 更新后的表单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormDef"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    discardForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 废弃成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFormFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 草稿字段行清单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormFieldRow"][];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    saveFormFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormFieldRow"][];
+            };
+        };
+        responses: {
+            /** @description 保存成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    finalizeFormFields: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 定稿成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getFormLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 布局树 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, unknown>;
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    saveFormLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, unknown>;
+            };
+        };
+        responses: {
+            /** @description 保存成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    publishForm: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 发布结果（版本号 + 问题清单） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishResult"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    disableForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 停用成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    enableForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 启用成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFormVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 版本列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormVersionSummary"][];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getFormVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 快照 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, unknown>;
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    diffFormVersions: {
+        parameters: {
+            query: {
+                base: string;
+                target: string;
+            };
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 对比报告 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormDiffReport"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    copyForm: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 新表单草稿 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormDef"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    exportForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description schema JSON */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, unknown>;
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    bindFormWoType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormBindingUpdate"];
+            };
+        };
+        responses: {
+            /** @description 绑定成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFormSchemaVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 表结构版本列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, unknown>[];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getFormSchemaVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 快照 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, unknown>;
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listDictTypes: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+                status?: "ENABLED" | "DISABLED";
+                structure?: "FLAT" | "TREE";
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 字典类型分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictTypePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createDictType: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DictTypeCreate"];
+            };
+        };
+        responses: {
+            /** @description 创建后的字典类型 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictType"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getDictType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dictKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 字典类型 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictType"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    updateDictType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dictKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DictTypeUpdate"];
+            };
+        };
+        responses: {
+            /** @description 更新后的字典类型 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictType"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    changeDictTypeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dictKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description 变更结果（含引用清单） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictTypeStatusResult"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listDictItems: {
+        parameters: {
+            query?: {
+                includeDisabled?: boolean;
+            };
+            header?: never;
+            path: {
+                dictKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 字典项清单（按同级排序号与编码升序） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictItem"][];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createDictItem: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                dictKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DictItemCreate"];
+            };
+        };
+        responses: {
+            /** @description 创建后的字典项 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictItem"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    updateDictItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dictKey: string;
+                itemCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DictItemUpdate"];
+            };
+        };
+        responses: {
+            /** @description 更新后的字典项 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictItem"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    moveDictItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dictKey: string;
+                itemCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DictItemMove"];
+            };
+        };
+        responses: {
+            /** @description 移动后的字典项 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictItem"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getWoTypeTree: {
+        parameters: {
+            query?: {
+                mode?: "ENABLED" | "FULL" | "LAZY";
+                parentCode?: string;
+                /** @description 资产来源筛选（D34 内置资产可视化；缺省不过滤） */
+                source?: "BUILTIN" | "CUSTOM";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 类型节点扁平清单（树由 parent_code 构成；按层级与同级排序号排列） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WoType"][];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createWoType: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WoTypeCreate"];
+            };
+        };
+        responses: {
+            /** @description 创建后的类型节点 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WoType"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getWoType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                typeCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 类型节点 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WoType"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    updateWoType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                typeCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WoTypeUpdate"];
+            };
+        };
+        responses: {
+            /** @description 更新后的类型节点 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WoType"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    changeWoTypeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                typeCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description 变更后的类型节点 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WoType"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFormWidgets: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+                source?: "BUILTIN" | "CUSTOM" | "PLUGIN";
+                status?: "ENABLED" | "DISABLED";
+                category?: string;
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 组件类型分页（清单行不含 config_schema，详情端点取） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormWidgetPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    registerFormWidget: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormWidgetRegister"];
+            };
+        };
+        responses: {
+            /** @description 注册后的组件类型（详情形态） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormWidgetDetail"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getFormWidget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                widgetKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 组件类型详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormWidgetDetail"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    updateFormWidget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                widgetKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormWidgetUpdate"];
+            };
+        };
+        responses: {
+            /** @description 更新后的组件类型 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormWidgetDetail"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    changeFormWidgetStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                widgetKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description 变更后的组件类型 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormWidgetDetail"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getDictMeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dictKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 字典元数据 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictMeta"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getDictItems: {
+        parameters: {
+            query?: {
+                mode?: "flat" | "tree" | "children";
+                /** @description mode=children 必填（父项码；FLAT 字典退化为按 parent_code 过滤） */
+                parentCode?: string;
+                /** @description 含停用项（历史数据解析依赖；缺省仅启用项） */
+                includeDisabled?: boolean;
+            };
+            header?: never;
+            path: {
+                dictKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 字典项（tree 模式嵌套 children；flat/children 模式平铺） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictItemNode"][];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    batchQueryDictItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DictItemsBatchQuery"];
+            };
+        };
+        responses: {
+            /** @description 批量结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictItemsBatch"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getFormMeta: {
         parameters: {
             query?: never;
             header?: never;
@@ -77,15 +2523,86 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 探针应答 */
+            /** @description 表单字段元数据聚合 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PingResponse"];
+                    "application/json": components["schemas"]["FormMetaAggregate"];
                 };
             };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getWoTypeMetaTree: {
+        parameters: {
+            query?: {
+                scope?: "enabled" | "full";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 类型树（嵌套 children；启用树中被停用祖先的子树整体不可见——启用语义 = 节点及祖先全启用） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WoTypeNode"][];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getWoTypeChildren: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parentCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 子节点（平铺，children 为 null） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WoTypeNode"][];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getWoTypeBoundForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                typeCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 绑定表单（未绑定时 data 为 null） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WoTypeBoundForm"];
+                };
+            };
+            404: components["responses"]["NotFound"];
             500: components["responses"]["ServerError"];
         };
     };

@@ -1,0 +1,775 @@
+# Kortex2 契约（spec-first，前后端唯一接口来源）。
+# Kortex2 原生运行态面（R11 工单表单 = 工作台；表单域核心设计 §4/§4.11）：/form-data 族为
+# P6.4 契约增补件（非原仓切片——原仓运行态面挂在流程任务锚上，R1 去流程化后整体不继承）。
+# 创建/更新/详情 = 表单数据写接管管线入口；actions/transitions/load-summary = 工单状态机命令面。
+# 改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。
+openapi: 3.1.0
+info:
+  title: Kortex2 运行态 API（表单数据面 + 工单命令面）
+  version: 0.1.0
+paths:
+  /form-data:
+    post:
+      tags:
+        - FormData
+      operationId: createFormData
+      summary: 创建单据（原 START 时点——幂等 → 校验管线 → 发号 → 主表骨架 → 接管/默认级联 → 派单触发，单事务）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+        - "$ref": "#/components/parameters/ActorId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FormDataSubmitRequest"
+      responses:
+        "200":
+          description: 创建结果（businessKey + 状态 + 派单落位）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormDataMutationResult"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    get:
+      tags:
+        - FormData
+      operationId: listFormData
+      summary: 单据列表（可见域按 scope 收敛——MINE 缺省 / POOL / DEPT 仅主管角色）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum:
+              - MINE
+              - POOL
+              - DEPT
+            default: MINE
+        - name: handlerActor
+          in: query
+          schema:
+            type: string
+        - name: poolKey
+          in: query
+          schema:
+            type: string
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+      responses:
+        "200":
+          description: 单据分页
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormDataPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          "$ref": "./common.yaml#/components/responses/Forbidden"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /form-data/load-summary:
+    get:
+      tags:
+        - FormData
+      operationId: getFormDataLoadSummary
+      summary: 负载摘要（实时读主表，不落日聚合——groupBy=HANDLER|POOL，可按部门过滤）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: groupBy
+          in: query
+          required: true
+          schema:
+            type: string
+            enum:
+              - HANDLER
+              - POOL
+        - name: deptCode
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 负载条目集
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/LoadSummaryEntry"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          "$ref": "./common.yaml#/components/responses/Forbidden"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /form-data/{businessKey}:
+    get:
+      tags:
+        - FormData
+      operationId: getFormData
+      summary: 单据详情读（声明 dataReadKey 走读接管，否则默认 readTree；docVersion 参数 → 版本快照读，不走接管）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: businessKey
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: docVersion
+          in: query
+          schema:
+            type: integer
+            format: int32
+          description: 版本快照读入口（缺省读当前；快照读不走读接管）
+      responses:
+        "200":
+          description: 单据文档（主表投影 + 表单数据树）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormDataDocument"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    put:
+      tags:
+        - FormData
+      operationId: updateFormData
+      summary: 更新单据（原 COMPLETE 时点——幂等 → 权威复核 → 校验管线 → 接管/默认级联 → 快照写 → diff 审计，单事务）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+        - "$ref": "#/components/parameters/ActorId"
+        - name: businessKey
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FormDataSubmitRequest"
+      responses:
+        "200":
+          description: 更新结果
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormDataMutationResult"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /form-data/{businessKey}/actions:
+    post:
+      tags:
+        - FormData
+      operationId: postFormDataAction
+      summary: 工单状态命令（R11 状态机执行器——CAS + 迁移日志 + outbox 同事务；非法迁移 40901、终态不可变）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+        - "$ref": "#/components/parameters/ActorId"
+        - name: businessKey
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WorkOrderActionRequest"
+      responses:
+        "200":
+          description: 命令结果
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/WorkOrderActionResult"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          "$ref": "./common.yaml#/components/responses/Forbidden"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /form-data/{businessKey}/transitions:
+    get:
+      tags:
+        - FormData
+      operationId: listFormDataTransitions
+      summary: 状态迁移时间线（kx_wo_transition 按 seq 升序分页）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: businessKey
+          in: path
+          required: true
+          schema:
+            type: string
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+      responses:
+        "200":
+          description: 迁移条目分页
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TransitionPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /form-data/{businessKey}/extensions:
+    post:
+      tags:
+        - FormData
+      operationId: createFormDataExtension
+      summary: 延期申请（普适延期——R4 工单基本能力，落 kortex-runtime；SLA 域转消费方）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+        - "$ref": "#/components/parameters/ActorId"
+        - name: businessKey
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ExtensionCreateRequest"
+      responses:
+        "200":
+          description: 申请条目
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ExtensionView"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    get:
+      tags:
+        - FormData
+      operationId: listFormDataExtensions
+      summary: 延期在途与历史查询
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: businessKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 延期条目集
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/ExtensionView"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /form-data/{businessKey}/extensions/{extensionId}/operations:
+    post:
+      tags:
+        - FormData
+      operationId: postFormDataExtensionOperation
+      summary: 延期审批操作（APPROVE/REJECT/WITHDRAW；批准即重臂 SLA 时钟）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+        - "$ref": "#/components/parameters/ActorId"
+        - name: businessKey
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: extensionId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ExtensionOperationRequest"
+      responses:
+        "200":
+          description: 操作后条目
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ExtensionView"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+components:
+  parameters:
+    ActorId:
+      name: X-Actor-Id
+      in: header
+      required: true
+      schema:
+        type: string
+      description: 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102）
+  schemas:
+    FormDataSubmitRequest:
+      type: object
+      required:
+        - formKey
+        - payload
+      properties:
+        formKey:
+          type: string
+        payload:
+          type: object
+          description: 表单字段值集（主表字段 + 子表行集，结构随发布快照字段集；服务端按快照归一化与校验）
+        title:
+          type: string
+          description: 工单标题（基础字段，主表权威；缺省可由表单字段提取）
+        description:
+          type: string
+        priority:
+          "$ref": "#/components/schemas/WoPriority"
+        sourceChannel:
+          "$ref": "#/components/schemas/SourceChannel"
+          description: 渠道溯源（R5 双列之一；人工通道缺省 APP）
+        sourceSystem:
+          type: string
+          description: 渠道溯源（R5 双列之二；机器通道必填）
+        deadlineAt:
+          type: string
+          format: date-time
+          description: 截止时间显式入口（R4 权威上移主表；DEADLINE_LOCK 字段提交冲突即 42293）
+        longitude:
+          type: number
+          format: double
+        latitude:
+          type: number
+          format: double
+        coordSystem:
+          type: string
+          description: 坐标系（缺省 GCJ02，分派 geo 匹配入口）
+    FormDataMutationResult:
+      type: object
+      required:
+        - businessKey
+        - docVersion
+        - status
+      properties:
+        businessKey:
+          type: string
+        docVersion:
+          type: integer
+          format: int32
+        status:
+          "$ref": "#/components/schemas/WorkOrderStatus"
+        decisionId:
+          type: integer
+          format: int64
+          description: 派单决策行（自动派单触发时回填；空结果落池时无）
+        assigneeKey:
+          type: string
+        poolKey:
+          type: string
+    FormDataDocument:
+      type: object
+      required:
+        - businessKey
+        - formKey
+        - docVersion
+        - status
+        - payload
+      properties:
+        businessKey:
+          type: string
+        formKey:
+          type: string
+        docVersion:
+          type: integer
+          format: int32
+        status:
+          "$ref": "#/components/schemas/WorkOrderStatus"
+        woTypeCode:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        priority:
+          "$ref": "#/components/schemas/WoPriority"
+        deptCode:
+          type: string
+        deptName:
+          type: string
+        startedBy:
+          type: string
+        startedByName:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        handlerActor:
+          type: string
+        handlerName:
+          type: string
+        poolKey:
+          type: string
+        poolName:
+          type: string
+        sourceChannel:
+          "$ref": "#/components/schemas/SourceChannel"
+        sourceSystem:
+          type: string
+        deadlineAt:
+          type: string
+          format: date-time
+        longitude:
+          type: number
+          format: double
+        latitude:
+          type: number
+          format: double
+        coordSystem:
+          type: string
+        processingStartedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        assignedAt:
+          type: string
+          format: date-time
+        closeReason:
+          "$ref": "#/components/schemas/CloseReason"
+        payload:
+          type: object
+          description: 表单数据树（readTree BFS 组装或读接管透传——DataNode，根恒 JSON 对象）
+        versionNo:
+          type: integer
+          format: int64
+    FormDataPage:
+      type: object
+      required:
+        - items
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FormDataListEntry"
+        total:
+          type: integer
+          format: int64
+    FormDataListEntry:
+      type: object
+      required:
+        - businessKey
+        - formKey
+        - status
+      properties:
+        businessKey:
+          type: string
+        formKey:
+          type: string
+        woTypeCode:
+          type: string
+        title:
+          type: string
+        status:
+          "$ref": "#/components/schemas/WorkOrderStatus"
+        priority:
+          "$ref": "#/components/schemas/WoPriority"
+        handlerActor:
+          type: string
+        handlerName:
+          type: string
+        poolKey:
+          type: string
+        poolName:
+          type: string
+        deadlineAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: string
+          format: date-time
+        overdue:
+          type: boolean
+          description: SLA 超期投影（deadline_at 已过且非终态）
+    WorkOrderStatus:
+      type: string
+      enum:
+        - PENDING_APPROVAL
+        - PENDING_DISPATCH
+        - PENDING_ACCEPT
+        - PROCESSING
+        - CLOSED
+        - CANCELLED
+      description: 工单六态封闭集（终态出边为零；SLA 超时不是状态）
+    WoPriority:
+      type: string
+      enum:
+        - URGENT
+        - HIGH
+        - NORMAL
+        - LOW
+    SourceChannel:
+      type: string
+      enum:
+        - PHONE
+        - APP
+        - API
+        - IOT_ALARM
+        - HOTLINE_PUSH
+        - POLL_PULL
+      description: R5 渠道溯源封闭集
+    CloseReason:
+      type: string
+      enum:
+        - RESOLVED
+        - APPROVAL_REJECTED
+        - WITHDRAWN
+        - DUPLICATE
+        - INVALID
+        - OTHER
+    WorkOrderActionRequest:
+      type: object
+      required:
+        - action
+      properties:
+        action:
+          type: string
+          enum:
+            - APPROVE
+            - REJECT
+            - WITHDRAW
+            - DISPATCH
+            - ACCEPT
+            - RETURN_TO_POOL
+            - TRANSFER
+            - CLOSE
+            - CANCEL
+          description: 状态命令（CREATE 由 POST /form-data 承载；REPLY/PRIORITY_CHANGE 为非迁移动作不进本面）
+        reason:
+          type: string
+        targetHandlerActor:
+          type: string
+          description: TRANSFER/DISPATCH 指派目标
+        targetPoolKey:
+          type: string
+          description: RETURN_TO_POOL/DISPATCH 落池目标
+        closeReason:
+          "$ref": "#/components/schemas/CloseReason"
+    WorkOrderActionResult:
+      type: object
+      required:
+        - businessKey
+        - fromStatus
+        - toStatus
+        - eventId
+      properties:
+        businessKey:
+          type: string
+        fromStatus:
+          "$ref": "#/components/schemas/WorkOrderStatus"
+        toStatus:
+          "$ref": "#/components/schemas/WorkOrderStatus"
+        eventId:
+          type: string
+          description: 幂等事件锚（sha256(businessKey|action|from|to|actor|idemKey)，重放判定键）
+        decisionId:
+          type: integer
+          format: int64
+          description: 派单触发回填（DISPATCH/APPROVE 自动派单时）
+        assigneeKey:
+          type: string
+        poolKey:
+          type: string
+    TransitionPage:
+      type: object
+      required:
+        - items
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TransitionEntry"
+        total:
+          type: integer
+          format: int64
+    TransitionEntry:
+      type: object
+      required:
+        - seq
+        - action
+        - toStatus
+        - occurredAt
+        - eventId
+      properties:
+        seq:
+          type: integer
+          format: int64
+          description: 迁移序（= 迁移后 version_no，uk(business_key, seq)）
+        action:
+          type: string
+        fromStatus:
+          "$ref": "#/components/schemas/WorkOrderStatus"
+        toStatus:
+          "$ref": "#/components/schemas/WorkOrderStatus"
+        actor:
+          type: string
+        actorName:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        eventId:
+          type: string
+    LoadSummaryEntry:
+      type: object
+      required:
+        - key
+        - openCount
+        - overdueCount
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        openCount:
+          type: integer
+          format: int64
+        overdueCount:
+          type: integer
+          format: int64
+        avgAgeMinutes:
+          type: number
+          format: double
+        oldestAt:
+          type: string
+          format: date-time
+    ExtensionCreateRequest:
+      type: object
+      required:
+        - requestedDeadlineAt
+        - reason
+      properties:
+        requestedDeadlineAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        dispatchRuleKey:
+          type: string
+          description: 延期审批人解析规则键（缺省走平台缺省解析链）
+    ExtensionOperationRequest:
+      type: object
+      required:
+        - operation
+      properties:
+        operation:
+          type: string
+          enum:
+            - APPROVE
+            - REJECT
+            - WITHDRAW
+        comment:
+          type: string
+    ExtensionView:
+      type: object
+      required:
+        - id
+        - businessKey
+        - applicant
+        - requestedDeadlineAt
+        - reason
+        - status
+      properties:
+        id:
+          type: integer
+          format: int64
+        businessKey:
+          type: string
+        applicant:
+          type: string
+        origDeadlineAt:
+          type: string
+          format: date-time
+        requestedDeadlineAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        status:
+          type: string
+          enum:
+            - PENDING
+            - APPROVED
+            - REJECTED
+            - WITHDRAWN
+        dispatchRuleKey:
+          type: string
+        approverActor:
+          type: string
+        approvedAt:
+          type: string
+          format: date-time
+        approveComment:
+          type: string
+        createdAt:
+          type: string
+          format: date-time

@@ -16,7 +16,7 @@ plugins {
 // 多模块：各子工程 build 文件只声明插件与依赖，group / 工具链 / 编译参数等横切配置集中在此；
 // 依赖版本统一经 gradle/libs.versions.toml 版本目录管理
 subprojects {
-    group = "dev.yidafu.Kortex2"
+    group = "dev.yidafu.kortex2"
     version = "0.0.1-SNAPSHOT"
     description = "Kortex2"
 

@@ -1,0 +1,2473 @@
+# Kortex2 契约（spec-first，前后端唯一接口来源）。
+# 本文件由原仓 Kortex openapi 机械切片提取（schema $ref 闭包完整，口径见脚本头注），
+# 字段语义注释随域落码逐步回填；改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。
+---
+openapi: 3.1.0
+info:
+  title: Kortex2 分派域 API（原仓切片）
+  version: 0.1.0
+paths:
+  "/dispatch/resolve":
+    post:
+      tags:
+        - DispatchPipeline
+      operationId: resolveDispatch
+      summary: 分派解析通用入口（Kortex2 新增，§7-4 已裁定随 D2 落码增补）——触发方编排层组装
+        DispatchTrigger 直调的 HTTP 镜像；工单域走进程内 WorkOrderDispatchPort，本端点供联调与通用解析
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DispatchResolveRequest"
+      responses:
+        "200":
+          description: 解析结果（同 WorkOrderDispatchOutcome 五元组；决策行照写）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatchResolveResult"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch-rules":
+    get:
+      tags:
+        - DispatchRules
+      operationId: listDispatchRules
+      summary: 分页查询分派规则（keyword 按 rule_key 模糊；status 过滤）
+      parameters:
+        - &1
+          "$ref": "./common.yaml#/components/parameters/PageParam"
+        - &2
+          "$ref": "./common.yaml#/components/parameters/SizeParam"
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            "$ref": "#/components/schemas/DispatchRuleStatus"
+      responses:
+        "200":
+          description: 规则分页（数据面；成功信封由 ResponseEnvelopeAdvice 平台级包装）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatchRulePage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    post:
+      tags:
+        - DispatchRules
+      operationId: createDispatchRule
+      summary: 新建分派规则草稿（零前置创建 D14；同 rule_key 至多一个活动草稿 40934）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DispatchRuleUpsert"
+      responses:
+        "200":
+          description: 创建后的规则草稿
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatchRule"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch-rules/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags:
+        - DispatchRules
+      operationId: getDispatchRule
+      summary: 规则详情
+      responses:
+        "200":
+          description: 规则
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatchRule"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    put:
+      tags:
+        - DispatchRules
+      operationId: updateDispatchRule
+      summary: 更新规则草稿（已发布不可修改 40935；versionNo 乐观锁 40902）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DispatchRuleUpsert"
+      responses:
+        "200":
+          description: 更新后的规则草稿
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatchRule"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    delete:
+      tags:
+        - DispatchRules
+      operationId: deleteDispatchRule
+      summary: 删除规则草稿（仅草稿可删；已发布 40935；被流程节点绑定引用 40936——草稿行删除不触达已发布版本不受引用限制）
+      responses:
+        "200":
+          description: 删除成功
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch-rules/{id}/publish":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      tags:
+        - DispatchRules
+      operationId: publishDispatchRule
+      summary: 发布（前置校验逐项提示 422xx；实时生效 ≤1 分钟，改分派不重新部署流程 D14）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: 发布后的规则
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatchRule"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "40435":
+          description: 解析器类型未注册或已停用
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch-rules/{id}/disable":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      tags:
+        - DispatchRules
+      operationId: disableDispatchRule
+      summary: 停用（停用后解析为空结果参与组合；影响检查经 M02 反查契约未落——返回常量提示）
+      responses:
+        "200":
+          description: 停用后的规则 + 影响提示
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatchRuleMutationResult"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch-rules/{id}/enable":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      tags:
+        - DispatchRules
+      operationId: enableDispatchRule
+      summary: 恢复启用
+      responses:
+        "200":
+          description: 启用后的规则
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatchRule"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch-rules/{id}/copy":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      tags:
+        - DispatchRules
+      operationId: copyDispatchRule
+      summary: 复制规则（F-M06-02：新 rule_key、初始版本 1、草稿）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - newRuleKey
+              properties:
+                newRuleKey:
+                  type: string
+                  maxLength: 64
+                  description: kebab-case 新规则键
+      responses:
+        "200":
+          description: 复制出的规则草稿
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatchRule"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch-rules/{id}/versions":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags:
+        - DispatchRules
+      operationId: listDispatchRuleVersions
+      summary: 规则版本历史（决策追溯）
+      responses:
+        "200":
+          description: 版本列表（version 降序）
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/DispatchRule"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch-rules/binding-check":
+    post:
+      tags:
+        - DispatchRules
+      operationId: checkDispatchRuleBinding
+      summary: 绑定侧批量校验（D14/F-M06-28：存在且已发布/必填入参映射完整/类型兼容/角色支持——M02 流程发布校验消费）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DispatchBindingCheckRequest"
+      responses:
+        "200":
+          description: 逐条结论（blocking = ERROR 阻断）
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/DispatchBindingCheckResult"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch-sandbox/dry-run":
+    post:
+      tags:
+        - DispatchOperations
+      operationId: dispatchSandboxDryRun
+      summary: 沙箱单规则试跑（dryRun 全管道隔离；虚拟时刻联动节假日/班表，F-M06-15）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SandboxDryRunRequest"
+      responses:
+        "200":
+          description: 试跑报告（不写回/不落库/不入箱）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SandboxReport"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch-dispatchers/{typeKey}/status":
+    put:
+      tags:
+        - Dispatchers
+      operationId: updateDispatcherTypeStatus
+      summary:
+        分派器类型级启停（kx_dispatch_dispatcher_state，无行 = 启用缺省；停用 = 规则设计器下拉隐去 + 发布校验拒绝新引用
+        + 运行期解析空结果进兜底，≤1 分钟生效）
+      parameters:
+        - name: typeKey
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 分派器注册键（SpiRegistry 归一形，小写连字符，如 region-mapping）
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - enabled
+              properties:
+                enabled:
+                  type: boolean
+                  description: 目标状态（true 启用 / false 停用）
+      responses:
+        "200":
+          description: 启停完成（返回最终状态 + 引用该类型的已发布规则数——影响提示）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatcherTypeStatusResult"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch/redispatch":
+    post:
+      tags:
+        - DispatchOperations
+      operationId: redispatchTask
+      summary: 手动重派（指定任务/节点重走分派管道，trigger=MANUAL_REDISPATCH；幂等必填，F-M06-12/13）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DispatchRedispatchRequest"
+      responses:
+        "200":
+          description: 重派结果（决策行落库 + 写回执行）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatchRedispatchResult"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch-decisions":
+    get:
+      tags:
+        - DispatchDecisions
+      operationId: listDispatchDecisions
+      summary: 决策日志分页（filter：工单/实例/节点/规则/人员/触发/时间窗）
+      parameters:
+        - *1
+        - *2
+        - name: businessKey
+          in: query
+          schema:
+            type: string
+        - name: taskId
+          in: query
+          schema:
+            type: string
+        - name: instanceId
+          in: query
+          schema:
+            type: string
+        - name: nodeKey
+          in: query
+          schema:
+            type: string
+        - name: ruleKey
+          in: query
+          schema:
+            type: string
+        - name: assigneeKey
+          in: query
+          schema:
+            type: string
+        - name: triggerType
+          in: query
+          schema:
+            "$ref": "#/components/schemas/DispatchTriggerType"
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: 决策分页（数据面）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatchDecisionPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch-decisions/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags:
+        - DispatchDecisions
+      operationId: getDispatchDecision
+      summary: 决策详情（全字段——命中链/输入快照/候选画像/过滤 trace/兜底/写回，验收 8 可解释）
+      responses:
+        "200":
+          description: 决策详情
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatchDecision"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch-decisions/{id}/outcome":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags:
+        - DispatchDecisions
+      operationId: getDispatchDecisionOutcome
+      summary: 决策伴生评价（kx_dispatch_outcome 只追加一条；404 时未办结）
+      responses:
+        "200":
+          description: 评价数据
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatchDecisionOutcome"
+        "404":
+          description: 决策行不存在或未办结
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/dispatch-decisions/stats":
+    get:
+      tags:
+        - DispatchCenter
+      operationId: getDispatchDecisionStats
+      summary: 决策聚合统计（调度中心 KPI——兜底原因 TOP / 平均分派决策耗时；时间窗缺省今日由调用方传参）
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: 聚合统计（数据面）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DispatchDecisionStats"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/region-lists":
+    get:
+      tags:
+        - RegionLists
+      operationId: listRegionLists
+      summary: 区域列表全集（列表数小，全量返回；含列表内区域数）
+      responses:
+        "200":
+          description: 区域列表（数据面）
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/RegionList"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    post:
+      tags:
+        - RegionLists
+      operationId: createRegionList
+      summary: 新增区域列表（list_key 不可改；allowedRegionTypes ⊆ 类型枚举；SYSTEM 列表不可新建第二个）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RegionListUpsert"
+      responses:
+        "200":
+          description: 创建后的区域列表
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RegionList"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/region-lists/{listKey}":
+    parameters:
+      - name: listKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - RegionLists
+      operationId: getRegionList
+      summary: 区域列表详情（按 list_key）
+      responses:
+        "200":
+          description: 区域列表
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RegionList"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    put:
+      tags:
+        - RegionLists
+      operationId: updateRegionList
+      summary: 更新区域列表（名称/说明/允许类型/启停，version 乐观锁；SYSTEM 列表〔ADMIN〕禁改禁停；返回影响提示）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RegionListUpsert"
+      responses:
+        "200":
+          description: 更新后的列表 + 影响提示（停用 = 其下区域整体退出地理匹配）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RegionListMutationResult"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    delete:
+      tags:
+        - RegionLists
+      operationId: deleteRegionList
+      summary: 删除区域列表（前置 = 列表内无区域；规则 geo_list_keys_json 引用校验随规则表落码补齐；SYSTEM 禁删）
+      responses:
+        "200":
+          description: 删除成功 + 影响提示
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MutationImpact"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/geo-regions":
+    get:
+      tags:
+        - GeoRegions
+      operationId: listGeoRegions
+      summary: 区域分页（listKey 过滤 = 单隶属列表维度；keyword 按名称/区划码模糊）
+      parameters:
+        - &3
+          "$ref": "./common.yaml#/components/parameters/PageParam"
+        - &4
+          "$ref": "./common.yaml#/components/parameters/SizeParam"
+        - name: listKey
+          in: query
+          schema:
+            type: string
+          description: 所属区域列表（缺省 = 全部列表）
+        - name: status
+          in: query
+          schema:
+            "$ref": "#/components/schemas/EnableStatus"
+        - name: keyword
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 区域分页（数据面）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GeoRegionPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    post:
+      tags:
+        - GeoRegions
+      operationId: createGeoRegion
+      summary:
+        新建区域（region_type=ADMIN 归内置 ADMIN 列表且区划码必填；自定义区域必选列表且类型须在该列表 allowedRegionTypes
+        内；parent 限同列表）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/GeoRegionUpsert"
+      responses:
+        "200":
+          description: 创建后的区域
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GeoRegion"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/geo-regions/{regionKey}":
+    parameters:
+      - name: regionKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - GeoRegions
+      operationId: getGeoRegion
+      summary: 区域详情（按 region_key）
+      responses:
+        "200":
+          description: 区域
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GeoRegion"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    put:
+      tags:
+        - GeoRegions
+      operationId: updateGeoRegion
+      summary: 更新区域（region_key 不可改；version 乐观锁；几何改版触发索引重建随 P1 交付）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/GeoRegionUpsert"
+      responses:
+        "200":
+          description: 更新后的区域
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GeoRegion"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    delete:
+      tags:
+        - GeoRegions
+      operationId: deleteGeoRegion
+      summary: 删除区域（引用校验：存在子区域或区域映射时阻断）
+      responses:
+        "200":
+          description: 删除成功
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/geo-regions/import":
+    post:
+      tags:
+        - GeoRegions
+      operationId: importGeoRegions
+      summary: 批量导入（mode=ADMIN_PACKAGE 行政区划标准数据包 P0 / mode=GEOJSON 自定义区域 P1；逐项成功/失败，失败行不回滚成功行）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/GeoRegionImportRequest"
+      responses:
+        "200":
+          description: 导入报告（逐项结果）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GeoRegionImportResult"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/region-org-mappings":
+    get:
+      tags:
+        - RegionOrgMappings
+      operationId: listRegionOrgMappings
+      summary: 区域-组织映射分页（regionKey 过滤；映射组织/班组=组内成员处置人+直系负责人主管）
+      parameters:
+        - *3
+        - *4
+        - name: regionKey
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 映射分页（数据面）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RegionOrgMappingPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    post:
+      tags:
+        - RegionOrgMappings
+      operationId: createRegionOrgMapping
+      summary: 新增映射（region + 目标对象须存在；同区域同目标唯一）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RegionOrgMappingUpsert"
+      responses:
+        "200":
+          description: 创建后的映射
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RegionOrgMapping"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/region-org-mappings/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    put:
+      tags:
+        - RegionOrgMappings
+      operationId: updateRegionOrgMapping
+      summary: 修改映射（version 乐观锁；返回变更影响提示）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RegionOrgMappingUpsert"
+      responses:
+        "200":
+          description: 更新后的映射 + 变更影响提示（新任务走新映射、历史决策保持）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MappingMutationResult"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    delete:
+      tags:
+        - RegionOrgMappings
+      operationId: deleteRegionOrgMapping
+      summary: 删除映射（返回变更影响提示）
+      responses:
+        "200":
+          description: 删除成功 + 变更影响提示
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MutationImpact"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+components:
+  schemas:
+    ConditionAnd:
+      type: object
+      description: 全部子条件满足（空组 = 恒满足）
+      required:
+        - op
+        - children
+      properties:
+        op:
+          type: string
+          enum:
+            - AND
+        children:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ConditionNode"
+    ConditionLeaf:
+      type: object
+      description: 叶子比较：变量 × 操作符 × 期望值
+      required:
+        - var
+        - op
+      properties:
+        var:
+          type: string
+          description: "入参变量键或 kx: 内置上下文键（kx:time / kx:date_type / kx:slot_type /
+            kx:coordinate / kx:initiator / kx:prev_handler）"
+        op:
+          "$ref": "#/components/schemas/ConditionLeafOp"
+        value:
+          nullable: true
+          description: 期望值（标量或数组，按操作符语义比较；in 取数组成员、contains 取子串）
+    ConditionLeafOp:
+      type: string
+      description: 条件叶子比较操作符（ConditionEvaluator 词表；数值比较任一侧不可解析 = 不满足）
+      enum:
+        - eq
+        - ne
+        - gt
+        - ge
+        - lt
+        - le
+        - in
+        - contains
+    ConditionNode:
+      description:
+        结构化条件树节点（以 op 判别：AND/OR 组节点带 children、NOT 带单 child、其余八个比较操作符为叶子
+        var/op/value；后端单一密封类 dispatch.api.ConditionNode 贯穿 wire→领域→jsonb 边界）
+      oneOf:
+        - "$ref": "#/components/schemas/ConditionAnd"
+        - "$ref": "#/components/schemas/ConditionOr"
+        - "$ref": "#/components/schemas/ConditionNot"
+        - "$ref": "#/components/schemas/ConditionLeaf"
+      discriminator:
+        propertyName: op
+        mapping:
+          AND: "#/components/schemas/ConditionAnd"
+          OR: "#/components/schemas/ConditionOr"
+          NOT: "#/components/schemas/ConditionNot"
+          eq: "#/components/schemas/ConditionLeaf"
+          ne: "#/components/schemas/ConditionLeaf"
+          gt: "#/components/schemas/ConditionLeaf"
+          ge: "#/components/schemas/ConditionLeaf"
+          lt: "#/components/schemas/ConditionLeaf"
+          le: "#/components/schemas/ConditionLeaf"
+          in: "#/components/schemas/ConditionLeaf"
+          contains: "#/components/schemas/ConditionLeaf"
+    ConditionNot:
+      type: object
+      description: 子条件取反
+      required:
+        - op
+        - child
+      properties:
+        op:
+          type: string
+          enum:
+            - NOT
+        child:
+          "$ref": "#/components/schemas/ConditionNode"
+    ConditionOr:
+      type: object
+      description: 任一子条件满足（空组 = 不满足）
+      required:
+        - op
+        - children
+      properties:
+        op:
+          type: string
+          enum:
+            - OR
+        children:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ConditionNode"
+    CoordSystem:
+      type: string
+      description: 坐标系（有几何时的承载标识；缺省 GCJ02）
+      enum:
+        - GCJ02
+        - WGS84
+        - BD09
+    DispatchBindingCheckRequest:
+      type: object
+      description: 绑定侧批量校验入参（M02 发布校验管线逐条目拟映射，D14/F-M06-28）
+      required:
+        - entries
+      properties:
+        entries:
+          type: array
+          items:
+            type: object
+            required:
+              - ruleKey
+              - role
+            properties:
+              ruleKey:
+                type: string
+              role:
+                "$ref": "#/components/schemas/DispatchRole"
+              inputMappings:
+                type: object
+                additionalProperties:
+                  type: object
+                  properties:
+                    sourceType:
+                      type: string
+                      description: FORM_FIELD / VARIABLE / SUBTABLE_AGG / CONTEXT（v0.22
+                        值域）
+                    sourceRef:
+                      type: string
+                      description:
+                        FORM_FIELD/VARIABLE = 路径或变量名；SUBTABLE_AGG = 子表聚合路径（F-M06-04）：
+                        聚合函数(子表键[.字段][ where 行条件])，函数集 exists/count/sum/min/max/avg——
+                        exists 结果布尔、count/sum/min/max/avg 结果数值（与声明 data_type 兼容性经
+                        incompatibleTypes WARN 告警）；行条件为表达式文本（D2 ②栈，变量域 = 行顶层字段 + ctx.kx.dispatchTime）
+    DispatchBindingCheckResult:
+      type: object
+      description: 逐条结论（ERROR = !rulePublished ∨ missingRequiredVars 非空 ∨ !roleSupported
+        阻断；WARN = incompatibleTypes 非空）
+      required:
+        - ruleKey
+        - role
+        - rulePublished
+        - missingRequiredVars
+        - incompatibleTypes
+        - roleSupported
+      properties:
+        ruleKey:
+          type: string
+        role:
+          "$ref": "#/components/schemas/DispatchRole"
+        rulePublished:
+          type: boolean
+        missingRequiredVars:
+          type: array
+          items:
+            type: string
+          description: 非空 = ERROR（发布阻断）
+        incompatibleTypes:
+          type: array
+          items:
+            type: string
+          description: 非空 = WARN（告警）
+        roleSupported:
+          type: boolean
+    DispatchDecision:
+      type: object
+      description: 分派决策行查询投影（kx_dispatch_decision，只追加；脱敏后线格式——验收 8 可解释六要素）
+      required:
+        - decisionId
+        - processDefKey
+        - processVersion
+        - processInstanceId
+        - nodeKey
+        - dispatchRole
+        - triggerType
+        - actorId
+      properties:
+        decisionId:
+          type: integer
+          format: int64
+        traceId:
+          type: string
+          nullable: true
+        processDefKey:
+          type: string
+        processVersion:
+          type: integer
+          format: int32
+        processInstanceId:
+          type: string
+        nodeKey:
+          type: string
+        taskId:
+          type: string
+          nullable: true
+        businessKey:
+          type: string
+          nullable: true
+          description: 工单业务主键（分派时刻快照——按工单汇聚决策历史，引擎实例归档后仍可查）
+        parentDecisionId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 决策链回指（D18 人工纠偏行 → 被承接决策行）
+        dispatchRole:
+          "$ref": "#/components/schemas/DispatchRole"
+        triggerType:
+          "$ref": "#/components/schemas/DispatchTriggerType"
+        manualReason:
+          type: string
+          nullable: true
+          description: 人工决策行操作意见（D18；程序行空）
+        actorId:
+          type: string
+          nullable: true
+        actorName:
+          type: string
+          nullable: true
+        inputSnapshot:
+          type: object
+          nullable: true
+          description: 脱敏输入快照（规则入参/变量/坐标/时刻判定——回放数据源）
+        matchedRegionKey:
+          type: string
+          nullable: true
+        matchedRegionLevel:
+          type: string
+          nullable: true
+        geoIndexVersion:
+          type: integer
+          format: int32
+          nullable: true
+          description: JTS 索引版本（P1）；区划码匹配（P0）为空
+        strategyType:
+          type: string
+          nullable: true
+          description: RULE / HYBRID / AI（人工行空置）
+        applyMode:
+          type: string
+          nullable: true
+          description: DIRECT / SHADOW / SUGGEST / AUTO / MANUAL（D18）
+        combineMode:
+          type: string
+          nullable: true
+          description: 绑定集条目组合 CASCADE / UNION / INTERSECT（单条目为空，D14）
+        ruleHitChain:
+          type: array
+          items:
+            type: object
+            properties:
+              ruleKey:
+                type: string
+              version:
+                type: integer
+                format: int32
+              conditionMet:
+                type: boolean
+              resultKeys:
+                type: array
+                items:
+                  type: string
+              steps:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/StepHitTrace"
+                description: 层① 逐分派器步骤命中（D22；历史行无此字段）
+        primaryRuleKey:
+          type: string
+          nullable: true
+        primaryRuleVersion:
+          type: integer
+          format: int32
+          nullable: true
+        aiModelVersion:
+          type: string
+          nullable: true
+        aiConfidence:
+          type: number
+          nullable: true
+        aiReason:
+          type: string
+          nullable: true
+        aiLatencyMs:
+          type: integer
+          format: int32
+          nullable: true
+        candidates:
+          type: array
+          description: 候选集画像（每人：组织/技能/负载/排班状态/可服务区域）
+          items:
+            type: object
+            properties:
+              username:
+                type: string
+              name:
+                type: string
+                nullable: true
+              orgKey:
+                type: string
+                nullable: true
+              skills:
+                type: array
+                items:
+                  type: string
+              workload:
+                type: integer
+                format: int32
+                nullable: true
+              onDuty:
+                type: boolean
+                nullable: true
+              serviceRegionKeys:
+                type: array
+                items:
+                  type: string
+        filterTrace:
+          type: array
+          items:
+            type: object
+            properties:
+              dimension:
+                type: string
+              removed:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    username:
+                      type: string
+                    reason:
+                      type: string
+              keptCount:
+                type: integer
+                format: int32
+              note:
+                type: string
+                nullable: true
+        finalAssigneeKeys:
+          type: array
+          items:
+            type: string
+        multiPersonStrategy:
+          type: string
+          nullable: true
+        writeBack:
+          type: object
+          nullable: true
+        fallbackReason:
+          type: string
+          nullable: true
+          description: 无区域/无人员/值班表无安排/规则异常/规则超时/AI超时/AI异常/低置信度/写回失败/交接班转派
+        fallbackLevel:
+          type: string
+          nullable: true
+          description: NODE / REGION / DUTY / SUPERIOR / DISPATCH_CENTER
+        durationMs:
+          type: integer
+          format: int32
+          nullable: true
+        createTime:
+          type: string
+          format: date-time
+          nullable: true
+    DispatchDecisionOutcome:
+      type: object
+      description: 办结评价伴生（kx_dispatch_outcome 只追加一条/决策，训练数据基础）
+      required:
+        - decisionId
+        - assigneeKeys
+        - transferred
+        - returned
+        - rejected
+      properties:
+        decisionId:
+          type: integer
+          format: int64
+        taskId:
+          type: string
+          nullable: true
+        businessKey:
+          type: string
+          nullable: true
+        assigneeKeys:
+          type: array
+          items:
+            type: string
+        handleDurationMs:
+          type: integer
+          format: int64
+          nullable: true
+          description: 派单→办结时长
+        transferred:
+          type: boolean
+        returned:
+          type: boolean
+        rejected:
+          type: boolean
+        satisfaction:
+          type: integer
+          format: int32
+          nullable: true
+        finishedAt:
+          type: string
+          format: date-time
+          nullable: true
+    DispatchDecisionPage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DispatchDecision"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    DispatchDecisionStats:
+      type: object
+      description: 决策聚合统计（调度中心 KPI 数据源；时间窗内决策行聚合）
+      required:
+        - totalDecisions
+        - fallbackTotal
+        - fallbackReasonCounts
+      properties:
+        totalDecisions:
+          type: integer
+          format: int64
+          description: 窗口内决策行总数
+        fallbackTotal:
+          type: integer
+          format: int64
+          description: 其中命中兜底的行数（fallback_reason 非空）
+        fallbackReasonCounts:
+          type: array
+          description: 兜底原因计数（降序，TOP N 由调用方截取）
+          items:
+            type: object
+            required:
+              - reason
+              - count
+            properties:
+              reason:
+                type: string
+                description: 兜底原因（fallback_reason 枚举）
+              count:
+                type: integer
+                format: int64
+        avgDurationMs:
+          type: integer
+          format: int64
+          nullable: true
+          description: 平均分派决策耗时（duration_ms 均值；无样本为 null）
+    DispatchOutcome:
+      type: object
+      description: 分派结果
+      properties:
+        targets:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DispatchScoredTarget"
+        confidence:
+          type: number
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+        modelVersion:
+          type: string
+          nullable: true
+        abnormal:
+          type: string
+          nullable: true
+          description: TIMEOUT / ERROR / LOW_CONFIDENCE / UNAVAILABLE → 降级框架
+    DispatchRedispatchRequest:
+      type: object
+      description: 手动重派入参（F-M06-12/13：指定任务/节点重走管道；幂等必填）
+      required:
+        - taskId
+        - instanceId
+        - defKey
+        - processVersion
+        - nodeKey
+      properties:
+        taskId:
+          type: string
+        instanceId:
+          type: string
+        defKey:
+          type: string
+        processVersion:
+          type: integer
+          format: int32
+        nodeKey:
+          type: string
+        businessKey:
+          type: string
+          nullable: true
+        role:
+          "$ref": "#/components/schemas/DispatchRole"
+        variableNames:
+          type: array
+          items:
+            type: string
+          description: 白名单变量名集
+        coordinate:
+          type: object
+          nullable: true
+          properties:
+            lon:
+              type: number
+            lat:
+              type: number
+    DispatchRedispatchResult:
+      type: object
+      description: 重派结果（决策行落库 + 写回执行；targets 空 = 未分配队列语义）
+      required:
+        - outcome
+        - writeBackPlan
+      properties:
+        outcome:
+          "$ref": "#/components/schemas/DispatchOutcome"
+        decisionId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 决策日志行（落库失败降级时为 null）
+        writeBackPlan:
+          type: array
+          items:
+            type: string
+        writeBackFailures:
+          type: array
+          items:
+            type: string
+    DispatchRole:
+      type: string
+      description: 分派角色（D14 执行入参：规则不绑角色，按传入角色差异化返回）
+      enum:
+        - HANDLER
+        - REVIEWER
+        - CC
+    DispatchRule:
+      type: object
+      description:
+        分派规则（kx_dispatch_rule 一行一版本；已发布版本不可修改，调整 = 另存新草稿。两层模型 D22：规则 =
+        有序分派步骤 + 步骤组合方式 + 投影声明）
+      required:
+        - id
+        - ruleKey
+        - version
+        - name
+        - status
+        - steps
+        - versionNo
+      properties:
+        id:
+          type: integer
+          format: int64
+        ruleKey:
+          type: string
+          maxLength: 64
+          description: kebab-case 创建后不可改
+        version:
+          type: integer
+          format: int32
+          description: 语义版本（发布即锁版）
+        name:
+          type: string
+          maxLength: 128
+        status:
+          "$ref": "#/components/schemas/DispatchRuleStatus"
+        steps:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DispatchStep"
+          description: 有序分派步骤（层② 组合规则逐步骤引用层① 原子分派器；单分派器规则 = 单步骤特例，D22；步骤按 op 集合语义管道化，D47）
+        inputVars:
+          type: array
+          items:
+            "$ref": "#/components/schemas/RuleInputVar"
+        condition:
+          allOf:
+            - "$ref": "#/components/schemas/ConditionNode"
+          nullable: true
+          description: 结构化条件树（AND/OR/NOT + 叶子 var/op/value；与 conditionScript 互斥）
+        conditionScript:
+          type: string
+          nullable: true
+          description: 高级模式表达式脚本（D2 ②栈 QuickJS，形态唯一 function evaluate(ctx) 入口；ctx
+            = 投影变量扁平面 + ctx.kx 域内置上下文；发布前编译校验 + 按入参声明播种试算 42253）
+        geoListKeys:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: 地理匹配限定区域列表键（可空多选；空/NULL = 全部启用区域，v0.13；并入 REGION_MAPPING 步骤）
+        effectiveFrom:
+          type: string
+          format: date-time
+          nullable: true
+        effectiveTo:
+          type: string
+          format: date-time
+          nullable: true
+        versionNo:
+          type: integer
+          format: int64
+          description: 乐观锁
+        createBy:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+        updateBy:
+          type: string
+        updateTime:
+          type: string
+          format: date-time
+    DispatchRuleMutationResult:
+      type: object
+      description: 规则停用结果 + 影响提示（停用 = 解析为空结果参与组合；M02 反查契约随其交付接线）
+      required:
+        - rule
+        - impactHint
+      properties:
+        rule:
+          "$ref": "#/components/schemas/DispatchRule"
+        impactHint:
+          type: string
+    DispatchRulePage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DispatchRule"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    DispatchRuleStatus:
+      type: string
+      description: 规则状态机（草稿 →（发布）→ 已发布 ⇄（停用/恢复）；同 rule_key 至多一个活动草稿）
+      enum:
+        - DRAFT
+        - PUBLISHED
+        - DISABLED
+    DispatchRuleUpsert:
+      type: object
+      description: 规则新建/更新载体（update 仅草稿可改；versionNo 更新必填乐观锁；steps 至少一步）
+      required:
+        - name
+        - steps
+      properties:
+        ruleKey:
+          type: string
+          maxLength: 64
+          description: 新建必填 kebab-case；更新忽略（不可改）
+        name:
+          type: string
+          maxLength: 128
+        steps:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DispatchStep"
+        inputVars:
+          type: array
+          items:
+            "$ref": "#/components/schemas/RuleInputVar"
+          description: 入参变量声明；var_key 全局唯一（重复保存即拦 42254）
+        condition:
+          allOf:
+            - "$ref": "#/components/schemas/ConditionNode"
+          nullable: true
+          description: 结构化条件树（与 conditionScript 两形态互斥 D2——同时携带保存即拦 42253）
+        conditionScript:
+          type: string
+          nullable: true
+          description: 条件脚本（D2 ②栈；与 condition 两形态互斥——同时携带保存即拦 42253）
+        geoListKeys:
+          type: array
+          nullable: true
+          items:
+            type: string
+        effectiveFrom:
+          type: string
+          format: date-time
+          nullable: true
+        effectiveTo:
+          type: string
+          format: date-time
+          nullable: true
+        versionNo:
+          type: integer
+          format: int64
+          nullable: true
+          description: 乐观锁（更新必填，CAS 匹配失败 40902）；创建忽略
+    DispatchScoredTarget:
+      type: object
+      description: 分派目标 = 人 + 决策理由（D14 统一有序用户列表元素）
+      required:
+        - username
+      properties:
+        username:
+          type: string
+        score:
+          type: number
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+    DispatchStep:
+      type: object
+      description:
+        组合规则分派步骤（D22）：引用一个层① 原子分派器（内置十一类 ORG/ROLE/CREW/PERSON/REGION_MAPPING/ROSTER_DUTY/EXPRESSION/SKILL/INITIATOR_SUPERIOR/PREV_HANDLER_SUPERIOR/CAPACITY〔容量分派器，D31〕
+        或插件类型键）；D47 起步骤为管道节——按 op 集合语义逐序应集（acc = op(acc, S)，S = 本步产出）
+      required:
+        - dispatcher
+        - config
+        - op
+      properties:
+        dispatcher:
+          type: string
+          description: 原子分派器注册键（能力清单 typeKey=dispatch-dispatcher-type 段自动发现）
+        config:
+          type: object
+          description: 步骤静态配置（分派器 schema 定义；与节点绑定映射的投影变量双通道取参——配置直配优先，空则读投影同名变量）
+        op:
+          type: string
+          description:
+            本步集合语义（D47 管道）：REPLACE = 替换累计集（生成型步骤）；UNION = 并入累计集（合并去重）；INTERSECT
+            = 收窄（以上一步累计集为池过滤）
+          enum:
+            - REPLACE
+            - UNION
+            - INTERSECT
+        runIf:
+          type: string
+          description: 步骤执行门槛（缺省 ALWAYS）：ONLY_IF_EMPTY = 累计集从未非空过才执行本步
+          enum:
+            - ALWAYS
+            - ONLY_IF_EMPTY
+    DispatchTriggerType:
+      type: string
+      description: 触发类型（kx_dispatch_decision.trigger_type 枚举全集，含 D18 人工纠偏 MANUAL_*
+        与 D27 升级链 ESCALATION；PROCESS_STARTED/BEFORE_TASK_COMPLETE 为遗留值——前者仍是发起时机决策行的实发值〔DispatchSpi.matchesTiming
+        以 TASK_CREATED 时机同解〕，后者已无写入方仅存兼容登记）
+      enum:
+        - TASK_CREATED
+        - PROCESS_STARTED
+        - BEFORE_TASK_COMPLETE
+        - MANUAL_REDISPATCH
+        - ORG_CHANGED
+        - DUTY_HANDOVER
+        - FIELD_CHANGED
+        - SHADOW_INFERENCE
+        - SUGGEST_APPLY
+        - SUGGEST_IGNORE
+        - MANUAL_REASSIGN
+        - MANUAL_TRANSFER
+        - MANUAL_ASSIGN
+        - ESCALATION
+    DispatcherTypeStatusResult:
+      type: object
+      description: 分派器类型级启停结果（D25，F-M06-31；typeKey = 注册键归一形；affectedRules = 引用该类型的已发布规则数——停用影响提示）
+      required:
+        - typeKey
+        - enabled
+        - affectedRules
+      properties:
+        typeKey:
+          type: string
+        enabled:
+          type: boolean
+        affectedRules:
+          type: integer
+          format: int32
+    EnableStatus:
+      type: string
+      enum:
+        - ENABLED
+        - DISABLED
+    GeoImportFailure:
+      type: object
+      required:
+        - index
+        - regionKey
+        - reason
+      properties:
+        index:
+          type: integer
+          format: int32
+          description: 行序（0 起）
+        regionKey:
+          type: string
+        name:
+          type: string
+          nullable: true
+        reason:
+          type: string
+    GeoImportMode:
+      type: string
+      description: 导入模式（ADMIN_PACKAGE = 行政区划标准数据包 P0；GEOJSON = 自定义区域 GeoJSON P1）
+      enum:
+        - ADMIN_PACKAGE
+        - GEOJSON
+    GeoRegion:
+      type: object
+      description:
+        地理区域（kx_geo_region 一表两用：ADMIN = 行政区划主数据 P0，其余 = 自定义区域 P1；list_key
+        NOT NULL 单隶属；层级树限同列表内）
+      required:
+        - id
+        - regionKey
+        - listKey
+        - name
+        - regionType
+        - level
+        - priority
+        - status
+        - versionNo
+      properties:
+        id:
+          type: integer
+          format: int64
+        regionKey:
+          type: string
+          maxLength: 64
+          description: UQ 不可改
+        listKey:
+          type: string
+          description: 所属区域列表（单隶属，创建后可改属；ADMIN 行固定归内置列表 ADMIN）
+        name:
+          type: string
+          maxLength: 128
+        regionType:
+          "$ref": "#/components/schemas/RegionType"
+        level:
+          "$ref": "#/components/schemas/GeoRegionLevel"
+        adminCode:
+          type: string
+          nullable: true
+          maxLength: 12
+          description: 行政区划码（标准市/区县/街道码；region_type=ADMIN 时非空且唯一——P0 区划码匹配比对键）
+        parentKey:
+          type: string
+          nullable: true
+          description: 父区域 region_key（层级树限同列表内，服务层校验）
+        geojson:
+          type: object
+          nullable: true
+          description: GeoJSON（D1 不依赖空间类型；行政区划 P0 主数据可不带几何，P1 几何匹配启用前补录）
+        radiusMeter:
+          type: number
+          nullable: true
+          description: 圆形缓冲区半径米（CIRCLE_BUFFER）
+        coordSystem:
+          "$ref": "#/components/schemas/CoordSystem"
+        priority:
+          type: integer
+          format: int32
+          description: 多区域命中裁决依据（§4.4）
+        effectiveFrom:
+          type: string
+          format: date-time
+          nullable: true
+        effectiveTo:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          allOf:
+            - "$ref": "#/components/schemas/EnableStatus"
+          description: 停用不参与索引与匹配（历史决策日志按快照保持）
+        versionNo:
+          type: integer
+          format: int64
+    GeoRegionImportRequest:
+      type: object
+      description:
+        批量导入载体（ADMIN_PACKAGE = 行政区划标准数据包逐行 region_key/name/admin_code/level/parent_key；GEOJSON
+        = 自定义区域含 geojson/坐标系数据行落库——几何有效性校验与修复已交付 JTS isValid/buffer(0)）
+      required:
+        - mode
+        - rows
+      properties:
+        mode:
+          "$ref": "#/components/schemas/GeoImportMode"
+        listKey:
+          type: string
+          nullable: true
+          description: GEOJSON 模式必填（目标业务列表）；ADMIN_PACKAGE 忽略（固定内置列表 ADMIN）
+        rows:
+          type: array
+          items:
+            "$ref": "#/components/schemas/GeoRegionImportRow"
+    GeoRegionImportResult:
+      type: object
+      required:
+        - totalCount
+        - successCount
+        - failureCount
+        - failures
+      properties:
+        totalCount:
+          type: integer
+          format: int32
+        successCount:
+          type: integer
+          format: int32
+        failureCount:
+          type: integer
+          format: int32
+        failures:
+          type: array
+          items:
+            "$ref": "#/components/schemas/GeoImportFailure"
+    GeoRegionImportRow:
+      type: object
+      required:
+        - regionKey
+        - name
+      properties:
+        regionKey:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 128
+        regionType:
+          "$ref": "#/components/schemas/RegionType"
+        level:
+          "$ref": "#/components/schemas/GeoRegionLevel"
+        adminCode:
+          type: string
+          nullable: true
+          maxLength: 12
+        parentKey:
+          type: string
+          nullable: true
+        geojson:
+          type: object
+          nullable: true
+        radiusMeter:
+          type: number
+          nullable: true
+        coordSystem:
+          "$ref": "#/components/schemas/CoordSystem"
+        priority:
+          type: integer
+          format: int32
+          nullable: true
+    GeoRegionLevel:
+      type: string
+      description: 区域层级（行政区划为主数据，层级树经 parent_key 构成）
+      enum:
+        - CITY
+        - DISTRICT
+        - STREET
+        - CUSTOM
+    GeoRegionPage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/GeoRegion"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    GeoRegionUpsert:
+      type: object
+      description: 区域新建/更新载体（update 时 regionKey 忽略；listKey 可改属；可空字段缺省（null）= 保持现值）
+      required:
+        - listKey
+        - name
+        - regionType
+      properties:
+        regionKey:
+          type: string
+          nullable: true
+          maxLength: 64
+          description: 新建必填；更新忽略（不可改）
+        listKey:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 128
+        regionType:
+          "$ref": "#/components/schemas/RegionType"
+        level:
+          "$ref": "#/components/schemas/GeoRegionLevel"
+        adminCode:
+          type: string
+          nullable: true
+          maxLength: 12
+        parentKey:
+          type: string
+          nullable: true
+        geojson:
+          type: object
+          nullable: true
+        radiusMeter:
+          type: number
+          nullable: true
+        coordSystem:
+          "$ref": "#/components/schemas/CoordSystem"
+        priority:
+          type: integer
+          format: int32
+          nullable: true
+          description: 新建缺省 0；更新 null = 保持现值
+        effectiveFrom:
+          type: string
+          format: date-time
+          nullable: true
+        effectiveTo:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          "$ref": "#/components/schemas/EnableStatus"
+        versionNo:
+          type: integer
+          format: int64
+          nullable: true
+          description: 乐观锁（更新必填，CAS 匹配失败 40902）；创建忽略
+    MappingMutationResult:
+      type: object
+      description: 映射更新结果 + 变更影响提示（F-M06-08：新任务走新映射，历史分派决策保持不变）
+      required:
+        - mapping
+        - impactHint
+      properties:
+        mapping:
+          "$ref": "#/components/schemas/RegionOrgMapping"
+        impactHint:
+          type: string
+    MappingTargetType:
+      type: string
+      description: 映射目标类型（多态弱引用；ORG/CREW = 组内成员处置人 + 直系负责人主管）
+      enum:
+        - ORG
+        - ROLE
+        - CREW
+        - PERSON
+    MutationImpact:
+      type: object
+      description: 写操作影响提示（配置实时生效族，不进版本三元组，≤1 分钟生效；历史决策按快照保持）
+      required:
+        - impactHint
+      properties:
+        impactHint:
+          type: string
+    RegionList:
+      type: object
+      description: 区域列表 = 场景区域集（kx_region_list；行政区划主数据收编为内置 SYSTEM 列表 ADMIN；全平台区域单隶属唯一列表）
+      required:
+        - id
+        - listKey
+        - name
+        - listType
+        - regionCount
+        - status
+        - versionNo
+      properties:
+        id:
+          type: integer
+          format: int64
+        listKey:
+          type: string
+          maxLength: 64
+          description: UQ 不可改；内置系统列表固定 ADMIN
+        name:
+          type: string
+          maxLength: 128
+        description:
+          type: string
+          nullable: true
+          maxLength: 512
+        listType:
+          "$ref": "#/components/schemas/RegionListType"
+        allowedRegionTypes:
+          type: array
+          description: 列表允许创建的区域类型（场景级地理配置挂载点；空 = 不限；ADMIN 列表固定 [ADMIN]）
+          items:
+            "$ref": "#/components/schemas/RegionType"
+        regionCount:
+          type: integer
+          format: int64
+          description: 列表内区域数（含停用；列表页展示与删除前置校验依据）
+        status:
+          "$ref": "#/components/schemas/EnableStatus"
+        versionNo:
+          type: integer
+          format: int64
+    RegionListMutationResult:
+      type: object
+      description: 列表更新结果 + 影响提示（停用 = 其下全部区域整体退出索引构建与匹配，区域行 status 不变）
+      required:
+        - list
+        - impactHint
+      properties:
+        list:
+          "$ref": "#/components/schemas/RegionList"
+        impactHint:
+          type: string
+    RegionListType:
+      type: string
+      description: 列表类型（SYSTEM = 内置，仅 ADMIN 一个）
+      enum:
+        - SYSTEM
+        - BUSINESS
+    RegionListUpsert:
+      type: object
+      description: 列表新建/更新载体（update 时 listKey 忽略；可空字段缺省（null）= 保持现值；SYSTEM 列表〔ADMIN〕整体禁改）
+      required:
+        - name
+      properties:
+        listKey:
+          type: string
+          nullable: true
+          maxLength: 64
+          description: 新建必填 kebab-case；更新忽略（不可改）
+        name:
+          type: string
+          maxLength: 128
+        description:
+          type: string
+          nullable: true
+          maxLength: 512
+        allowedRegionTypes:
+          type: array
+          nullable: true
+          description: 缺省（null）= 保持现值；空数组 = 不限；业务列表不可含 ADMIN（行政区划仅内置列表承载）
+          items:
+            "$ref": "#/components/schemas/RegionType"
+        status:
+          "$ref": "#/components/schemas/EnableStatus"
+        versionNo:
+          type: integer
+          format: int64
+          nullable: true
+          description: 乐观锁（更新必填，CAS 匹配失败 40902）；创建忽略
+    RegionOrgMapping:
+      type: object
+      description: 区域-组织映射（kx_region_org_mapping；region_key → 多态目标；映射组织/班组时组内成员=处置人、直系负责人=主管——解析消费侧随分派管道交付）
+      required:
+        - id
+        - regionKey
+        - targetType
+        - targetKey
+        - mappingPriority
+        - versionNo
+      properties:
+        id:
+          type: integer
+          format: int64
+        regionKey:
+          type: string
+          maxLength: 64
+        targetType:
+          "$ref": "#/components/schemas/MappingTargetType"
+        targetKey:
+          type: string
+          maxLength: 64
+        mappingPriority:
+          type: integer
+          format: int32
+          description: 多映射裁决
+        versionNo:
+          type: integer
+          format: int64
+    RegionOrgMappingPage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/RegionOrgMapping"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    RegionOrgMappingUpsert:
+      type: object
+      required:
+        - regionKey
+        - targetType
+        - targetKey
+      description: 映射新建/更新载体（update 时 regionKey 可改绑；可空字段缺省（null）= 保持现值）
+      properties:
+        regionKey:
+          type: string
+          maxLength: 64
+        targetType:
+          "$ref": "#/components/schemas/MappingTargetType"
+        targetKey:
+          type: string
+          maxLength: 64
+        mappingPriority:
+          type: integer
+          format: int32
+          nullable: true
+          description: 新建缺省 0；更新 null = 保持现值
+        versionNo:
+          type: integer
+          format: int64
+          nullable: true
+          description: 乐观锁（更新必填，CAS 匹配失败 40902）；创建忽略
+    RegionType:
+      type: string
+      description: 区域类型（ADMIN = 行政区划主数据 P0；其余 = 自定义区域 P1）
+      enum:
+        - ADMIN
+        - POLYGON
+        - CIRCLE_BUFFER
+        - GRID
+        - ROUTE
+        - SITE
+        - JURISDICTION
+    RuleInputDataType:
+      type: string
+      description: 入参变量数据类型（D14 封闭集）
+      enum:
+        - TEXT
+        - NUMBER
+        - BOOLEAN
+        - DATE
+        - DATETIME
+        - DICT
+        - REGION
+        - COORD
+        - PERSON
+        - ORG
+    RuleInputVar:
+      type: object
+      description: 入参变量声明（input_vars_json 数组元素；节点绑定侧必须为必填入参提供映射——缺失 = 流程发布阻断）
+      required:
+        - varKey
+        - name
+        - dataType
+      properties:
+        varKey:
+          type: string
+          maxLength: 64
+          description: 小写蛇形
+        name:
+          type: string
+          maxLength: 128
+        dataType:
+          "$ref": "#/components/schemas/RuleInputDataType"
+        dictKey:
+          type: string
+          nullable: true
+          description: DICT 类型字典键
+        required:
+          type: boolean
+          default: false
+        defaultValue:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+    RuleSampleContext:
+      type: object
+      description: 样例上下文（角色 + 入参样例值 + 虚拟时刻——联动节假日/班表，验收 11）
+      required:
+        - role
+        - ruleInputs
+      properties:
+        role:
+          "$ref": "#/components/schemas/DispatchRole"
+        ruleInputs:
+          type: object
+          description: 入参变量样例值（可从绑定映射自动生成）
+        variables:
+          type: object
+        coordinate:
+          type: object
+          nullable: true
+          properties:
+            lon:
+              type: number
+            lat:
+              type: number
+        dispatchTime:
+          type: string
+          format: date-time
+          nullable: true
+          description: 虚拟时刻（空 = 当前时刻）
+        subtables:
+          type: array
+          nullable: true
+          description:
+            "子表样例通道（F-M06-04）：[{key, rows:[{列: 值}]}]——与运行时 formSnapshot.subtables
+            段同构； 非空时沙箱快照 = {main:{}, subtables:[…]}，dry-run-binding 中 SUBTABLE_AGG
+            映射按样例行真实求值"
+          items:
+            type: object
+    SandboxDryRunRequest:
+      type: object
+      description: 单规则试跑入参（分派角色 + 入参变量样例值 + 虚拟时刻，D14）
+      required:
+        - ruleKey
+        - sample
+      properties:
+        ruleKey:
+          type: string
+        sample:
+          "$ref": "#/components/schemas/RuleSampleContext"
+    SandboxReport:
+      type: object
+      description: 沙箱报告（逐阶段解释：逐规则命中与组合 / 每维淘汰 / 兜底 / 写回预案——不执行）
+      required:
+        - outcome
+        - ruleHitChain
+        - filterTrace
+        - writeBackPlan
+      properties:
+        outcome:
+          "$ref": "#/components/schemas/DispatchOutcome"
+        ruleHitChain:
+          type: array
+          items:
+            type: object
+            required:
+              - ruleKey
+              - version
+              - conditionMet
+              - resultKeys
+            properties:
+              ruleKey:
+                type: string
+              version:
+                type: integer
+                format: int32
+              conditionMet:
+                type: boolean
+              resultKeys:
+                type: array
+                items:
+                  type: string
+              steps:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/StepHitTrace"
+                description: 层① 逐分派器步骤命中（D22）
+        filterTrace:
+          type: array
+          items:
+            type: object
+            required:
+              - dimension
+              - removed
+              - keptCount
+            properties:
+              dimension:
+                type: string
+              removed:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    username:
+                      type: string
+                    reason:
+                      type: string
+              keptCount:
+                type: integer
+                format: int32
+              note:
+                type: string
+                nullable: true
+        fallback:
+          type: object
+          nullable: true
+          properties:
+            level:
+              type: string
+              description: NODE / REGION / DUTY / SUPERIOR / DISPATCH_CENTER
+            reason:
+              type: string
+            targets:
+              type: array
+              items:
+                "$ref": "#/components/schemas/DispatchScoredTarget"
+        writeBackPlan:
+          type: array
+          items:
+            type: string
+          description: 写回预案（不执行）
+    StepHitTrace:
+      type: object
+      description: 组合规则单分派器步骤命中（D22 两层留痕）
+      required:
+        - dispatcher
+        - resultKeys
+      properties:
+        dispatcher:
+          type: string
+          description: 层① 原子分派器注册键
+        resultKeys:
+          type: array
+          items:
+            type: string
+          description: 本步骤输出（脱敏后人员键有序列表）
+    DispatchResolveRequest:
+      type: object
+      required:
+        - triggerType
+      properties:
+        triggerType:
+          type: string
+          enum:
+            - TASK_CREATED
+            - MANUAL_REDISPATCH
+            - DUTY_HANDOVER
+            - ORG_CHANGED
+            - FIELD_CHANGED
+            - ESCALATION
+            - WO_CREATED
+            - WO_MANUAL_DISPATCH
+            - WO_TRANSFER
+            - WO_ESCALATION
+          description: 触发类型（工单族四值 = R11 变体，第 9 步不走任务写回）
+        businessKey:
+          type: string
+          description: 工单族触发必填（kx_work_order.business_key）
+        ruleKeys:
+          type: array
+          items:
+            type: string
+          description: 限定绑定集（缺省按节点绑定投影；直连规则键调用形态）
+        variables:
+          type: object
+          description: 规则入参投影（assembleInputs 后形态）
+        coordinate:
+          type: object
+          properties:
+            longitude:
+              type: number
+              format: double
+            latitude:
+              type: number
+              format: double
+            coordSystem:
+              type: string
+              default: GCJ02
+    DispatchResolveResult:
+      type: object
+      required:
+        - decisionId
+        - degraded
+      properties:
+        decisionId:
+          type: integer
+          format: int64
+          description: 决策行（可解释率锚）
+        assigneeKey:
+          type: string
+        poolKey:
+          type: string
+          description: 池键（GRID/区域映射派生——首个组织型映射目标键）
+        candidates:
+          type: array
+          items:
+            type: string
+        degraded:
+          type: boolean
+        fallbackLevel:
+          type: string
+          enum:
+            - NODE
+            - REGION
+            - DUTY
+            - SUPERIOR
+            - DISPATCH_CENTER
+        fallbackReason:
+          type: string
