@@ -24,6 +24,7 @@ dependencies {
     implementation(project(":kortex-api"))
     implementation(project(":kortex-common"))
     implementation(project(":kortex-design"))
+    implementation(project(":kortex-script"))
     // D21：Exposed 仅运行时映射/查询 DSL；starter 桥接 Spring @Transactional
     implementation(libs.exposed.spring.boot4.starter)
     implementation(libs.exposed.json)

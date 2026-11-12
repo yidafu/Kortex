@@ -17,4 +17,10 @@ const homeRoute = createRoute({
   component: lazyRouteComponent(() => import("./pages/home"), "HomePage"),
 });
 
-export const routeTree = rootRoute.addChildren([homeRoute]);
+const tablesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/design/tables",
+  component: lazyRouteComponent(() => import("./pages/design/tables"), "TablesModelingPage"),
+});
+
+export const routeTree = rootRoute.addChildren([homeRoute, tablesRoute]);

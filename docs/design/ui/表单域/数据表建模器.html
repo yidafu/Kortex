@@ -1,0 +1,2067 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · 数据表建模器（表单设计域）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-dtm" class="dtm-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务） */
+        #k2-dtm {
+          color-scheme: light dark;
+          --dtm-bg: light-dark(#f2f4f8, #13161c);
+          --dtm-surface: light-dark(#ffffff, #1d222b);
+          --dtm-surface2: light-dark(#f7f8fb, #242a36);
+          --dtm-border: light-dark(#e2e6ee, #2e3644);
+          --dtm-border2: light-dark(#c9d1e0, #3c4557);
+          --dtm-text: light-dark(#1d2434, #e8ecf4);
+          --dtm-muted: light-dark(#5f6b80, #98a3b8);
+          --dtm-primary: light-dark(#2e6be6, #5f8dff);
+          --dtm-primary-fg: #ffffff;
+          --dtm-primary-soft: light-dark(#e9f0fe, #223252);
+          --dtm-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --dtm-green: light-dark(#178a4c, #3ecf8e);
+          --dtm-green-soft: light-dark(#e4f6ec, #16342a);
+          --dtm-red: light-dark(#c73c3c, #ef6f66);
+          --dtm-red-soft: light-dark(#fdecec, #3c2224);
+          --dtm-amber: light-dark(#a96a08, #e0a84f);
+          --dtm-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --dtm-violet: light-dark(#6b4fd8, #a795f0);
+          --dtm-violet-soft: light-dark(#efecfd, #2b2745);
+          --dtm-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --dtm-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --dtm-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --dtm-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHei", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--dtm-text);
+          background: var(--dtm-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-dtm {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-dtm {
+          color-scheme: dark;
+        }
+        #k2-dtm * {
+          box-sizing: border-box;
+        }
+        #k2-dtm [hidden] {
+          display: none !important;
+        }
+        #k2-dtm .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-dtm .dtm-muted {
+          color: var(--dtm-muted);
+        }
+        #k2-dtm button:focus-visible,
+        #k2-dtm input:focus-visible,
+        #k2-dtm select:focus-visible,
+        #k2-dtm summary:focus-visible {
+          outline: 2px solid var(--dtm-primary);
+          outline-offset: 2px;
+        }
+        #k2-dtm .dtm-app {
+          position: relative;
+          border: 1px solid var(--dtm-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--dtm-bg);
+          box-shadow: var(--dtm-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3） */
+        #k2-dtm .dtm-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--dtm-surface);
+          border-bottom: 1px solid var(--dtm-border);
+        }
+        #k2-dtm .dtm-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-dtm .dtm-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-dtm .dtm-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--dtm-primary);
+          color: var(--dtm-primary-fg);
+        }
+        #k2-dtm .dtm-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-dtm .dtm-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-dtm .dtm-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--dtm-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-dtm .dtm-nav__part + .dtm-nav__part {
+          border-left: 1px solid var(--dtm-border);
+        }
+        #k2-dtm .dtm-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-dtm .dtm-nav__part:hover {
+          color: var(--dtm-text);
+          background: var(--dtm-surface2);
+        }
+        #k2-dtm .dtm-nav__part.is-current {
+          color: var(--dtm-primary);
+          font-weight: 500;
+        }
+        #k2-dtm .dtm-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--dtm-primary);
+        }
+        #k2-dtm .dtm-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 240px;
+          background: var(--dtm-surface);
+          border: 1px solid var(--dtm-border);
+          border-radius: 12px;
+          box-shadow: var(--dtm-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-dtm .dtm-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--dtm-muted);
+        }
+        #k2-dtm .dtm-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--dtm-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-dtm .dtm-navdrop button:hover {
+          background: var(--dtm-surface2);
+        }
+        #k2-dtm .dtm-navdrop button[disabled] {
+          color: var(--dtm-muted);
+          cursor: default;
+        }
+        #k2-dtm .dtm-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-dtm .dtm-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--dtm-muted);
+        }
+        #k2-dtm .dtm-flex {
+          flex: 1;
+        }
+        #k2-dtm .dtm-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--dtm-muted);
+          cursor: pointer;
+        }
+        #k2-dtm .dtm-bell:hover {
+          background: var(--dtm-surface2);
+          color: var(--dtm-text);
+        }
+        #k2-dtm .dtm-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-dtm .dtm-bell .dtm-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--dtm-red);
+        }
+        #k2-dtm .dtm-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-dtm .dtm-user .dtm-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--dtm-primary-soft);
+          color: var(--dtm-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-dtm .dtm-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-dtm .dtm-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--dtm-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 面包屑 / §9 稿面设施） */
+        #k2-dtm .dtm-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-dtm .dtm-crumbpath {
+          font-size: 12px;
+          color: var(--dtm-muted);
+        }
+        #k2-dtm .dtm-crumbpath b {
+          color: var(--dtm-text);
+          font-weight: 500;
+        }
+        #k2-dtm .dtm-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--dtm-muted);
+          background: var(--dtm-surface2);
+          border: 1px solid var(--dtm-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-dtm .dtm-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--dtm-border);
+          border-radius: 6px;
+          background: var(--dtm-surface);
+          color: var(--dtm-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-dtm .dtm-theme:hover {
+          background: var(--dtm-surface2);
+          color: var(--dtm-text);
+        }
+        #k2-dtm .dtm-theme .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-dtm .dtm-sessgl {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--dtm-border);
+          border-radius: 6px;
+          background: var(--dtm-surface);
+          color: var(--dtm-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+          white-space: nowrap;
+        }
+        #k2-dtm .dtm-sessgl:hover {
+          background: var(--dtm-surface2);
+          color: var(--dtm-text);
+        }
+        #k2-dtm .dtm-sessgl .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 会话上下文条（独立资产页 + 会话深链兼容：从业务建模工作台第②步深链进入时出现——
+           R14-i 会话基底同源机制；独立到达（navdrop 入口）时整条隐藏，本页不为会话所有） */
+        #k2-dtm .dtm-strip {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          height: 38px;
+          padding: 0 24px;
+          background: var(--dtm-surface2);
+          border-bottom: 1px solid var(--dtm-border);
+        }
+        #k2-dtm .dtm-strip__back {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--dtm-border);
+          border-radius: 6px;
+          background: var(--dtm-surface);
+          color: var(--dtm-primary);
+          font-size: 12px;
+          cursor: pointer;
+          font-family: inherit;
+          white-space: nowrap;
+        }
+        #k2-dtm .dtm-strip__back:hover {
+          background: var(--dtm-primary-soft);
+        }
+        #k2-dtm .dtm-strip__back .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-dtm .dtm-strip__steps {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 12px;
+          color: var(--dtm-muted);
+          min-width: 0;
+          overflow: hidden;
+          white-space: nowrap;
+        }
+        #k2-dtm .dtm-strip__step {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+        }
+        #k2-dtm .dtm-strip__step .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-dtm .dtm-strip__step.is-done {
+          color: var(--dtm-green);
+        }
+        #k2-dtm .dtm-strip__step.is-cur {
+          color: var(--dtm-primary);
+          font-weight: 500;
+        }
+        #k2-dtm .dtm-strip__step .dtm-step-warn {
+          color: var(--dtm-amber);
+        }
+        #k2-dtm .dtm-strip__sep {
+          color: var(--dtm-border2);
+        }
+        #k2-dtm .dtm-strip__meta {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          color: var(--dtm-muted);
+          white-space: nowrap;
+        }
+
+        /* 页面变体页签（稿面 tab 面板体系，§9） */
+        #k2-dtm .dtm-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--dtm-surface);
+          border-bottom: 1px solid var(--dtm-border);
+        }
+        #k2-dtm .dtm-viewtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px 6px;
+          border: none;
+          background: transparent;
+          color: var(--dtm-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        #k2-dtm .dtm-viewtab .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-dtm .dtm-viewtab:hover {
+          color: var(--dtm-text);
+        }
+        #k2-dtm .dtm-viewtab.is-active {
+          color: var(--dtm-primary);
+          border-bottom-color: var(--dtm-primary);
+          font-weight: 500;
+        }
+
+        /* P3 设计器工具条 40px（§1.5/§4）：左右栏折叠钮内嵌两端（§5 约束 4 侧栏必可折叠） */
+        #k2-dtm .dtm-toolbar {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          height: 40px;
+          padding: 0 24px;
+          background: var(--dtm-surface);
+          border-bottom: 1px solid var(--dtm-border);
+        }
+        #k2-dtm .dtm-railtgl {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 28px;
+          height: 28px;
+          border: 1px solid var(--dtm-border);
+          border-radius: 6px;
+          background: var(--dtm-surface);
+          color: var(--dtm-muted);
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-dtm .dtm-railtgl:hover {
+          background: var(--dtm-surface2);
+          color: var(--dtm-text);
+        }
+        #k2-dtm .dtm-railtgl .tgl-closed {
+          display: none;
+        }
+        #k2-dtm.dtm-lcollapsed #dtm-lefttgl .tgl-open,
+        #k2-dtm.dtm-rcollapsed #dtm-righttgl .tgl-open {
+          display: none;
+        }
+        #k2-dtm.dtm-lcollapsed #dtm-lefttgl .tgl-closed,
+        #k2-dtm.dtm-rcollapsed #dtm-righttgl .tgl-closed {
+          display: inline-flex;
+        }
+
+        /* 共享组件基线（§7） */
+        #k2-dtm .dtm-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          min-height: 32px;
+          padding: 5px 14px;
+          border-radius: 6px;
+          border: 1px solid var(--dtm-border2);
+          background: var(--dtm-surface);
+          color: var(--dtm-text);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-dtm .dtm-btn:hover {
+          background: var(--dtm-surface2);
+        }
+        #k2-dtm .dtm-btn--sm {
+          min-height: 28px;
+          padding: 3px 10px;
+          font-size: 12px;
+        }
+        #k2-dtm .dtm-btn--primary {
+          background: var(--dtm-primary);
+          border-color: var(--dtm-primary);
+          color: var(--dtm-primary-fg);
+        }
+        #k2-dtm .dtm-btn--primary:hover {
+          background: var(--dtm-primary-deep);
+          border-color: var(--dtm-primary-deep);
+        }
+        #k2-dtm .dtm-btn--danger {
+          background: var(--dtm-red);
+          border-color: var(--dtm-red);
+          color: var(--dtm-primary-fg);
+        }
+        #k2-dtm .dtm-btn--danger:hover {
+          filter: brightness(0.92);
+        }
+        #k2-dtm .dtm-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 12px;
+          border: 1px solid var(--dtm-border);
+          background: var(--dtm-surface2);
+          color: var(--dtm-muted);
+          white-space: nowrap;
+        }
+        #k2-dtm .dtm-chip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-dtm .dtm-chip--green {
+          background: var(--dtm-green-soft);
+          border-color: color-mix(in srgb, var(--dtm-green) 30%, transparent);
+          color: var(--dtm-green);
+        }
+        #k2-dtm .dtm-chip--red {
+          background: var(--dtm-red-soft);
+          border-color: color-mix(in srgb, var(--dtm-red) 30%, transparent);
+          color: var(--dtm-red);
+        }
+        #k2-dtm .dtm-chip--amber {
+          background: var(--dtm-amber-soft);
+          border-color: color-mix(in srgb, var(--dtm-amber) 30%, transparent);
+          color: var(--dtm-amber);
+        }
+        #k2-dtm .dtm-chip--violet {
+          background: var(--dtm-violet-soft);
+          border-color: color-mix(in srgb, var(--dtm-violet) 30%, transparent);
+          color: var(--dtm-violet);
+        }
+        #k2-dtm .dtm-chip--blue {
+          background: var(--dtm-primary-soft);
+          border-color: color-mix(in srgb, var(--dtm-primary) 30%, transparent);
+          color: var(--dtm-primary);
+        }
+        /* 草稿态 = muted 虚线描边（§6 启停两轴族：草稿虚线） */
+        #k2-dtm .dtm-chip--draft {
+          border-style: dashed;
+        }
+        /* mono 键名胶囊族（§7：mono 12px · 1px 6px · 圆角 4 · 派生描边） */
+        #k2-dtm .dtm-chip.dtm-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          padding: 1px 6px;
+          border-radius: 4px;
+          background: transparent;
+          border-color: color-mix(in srgb, var(--dtm-muted) 30%, transparent);
+          color: var(--dtm-muted);
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-dtm .dtm-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-dtm .dtm-panel {
+          padding: 16px 24px 8px;
+        }
+        #k2-dtm .dtm-block {
+          background: var(--dtm-surface);
+          border: 1px solid var(--dtm-border);
+          border-radius: 10px;
+          padding: 12px;
+          box-shadow: var(--dtm-shadow-card);
+        }
+        #k2-dtm .dtm-block h3 {
+          margin: 0 0 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--dtm-border);
+          font-size: 14px;
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+        }
+        #k2-dtm .dtm-block h3 .lucide {
+          color: var(--dtm-primary);
+        }
+        #k2-dtm .dtm-block__sub {
+          font-size: 12px;
+          color: var(--dtm-muted);
+          margin: -4px 0 10px;
+        }
+        #k2-dtm .dtm-note {
+          font-size: 12px;
+          color: var(--dtm-muted);
+          background: var(--dtm-surface2);
+          border-radius: 6px;
+          padding: 6px 8px;
+        }
+        #k2-dtm .dtm-note--warn {
+          background: var(--dtm-amber-soft);
+          color: var(--dtm-amber);
+        }
+        #k2-dtm .dtm-note--danger {
+          background: var(--dtm-red-soft);
+          color: var(--dtm-red);
+        }
+
+        /* P1 列表页基线（筛选栏 + 工具行 + 数据表 + 分页条，L1 单列堆叠） */
+        #k2-dtm .dtm-p1 {
+          max-width: 1560px;
+          margin: 0 auto;
+        }
+        #k2-dtm .dtm-filter {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+          margin-bottom: 12px;
+        }
+        #k2-dtm .dtm-filter label {
+          font-size: 12px;
+          color: var(--dtm-muted);
+        }
+        #k2-dtm .dtm-filter select,
+        #k2-dtm .dtm-filter input {
+          height: 28px;
+          padding: 0 8px;
+          border: 1px solid var(--dtm-border);
+          border-radius: 6px;
+          background: var(--dtm-field);
+          color: var(--dtm-text);
+          font-size: 12.5px;
+          font-family: inherit;
+        }
+        #k2-dtm .dtm-toolrow {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin-bottom: 10px;
+        }
+        #k2-dtm .dtm-cols {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-dtm .dtm-cols th {
+          text-align: left;
+          font-weight: 400;
+          color: var(--dtm-muted);
+          font-size: 12px;
+          padding: 6px 8px;
+          background: var(--dtm-surface2);
+          border-top: 1px solid var(--dtm-border);
+          border-bottom: 1px solid var(--dtm-border);
+        }
+        #k2-dtm .dtm-cols td {
+          padding: 6px 8px;
+          border-bottom: 1px solid var(--dtm-border);
+          font-variant-numeric: tabular-nums;
+          vertical-align: top;
+        }
+        #k2-dtm .dtm-cols tbody tr:hover td {
+          background: var(--dtm-surface2);
+        }
+        #k2-dtm .dtm-cols tr.is-selected td {
+          background: var(--dtm-primary-soft);
+        }
+        #k2-dtm .dtm-cols tr:last-child td {
+          border-bottom: none;
+        }
+        #k2-dtm .dtm-cols .num {
+          text-align: right;
+        }
+        #k2-dtm .dtm-pager {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          justify-content: flex-end;
+          padding: 10px 0 4px;
+          font-size: 12px;
+          color: var(--dtm-muted);
+        }
+
+        /* P3 设计器三栏（§4：左 216 / 中 1fr / 右 296~330，minmax 包裹） */
+        #k2-dtm .dtm-p3 {
+          display: grid;
+          grid-template-columns: 216px minmax(0, 1fr) var(--dtm-railw, 330px);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-dtm .dtm-p3.is-collapsed-left {
+          grid-template-columns: minmax(0, 1fr) var(--dtm-railw, 330px);
+        }
+        #k2-dtm .dtm-p3.is-collapsed-left > .dtm-side-l {
+          display: none;
+        }
+        #k2-dtm .dtm-p3.is-collapsed-right {
+          grid-template-columns: 216px minmax(0, 1fr);
+        }
+        #k2-dtm .dtm-p3.is-collapsed-right > .dtm-side-r {
+          display: none;
+        }
+        #k2-dtm .dtm-p3.is-collapsed-left.is-collapsed-right {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        #k2-dtm .dtm-side-l {
+          min-width: 0;
+        }
+        #k2-dtm .dtm-side-r {
+          min-width: 0;
+        }
+        #k2-dtm .dtm-side-l .dtm-block + .dtm-block {
+          margin-top: 12px;
+        }
+        #k2-dtm .dtm-side-r .dtm-block + .dtm-block {
+          margin-top: 12px;
+        }
+        #k2-dtm .dtm-tlist-item {
+          padding: 8px 10px;
+          border: 1px solid var(--dtm-border);
+          border-radius: 6px;
+          margin-bottom: 6px;
+          cursor: pointer;
+        }
+        #k2-dtm .dtm-tlist-item:hover {
+          background: var(--dtm-surface2);
+        }
+        #k2-dtm .dtm-tlist-item.is-active {
+          border-color: var(--dtm-primary);
+          box-shadow: 0 0 0 3px var(--dtm-primary-soft);
+        }
+        #k2-dtm .dtm-tlist-item strong {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          display: block;
+        }
+        #k2-dtm .dtm-kv {
+          display: grid;
+          grid-template-columns: 88px minmax(0, 1fr);
+          gap: 4px 8px;
+          font-size: 12px;
+        }
+        #k2-dtm .dtm-kv span {
+          color: var(--dtm-muted);
+        }
+        #k2-dtm .dtm-kv b {
+          font-weight: 500;
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
+        /* 变更集操作行 / DDL 预览块 / 状态机时间线 */
+        #k2-dtm .dtm-op {
+          display: flex;
+          gap: 8px;
+          padding: 7px 9px;
+          border: 1px solid var(--dtm-border);
+          border-radius: 6px;
+          margin-bottom: 6px;
+          font-size: 12px;
+          align-items: flex-start;
+        }
+        #k2-dtm .dtm-op .dtm-mono {
+          color: var(--dtm-amber);
+        }
+        #k2-dtm .dtm-rule-chips {
+          display: flex;
+          gap: 5px;
+          flex-wrap: wrap;
+          margin: 8px 0;
+        }
+        #k2-dtm .dtm-ddl {
+          font-family: "SF Mono", ui-monospace, Menlo, monospace;
+          font-size: 12px;
+          line-height: 1.7;
+          background: var(--dtm-surface2);
+          border: 1px solid var(--dtm-border);
+          border-radius: 6px;
+          padding: 10px 12px;
+          margin-top: 8px;
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+          font-variant-numeric: tabular-nums;
+        }
+        #k2-dtm .dtm-ddl .cm {
+          color: var(--dtm-muted);
+        }
+        #k2-dtm .dtm-ddl .kw {
+          color: var(--dtm-violet);
+        }
+        #k2-dtm .dtm-tl {
+          display: flex;
+          flex-direction: column;
+          gap: 0;
+        }
+        #k2-dtm .dtm-tl__step {
+          display: flex;
+          gap: 8px;
+          position: relative;
+          padding-bottom: 14px;
+        }
+        #k2-dtm .dtm-tl__step::before {
+          content: "";
+          position: absolute;
+          left: 8px;
+          top: 18px;
+          bottom: 0;
+          width: 1px;
+          background: var(--dtm-border2);
+        }
+        #k2-dtm .dtm-tl__step:last-child {
+          padding-bottom: 0;
+        }
+        #k2-dtm .dtm-tl__step:last-child::before {
+          display: none;
+        }
+        #k2-dtm .dtm-tl__dot {
+          flex: none;
+          width: 17px;
+          height: 17px;
+          border-radius: 50%;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          background: var(--dtm-surface2);
+          border: 1px solid var(--dtm-border2);
+          color: var(--dtm-muted);
+        }
+        #k2-dtm .dtm-tl__dot .lucide {
+          width: 10px;
+          height: 10px;
+        }
+        #k2-dtm .dtm-tl__step.is-done .dtm-tl__dot {
+          background: var(--dtm-green-soft);
+          border-color: color-mix(in srgb, var(--dtm-green) 30%, transparent);
+          color: var(--dtm-green);
+        }
+        #k2-dtm .dtm-tl__step.is-cur .dtm-tl__dot {
+          background: var(--dtm-primary-soft);
+          border-color: var(--dtm-primary);
+          color: var(--dtm-primary);
+        }
+        #k2-dtm .dtm-tl__body {
+          font-size: 12px;
+          min-width: 0;
+        }
+        #k2-dtm .dtm-tl__body b {
+          display: block;
+          font-weight: 500;
+          font-size: 12.5px;
+        }
+        #k2-dtm .dtm-tl__body span {
+          color: var(--dtm-muted);
+        }
+
+        /* 相容矩阵迷你表（列检视器内嵌） */
+        #k2-dtm .dtm-cm {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12px;
+        }
+        #k2-dtm .dtm-cm th {
+          text-align: left;
+          font-weight: 400;
+          color: var(--dtm-muted);
+          padding: 4px 6px;
+          background: var(--dtm-surface2);
+          border-bottom: 1px solid var(--dtm-border);
+        }
+        #k2-dtm .dtm-cm td {
+          padding: 4px 6px;
+          border-bottom: 1px solid var(--dtm-border);
+        }
+        #k2-dtm .dtm-cm tr:last-child td {
+          border-bottom: none;
+        }
+
+        /* 状态栏（稿面注记 §9） */
+        #k2-dtm .dtm-status {
+          display: flex;
+          gap: 14px;
+          align-items: center;
+          flex-wrap: wrap;
+          padding: 8px 24px;
+          background: var(--dtm-surface);
+          border-top: 1px solid var(--dtm-border);
+          font-size: 11px;
+          color: var(--dtm-muted);
+          margin-top: 10px;
+        }
+        #k2-dtm .dtm-status .dtm-sep {
+          flex: 1;
+        }
+        #k2-dtm .dtm-status .lucide {
+          width: 11px;
+          height: 11px;
+          vertical-align: -1px;
+        }
+
+        /* 响应式两档（§10）：1279 = P3 左右栏默认折叠；1023 = 桌面端覆盖层 */
+        #k2-dtm .dtm-deskonly {
+          display: none;
+        }
+        @media (max-width: 1279px) {
+          #k2-dtm .dtm-p3:not(.is-expanded-left) {
+            grid-template-columns: minmax(0, 1fr) var(--dtm-railw, 330px);
+          }
+          #k2-dtm .dtm-p3:not(.is-expanded-left) > .dtm-side-l {
+            display: none;
+          }
+          #k2-dtm .dtm-p3:not(.is-expanded-right) {
+            grid-template-columns: 216px minmax(0, 1fr);
+          }
+          #k2-dtm .dtm-p3:not(.is-expanded-right) > .dtm-side-r {
+            display: none;
+          }
+          #k2-dtm .dtm-p3:not(.is-expanded-left):not(.is-expanded-right) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+        @media (max-width: 1023px) {
+          #k2-dtm .dtm-deskonly {
+            display: flex;
+            position: absolute;
+            inset: 0;
+            z-index: 99;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--dtm-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-dtm .dtm-deskonly .lucide {
+            width: 20px;
+            height: 20px;
+            color: var(--dtm-muted);
+          }
+          #k2-dtm .dtm-p3 {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          #k2-dtm .dtm-p3 > .dtm-side-l,
+          #k2-dtm .dtm-p3 > .dtm-side-r {
+            display: none;
+          }
+        }
+      </style>
+
+      <header class="dtm-top">
+        <div class="dtm-brand">
+          <span class="dtm-logo"><i data-lucide="blocks"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="dtm-nav" aria-label="全局导航">
+          <button type="button" class="dtm-nav__part" data-part="exec" aria-expanded="false">
+            <i data-lucide="play"></i>执行
+          </button>
+          <button
+            type="button"
+            class="dtm-nav__part is-current"
+            data-part="design"
+            aria-expanded="false"
+          >
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button type="button" class="dtm-nav__part" data-part="admin" aria-expanded="false">
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="dtm-navdrop" id="dtm-navdrop" hidden>
+            <div data-navgroup="exec" hidden>
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design">
+              <h4>设计（R14-i 主入口 = 工作台；表建模器 = 独立资产页，向导第②步深链进入）</h4>
+              <button type="button">
+                <i data-lucide="layout-template"></i>业务建模工作台（R14 · C6）
+              </button>
+              <button type="button">
+                <i data-lucide="pen-tool"></i>表单画布（工作台深链 · C6）
+              </button>
+              <button type="button" disabled>
+                <i data-lucide="git-fork"></i>流程画布（工作台深链 · 二期）
+              </button>
+              <button type="button">
+                <i data-lucide="database"></i>数据表建模器（R6 表结构先行 · 本页）
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled><i data-lucide="database"></i>字典与工单类型</button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员</button>
+            </div>
+          </div>
+        </nav>
+        <span class="dtm-flex"></span>
+        <button type="button" class="dtm-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="dtm-dot"></span>
+        </button>
+        <div class="dtm-user">
+          <span class="dtm-ava">王</span>
+          <div>
+            <strong>王海</strong>
+            <span>配电运检中心</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="dtm-crumbar">
+        <span class="dtm-crumbpath" id="dtm-crumbpath">设计 / <b>数据表建模</b></span>
+        <span class="dtm-proto" id="dtm-protochip">P1 列表 · L1 单列堆叠</span>
+        <span class="dtm-flex"></span>
+        <button
+          type="button"
+          class="dtm-sessgl"
+          id="dtm-sessgl"
+          title="演示：从业务建模工作台搭建向导第②步深链进入（?from=modeling）——独立资产页 + 会话深链兼容双形态"
+        >
+          <i data-lucide="link-2"></i>会话深链态：关
+        </button>
+        <button type="button" class="dtm-theme" id="dtm-theme">
+          <i data-lucide="sun-moon"></i><span id="dtm-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <!-- 会话上下文条（深链态出现：R14-i 会话基底同源；独立到达时整条隐藏——表结构是跨会话共享的独立资产，本页不归会话所有） -->
+      <div class="dtm-strip" id="dtm-strip" aria-label="建模会话上下文" hidden>
+        <button
+          type="button"
+          class="dtm-strip__back"
+          title="返回业务建模工作台 · 搭建向导第②步（/design/modeling/80100）"
+        >
+          <i data-lucide="arrow-left"></i>业务建模工作台 · 80100 水力模型审批
+        </button>
+        <span class="dtm-strip__sep">|</span>
+        <span class="dtm-strip__steps">
+          <span class="dtm-strip__step is-done"><i data-lucide="check"></i>①类型</span>
+          <span class="dtm-strip__sep">›</span>
+          <span class="dtm-strip__step is-cur"><i data-lucide="table-2"></i>②表结构（本页）</span>
+          <span class="dtm-strip__sep">›</span>
+          <span class="dtm-strip__step"><i data-lucide="circle"></i>③表单</span>
+          <span class="dtm-strip__sep">›</span>
+          <span class="dtm-strip__step"
+            ><i data-lucide="circle"></i>④流程与绑定<i
+              data-lucide="alert-triangle"
+              class="dtm-step-warn"
+            ></i
+          ></span>
+          <span class="dtm-strip__sep">›</span>
+          <span class="dtm-strip__step"><i data-lucide="circle"></i>⑤发布</span>
+        </span>
+        <span class="dtm-flex"></span>
+        <span class="dtm-strip__meta"
+          >会话 010204 · 80100 → 表组 wo_device_change@v5（v6 在审）</span
+        >
+      </div>
+
+      <nav class="dtm-tabsbar" role="tablist" aria-label="数据表建模器视图">
+        <button
+          type="button"
+          class="dtm-viewtab is-active"
+          data-role="tables"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="database"></i>表清单
+        </button>
+        <button
+          type="button"
+          class="dtm-viewtab"
+          data-role="modeling"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="table-2"></i>建模画布
+        </button>
+        <button
+          type="button"
+          class="dtm-viewtab"
+          data-role="plans"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="clipboard-check"></i>方案与审核
+        </button>
+        <button type="button" class="dtm-viewtab" data-role="logs" role="tab" aria-selected="false">
+          <i data-lucide="scroll-text"></i>DDL 台账
+        </button>
+      </nav>
+
+      <!-- P3 设计器工具条 40px：两端内嵌左右栏折叠钮（§1.5/§4） -->
+      <div class="dtm-toolbar">
+        <button type="button" class="dtm-railtgl" id="dtm-lefttgl" aria-label="折叠左栏">
+          <i data-lucide="panel-left-close" class="tgl-open"></i>
+          <i data-lucide="panel-left-open" class="tgl-closed"></i>
+        </button>
+        <span class="dtm-flex"></span>
+        <button type="button" class="dtm-btn dtm-btn--sm">
+          <i data-lucide="save"></i>保存建模编辑
+        </button>
+        <button type="button" class="dtm-btn dtm-btn--sm">
+          <i data-lucide="git-compare"></i>drift 检测
+        </button>
+        <button type="button" class="dtm-btn dtm-btn--sm dtm-btn--primary">
+          <i data-lucide="diff"></i>生成方案
+        </button>
+        <button type="button" class="dtm-railtgl" id="dtm-righttgl" aria-label="折叠右栏">
+          <i data-lucide="panel-right-close" class="tgl-open"></i>
+          <i data-lucide="panel-right-open" class="tgl-closed"></i>
+        </button>
+      </div>
+
+      <!-- ① 表清单（P1 列表 · 注册中心投影） -->
+      <div
+        class="dtm-panel dtm-p1"
+        data-panel="tables"
+        data-crumb="设计 / <b>数据表建模</b>"
+        data-crumb-session="设计 / 业务建模 · 80100 水力模型 / <b>数据表建模</b>"
+        data-proto="P1 列表 · L1 单列堆叠"
+      >
+        <div class="dtm-filter">
+          <label>状态</label>
+          <select>
+            <option>全部</option>
+            <option>草稿（DRAFT）</option>
+            <option>已生效（ACTIVE）</option>
+            <option>已归档（ARCHIVED）</option>
+          </select>
+          <label>drift</label>
+          <select>
+            <option>全部</option>
+            <option>CONSISTENT</option>
+            <option>DRIFT_DETECTED</option>
+          </select>
+          <label>表名</label>
+          <input type="text" placeholder="wo_ 前缀业务表" />
+          <span class="dtm-flex"></span>
+          <span class="dtm-note" style="padding: 4px 8px"
+            >注册中心 <span class="dtm-mono">kx_table_registry</span> · 一表单族一表组（R6）</span
+          >
+        </div>
+        <div class="dtm-toolrow">
+          <button type="button" class="dtm-btn dtm-btn--primary dtm-btn--sm">
+            <i data-lucide="plus"></i>新建表
+          </button>
+          <button type="button" class="dtm-btn dtm-btn--sm">
+            <i data-lucide="git-compare"></i>批量 drift 检测
+          </button>
+          <span class="dtm-flex"></span>
+          <span class="dtm-muted" style="font-size: 12px"
+            >5 表 · ACTIVE 3 · DRAFT 1 · 平台资产 1</span
+          >
+        </div>
+        <div class="dtm-block">
+          <table class="dtm-cols">
+            <thead>
+              <tr>
+                <th>表名</th>
+                <th>显示名</th>
+                <th>表组角色</th>
+                <th>状态</th>
+                <th class="num">结构版本</th>
+                <th>owner_form_key</th>
+                <th>drift</th>
+                <th>最近变更</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="is-selected">
+                <td class="dtm-mono">wo_device_change</td>
+                <td>设备异动主表</td>
+                <td><span class="dtm-chip dtm-chip--blue">FORM_MAIN</span></td>
+                <td>
+                  <span class="dtm-chip dtm-chip--green"><i data-lucide="check"></i>ACTIVE</span>
+                  <span class="dtm-chip dtm-chip--amber">v6 在审</span>
+                </td>
+                <td class="num">v5</td>
+                <td class="dtm-mono">device-change-apply</td>
+                <td><span class="dtm-chip dtm-chip--green">CONSISTENT</span></td>
+                <td>2026-11-11 SP-2026-0112 增列</td>
+                <td>
+                  <button type="button" class="dtm-btn dtm-btn--sm">建模</button>
+                </td>
+              </tr>
+              <tr>
+                <td class="dtm-mono">wo_device_change_item</td>
+                <td>设备异动明细（子表）</td>
+                <td><span class="dtm-chip dtm-chip--violet">FORM_SUB</span></td>
+                <td>
+                  <span class="dtm-chip dtm-chip--green"><i data-lucide="check"></i>ACTIVE</span>
+                </td>
+                <td class="num">v2</td>
+                <td class="dtm-mono">device-change-apply</td>
+                <td><span class="dtm-chip dtm-chip--green">CONSISTENT</span></td>
+                <td>2026-11-05 SP-2026-0101 建表</td>
+                <td>
+                  <button type="button" class="dtm-btn dtm-btn--sm">建模</button>
+                </td>
+              </tr>
+              <tr>
+                <td class="dtm-mono">wo_alarm_record</td>
+                <td>告警扩展记录</td>
+                <td><span class="dtm-chip dtm-chip--blue">FORM_MAIN</span></td>
+                <td>
+                  <span class="dtm-chip dtm-chip--green"><i data-lucide="check"></i>ACTIVE</span>
+                </td>
+                <td class="num">v7</td>
+                <td class="dtm-mono">alarm-auto-create</td>
+                <td><span class="dtm-chip dtm-chip--green">CONSISTENT</span></td>
+                <td>2026-11-10 SP-2026-0109 增列</td>
+                <td>
+                  <button type="button" class="dtm-btn dtm-btn--sm">建模</button>
+                </td>
+              </tr>
+              <tr>
+                <td class="dtm-mono">wo_hydraulic_point</td>
+                <td>水力模型测点（80100）</td>
+                <td><span class="dtm-chip dtm-chip--blue">FORM_MAIN</span></td>
+                <td>
+                  <span class="dtm-chip dtm-chip--draft"><i data-lucide="pencil"></i>DRAFT</span>
+                </td>
+                <td class="dtm-muted">—</td>
+                <td class="dtm-muted">—（未首绑）</td>
+                <td class="dtm-muted">—（未执行）</td>
+                <td class="dtm-muted">草稿编辑中（自由编辑期）</td>
+                <td>
+                  <button type="button" class="dtm-btn dtm-btn--sm">建模</button>
+                  <button type="button" class="dtm-btn dtm-btn--sm">删除</button>
+                </td>
+              </tr>
+              <tr>
+                <td class="dtm-mono">kx_work_order</td>
+                <td>工单主表</td>
+                <td><span class="dtm-chip dtm-chip--violet">ORDER · 平台资产</span></td>
+                <td>
+                  <span class="dtm-chip dtm-chip--violet"><i data-lucide="lock"></i>平台表</span>
+                </td>
+                <td class="num">随平台迁移</td>
+                <td class="dtm-muted">—（不可绑定）</td>
+                <td><span class="dtm-chip dtm-chip--green">CONSISTENT</span></td>
+                <td>Exposed Migrations 通道</td>
+                <td class="dtm-muted">只读登记（TableSeedCatalog）</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="dtm-pager">
+            <span>共 5 表 · 每页 20</span>
+            <button type="button" class="dtm-btn dtm-btn--sm" disabled>上一页</button>
+            <span>1 / 1</span>
+            <button type="button" class="dtm-btn dtm-btn--sm" disabled>下一页</button>
+          </div>
+        </div>
+        <div class="dtm-note" style="margin-top: 12px">
+          双通道并存（§4.10.1）：平台自有表走 Exposed Migrations（Table 对象 diff → 薄 runner，规则
+          7）；业务动态表（wo_*）走本页审核执行通道——业务表 DDL 不进
+          <span class="dtm-mono">classpath:migrations</span>。
+          <span class="dtm-chip dtm-mono">kx_table_registry.owner_form_key</span>
+          可空、首绑锁定；跨 form_key 共表 = 绑定写入与发布校验双重拦截（422）。
+        </div>
+      </div>
+
+      <!-- ② 建模画布（P3 · 三栏 216/1fr/330）——S1 表建模：草稿→定稿，草稿期自由编辑 -->
+      <div
+        class="dtm-panel dtm-p3"
+        data-panel="modeling"
+        data-crumb="设计 / 数据表建模 / <b>建模画布</b>"
+        data-crumb-session="设计 / 业务建模 · 80100 水力模型 / 数据表建模 / <b>建模画布</b>"
+        data-proto="P3 设计器 · 三栏 216/1fr/330"
+        hidden
+      >
+        <aside class="dtm-block dtm-side-l">
+          <h3><i data-lucide="database"></i>表</h3>
+          <div class="dtm-tlist-item is-active">
+            <strong>wo_device_change</strong
+            ><span class="dtm-chip dtm-chip--green">ACTIVE · v5</span>
+            <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">
+              owner: device-change-apply
+            </div>
+          </div>
+          <div class="dtm-tlist-item">
+            <strong>wo_device_change_item</strong
+            ><span class="dtm-chip dtm-chip--green">ACTIVE · v2</span>
+          </div>
+          <div class="dtm-tlist-item">
+            <strong>wo_alarm_record</strong
+            ><span class="dtm-chip dtm-chip--green">ACTIVE · v7</span>
+          </div>
+          <div class="dtm-tlist-item">
+            <strong>wo_hydraulic_point</strong><span class="dtm-chip dtm-chip--draft">DRAFT</span>
+          </div>
+          <div class="dtm-tlist-item">
+            <strong>kx_work_order</strong
+            ><span class="dtm-chip dtm-chip--violet">ORDER · 平台</span>
+          </div>
+          <button
+            type="button"
+            class="dtm-btn"
+            style="width: 100%; justify-content: center; margin-top: 4px"
+          >
+            <i data-lucide="plus"></i>新建表
+          </button>
+        </aside>
+
+        <div>
+          <div class="dtm-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="table-2"></i>列定义 · wo_device_change</h3>
+            <div class="dtm-block__sub">
+              列类型 = 具体 PG 类型直选（11 值调色板）· 索引可定义 ·
+              约束作用于已执行结构，草稿期自由编辑（S1）
+            </div>
+            <table class="dtm-cols">
+              <thead>
+                <tr>
+                  <th>列名</th>
+                  <th>类型（直选）</th>
+                  <th>可空</th>
+                  <th>索引</th>
+                  <th>注释</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="dtm-mono">id</td>
+                  <td>bigint</td>
+                  <td>否</td>
+                  <td class="dtm-mono">PK</td>
+                  <td class="dtm-muted">主键（平台注入）</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="已执行"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">device_no</td>
+                  <td>varchar(64)</td>
+                  <td>否</td>
+                  <td class="dtm-mono">uk</td>
+                  <td>设备编号</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="已执行"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">device_name</td>
+                  <td>
+                    varchar(128)
+                    <span class="dtm-chip dtm-chip--green">可放大 → 256</span>
+                  </td>
+                  <td>是</td>
+                  <td class="dtm-muted">—</td>
+                  <td>设备名称</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="已执行"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">change_type</td>
+                  <td>varchar(32)</td>
+                  <td>否</td>
+                  <td class="dtm-muted">—</td>
+                  <td>异动类型</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="已执行"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">change_date</td>
+                  <td>date</td>
+                  <td>否</td>
+                  <td class="dtm-mono">idx</td>
+                  <td>异动日期</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="已执行"></i></td>
+                </tr>
+                <tr class="is-selected">
+                  <td class="dtm-mono">risk_level</td>
+                  <td>varchar(32)</td>
+                  <td>是</td>
+                  <td class="dtm-mono">idx（新增）</td>
+                  <td>风险等级</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="已执行"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">change_deadline</td>
+                  <td>timestamptz</td>
+                  <td>是</td>
+                  <td class="dtm-muted">—</td>
+                  <td>完成期限</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="已执行"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">approval_comment</td>
+                  <td>varchar(512)</td>
+                  <td>是</td>
+                  <td class="dtm-muted">—</td>
+                  <td>审批意见回填</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="已执行"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">extra_attachment</td>
+                  <td>jsonb</td>
+                  <td>是</td>
+                  <td class="dtm-muted">—</td>
+                  <td>附加材料（存量）</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="已执行"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">site_photos</td>
+                  <td>jsonb</td>
+                  <td>是</td>
+                  <td class="dtm-muted">—</td>
+                  <td>现场照片（新列）</td>
+                  <td><span class="dtm-chip dtm-chip--amber">待审核</span></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono" style="color: var(--dtm-primary)">+ 增列</td>
+                  <td colspan="5" class="dtm-muted">
+                    新增列一律可空（不回填默认值）；新增列走 ADD_COLUMN 审核链
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="dtm-note dtm-note--warn" style="margin-top: 8px">
+              编辑被拒示例：<span class="dtm-mono">device_name varchar(128) → (64)</span>
+              收窄、<span class="dtm-mono">risk_level → int</span> 跨类型族、删除
+              <span class="dtm-mono">approval_comment</span>
+              ——保存即拒（422），不入方案；错列处置 = 同族放大或新增替代列重绑、旧列留存。
+            </div>
+          </div>
+
+          <div class="dtm-block">
+            <h3><i data-lucide="key-round"></i>索引定义 · wo_device_change</h3>
+            <table class="dtm-cols">
+              <thead>
+                <tr>
+                  <th>索引名</th>
+                  <th>类型</th>
+                  <th>列</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="dtm-mono">pk_wo_device_change</td>
+                  <td>PRIMARY</td>
+                  <td class="dtm-mono">id</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="已执行"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">uk_device_no</td>
+                  <td>UNIQUE</td>
+                  <td class="dtm-mono">device_no</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="已执行"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">idx_change_date</td>
+                  <td>BTREE</td>
+                  <td class="dtm-mono">change_date</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="已执行"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">idx_risk</td>
+                  <td>BTREE</td>
+                  <td class="dtm-mono">risk_level</td>
+                  <td><span class="dtm-chip dtm-chip--amber">待审核</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="dtm-note" style="margin-top: 8px">
+              演进白名单：列只增不删 · 不改名 · 类型仅无损放大（长度/精度放大、int→bigint
+              升格）——白名单四类
+              <span class="dtm-mono">CREATE_TABLE / ADD_COLUMN / CREATE_INDEX / ALTER_COL_TYPE</span
+              >； DROP / RENAME / 收窄 / 跨类型族一律不入方案。
+            </div>
+          </div>
+        </div>
+
+        <div class="dtm-side-r">
+          <div class="dtm-block">
+            <h3><i data-lucide="sliders-horizontal"></i>列检视器 · risk_level</h3>
+            <div class="dtm-kv" style="margin-bottom: 10px">
+              <span>列名</span><b class="dtm-mono">risk_level</b> <span>类型</span
+              ><b>varchar(32)</b> <span>可空</span><b>是</b> <span>索引</span
+              ><b class="dtm-mono">idx_risk（在审）</b> <span>状态</span><b>已执行 · v5</b>
+            </div>
+            <div class="dtm-note" style="margin-bottom: 8px">
+              <strong>类型相容提示（compatMatrix）：</strong>本列可绑
+              <span class="dtm-mono">enum / string</span> dataType 字段——矩阵唯一出处 =
+              modeling.table，绑定编辑器与发布校验同源消费（两侧不各写一份）。
+            </div>
+            <div class="dtm-rule-chips" style="margin: 0 0 8px">
+              <span class="dtm-chip dtm-chip--green">enum ✓</span>
+              <span class="dtm-chip dtm-chip--green">string ✓</span>
+              <span class="dtm-chip dtm-chip--red">integer ✗</span>
+              <span class="dtm-chip dtm-chip--red">date ✗</span>
+            </div>
+            <table class="dtm-cm">
+              <thead>
+                <tr>
+                  <th>PG 类型</th>
+                  <th>可绑 dataType（节选）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="dtm-mono">varchar(n)</td>
+                  <td>string / enum / person / org</td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">text</td>
+                  <td>text / richtext / address</td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">bigint</td>
+                  <td>integer / person / org</td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">decimal(p,s)</td>
+                  <td>decimal / money</td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">jsonb</td>
+                  <td>attachment / geo_point / *_multi</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="dtm-block">
+            <h3><i data-lucide="diff"></i>变更意图摘要（diff 预演）</h3>
+            <div class="dtm-block__sub">
+              structure_def vs live 库（CurrentSchemaReader）→ 待生成变更集
+            </div>
+            <div class="dtm-op">
+              <span class="dtm-chip dtm-chip--violet">ADD_COLUMN</span
+              ><span class="dtm-mono">site_photos jsonb</span>
+            </div>
+            <div class="dtm-op">
+              <span class="dtm-chip dtm-chip--violet">CREATE_INDEX</span
+              ><span class="dtm-mono">idx_risk ON risk_level</span>
+            </div>
+            <div class="dtm-note" style="margin-top: 8px">
+              「生成方案」后对 live 库 diff 落变更集（白名单过滤 + checksum）→ 状态
+              <span class="dtm-mono">PENDING_REVIEW</span>；空变更集短路
+              <span class="dtm-mono">NO_CHANGE</span>，不产生审核空转。
+            </div>
+          </div>
+          <div class="dtm-block">
+            <h3><i data-lucide="info"></i>表组拓扑</h3>
+            <div class="dtm-kv">
+              <span>ORDER 根</span
+              ><b class="dtm-mono">kx_work_order<i data-lucide="lock" class="dtm-muted"></i></b>
+              <span>FORM_MAIN</span><b class="dtm-mono">wo_device_change（本表）</b>
+              <span>FORM_SUB</span><b class="dtm-mono">wo_device_change_item</b>
+              <span>ASSOC / MANAGED</span><b class="dtm-muted">—（引用注册表，绑定配置承载）</b>
+            </div>
+            <div class="dtm-note" style="margin-top: 8px">
+              五类成员边（M07 §12）：ORDER 恒为平台资产不可绑定；FORM_MAIN / FORM_SUB / ASSOC /
+              MANAGED 均为对注册表的引用——拓扑声明面归本管理页，存储归表单侧绑定配置（§4.10.2）。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ③ 方案与审核（P3 · 三栏）——S2 方案生成 × S3 人工审核 × S4 执行入口 -->
+      <div
+        class="dtm-panel dtm-p3"
+        data-panel="plans"
+        data-crumb="设计 / 数据表建模 / <b>方案与审核</b>"
+        data-crumb-session="设计 / 业务建模 · 80100 水力模型 / 数据表建模 / <b>方案与审核</b>"
+        data-proto="P3 设计器 · 三栏 216/1fr/330"
+        hidden
+      >
+        <aside class="dtm-block dtm-side-l">
+          <h3><i data-lucide="clipboard-list"></i>方案列表</h3>
+          <div class="dtm-tlist-item is-active">
+            <strong>SP-2026-0118</strong>
+            <span class="dtm-chip dtm-chip--amber">待审核</span>
+            <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">
+              wo_device_change · v5 → v6
+            </div>
+          </div>
+          <div class="dtm-tlist-item">
+            <strong>SP-2026-0112</strong>
+            <span class="dtm-chip dtm-chip--green"><i data-lucide="check"></i>已执行</span>
+            <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">
+              wo_device_change · v4 → v5
+            </div>
+          </div>
+          <div class="dtm-tlist-item">
+            <strong>SP-2026-0109</strong>
+            <span class="dtm-chip dtm-chip--green"><i data-lucide="check"></i>已执行</span>
+            <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">
+              wo_alarm_record · v6 → v7
+            </div>
+          </div>
+          <div class="dtm-tlist-item">
+            <strong>SP-2026-0106</strong>
+            <span class="dtm-chip dtm-chip--red"><i data-lucide="x"></i>已驳回</span>
+            <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">
+              收窄变更（白名单外）——修改后重提
+            </div>
+          </div>
+          <div class="dtm-tlist-item">
+            <strong>SP-2026-0101</strong>
+            <span class="dtm-chip dtm-chip--green"><i data-lucide="check"></i>已执行</span>
+            <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">
+              wo_device_change_item · 建表 v1
+            </div>
+          </div>
+        </aside>
+
+        <div>
+          <div class="dtm-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="clipboard-check"></i>审核单 SP-2026-0118</h3>
+            <div class="dtm-block__sub">
+              wo_device_change · v5 → v6 · 触发 = 表建模定稿（MANUAL）· 状态：待审核（M04 §4.5
+              语义照搬）
+            </div>
+            <div class="dtm-op">
+              <span class="dtm-chip dtm-chip--violet">ADD_COLUMN</span>
+              <span class="dtm-mono">wo_device_change.site_photos jsonb</span>
+              <span class="dtm-chip">execute_order 1</span>
+            </div>
+            <div class="dtm-op">
+              <span class="dtm-chip dtm-chip--violet">CREATE_INDEX</span>
+              <span class="dtm-mono">idx_risk ON wo_device_change(risk_level)</span>
+              <span class="dtm-chip">execute_order 2</span>
+            </div>
+            <div class="dtm-rule-chips">
+              <span class="dtm-chip dtm-chip--green">CREATE_TABLE</span>
+              <span class="dtm-chip dtm-chip--green">ADD_COLUMN</span>
+              <span class="dtm-chip dtm-chip--green">CREATE_INDEX</span>
+              <span class="dtm-chip dtm-chip--green">ALTER_COL_TYPE 仅放大</span>
+              <span class="dtm-chip dtm-chip--red">DROP / RENAME / 收窄 / 跨类型族 → 不入方案</span>
+            </div>
+            <div class="dtm-ddl">
+              <span class="cm">-- SP-2026-0118 · 白名单校验通过 · checksum 3f9c…d21e</span>
+              <span class="kw">ALTER TABLE</span> "wo_device_change"
+              <span class="kw">ADD COLUMN</span> "site_photos" jsonb;
+              <span class="kw">CREATE INDEX</span> "idx_risk"
+              <span class="kw">ON</span> "wo_device_change" ("risk_level");
+              <span class="cm"
+                >-- 回滚 SQL 随审核单归档（renderRollback，仅失败自动通道消费；DROP
+                不入白名单方案）</span
+              >
+            </div>
+            <div class="dtm-note" style="margin-top: 10px">
+              <strong>影响面报告（反查引用绑定，§4.10.3）：</strong
+              ><span class="dtm-mono">device-change-apply</span>（site-photos 1 字段解锁绑定 ·
+              发布校验 #12 随之解除）· 无其他 form_key（一表单族一表组，owner 首绑锁定）· 只增 +
+              无损放大下，演进对既有绑定天然安全——旧快照读宽列无损，绑定永不因表结构演进失效。
+            </div>
+            <div class="dtm-note dtm-note--danger" style="margin-top: 8px">
+              驳回示例留痕（SP-2026-0106）：「device_name varchar(128)→(64)
+              属收窄变更，白名单外——请同族放大或新增替代列重绑」；REJECTED 单修改后重提 = 回到
+              PENDING_REVIEW（意见必填留痕）。
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 12px">
+              <button type="button" class="dtm-btn dtm-btn--danger">
+                <i data-lucide="x"></i>驳回（意见必填）
+              </button>
+              <button type="button" class="dtm-btn dtm-btn--primary">
+                <i data-lucide="check"></i>批准
+              </button>
+              <button type="button" class="dtm-btn" disabled>
+                <i data-lucide="play"></i>执行（批准后可用）
+              </button>
+            </div>
+          </div>
+
+          <div class="dtm-block">
+            <h3><i data-lucide="settings-2"></i>执行语义（S4）</h3>
+            <div class="dtm-note" style="margin-top: 0">
+              CAS 状态锁
+              <span class="dtm-mono">APPROVED → EXECUTING</span>（平台级执行锁，同时仅一个在执行）→
+              DDL 逐条独立提交（不依赖 PG 事务性 DDL，耗时入 duration_ms）→ CurrentSchemaReader
+              再比对 vs 目标结构 → 成功单平台事务登记三件套：注册中心 v6 + 结构版本
+              <span class="dtm-mono">kx_schema_version</span> +
+              <span class="dtm-mono">kx_ddl_change_log</span> 台账只增写；失败逆序回滚 SQL →
+              FAILED，修复后重生成方案再审。执行前 checksum 重算不符拒绝（<span class="dtm-mono"
+                >40963</span
+              >）。
+            </div>
+          </div>
+        </div>
+
+        <div class="dtm-side-r">
+          <div class="dtm-block">
+            <h3><i data-lucide="git-branch"></i>状态机</h3>
+            <div class="dtm-tl">
+              <div class="dtm-tl__step is-cur">
+                <span class="dtm-tl__dot"><i data-lucide="eye"></i></span>
+                <div class="dtm-tl__body">
+                  <b>PENDING_REVIEW</b>
+                  <span>2026-11-12 09:14 生成 · 王海</span>
+                </div>
+              </div>
+              <div class="dtm-tl__step">
+                <span class="dtm-tl__dot"><i data-lucide="check"></i></span>
+                <div class="dtm-tl__body">
+                  <b>APPROVED</b>
+                  <span>批准（乐观锁 version_no CAS）</span>
+                </div>
+              </div>
+              <div class="dtm-tl__step">
+                <span class="dtm-tl__dot"><i data-lucide="play"></i></span>
+                <div class="dtm-tl__body">
+                  <b>EXECUTING</b>
+                  <span>执行锁 + 逐条提交 + 再比对</span>
+                </div>
+              </div>
+              <div class="dtm-tl__step">
+                <span class="dtm-tl__dot"><i data-lucide="check-check"></i></span>
+                <div class="dtm-tl__body">
+                  <b>SUCCESS / FAILED</b>
+                  <span>登记三件套 / 逆序回滚 + 台账记失败行</span>
+                </div>
+              </div>
+            </div>
+            <div class="dtm-note" style="margin-top: 10px">
+              环路：<span class="dtm-mono">PENDING_REVIEW → REJECTED →</span>（修改重提）<span
+                class="dtm-mono"
+                >→ PENDING_REVIEW</span
+              >；<span class="dtm-mono">FAILED →</span>（修复重生成）<span class="dtm-mono"
+                >→ PENDING_REVIEW</span
+              >。状态操作带乐观锁，冲突 40902 提示刷新不自动合并。
+            </div>
+          </div>
+          <div class="dtm-block">
+            <h3><i data-lucide="scan-search"></i>校验与守门</h3>
+            <div class="dtm-kv">
+              <span>checksum</span><b class="dtm-mono">3f9c…d21e（sha256）</b> <span>白名单</span
+              ><b>四类 ✓（结构化 ChangeSet，无外部 SQL）</b> <span>表名/列名</span
+              ><b>双引号标识符 + 保留字拒绝</b> <span>共表守门</span
+              ><b>owner_form_key 首绑锁定（422）</b>
+            </div>
+            <div class="dtm-note" style="margin-top: 8px">
+              外部输入 SQL 一律拒绝——变更只以结构化 ChangeSet 存在（<span class="dtm-mono"
+                >change_spec jsonb</span
+              >）；DDL 文本仅在 render() 出口生成落 <span class="dtm-mono">ddl_text</span> 快照。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ④ DDL 台账（P1 列表 · 只追加流水） -->
+      <div
+        class="dtm-panel dtm-p1"
+        data-panel="logs"
+        data-crumb="设计 / 数据表建模 / <b>DDL 台账</b>"
+        data-crumb-session="设计 / 业务建模 · 80100 水力模型 / 数据表建模 / <b>DDL 台账</b>"
+        data-proto="P1 列表 · L1 单列堆叠"
+        hidden
+      >
+        <div class="dtm-filter">
+          <label>表名</label>
+          <select>
+            <option>全部</option>
+            <option>wo_device_change</option>
+            <option>wo_alarm_record</option>
+          </select>
+          <label>结果</label>
+          <select>
+            <option>全部</option>
+            <option>SUCCESS</option>
+            <option>FAILED</option>
+          </select>
+          <span class="dtm-flex"></span>
+          <span class="dtm-note" style="padding: 4px 8px"
+            ><span class="dtm-mono">kx_ddl_change_log</span> 只追加——应用层仅
+            INSERT，成功失败均写行</span
+          >
+        </div>
+        <div class="dtm-block">
+          <table class="dtm-cols">
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>方案</th>
+                <th>表</th>
+                <th>操作</th>
+                <th>DDL 摘要</th>
+                <th>checksum</th>
+                <th>操作人</th>
+                <th>批准人</th>
+                <th>结果</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>2026-11-12 09:14:03</td>
+                <td class="dtm-mono">—（生成）</td>
+                <td class="dtm-mono">wo_device_change</td>
+                <td>GENERATE</td>
+                <td class="dtm-mono">SP-2026-0118 变更集 2 条</td>
+                <td class="dtm-mono">3f9c…d21e</td>
+                <td>王海</td>
+                <td class="dtm-muted">—</td>
+                <td><span class="dtm-chip dtm-chip--blue">已生成</span></td>
+              </tr>
+              <tr>
+                <td>2026-11-11 16:40:11</td>
+                <td class="dtm-mono">SP-2026-0112</td>
+                <td class="dtm-mono">wo_device_change</td>
+                <td>ADD_COLUMN</td>
+                <td class="dtm-mono">ALTER TABLE … ADD "extra_attachment" jsonb</td>
+                <td class="dtm-mono">a107…88b2</td>
+                <td>王海</td>
+                <td>李静（≠提交人）</td>
+                <td><span class="dtm-chip dtm-chip--green">SUCCESS · 214ms</span></td>
+              </tr>
+              <tr>
+                <td>2026-11-10 11:02:47</td>
+                <td class="dtm-mono">SP-2026-0109</td>
+                <td class="dtm-mono">wo_alarm_record</td>
+                <td>ADD_COLUMN ×2 + CREATE_INDEX</td>
+                <td class="dtm-mono">alarm_source varchar(64) / …</td>
+                <td class="dtm-mono">c5d2…04fa</td>
+                <td>赵敏</td>
+                <td>李静</td>
+                <td><span class="dtm-chip dtm-chip--green">SUCCESS · 402ms</span></td>
+              </tr>
+              <tr>
+                <td>2026-11-08 15:22:30</td>
+                <td class="dtm-mono">SP-2026-0107</td>
+                <td class="dtm-mono">wo_alarm_record</td>
+                <td>CREATE_INDEX</td>
+                <td class="dtm-mono">CREATE INDEX … (alarm_time)</td>
+                <td class="dtm-mono">9b3e…c710</td>
+                <td>赵敏</td>
+                <td>李静</td>
+                <td>
+                  <span class="dtm-chip dtm-chip--red"><i data-lucide="x"></i>FAILED · 已回滚</span>
+                </td>
+              </tr>
+              <tr>
+                <td>2026-11-05 10:18:09</td>
+                <td class="dtm-mono">SP-2026-0101</td>
+                <td class="dtm-mono">wo_device_change_item</td>
+                <td>CREATE_TABLE</td>
+                <td class="dtm-mono">CREATE TABLE … (id, main_id, row_no, …)</td>
+                <td class="dtm-mono">7a90…1f3b</td>
+                <td>王海</td>
+                <td>李静</td>
+                <td><span class="dtm-chip dtm-chip--green">SUCCESS · 356ms</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="dtm-pager">
+            <span>共 23 条 · 每页 20</span>
+            <button type="button" class="dtm-btn dtm-btn--sm" disabled>上一页</button>
+            <span>1 / 2</span>
+            <button type="button" class="dtm-btn dtm-btn--sm">下一页</button>
+          </div>
+        </div>
+        <div class="dtm-note" style="margin-top: 12px">
+          台账只增写：成功失败均落行（operator / approved_by / checksum / duration_ms）；应用层仅
+          INSERT，无 UPDATE / DELETE 面。FAILED 行附逆序回滚结果——回滚 SQL 人工归档，无人工执行面。
+        </div>
+      </div>
+
+      <footer class="dtm-status">
+        <span
+          ><i data-lucide="database"></i> kx_table_registry / kx_schema_plan / kx_schema_change /
+          kx_schema_version / kx_ddl_change_log（五表存续，M04 §3 承接）</span
+        >
+        <span class="dtm-sep"></span>
+        <span>DDL 白名单四类 · 只增不删 · 人工审核 · 回滚 SQL 归档</span>
+        <span>checksum 冲突 40963 · 共表拦截 422（表单域段新号随落码取号）</span>
+        <span>双通道并存：平台表 Exposed Migrations / 业务表审核通道</span>
+        <span class="dtm-sep"></span>
+        <span
+          ><i data-lucide="link-2"></i> R6 表结构先行（§4.10）· 独立资产页 +
+          工作台向导第②步深链（?from=modeling）· 前端落位 /design/tables（P6.2）</span
+        >
+      </footer>
+
+      <div class="dtm-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="dtm-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-dtm");
+          /* 视角页签（页面变体切换 + 面包屑/原型注记联动） */
+          var vtabs = Array.prototype.slice.call(root.querySelectorAll(".dtm-viewtab"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("dtm-crumbpath");
+          var protoEl = document.getElementById("dtm-protochip");
+          var sessionMode = false;
+          function crumbOf(p) {
+            var indep = p.getAttribute("data-crumb") || "";
+            var sess = p.getAttribute("data-crumb-session") || indep;
+            return sessionMode ? sess : indep;
+          }
+          function syncCrumb() {
+            var cur = root.querySelector("[data-panel]:not([hidden])");
+            if (cur && crumbEl) crumbEl.innerHTML = crumbOf(cur);
+          }
+          vtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              vtabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              panels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-role");
+              });
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+              syncCrumb();
+            });
+          });
+          /* 会话深链态（独立资产页 + 会话深链兼容：演示 ?from=modeling 进入——strip 显隐 + 面包屑层级切换） */
+          var sessBtn = document.getElementById("dtm-sessgl");
+          var strip = document.getElementById("dtm-strip");
+          if (sessBtn)
+            sessBtn.addEventListener("click", function () {
+              sessionMode = !sessionMode;
+              if (strip) strip.hidden = !sessionMode;
+              sessBtn.innerHTML =
+                '<i data-lucide="link-2"></i>会话深链态：' + (sessionMode ? "开" : "关");
+              syncCrumb();
+              if (window.lucide) {
+                lucide.createIcons();
+              }
+            });
+          /* 全局导航分区下拉（§3 三分区；点击分区开合、点外部关闭） */
+          var drop = document.getElementById("dtm-navdrop");
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".dtm-nav__part"));
+          var groups = drop ? drop.querySelectorAll("[data-navgroup]") : [];
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var willOpen = drop.hidden || p.getAttribute("aria-expanded") !== "true";
+              drop.hidden = !willOpen;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", willOpen && x === p ? "true" : "false");
+              });
+              if (willOpen) {
+                Array.prototype.forEach.call(groups, function (g) {
+                  g.hidden = g.getAttribute("data-navgroup") !== p.getAttribute("data-part");
+                });
+              }
+            });
+          });
+          document.addEventListener("click", function () {
+            if (drop) drop.hidden = true;
+            parts.forEach(function (x) {
+              x.setAttribute("aria-expanded", "false");
+            });
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && drop && !drop.hidden) {
+              drop.hidden = true;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", "false");
+              });
+            }
+          });
+          /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
+          var themeBtn = document.getElementById("dtm-theme");
+          var themeOrder = ["auto", "light", "dark"];
+          var themeLabel = { auto: "自动", light: "浅色", dark: "深色" };
+          if (themeBtn)
+            themeBtn.addEventListener("click", function () {
+              var cur = document.documentElement.dataset.theme || "auto";
+              var next = themeOrder[(themeOrder.indexOf(cur) + 1) % themeOrder.length];
+              if (next === "auto") delete document.documentElement.dataset.theme;
+              else document.documentElement.dataset.theme = next;
+              var label = document.getElementById("dtm-themelabel");
+              if (label) label.textContent = "主题：" + themeLabel[next];
+            });
+          /* P3 左右栏折叠（§4 可折叠 + §5 约束 4：<1280 默认折叠，is-expanded 覆写） */
+          var p3panels = Array.prototype.slice.call(root.querySelectorAll(".dtm-p3"));
+          var narrow = window.matchMedia
+            ? window.matchMedia("(max-width: 1279px)")
+            : { matches: false, addEventListener: null };
+          var lefttgl = document.getElementById("dtm-lefttgl");
+          var righttgl = document.getElementById("dtm-righttgl");
+          function sideClosed(side) {
+            return p3panels.some(function (p) {
+              return (
+                p.classList.contains("is-collapsed-" + side) ||
+                (narrow.matches && !p.classList.contains("is-expanded-" + side))
+              );
+            });
+          }
+          function syncToggles() {
+            root.classList.toggle("dtm-lcollapsed", sideClosed("left"));
+            root.classList.toggle("dtm-rcollapsed", sideClosed("right"));
+            if (lefttgl)
+              lefttgl.setAttribute("aria-label", sideClosed("left") ? "展开左栏" : "折叠左栏");
+            if (righttgl)
+              righttgl.setAttribute("aria-label", sideClosed("right") ? "展开右栏" : "折叠右栏");
+          }
+          function bindToggle(btn, side) {
+            if (!btn) return;
+            btn.addEventListener("click", function () {
+              var open = sideClosed(side);
+              p3panels.forEach(function (p) {
+                p.classList.toggle("is-collapsed-" + side, !open);
+                p.classList.toggle("is-expanded-" + side, open);
+              });
+              syncToggles();
+            });
+          }
+          bindToggle(lefttgl, "left");
+          bindToggle(righttgl, "right");
+          if (narrow.addEventListener) narrow.addEventListener("change", syncToggles);
+          syncToggles();
+          /* 表列表 / 表行选中（面板内交互演示） */
+          var titems = Array.prototype.slice.call(root.querySelectorAll(".dtm-tlist-item"));
+          titems.forEach(function (item) {
+            item.addEventListener("click", function () {
+              var scope = item.closest(".dtm-side-l") || root;
+              var pool = Array.prototype.slice.call(scope.querySelectorAll(".dtm-tlist-item"));
+              pool.forEach(function (x) {
+                x.classList.toggle("is-active", x === item);
+              });
+            });
+          });
+        })();
+      </script>
+    </div>
+
+    <script>
+      (function () {
+        function go() {
+          if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+        else go();
+        window.addEventListener("load", go);
+      })();
+    </script>
+  </body>
+</html>

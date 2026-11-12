@@ -1,0 +1,2253 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex2 设计稿 · 流程表单设计（流程设计域 · 跨域资产焦点页）</title>
+    <script defer src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js"></script>
+  </head>
+  <body>
+    <div id="k2-flowform" class="ff-app">
+      <style>
+        /* token 唯一值表：UI风格与布局规范.md §1（前缀只改名不改值，§9 对照义务） */
+        #k2-flowform {
+          color-scheme: light dark;
+          --ff-bg: light-dark(#f2f4f8, #13161c);
+          --ff-surface: light-dark(#ffffff, #1d222b);
+          --ff-surface2: light-dark(#f7f8fb, #242a36);
+          --ff-border: light-dark(#e2e6ee, #2e3644);
+          --ff-border2: light-dark(#c9d1e0, #3c4557);
+          --ff-text: light-dark(#1d2434, #e8ecf4);
+          --ff-muted: light-dark(#5f6b80, #98a3b8);
+          --ff-primary: light-dark(#2e6be6, #5f8dff);
+          --ff-primary-fg: #ffffff;
+          --ff-primary-soft: light-dark(#e9f0fe, #223252);
+          --ff-primary-deep: light-dark(#1f56c2, #7da1ff);
+          --ff-green: light-dark(#178a4c, #3ecf8e);
+          --ff-green-soft: light-dark(#e4f6ec, #16342a);
+          --ff-red: light-dark(#c73c3c, #ef6f66);
+          --ff-red-soft: light-dark(#fdecec, #3c2224);
+          --ff-amber: light-dark(#a96a08, #e0a84f);
+          --ff-amber-soft: light-dark(#fcf3e2, #3a2f1c);
+          --ff-violet: light-dark(#6b4fd8, #a795f0);
+          --ff-violet-soft: light-dark(#efecfd, #2b2745);
+          --ff-cyan: light-dark(#0d7a8c, #4cc4d8);
+          --ff-shadow-card: light-dark(
+            0 1px 2px rgba(16, 24, 40, 0.03),
+            0 1px 2px rgba(0, 0, 0, 0.25)
+          );
+          --ff-shadow-pop: light-dark(
+            0 10px 28px rgba(15, 23, 42, 0.12),
+            0 10px 28px rgba(0, 0, 0, 0.5)
+          );
+          /* 派生档（§7 表单控件底）：light = surface / dark = surface-2 */
+          --ff-field: light-dark(#ffffff, #242a36);
+          font-family:
+            -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
+            "Microsoft YaHe", sans-serif;
+          font-size: 13px;
+          line-height: 1.55;
+          color: var(--ff-text);
+          background: var(--ff-bg);
+        }
+        /* 主题覆写位（§2 预留位同机制；稿面设施切换钮消费） */
+        html[data-theme="light"] #k2-flowform {
+          color-scheme: light;
+        }
+        html[data-theme="dark"] #k2-flowform {
+          color-scheme: dark;
+        }
+        #k2-flowform * {
+          box-sizing: border-box;
+        }
+        #k2-flowform [hidden] {
+          display: none !important;
+        }
+        #k2-flowform .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-flowform .ff-muted {
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        }
+        #k2-flowform button:focus-visible,
+        #k2-flowform input:focus-visible,
+        #k2-flowform summary:focus-visible {
+          outline: 2px solid var(--ff-primary);
+          outline-offset: 2px;
+        }
+        #k2-flowform .ff-app {
+          position: relative;
+          border: 1px solid var(--ff-border);
+          border-radius: 12px;
+          overflow: hidden;
+          background: var(--ff-bg);
+          box-shadow: var(--ff-shadow-card);
+        }
+
+        /* AppShell 顶栏 48px（§3） */
+        #k2-flowform .ff-top {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          height: 48px;
+          padding: 0 16px;
+          background: var(--ff-surface);
+          border-bottom: 1px solid var(--ff-border);
+        }
+        #k2-flowform .ff-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-flowform .ff-brand strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-flowform .ff-logo {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          background: var(--ff-primary);
+          color: var(--ff-primary-fg);
+        }
+        #k2-flowform .ff-logo .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-flowform .ff-nav {
+          display: flex;
+          align-items: stretch;
+          align-self: stretch;
+          position: relative;
+        }
+        #k2-flowform .ff-nav__part {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 14px;
+          border: none;
+          background: transparent;
+          color: var(--ff-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          position: relative;
+        }
+        #k2-flowform .ff-nav__part + .ff-nav__part {
+          border-left: 1px solid var(--ff-border);
+        }
+        #k2-flowform .ff-nav__part .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-flowform .ff-nav__part:hover {
+          color: var(--ff-text);
+          background: var(--ff-surface2);
+        }
+        #k2-flowform .ff-nav__part.is-current {
+          color: var(--ff-primary);
+          font-weight: 500;
+        }
+        #k2-flowform .ff-nav__part.is-current::after {
+          content: "";
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 0;
+          height: 2px;
+          background: var(--ff-primary);
+        }
+        #k2-flowform .ff-navdrop {
+          position: absolute;
+          top: 100%;
+          left: 0;
+          min-width: 236px;
+          background: var(--ff-surface);
+          border: 1px solid var(--ff-border);
+          border-radius: 12px;
+          box-shadow: var(--ff-shadow-pop);
+          padding: 6px;
+          z-index: 30;
+        }
+        #k2-flowform .ff-navdrop h4 {
+          margin: 4px 8px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-navdrop button {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          font-size: 13px;
+          color: var(--ff-text);
+          cursor: pointer;
+          font-family: inherit;
+          text-align: left;
+        }
+        #k2-flowform .ff-navdrop button:hover {
+          background: var(--ff-surface2);
+        }
+        #k2-flowform .ff-navdrop button[disabled] {
+          color: var(--ff-muted);
+          cursor: default;
+        }
+        #k2-flowform .ff-navdrop button[disabled]:hover {
+          background: transparent;
+        }
+        #k2-flowform .ff-navdrop .lucide {
+          width: 16px;
+          height: 16px;
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-flex {
+          flex: 1;
+        }
+        #k2-flowform .ff-bell {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--ff-muted);
+          cursor: pointer;
+        }
+        #k2-flowform .ff-bell:hover {
+          background: var(--ff-surface2);
+          color: var(--ff-text);
+        }
+        #k2-flowform .ff-bell .lucide {
+          width: 16px;
+          height: 16px;
+        }
+        #k2-flowform .ff-bell .ff-dot {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--ff-red);
+        }
+        #k2-flowform .ff-user {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        #k2-flowform .ff-user .ff-ava {
+          flex: none;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          background: var(--ff-primary-soft);
+          color: var(--ff-primary);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        }
+        #k2-flowform .ff-user strong {
+          display: block;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.2;
+        }
+        #k2-flowform .ff-user span {
+          display: block;
+          font-size: 12px;
+          color: var(--ff-muted);
+          line-height: 1.2;
+        }
+
+        /* 面包屑行 + 稿面设施位（§3 面包屑 / §9 稿面设施） */
+        #k2-flowform .ff-crumbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 24px 0;
+        }
+        #k2-flowform .ff-crumbpath {
+          font-size: 12px;
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-crumbpath b {
+          color: var(--ff-text);
+          font-weight: 500;
+        }
+        #k2-flowform .ff-proto {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          color: var(--ff-muted);
+          background: var(--ff-surface2);
+          border: 1px solid var(--ff-border);
+          border-radius: 4px;
+          padding: 1px 6px;
+        }
+        #k2-flowform .ff-theme {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--ff-border);
+          border-radius: 6px;
+          background: var(--ff-surface);
+          color: var(--ff-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-flowform .ff-theme:hover {
+          background: var(--ff-surface2);
+          color: var(--ff-text);
+        }
+        #k2-flowform .ff-theme .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 会话上下文条（R14-i 画布稿工作台基底化：返回工作台 + 步骤条迷你态 §7 + 会话资产锚 R14-b） */
+        #k2-flowform .ff-strip {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          height: 38px;
+          padding: 0 24px;
+          background: var(--ff-surface2);
+          border-bottom: 1px solid var(--ff-border);
+        }
+        #k2-flowform .ff-strip__back {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--ff-border);
+          border-radius: 6px;
+          background: var(--ff-surface);
+          color: var(--ff-primary);
+          font-size: 12px;
+          cursor: pointer;
+          font-family: inherit;
+          white-space: nowrap;
+        }
+        #k2-flowform .ff-strip__back:hover {
+          background: var(--ff-primary-soft);
+        }
+        #k2-flowform .ff-strip__back .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-flowform .ff-strip__steps {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 12px;
+          color: var(--ff-muted);
+          min-width: 0;
+          overflow: hidden;
+          white-space: nowrap;
+        }
+        #k2-flowform .ff-strip__step {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+        }
+        #k2-flowform .ff-strip__step .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-flowform .ff-strip__step.is-done {
+          color: var(--ff-green);
+        }
+        #k2-flowform .ff-strip__step.is-cur {
+          color: var(--ff-primary);
+          font-weight: 500;
+        }
+        #k2-flowform .ff-strip__step .ff-step-warn {
+          color: var(--ff-amber);
+        }
+        #k2-flowform .ff-strip__sep {
+          color: var(--ff-border2);
+        }
+        #k2-flowform .ff-strip__meta {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          color: var(--ff-muted);
+          white-space: nowrap;
+        }
+
+        /* 搭建向导态（R14-j：从向导深链进入画布——返回去向 = 向导页签 + 后续步锁定形 + 向导步胶囊） */
+        #k2-flowform .ff-strip .ff-ico-lock {
+          display: none;
+        }
+        #k2-flowform .ff-strip.is-wizard .ff-strip__step.is-wlock {
+          color: var(--ff-muted);
+          opacity: 0.6;
+        }
+        #k2-flowform .ff-strip.is-wizard .ff-strip__step.is-wlock .ff-ico-orig {
+          display: none;
+        }
+        #k2-flowform .ff-strip.is-wizard .ff-strip__step.is-wlock .ff-ico-lock {
+          display: inline-flex;
+        }
+        #k2-flowform .ff-strip.is-wizard .ff-step-warn {
+          display: none;
+        }
+        #k2-flowform .ff-strip__wiz {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          height: 22px;
+          padding: 0 8px;
+          border-radius: 6px;
+          background: var(--ff-primary-soft);
+          color: var(--ff-primary);
+          font-size: 12px;
+          white-space: nowrap;
+        }
+        #k2-flowform .ff-strip__wiz .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-flowform .ff-wiztoggle {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--ff-border);
+          border-radius: 6px;
+          background: var(--ff-surface);
+          color: var(--ff-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+          white-space: nowrap;
+        }
+        #k2-flowform .ff-wiztoggle:hover {
+          background: var(--ff-surface2);
+          color: var(--ff-text);
+        }
+        #k2-flowform .ff-wiztoggle .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 页面变体页签（稿面 tab 面板体系，§9） */
+        #k2-flowform .ff-tabsbar {
+          display: flex;
+          gap: 4px;
+          padding: 0 24px;
+          margin-top: 6px;
+          background: var(--ff-surface);
+          border-bottom: 1px solid var(--ff-border);
+        }
+        #k2-flowform .ff-viewtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px 6px;
+          border: none;
+          background: transparent;
+          color: var(--ff-muted);
+          font-size: 13px;
+          cursor: pointer;
+          font-family: inherit;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        #k2-flowform .ff-viewtab .lucide {
+          width: 14px;
+          height: 14px;
+        }
+        #k2-flowform .ff-viewtab:hover {
+          color: var(--ff-text);
+        }
+        #k2-flowform .ff-viewtab.is-active {
+          color: var(--ff-primary);
+          border-bottom-color: var(--ff-primary);
+          font-weight: 500;
+        }
+
+        /* P3 设计器工具条 40px（§1.5/§4）：两端内嵌左右栏折叠钮（§5 约束 4 侧栏必可折叠） */
+        #k2-flowform .ff-toolbar {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          height: 40px;
+          padding: 0 24px;
+          background: var(--ff-surface);
+          border-bottom: 1px solid var(--ff-border);
+        }
+        #k2-flowform .ff-railtgl {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 28px;
+          height: 28px;
+          border: 1px solid var(--ff-border);
+          border-radius: 6px;
+          background: var(--ff-surface);
+          color: var(--ff-muted);
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-flowform .ff-railtgl:hover {
+          background: var(--ff-surface2);
+          color: var(--ff-text);
+        }
+        #k2-flowform .ff-railtgl .tgl-closed {
+          display: none;
+        }
+        #k2-flowform.ff-lcollapsed #ff-lefttgl .tgl-open,
+        #k2-flowform.ff-rcollapsed #ff-righttgl .tgl-open {
+          display: none;
+        }
+        #k2-flowform.ff-lcollapsed #ff-lefttgl .tgl-closed,
+        #k2-flowform.ff-rcollapsed #ff-righttgl .tgl-closed {
+          display: inline-flex;
+        }
+
+        /* 共享组件基线（§7） */
+        #k2-flowform .ff-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          min-height: 32px;
+          padding: 5px 14px;
+          border-radius: 6px;
+          border: 1px solid var(--ff-border2);
+          background: var(--ff-surface);
+          color: var(--ff-text);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-flowform .ff-btn:hover {
+          background: var(--ff-surface2);
+        }
+        #k2-flowform .ff-btn--sm {
+          min-height: 28px;
+          padding: 3px 10px;
+          font-size: 12px;
+        }
+        #k2-flowform .ff-btn--primary {
+          background: var(--ff-primary);
+          border-color: var(--ff-primary);
+          color: var(--ff-primary-fg);
+        }
+        #k2-flowform .ff-btn--primary:hover {
+          background: var(--ff-primary-deep);
+          border-color: var(--ff-primary-deep);
+        }
+        #k2-flowform .ff-btn--danger {
+          background: transparent;
+          border-color: color-mix(in srgb, var(--ff-red) 30%, transparent);
+          color: var(--ff-red);
+        }
+        #k2-flowform .ff-btn--danger:hover {
+          background: var(--ff-red-soft);
+        }
+        #k2-flowform .ff-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 1px 8px;
+          border-radius: 999px;
+          border: 1px solid var(--ff-border);
+          background: var(--ff-surface);
+          color: var(--ff-text);
+          font-size: 12px;
+          white-space: nowrap;
+        }
+        #k2-flowform .ff-chip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-flowform .ff-chip--blue {
+          background: var(--ff-primary-soft);
+          border-color: color-mix(in srgb, var(--ff-primary) 30%, transparent);
+          color: var(--ff-primary);
+        }
+        #k2-flowform .ff-chip--green {
+          background: var(--ff-green-soft);
+          border-color: color-mix(in srgb, var(--ff-green) 30%, transparent);
+          color: var(--ff-green);
+        }
+        #k2-flowform .ff-chip--violet {
+          background: var(--ff-violet-soft);
+          border-color: color-mix(in srgb, var(--ff-violet) 30%, transparent);
+          color: var(--ff-violet);
+        }
+        #k2-flowform .ff-chip--amber {
+          background: var(--ff-amber-soft);
+          border-color: color-mix(in srgb, var(--ff-amber) 30%, transparent);
+          color: var(--ff-amber);
+        }
+        #k2-flowform .ff-chip--red {
+          background: var(--ff-red-soft);
+          border-color: color-mix(in srgb, var(--ff-red) 30%, transparent);
+          color: var(--ff-red);
+        }
+        #k2-flowform .ff-chip--flat {
+          background: var(--ff-surface2);
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-keychip {
+          display: inline-flex;
+          align-items: center;
+          padding: 1px 6px;
+          border-radius: 4px;
+          border: 1px solid var(--ff-border);
+          background: var(--ff-surface2);
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+          color: var(--ff-text);
+          white-space: nowrap;
+        }
+        #k2-flowform .ff-keychip--violet {
+          color: var(--ff-violet);
+          border-color: color-mix(in srgb, var(--ff-violet) 30%, transparent);
+        }
+        #k2-flowform .ff-note {
+          font-size: 12px;
+          color: var(--ff-muted);
+          line-height: 1.6;
+        }
+
+        /* P3 三栏原型级结构（§4 定式 216/1fr/296；绑定编辑视图加宽 330） */
+        #k2-flowform .ff-panel[data-panel="node"] {
+          --ff-railw: 330px;
+        }
+        #k2-flowform .ff-p3 {
+          display: grid;
+          grid-template-columns: 216px minmax(0, 1fr) var(--ff-railw, 296px);
+          gap: 16px;
+          align-items: start;
+          padding: 16px 24px;
+        }
+        #k2-flowform .ff-p3.is-collapsed-left {
+          grid-template-columns: minmax(0, 1fr) var(--ff-railw, 296px);
+        }
+        #k2-flowform .ff-p3.is-collapsed-left > .ff-side-l {
+          display: none;
+        }
+        #k2-flowform .ff-p3.is-collapsed-right {
+          grid-template-columns: 216px minmax(0, 1fr);
+        }
+        #k2-flowform .ff-p3.is-collapsed-right > .ff-side-r {
+          display: none;
+        }
+        #k2-flowform .ff-p3.is-collapsed-left.is-collapsed-right {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        /* 左栏：块目录资产面板（R13-c 只读资产 · 原仓「字段大纲抽屉」常驻化） */
+        #k2-flowform .ff-blocks {
+          background: var(--ff-surface);
+          border: 1px solid var(--ff-border);
+          border-radius: 10px;
+          padding: 10px;
+        }
+        #k2-flowform .ff-blocks__head {
+          font-size: 13px;
+          font-weight: 600;
+          margin-bottom: 2px;
+        }
+        #k2-flowform .ff-blocks__sub {
+          font-size: 12px;
+          color: var(--ff-muted);
+          margin-bottom: 8px;
+        }
+        #k2-flowform .ff-bitem {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 4px 6px;
+          padding: 6px 8px;
+          border-radius: 6px;
+          border: 1px dashed transparent;
+          cursor: default;
+        }
+        #k2-flowform .ff-bitem:hover {
+          background: var(--ff-surface2);
+          border-color: var(--ff-border);
+        }
+        #k2-flowform .ff-bitem .ff-bkey {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+        }
+        #k2-flowform .ff-bitem .ff-blabel {
+          font-size: 12px;
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-bitem.is-draft {
+          border-color: color-mix(in srgb, var(--ff-amber) 40%, transparent);
+          background: var(--ff-amber-soft);
+        }
+        #k2-flowform .ff-blocks__foot {
+          margin-top: 10px;
+          padding-top: 8px;
+          border-top: 1px dashed var(--ff-border);
+          font-size: 12px;
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-blocks__foot button {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          margin-top: 6px;
+          border: none;
+          background: transparent;
+          color: var(--ff-primary);
+          font-size: 12px;
+          cursor: pointer;
+          font-family: inherit;
+          padding: 0;
+          white-space: normal;
+          text-align: left;
+        }
+        #k2-flowform .ff-blocks__foot button:hover {
+          text-decoration: underline;
+        }
+
+        /* 中栏：节点 chip 条（承原仓 step3 chip bar：发起置顶 + 配置徽标 + 覆盖度） */
+        #k2-flowform .ff-nodebar {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 6px;
+          padding: 8px 10px;
+          background: var(--ff-surface);
+          border: 1px solid var(--ff-border);
+          border-radius: 10px;
+          margin-bottom: 12px;
+        }
+        #k2-flowform .ff-nodechip {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          height: 30px;
+          padding: 0 10px;
+          border: 1px solid var(--ff-border);
+          border-radius: 6px;
+          background: var(--ff-surface);
+          font-size: 12.5px;
+          cursor: pointer;
+          font-family: inherit;
+          color: var(--ff-text);
+        }
+        #k2-flowform .ff-nodechip:hover {
+          background: var(--ff-surface2);
+        }
+        #k2-flowform .ff-nodechip.is-active {
+          border-color: var(--ff-primary);
+          background: var(--ff-primary-soft);
+          color: var(--ff-primary);
+          font-weight: 500;
+        }
+        #k2-flowform .ff-nodechip .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-flowform .ff-nodechip .ff-nc-state {
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          font-size: 12px;
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-nodechip .ff-nc-state.is-ok {
+          color: var(--ff-green);
+        }
+        #k2-flowform .ff-nodechip .ff-nc-state.is-todo {
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-nodechip.is-active .ff-nc-state {
+          color: inherit;
+        }
+
+        /* 中栏：节点视图预览（SubmitView 解析结果的所见呈现——只读预览非编辑面） */
+        #k2-flowform .ff-view {
+          background: var(--ff-surface);
+          border: 1px solid var(--ff-border);
+          border-radius: 10px;
+          padding: 12px 14px;
+        }
+        #k2-flowform .ff-view__head {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 6px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--ff-border);
+          margin-bottom: 10px;
+        }
+        #k2-flowform .ff-view__head strong {
+          font-size: 14px;
+          font-weight: 600;
+        }
+        #k2-flowform .ff-blk {
+          border: 1px solid var(--ff-border);
+          border-radius: 10px;
+          padding: 10px 12px;
+          margin-bottom: 10px;
+        }
+        #k2-flowform .ff-blk__head {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 6px;
+          margin-bottom: 8px;
+        }
+        #k2-flowform .ff-blk__head strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-flowform .ff-blk.is-edit {
+          border-color: color-mix(in srgb, var(--ff-green) 35%, transparent);
+        }
+        #k2-flowform .ff-blk.is-ro .ff-frow2 input,
+        #k2-flowform .ff-blk.is-ro textarea {
+          background: var(--ff-surface2);
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-blk.is-ghost {
+          border-style: dashed;
+          border-color: var(--ff-border2);
+          background: var(--ff-surface2);
+        }
+        #k2-flowform .ff-fgrid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px 14px;
+        }
+        #k2-flowform .ff-frow2 {
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+          min-width: 0;
+        }
+        #k2-flowform .ff-frow2 label {
+          font-size: 12px;
+          color: var(--ff-muted);
+          display: flex;
+          align-items: center;
+          gap: 4px;
+        }
+        #k2-flowform .ff-frow2 .ff-val {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          min-height: 30px;
+          padding: 3px 10px;
+          background: var(--ff-field);
+          border: 1px solid var(--ff-border);
+          border-radius: 6px;
+          font-size: 12.5px;
+        }
+        #k2-flowform .ff-frow2 .ff-val.is-plain {
+          background: transparent;
+          border-color: transparent;
+          padding: 3px 0;
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-frow2 input,
+        #k2-flowform .ff-frow2 textarea {
+          width: 100%;
+          min-height: 30px;
+          padding: 4px 10px;
+          background: var(--ff-field);
+          border: 1px solid var(--ff-border);
+          border-radius: 6px;
+          font-size: 12.5px;
+          font-family: inherit;
+          color: var(--ff-text);
+        }
+        #k2-flowform .ff-frow2 textarea {
+          min-height: 58px;
+          resize: vertical;
+        }
+        #k2-flowform .ff-subtbl {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-flowform .ff-subtbl th {
+          text-align: left;
+          font-weight: 400;
+          font-size: 12px;
+          color: var(--ff-muted);
+          background: var(--ff-surface2);
+          border-top: 1px solid var(--ff-border);
+          border-bottom: 1px solid var(--ff-border);
+          padding: 5px 10px;
+        }
+        #k2-flowform .ff-subtbl td {
+          border-bottom: 1px solid var(--ff-border);
+          padding: 5px 10px;
+        }
+        #k2-flowform .ff-subtbl th:first-child,
+        #k2-flowform .ff-subtbl td:first-child {
+          padding-left: 0;
+        }
+        #k2-flowform .ff-drop {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          min-height: 52px;
+          border: 1px dashed var(--ff-border2);
+          border-radius: 6px;
+          color: var(--ff-muted);
+          font-size: 12.5px;
+          background: var(--ff-surface2);
+        }
+        #k2-flowform .ff-view__foot {
+          margin-top: 10px;
+          padding-top: 8px;
+          border-top: 1px dashed var(--ff-border);
+        }
+        #k2-flowform .ff-consume {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 5px;
+          margin-top: 10px;
+          padding: 8px 10px;
+          background: var(--ff-surface2);
+          border: 1px dashed var(--ff-border);
+          border-radius: 10px;
+          font-size: 12px;
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-consume .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
+        /* 右栏：formBinding 配置卡（唯一编辑落点 R14-d 的聚焦展开态） */
+        #k2-flowform .ff-props {
+          display: grid;
+          gap: 12px;
+        }
+        #k2-flowform .ff-card {
+          background: var(--ff-surface);
+          border: 1px solid var(--ff-border);
+          border-radius: 10px;
+          padding: 10px 12px;
+        }
+        #k2-flowform .ff-card__head {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 6px;
+          font-size: 13px;
+          font-weight: 600;
+          padding-bottom: 6px;
+          border-bottom: 1px solid var(--ff-border);
+          margin-bottom: 8px;
+        }
+        #k2-flowform .ff-card__head .lucide {
+          width: 14px;
+          height: 14px;
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-frow {
+          display: flex;
+          align-items: flex-start;
+          gap: 8px;
+          padding: 4px 0;
+          font-size: 12.5px;
+        }
+        #k2-flowform .ff-frow > label {
+          flex: none;
+          width: 74px;
+          color: var(--ff-muted);
+          font-size: 12px;
+          padding-top: 3px;
+        }
+        #k2-flowform .ff-frow > .ff-fbody {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 5px;
+          min-width: 0;
+        }
+        #k2-flowform .ff-brow {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 4px 0;
+          font-size: 12.5px;
+        }
+        #k2-flowform .ff-brow .ff-brow-key {
+          flex: 1;
+          min-width: 0;
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+        }
+        #k2-flowform .ff-tri {
+          display: inline-flex;
+          border: 1px solid var(--ff-border);
+          border-radius: 6px;
+          overflow: hidden;
+        }
+        #k2-flowform .ff-tri button {
+          border: none;
+          background: var(--ff-surface);
+          color: var(--ff-muted);
+          font-size: 12px;
+          padding: 2px 7px;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        #k2-flowform .ff-tri button + button {
+          border-left: 1px solid var(--ff-border);
+        }
+        #k2-flowform .ff-tri button.is-on {
+          background: var(--ff-primary-soft);
+          color: var(--ff-primary);
+          font-weight: 500;
+        }
+        #k2-flowform .ff-tri.is-ed button.is-on {
+          background: var(--ff-green-soft);
+          color: var(--ff-green);
+        }
+        #k2-flowform .ff-tri button:disabled {
+          cursor: default;
+          opacity: 0.5;
+        }
+        #k2-flowform .ff-checklist {
+          display: grid;
+          gap: 2px;
+        }
+        #k2-flowform .ff-checkitem {
+          display: flex;
+          align-items: flex-start;
+          gap: 6px;
+          font-size: 12px;
+          color: var(--ff-muted);
+          padding: 2px 0;
+        }
+        #k2-flowform .ff-checkitem .lucide {
+          width: 12px;
+          height: 12px;
+          margin-top: 3px;
+          flex: none;
+        }
+        #k2-flowform .ff-checkitem.is-ok .lucide {
+          color: var(--ff-green);
+        }
+        #k2-flowform .ff-checkitem.is-warn .lucide {
+          color: var(--ff-amber);
+        }
+
+        /* 页签 ②③：L1 单列堆叠（P2 详情 · L1） */
+        #k2-flowform .ff-panel[data-panel="whole"],
+        #k2-flowform .ff-panel[data-panel="cross"] {
+          padding: 16px 24px;
+          display: grid;
+          gap: 12px;
+          align-items: start;
+        }
+        #k2-flowform .ff-l1 {
+          background: var(--ff-surface);
+          border: 1px solid var(--ff-border);
+          border-radius: 10px;
+          padding: 12px 14px;
+        }
+        #k2-flowform .ff-l1 h3 {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 6px;
+          font-size: 14px;
+          font-weight: 600;
+          margin: 0 0 4px;
+        }
+        #k2-flowform .ff-l1 h3 .lucide {
+          width: 14px;
+          height: 14px;
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-l1__sub {
+          font-size: 12px;
+          color: var(--ff-muted);
+          margin-bottom: 10px;
+        }
+        #k2-flowform .ff-journey {
+          display: grid;
+          gap: 10px;
+        }
+        #k2-flowform .ff-jsec {
+          border: 1px solid var(--ff-border);
+          border-radius: 10px;
+          padding: 10px 12px;
+        }
+        #k2-flowform .ff-jsec__head {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 6px;
+          margin-bottom: 8px;
+        }
+        #k2-flowform .ff-jsec__head strong {
+          font-size: 13px;
+          font-weight: 600;
+        }
+        #k2-flowform .ff-jsec.is-ghost {
+          border-style: dashed;
+          background: var(--ff-surface2);
+        }
+        #k2-flowform .ff-jblocks {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+          align-items: center;
+        }
+        #k2-flowform .ff-cols {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        #k2-flowform .ff-cols th {
+          text-align: left;
+          font-weight: 400;
+          font-size: 12px;
+          color: var(--ff-muted);
+          background: var(--ff-surface2);
+          border-top: 1px solid var(--ff-border);
+          border-bottom: 1px solid var(--ff-border);
+          padding: 5px 10px;
+        }
+        #k2-flowform .ff-cols td {
+          border-bottom: 1px solid var(--ff-border);
+          padding: 5px 10px;
+          vertical-align: top;
+        }
+        #k2-flowform .ff-cols td:first-child,
+        #k2-flowform .ff-cols th:first-child {
+          padding-left: 0;
+          white-space: nowrap;
+        }
+        #k2-flowform .ff-cols .ff-mono {
+          font-size: 12px;
+        }
+
+        /* 底部状态栏（§9 稿面注记归位） */
+        #k2-flowform .ff-status {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 6px 14px;
+          padding: 8px 24px;
+          background: var(--ff-surface);
+          border-top: 1px solid var(--ff-border);
+          font-size: 12px;
+          color: var(--ff-muted);
+        }
+        #k2-flowform .ff-status .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-flowform .ff-status .ff-sep {
+          flex: 1;
+        }
+
+        /* <1024 桌面端整页提示（§10） */
+        #k2-flowform .ff-deskonly {
+          display: none;
+        }
+        @media (max-width: 1279px) {
+          #k2-flowform .ff-p3:not(.is-expanded-left) {
+            grid-template-columns: minmax(0, 1fr) var(--ff-railw, 296px);
+          }
+          #k2-flowform .ff-p3:not(.is-expanded-left) > .ff-side-l {
+            display: none;
+          }
+          #k2-flowform .ff-p3:not(.is-expanded-right) {
+            grid-template-columns: 216px minmax(0, 1fr);
+          }
+          #k2-flowform .ff-p3:not(.is-expanded-right) > .ff-side-r {
+            display: none;
+          }
+          #k2-flowform .ff-p3:not(.is-expanded-left):not(.is-expanded-right) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+        @media (max-width: 1023px) {
+          #k2-flowform .ff-deskonly {
+            display: flex;
+            position: absolute;
+            inset: 0;
+            z-index: 99;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--ff-bg);
+            text-align: center;
+            padding: 24px;
+          }
+          #k2-flowform .ff-deskonly .lucide {
+            width: 20px;
+            height: 20px;
+            color: var(--ff-muted);
+          }
+          #k2-flowform .ff-p3 {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          #k2-flowform .ff-p3 > .ff-side-l,
+          #k2-flowform .ff-p3 > .ff-side-r {
+            display: none;
+          }
+        }
+      </style>
+
+      <header class="ff-top">
+        <div class="ff-brand">
+          <span class="ff-logo"><i data-lucide="workflow"></i></span>
+          <strong>Kortex2</strong>
+        </div>
+        <nav class="ff-nav" aria-label="全局导航">
+          <button type="button" class="ff-nav__part" data-part="exec" aria-expanded="false">
+            <i data-lucide="play"></i>执行
+          </button>
+          <button
+            type="button"
+            class="ff-nav__part is-current"
+            data-part="design"
+            aria-expanded="false"
+          >
+            <i data-lucide="pen-tool"></i>设计
+          </button>
+          <button type="button" class="ff-nav__part" data-part="admin" aria-expanded="false">
+            <i data-lucide="settings"></i>管理
+          </button>
+          <div class="ff-navdrop" id="ff-navdrop" hidden>
+            <div data-navgroup="exec" hidden>
+              <h4>执行</h4>
+              <button type="button"><i data-lucide="clipboard-list"></i>工单列表（WB1）</button>
+              <button type="button"><i data-lucide="file-plus-2"></i>发起工单（WB3）</button>
+              <button type="button"><i data-lucide="list-todo"></i>待办（切片 D 审批）</button>
+            </div>
+            <div data-navgroup="design">
+              <h4>设计（R14-i：主入口 = 业务建模工作台；本页经深链到达，不入导航面）</h4>
+              <button type="button">
+                <i data-lucide="layout-template"></i>业务建模工作台（R14 · C6）
+              </button>
+              <button type="button">
+                <i data-lucide="pen-tool"></i>表单画布（工作台深链 · C6）
+              </button>
+              <button type="button">
+                <i data-lucide="git-fork"></i>流程画布（工作台深链 · 二期）
+              </button>
+            </div>
+            <div data-navgroup="admin" hidden>
+              <h4>管理（一期空壳 · 二期启用）</h4>
+              <button type="button" disabled><i data-lucide="database"></i>字典与工单类型</button>
+              <button type="button" disabled><i data-lucide="users"></i>组织与人员</button>
+            </div>
+          </div>
+        </nav>
+        <span class="ff-flex"></span>
+        <button type="button" class="ff-bell" aria-label="通知（占位）">
+          <i data-lucide="bell"></i><span class="ff-dot"></span>
+        </button>
+        <div class="ff-user">
+          <span class="ff-ava">王</span>
+          <div>
+            <strong>王海</strong>
+            <span>配电运检中心</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="ff-crumbar">
+        <span class="ff-crumbpath" id="ff-crumbpath"
+          >设计 / 业务建模 · 80100 水力模型 / <b>流程表单设计</b></span
+        >
+        <span class="ff-proto" id="ff-protochip">P3 设计器 · 三栏 216/1fr/330</span>
+        <span class="ff-flex"></span>
+        <button type="button" class="ff-theme" id="ff-theme">
+          <i data-lucide="sun-moon"></i><span id="ff-themelabel">主题：自动</span>
+        </button>
+      </div>
+
+      <!-- 会话上下文条（R14-i：工作台内嵌画布形态——返回工作台 + 建模步骤条迷你态〔§7，current 跟随本面 = ④〕+ 会话资产锚） -->
+      <div class="ff-strip" aria-label="建模会话上下文">
+        <button
+          type="button"
+          class="ff-strip__back"
+          id="ff-wizback"
+          title="返回业务建模工作台 · 会话总览（/design/modeling/80100）"
+        >
+          <i data-lucide="arrow-left"></i>业务建模工作台 · 80100 水力模型审批
+        </button>
+        <span class="ff-strip__wiz" id="ff-wizchip" hidden
+          ><i data-lucide="list-ordered"></i>搭建向导 · 第④步（当前）</span
+        >
+        <span class="ff-strip__sep">|</span>
+        <span class="ff-strip__steps">
+          <span class="ff-strip__step is-done"><i data-lucide="check"></i>①类型</span>
+          <span class="ff-strip__sep">›</span>
+          <span class="ff-strip__step is-done"><i data-lucide="check"></i>②表结构</span>
+          <span class="ff-strip__sep">›</span>
+          <span class="ff-strip__step is-done"><i data-lucide="check"></i>③表单</span>
+          <span class="ff-strip__sep">›</span>
+          <span class="ff-strip__step is-cur"
+            ><i data-lucide="git-fork"></i>④流程与绑定<i
+              data-lucide="alert-triangle"
+              class="ff-step-warn"
+            ></i
+          ></span>
+          <span class="ff-strip__sep">›</span>
+          <span class="ff-strip__step is-wlock"
+            ><i data-lucide="circle" class="ff-ico-orig"></i>⑤发布<i
+              data-lucide="lock"
+              class="ff-ico-lock"
+            ></i
+            ><i data-lucide="alert-triangle" class="ff-step-warn"></i
+          ></span>
+        </span>
+        <span class="ff-flex"></span>
+        <span class="ff-strip__meta"
+          >会话 010204 · 80100 → device-change-apply@v3 → device-change-approval@v2（R14-b
+          解析链）</span
+        >
+        <button type="button" class="ff-wiztoggle" id="ff-wiztoggle">
+          <i data-lucide="list-ordered"></i>向导态：关
+        </button>
+      </div>
+
+      <nav class="ff-tabsbar" role="tablist" aria-label="流程表单设计视图">
+        <button
+          type="button"
+          class="ff-viewtab is-active"
+          data-role="node"
+          role="tab"
+          aria-selected="true"
+        >
+          <i data-lucide="list-tree"></i>节点视图
+        </button>
+        <button type="button" class="ff-viewtab" data-role="whole" role="tab" aria-selected="false">
+          <i data-lucide="book-open"></i>整单预览
+        </button>
+        <button type="button" class="ff-viewtab" data-role="cross" role="tab" aria-selected="false">
+          <i data-lucide="link"></i>口径与深链
+        </button>
+      </nav>
+
+      <!-- P3 设计器工具条 40px：两端内嵌左右栏折叠钮（§1.5/§4） -->
+      <div class="ff-toolbar">
+        <button type="button" class="ff-railtgl" id="ff-lefttgl" aria-label="折叠左栏">
+          <i data-lucide="panel-left-close" class="tgl-open"></i>
+          <i data-lucide="panel-left-open" class="tgl-closed"></i>
+        </button>
+        <span class="ff-chip ff-chip--blue"
+          ><i data-lucide="git-fork"></i>device-change-approval · 已发布 v2 · 草稿变更</span
+        >
+        <span class="ff-flex"></span>
+        <button type="button" class="ff-btn ff-btn--sm">
+          <i data-lucide="eye"></i>SubmitView 预览
+        </button>
+        <button type="button" class="ff-btn ff-btn--sm">
+          <i data-lucide="shield-check"></i>校验
+        </button>
+        <button type="button" class="ff-btn ff-btn--sm ff-btn--primary">
+          <i data-lucide="save"></i>保存草稿
+        </button>
+        <button type="button" class="ff-btn ff-btn--sm">
+          <i data-lucide="git-fork"></i>回流程画布
+        </button>
+        <button type="button" class="ff-railtgl" id="ff-righttgl" aria-label="折叠右栏">
+          <i data-lucide="panel-right-close" class="tgl-open"></i>
+          <i data-lucide="panel-right-open" class="tgl-closed"></i>
+        </button>
+      </div>
+
+      <!-- ① 节点视图（P3 · 三栏 216/1fr/330：块目录资产 | 节点视图预览 | formBinding 配置） -->
+      <div
+        class="ff-panel ff-p3"
+        data-panel="node"
+        data-crumb="设计 / 业务建模 · 80100 水力模型 / <b>流程表单设计</b>"
+        data-proto="P3 设计器 · 三栏 216/1fr/330"
+      >
+        <aside class="ff-blocks ff-side-l">
+          <div class="ff-blocks__head">块目录</div>
+          <div class="ff-blocks__sub">device-change-apply@v3 · 5 块 · 只读资产</div>
+          <div class="ff-bitem">
+            <span class="ff-bkey">apply-info</span>
+            <span class="ff-blabel">申请信息 · 8 字段</span>
+            <span class="ff-chip ff-chip--flat">本节点 · 展示</span>
+          </div>
+          <div class="ff-bitem">
+            <span class="ff-bkey">change-items</span>
+            <span class="ff-blabel">子表块 · 行操作挂块级</span>
+            <span class="ff-chip ff-chip--flat">本节点 · 展示</span>
+          </div>
+          <div class="ff-bitem">
+            <span class="ff-bkey">approval</span>
+            <span class="ff-blabel">审批意见 · 1 字段</span>
+            <span class="ff-chip ff-chip--green">本节点 · 编辑</span>
+          </div>
+          <div class="ff-bitem">
+            <span class="ff-bkey">attachment-review</span>
+            <span class="ff-blabel">核定附件 · 1 字段</span>
+            <span class="ff-chip ff-chip--green">本节点 · 编辑</span>
+          </div>
+          <div class="ff-bitem is-draft">
+            <span class="ff-bkey">site-photos</span>
+            <span class="ff-blabel">现场照片 · 草稿采集</span>
+            <span class="ff-chip ff-chip--amber">本节点 · 不绑</span>
+          </div>
+          <div class="ff-blocks__foot">
+            块 = form schema 一等结构单元（R13-c 不独立成资产，随版本快照）· 拆块纪律 =
+            权限异质即拆块 · 块增删 / 重划 = 表单版本变更，本页只读
+            <button
+              type="button"
+              title="块结构编辑属表单域（/design/forms/device-change-apply 直达深链）"
+            >
+              <i data-lucide="pen-tool"></i>前往表单画布（编辑块结构）
+            </button>
+          </div>
+        </aside>
+
+        <section>
+          <!-- 节点 chip 条（承原仓 step3 chip bar：发起置顶 + 配置徽标 + 覆盖度投影） -->
+          <div class="ff-nodebar" aria-label="流程节点绑定导航">
+            <button type="button" class="ff-nodechip">
+              <i data-lucide="log-in"></i>发起申请
+              <span class="ff-nc-state is-ok"><i data-lucide="check"></i>绑 4 块</span>
+            </button>
+            <button type="button" class="ff-nodechip">
+              <i data-lucide="user-check"></i>班长审核
+              <span class="ff-nc-state is-ok"><i data-lucide="check"></i>绑 3 块</span>
+            </button>
+            <button type="button" class="ff-nodechip is-active">
+              <i data-lucide="users"></i>会签核定
+              <span class="ff-nc-state"><i data-lucide="check"></i>绑 4 块</span>
+            </button>
+            <button type="button" class="ff-nodechip">
+              <i data-lucide="gavel"></i>上级裁定
+              <span class="ff-nc-state is-todo"><i data-lucide="circle"></i>未绑表单</span>
+            </button>
+            <span class="ff-flex"></span>
+            <span class="ff-chip ff-chip--green"
+              ><i data-lucide="check"></i>formBinding 节点 3/3 ≥1 块（R13-f）</span
+            >
+            <span class="ff-chip ff-chip--flat">无表单面 1 节点（仅意见 · 合法态）</span>
+            <span class="ff-chip ff-chip--green"
+              ><i data-lucide="shield-check"></i>V2 块引用 ✓</span
+            >
+          </div>
+
+          <!-- 节点视图预览：SubmitView 解析结果的所见呈现（只读预览，编辑语义在右栏配置卡） -->
+          <div class="ff-view">
+            <div class="ff-view__head">
+              <strong>会签核定 · TASK 办理视图</strong>
+              <span class="ff-keychip ff-keychip--violet">task_joint_sign</span>
+              <span class="ff-chip ff-chip--violet">MI 并行 · M_OF_N m=2</span>
+              <span class="ff-chip ff-chip--blue">FIXED · v3</span>
+              <span class="ff-flex"></span>
+              <span class="ff-chip ff-chip--flat">展示顺序 = 表单定义块序（节点不重排）</span>
+            </div>
+
+            <div class="ff-blk is-ro">
+              <div class="ff-blk__head">
+                <strong>申请信息</strong>
+                <span class="ff-keychip">apply-info</span>
+                <span class="ff-chip ff-chip--flat">展示 · 只读</span>
+              </div>
+              <div class="ff-fgrid">
+                <div class="ff-frow2">
+                  <label>设备编号 device-no</label>
+                  <span class="ff-val ff-mono">KX-2024-0812</span>
+                </div>
+                <div class="ff-frow2">
+                  <label>设备名称 device-name</label>
+                  <span class="ff-val">10kV 开关柜 KX-081</span>
+                </div>
+                <div class="ff-frow2">
+                  <label>变更类型 change-type</label>
+                  <span class="ff-val"><span class="ff-chip ff-chip--amber">计划检修</span></span>
+                </div>
+                <div class="ff-frow2">
+                  <label>计划日期 change-date</label>
+                  <span class="ff-val">2026-11-18</span>
+                </div>
+                <div class="ff-frow2">
+                  <label>联系电话 contact-phone</label>
+                  <span class="ff-val"
+                    >138****6672
+                    <span class="ff-chip ff-chip--flat" title="掩码 = 字段属性，跟字段走不跟块走"
+                      >中敏 · 掩码值提交视同未修改</span
+                    ></span
+                  >
+                </div>
+                <div class="ff-frow2">
+                  <label>风险等级 risk-level</label>
+                  <span class="ff-val"><span class="ff-chip ff-chip--red">高</span></span>
+                </div>
+                <div class="ff-frow2">
+                  <label>变更说明 change-desc</label>
+                  <span class="ff-val">导电回路电阻超标，安排停电打磨处理并复测</span>
+                </div>
+                <div class="ff-frow2">
+                  <label>计划完成 change-deadline</label>
+                  <span class="ff-val is-plain"
+                    ><i data-lucide="clock"></i>2026-11-20 18:00
+                    <span class="ff-chip ff-chip--amber" title="R3 强制：解析层剔除，块绑定不豁免"
+                      >⏱ R3 全链剔除——本视图不渲染</span
+                    ></span
+                  >
+                </div>
+              </div>
+            </div>
+
+            <div class="ff-blk is-ro">
+              <div class="ff-blk__head">
+                <strong>变更明细</strong>
+                <span class="ff-keychip">change-items</span>
+                <span class="ff-chip ff-chip--flat">子表块 · 展示</span>
+                <span class="ff-chip ff-chip--flat">行操作关（随块编辑态 · R13-d）</span>
+              </div>
+              <table class="ff-subtbl">
+                <thead>
+                  <tr>
+                    <th>项目 item-name</th>
+                    <th>内容 change-content</th>
+                    <th>备注 item-note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>隔离开关触头</td>
+                    <td>触头打磨并涂导电膏</td>
+                    <td class="ff-muted">—</td>
+                  </tr>
+                  <tr>
+                    <td>回路电阻复测</td>
+                    <td>打磨后 ≤ 60μΩ 判据复测</td>
+                    <td>附试验报告</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="ff-blk is-edit">
+              <div class="ff-blk__head">
+                <strong>审批意见</strong>
+                <span class="ff-keychip">approval</span>
+                <span class="ff-chip ff-chip--green">编辑</span>
+                <span class="ff-chip ff-chip--flat">会签意见随 MI 实例聚合（m=2 收敛）</span>
+              </div>
+              <div class="ff-frow2">
+                <label>会签意见 approval-comment</label>
+                <textarea
+                  placeholder="请输入会签意见（可编辑块 · editablePaths 展开后受 V2 ⊆ 校验）"
+                >
+方案与停电计划一致，同意按期执行。</textarea>
+              </div>
+            </div>
+
+            <div class="ff-blk is-edit">
+              <div class="ff-blk__head">
+                <strong>核定附件</strong>
+                <span class="ff-keychip">attachment-review</span>
+                <span class="ff-chip ff-chip--green">编辑</span>
+                <span class="ff-chip ff-chip--flat"
+                  >仅会签核定节点编辑（与 approval 权限异质拆块）</span
+                >
+              </div>
+              <div class="ff-frow2">
+                <label>补充附件 extra-attachment</label>
+                <div class="ff-drop">
+                  <i data-lucide="upload"></i>拖拽或点击上传（已有 2 件：停电申请单.pdf ·
+                  试验报告.jpg）
+                </div>
+              </div>
+            </div>
+
+            <div class="ff-blk is-ghost">
+              <div class="ff-blk__head">
+                <strong class="ff-muted">现场照片（本节点不绑）</strong>
+                <span class="ff-keychip">site-photos</span>
+                <span class="ff-chip ff-chip--amber">#12 草稿块 · 未入绑定集</span>
+              </div>
+              <div class="ff-note">
+                块目录在场但未入本节点绑定集 → 不渲染（FOLLOW_LATEST
+                新块默认不可见同语义，白名单安全方向）——办理链采集块仅 START 绑定（草稿）
+              </div>
+            </div>
+
+            <div class="ff-view__foot ff-note">
+              deadline 一律剔除（R3 解析层强制，编辑块不豁免）· 掩码 = 字段属性跟字段走（R13
+              不变式）· 编辑块展开 editablePaths ⊆ form_version v3 结构（V2）· 提交集契约
+              SubmitPayload 照旧（块是视图层概念，不进提交载荷）
+            </div>
+
+            <div class="ff-consume">
+              <i data-lucide="git-merge"></i>
+              <span>渲染消费（R12 组合三读）：</span>
+              <span class="ff-keychip">form_version 结构</span>+
+              <span class="ff-keychip">节点视图声明（本页产物）</span>+
+              <span class="ff-keychip">seed_json</span>
+              <span>→ E8 permission-set-provider（SpiRegistry）展开 →</span>
+              <span class="ff-keychip">editablePaths</span>
+              <span class="ff-keychip">rowOperationFlags</span>
+              <span class="ff-keychip">strictTamperCheck</span>
+              <span class="ff-keychip">maskPolicy</span>
+              <span>→ 前端渲染包按块过滤 schema 段</span>
+            </div>
+          </div>
+        </section>
+
+        <aside class="ff-props ff-side-r">
+          <div class="ff-card">
+            <div class="ff-card__head">
+              <i data-lucide="link-2"></i>表单绑定 kortex:formBinding
+              <span class="ff-flex"></span>
+              <span
+                class="ff-chip ff-chip--blue"
+                title="R14-d：编辑语义单一落点——本卡 = 流程画布同名卡的聚焦展开态"
+                >聚焦展开态 · R14-d</span
+              >
+            </div>
+            <div class="ff-frow">
+              <label>节点</label>
+              <div class="ff-fbody">
+                <span class="ff-chip">会签核定</span>
+                <span class="ff-keychip ff-keychip--violet">task_joint_sign</span>
+                <span class="ff-chip ff-chip--flat">MI_TASK · NCName 节点键</span>
+              </div>
+            </div>
+            <div class="ff-frow">
+              <label>formKey</label>
+              <div class="ff-fbody">
+                <span class="ff-chip ff-chip--blue">device-change-apply</span>
+                <span class="ff-chip ff-chip--flat">会话锚定（R14-b 解析链）</span>
+              </div>
+            </div>
+            <div class="ff-frow">
+              <label>版本策略</label>
+              <div class="ff-fbody">
+                <span class="ff-chip ff-chip--violet">FIXED · fixedVersion = 3</span>
+                <span class="ff-chip ff-chip--flat">或 FOLLOW_LATEST</span>
+                <span class="ff-note">发布时均解析为具体 form_version</span>
+              </div>
+            </div>
+            <div class="ff-frow">
+              <label>视图模式</label>
+              <div class="ff-fbody">
+                <span class="ff-chip ff-chip--violet">TASK 办理</span>
+                <span class="ff-chip ff-chip--flat">START 发起</span>
+                <span class="ff-chip ff-chip--flat">HISTORY 回看</span>
+                <span class="ff-note">HISTORY = 全貌只读不问绑定</span>
+              </div>
+            </div>
+
+            <div class="ff-card__head" style="margin-top: 6px">
+              <i data-lucide="boxes"></i>绑定块 · 集合 × 两态（R13 单粒度）
+            </div>
+            <div class="ff-brow">
+              <span class="ff-brow-key">apply-info</span>
+              <span class="ff-tri" role="group" aria-label="apply-info 绑定态">
+                <button type="button" class="is-on">展示</button><button type="button">编辑</button
+                ><button type="button">不绑</button>
+              </span>
+            </div>
+            <div class="ff-brow">
+              <span class="ff-brow-key">change-items</span>
+              <span class="ff-tri" role="group" aria-label="change-items 绑定态">
+                <button type="button" class="is-on">展示</button><button type="button">编辑</button
+                ><button type="button">不绑</button>
+              </span>
+            </div>
+            <div class="ff-brow">
+              <span class="ff-brow-key">approval</span>
+              <span class="ff-tri is-ed" role="group" aria-label="approval 绑定态">
+                <button type="button">展示</button><button type="button" class="is-on">编辑</button
+                ><button type="button">不绑</button>
+              </span>
+            </div>
+            <div class="ff-brow">
+              <span class="ff-brow-key">attachment-review</span>
+              <span class="ff-tri is-ed" role="group" aria-label="attachment-review 绑定态">
+                <button type="button">展示</button><button type="button" class="is-on">编辑</button
+                ><button type="button">不绑</button>
+              </span>
+            </div>
+            <div class="ff-brow">
+              <span class="ff-brow-key">site-photos</span>
+              <span class="ff-tri" role="group" aria-label="site-photos 绑定态（草稿块禁选）">
+                <button type="button" disabled>展示</button
+                ><button type="button" disabled>编辑</button
+                ><button type="button" class="is-on" disabled>不绑</button>
+              </span>
+            </div>
+            <div class="ff-note" style="margin-top: 4px">
+              选择集自 v3 块目录（缺席 key = 发布 ERROR，V2）· change-items
+              转编辑态时行操作组随块生效：增 / 删 / 改 ✓ 导入 ✗ 评论 ✓（逐级独立）· 绑定 formBinding
+              必须 ≥1 块，空块集 = 发布 ERROR（R13-f）
+            </div>
+
+            <div class="ff-frow" style="margin-top: 6px">
+              <label>deadline</label>
+              <div class="ff-fbody">
+                <span class="ff-chip ff-chip--amber"><i data-lucide="clock"></i>R3 强制剔除</span>
+                <span class="ff-note"
+                  >change-deadline 所在块即使编辑态也剔除——解析层强制，块绑定不豁免</span
+                >
+              </div>
+            </div>
+            <div class="ff-frow">
+              <label>操作</label>
+              <div class="ff-fbody">
+                <button type="button" class="ff-btn ff-btn--sm ff-btn--danger">
+                  <i data-lucide="unlink"></i>解除绑定 → 仅意见办理
+                </button>
+                <span class="ff-note">摘除后节点回「无表单面」合法态</span>
+              </div>
+            </div>
+            <div class="ff-note" style="margin-top: 6px">
+              唯一存储 = BPMN 草稿 moddle 扩展（与流程画布同一草稿同一保存管线——本页非第二编辑点）·
+              发布解析 kx_node_binding（不可变快照）· 解析槽位 = SpiRegistry
+              permission-set-provider（R12-a，默认实现经 app 装配 FlowViewResolutionApi 桥）
+            </div>
+          </div>
+
+          <div class="ff-card">
+            <div class="ff-card__head"><i data-lucide="shield-check"></i>④ 判据与影响面</div>
+            <div class="ff-checklist">
+              <div class="ff-checkitem is-ok">
+                <i data-lucide="check-circle-2"></i
+                ><span>流程已发布（device-change-approval@v2 · 草稿变更中）</span>
+              </div>
+              <div class="ff-checkitem is-ok">
+                <i data-lucide="check-circle-2"></i
+                ><span>全部 formBinding 节点 ≥1 块（3/3）· 上级裁定无 formBinding = 合法态</span>
+              </div>
+              <div class="ff-checkitem is-ok">
+                <i data-lucide="check-circle-2"></i
+                ><span>V2 块引用校验过（4 引用块 ∈ v3 块目录）</span>
+              </div>
+              <div class="ff-checkitem is-warn">
+                <i data-lucide="alert-triangle"></i
+                ><span
+                  >⚠ 表单草稿 site-photos 未绑定列（发布校验 #12 拦截）——FIXED v3
+                  引用不受影响；跨域即时预警随二期 FR4</span
+                >
+              </div>
+            </div>
+            <div class="ff-note" style="margin-top: 6px">
+              发布影响面：表单停用 → 引用流程发布拦 · 表单重删块 → 节点块引用缺席 = 发布
+              ERROR（V2）· FOLLOW_LATEST 解析新增块 = 默认不可见 + WARN ·
+              表结构演进随快照三元联动（v5 → v6 审核中）
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- ② 整单预览（P2 详情 · L1 单列堆叠：逐节点小节只读——原仓 step3「整单预览」的块粒度换轨） -->
+      <div
+        class="ff-panel"
+        data-panel="whole"
+        data-crumb="设计 / 业务建模 · 80100 水力模型 / <b>流程表单设计 · 整单预览</b>"
+        data-proto="P2 详情 · L1 单列堆叠"
+        hidden
+      >
+        <div class="ff-l1">
+          <h3><i data-lucide="book-open"></i>整单预览——走到每个节点，看到不同内容</h3>
+          <div class="ff-l1__sub">
+            按流程顺序逐节点小节，各节点只渲染其绑定块（表单定义块序）；HISTORY =
+            全貌只读不问绑定（R13-e）。只读演示视图，不入节点编辑面。
+          </div>
+          <div class="ff-journey">
+            <div class="ff-jsec">
+              <div class="ff-jsec__head">
+                <strong>① 发起申请</strong>
+                <span class="ff-keychip ff-keychip--violet">start_apply</span>
+                <span class="ff-chip ff-chip--blue">START 发起 · 草稿恢复可写</span>
+              </div>
+              <div class="ff-jblocks">
+                <span class="ff-chip ff-chip--green">apply-info · 编辑（8 字段全编辑）</span>
+                <span class="ff-chip ff-chip--green"
+                  >change-items · 编辑 · 行操作（增/删/改✓ 导入✗ 评论✓）</span
+                >
+                <span class="ff-chip ff-chip--flat">approval · 展示</span>
+                <span class="ff-chip ff-chip--amber">site-photos · 编辑（草稿 · #12）</span>
+                <span class="ff-chip ff-chip--flat">change-deadline 草稿期可编辑，写单后剔除</span>
+              </div>
+            </div>
+            <div class="ff-jsec">
+              <div class="ff-jsec__head">
+                <strong>② 班长审核</strong>
+                <span class="ff-keychip ff-keychip--violet">task_leader</span>
+                <span class="ff-chip ff-chip--violet">TASK 办理</span>
+              </div>
+              <div class="ff-jblocks">
+                <span class="ff-chip ff-chip--flat">apply-info · 展示</span>
+                <span class="ff-chip ff-chip--flat">change-items · 展示</span>
+                <span class="ff-chip ff-chip--green">approval · 编辑</span>
+              </div>
+            </div>
+            <div class="ff-jsec">
+              <div class="ff-jsec__head">
+                <strong>③ 会签核定</strong>
+                <span class="ff-keychip ff-keychip--violet">task_joint_sign</span>
+                <span class="ff-chip ff-chip--violet">TASK 办理 · MI 并行 M_OF_N m=2</span>
+              </div>
+              <div class="ff-jblocks">
+                <span class="ff-chip ff-chip--flat">apply-info · 展示</span>
+                <span class="ff-chip ff-chip--flat">change-items · 展示</span>
+                <span class="ff-chip ff-chip--green">approval · 编辑</span>
+                <span class="ff-chip ff-chip--green">attachment-review · 编辑</span>
+              </div>
+            </div>
+            <div class="ff-jsec is-ghost">
+              <div class="ff-jsec__head">
+                <strong class="ff-muted">④ 上级裁定</strong>
+                <span class="ff-keychip ff-keychip--violet">task_super_ruling</span>
+                <span class="ff-chip ff-chip--flat">TASK · 无表单面（无 formBinding）</span>
+              </div>
+              <div class="ff-note">
+                仅意见办理合法态——审批意见由任务页意见框承载（kx_flow_task
+                comment），不渲染表单面；如需表单面 → 本页 chip 加绑（≥1 块）
+              </div>
+            </div>
+            <div class="ff-jsec">
+              <div class="ff-jsec__head">
+                <strong>⑤ 回看 · HISTORY</strong>
+                <span class="ff-chip ff-chip--flat">全貌只读 · 不问节点绑定（R13-e）</span>
+              </div>
+              <div class="ff-jblocks">
+                <span class="ff-chip ff-chip--flat">全 5 块只读</span>
+                <span class="ff-chip ff-chip--flat">contact-phone 中敏 fail-open 掩码</span>
+                <span class="ff-chip ff-chip--flat">change-deadline 已剔除（R3）</span>
+                <span class="ff-chip ff-chip--flat">驳回回落后的发起节点走 TASK 视图</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ③ 口径与深链（词表 / R14-d 定位 / 原仓对照 / 职责分工 / 一期口径） -->
+      <div
+        class="ff-panel"
+        data-panel="cross"
+        data-crumb="设计 / 业务建模 · 80100 水力模型 / <b>流程表单设计 · 口径与深链</b>"
+        data-proto="P2 详情 · L1 单列堆叠"
+        hidden
+      >
+        <div class="ff-l1">
+          <h3><i data-lucide="link"></i>深链语义与页面定位（R14-d）</h3>
+          <div class="ff-l1__sub">
+            本页 = 流程画布 formBinding 卡的<b>聚焦展开态</b>，不是第二编辑点。
+          </div>
+          <div class="ff-cols-wrap">
+            <table class="ff-cols">
+              <thead>
+                <tr>
+                  <th>入口</th>
+                  <th>语义</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>业务建模工作台 · 矩阵单元格</td>
+                  <td>
+                    只读总览点击 → 深链本页对应节点（?node=task_joint_sign
+                    锚）——R14-d：编辑语义单一落点，无双编辑入口一致性维护
+                  </td>
+                </tr>
+                <tr>
+                  <td>流程画布 · formBinding 卡「聚焦设计」</td>
+                  <td>
+                    卡内动作深链本页展开态（同一 moddle
+                    扩展元素、同一草稿、同一保存管线）；「回流程画布」原位返回
+                  </td>
+                </tr>
+                <tr>
+                  <td>左栏块目录 ·「前往表单画布」</td>
+                  <td>块结构编辑属表单域（FD2 单宿主 /design/forms/$formKey 直达深链）</td>
+                </tr>
+                <tr>
+                  <td>AppShell 导航</td>
+                  <td>
+                    <b>不加第四入口</b>——R14-i 三稿 navdrop 统一（工作台主入口 +
+                    两画布深链）；本页经深链到达，非导航面
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="ff-note" style="margin-top: 8px">
+            面包屑 = 会话第三段（`设计 / 业务建模 · {wo_type} / 流程表单设计`）·
+            会话上下文条与两画布稿同款（返回工作台 + 步骤条迷你态，current = ④；含向导态
+            R14-j——向导进入时返回去向 = 向导页签 + ⑤ 锁定形 + 向导步胶囊）
+          </div>
+        </div>
+
+        <div class="ff-l1">
+          <h3><i data-lucide="boxes"></i>绑定词表与解析链（R13 × R12）</h3>
+          <div class="ff-l1__sub">
+            替代 M05 字段级白名单——displayFields / editableFields 全链退役
+          </div>
+          <div class="ff-cols-wrap">
+            <table class="ff-cols">
+              <thead>
+                <tr>
+                  <th>面</th>
+                  <th>词表 / 契约</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>声明形态</td>
+                  <td>
+                    <span class="ff-keychip ff-keychip--violet">kortex:formBinding</span> = {
+                    formKey · policy（FIXED｜FOLLOW_LATEST）· viewMode（START｜TASK｜HISTORY）·
+                    blocks：[blockKey × 态（展示｜编辑）] }——moddle 扩展，BPMN 草稿唯一存储
+                  </td>
+                </tr>
+                <tr>
+                  <td>解析产物</td>
+                  <td>
+                    发布解析 <span class="ff-keychip">kx_node_binding</span>（不可变快照；空块集 =
+                    ERROR）→ 块展开 <span class="ff-keychip">editablePaths</span>
+                    <span class="ff-keychip">rowOperationFlags</span>（⊆ form_version 结构，V2）
+                  </td>
+                </tr>
+                <tr>
+                  <td>解析槽位</td>
+                  <td>
+                    E8 permission-set-provider（SpiRegistry · R12-a）——流程域表驱动默认实现经 app
+                    装配 FlowViewResolutionApi 桥；Plugin 整体替换不链式；SubmitView 四件契约不变
+                  </td>
+                </tr>
+                <tr>
+                  <td>运行消费</td>
+                  <td>
+                    审批任务处理页组合三读（form_version 结构 + 节点视图声明 + seed_json · R12-c/E18
+                    seed 供给）——见同域稿「审批任务处理」节点表单视图
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="ff-l1">
+          <h3><i data-lucide="git-compare"></i>原仓对照（向导第 ③ 步「节点绑定」→ K2 换轨）</h3>
+          <div class="ff-l1__sub">
+            取材 = 原仓 apps/web step3-node-binding（WizardRail + chip bar + WYSIWYG 布局编辑 +
+            配置手风琴 + 整单预览 + 字段大纲抽屉）
+          </div>
+          <div class="ff-cols-wrap">
+            <table class="ff-cols">
+              <thead>
+                <tr>
+                  <th>原仓形态</th>
+                  <th>K2 换轨</th>
+                  <th>依据</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>WizardRail 五步条（数据建模→流程设计→节点绑定→节点分派→发布）+ 就绪徽标</td>
+                  <td>
+                    R14 建模步骤条（类型→表结构→表单→流程与绑定→发布，current =
+                    ④）——步骤集换轨；就绪徽标 → 右栏④判据卡
+                  </td>
+                  <td>R14 / §2-11-1</td>
+                </tr>
+                <tr>
+                  <td>节点 chip 条（发起置顶 + 配置态徽标 + 覆盖度投影）</td>
+                  <td>保留同构——徽标换块粒度（绑 N 块 ✓ / 未绑 ○）+ 覆盖度 chip（≥1 块 · V2）</td>
+                  <td>本稿（形态承袭）</td>
+                </tr>
+                <tr>
+                  <td>
+                    字段级 display/editable 白名单 + 布局 WYSIWYG 编辑（分节 / 列数 / 跨列 / 移序）
+                  </td>
+                  <td>
+                    块集合 × 两态（单粒度）+
+                    节点不重排——布局归表单画布，少一个配置维度；预览为只读呈现
+                  </td>
+                  <td>R13-a / R13-f</td>
+                </tr>
+                <tr>
+                  <td>行操作字段级配置（子表 subKey 粒度勾选）</td>
+                  <td>挂子表块级，随块编辑态生效（增/删/改/导入/评论逐级独立）</td>
+                  <td>R13-d</td>
+                </tr>
+                <tr>
+                  <td>字段大纲抽屉（只读字段树，自第 ① 步数据建模）</td>
+                  <td>左栏块目录资产面板（常驻化 + 本节点态徽标 + 深链表单画布）</td>
+                  <td>本稿（常驻化改良）</td>
+                </tr>
+                <tr>
+                  <td>未勾字段任务节点 = 轻量意见节点</td>
+                  <td>无 formBinding = 无表单面（仅意见办理）合法态；本页 chip 可加绑</td>
+                  <td>R13-f 注</td>
+                </tr>
+                <tr>
+                  <td>唯一编辑面 = step3 页（② 属性面板撤字段关联页签收口）</td>
+                  <td>
+                    唯一落点 = 流程画布 formBinding 卡（本页 = 聚焦展开态，同元素同草稿非第二落点）
+                  </td>
+                  <td>R14-d</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="ff-l1">
+          <h3><i data-lucide="users"></i>职责分工（流程表单 = 跨域资产）</h3>
+          <div class="ff-l1__sub">
+            稿面不可按域割裂——四稿同案例（device-change-apply ↔ approval）词表对齐
+          </div>
+          <div class="ff-jblocks">
+            <span class="ff-chip ff-chip--violet"
+              >引用发起：流程画布（节点绑定 / 会签 / 参与者）</span
+            >
+            <span class="ff-chip ff-chip--blue"
+              >资产供方：表单画布（块结构 / 字段 / 版本 / 表结构）</span
+            >
+            <span class="ff-chip ff-chip--flat"
+              >只读总览：业务建模工作台（块 × 节点矩阵 R14-c）</span
+            >
+            <span class="ff-chip ff-chip--green">运行消费：审批任务处理（seed 三键渲染）</span>
+            <span class="ff-chip ff-chip--flat">工单侧 R11 一期不引入块（无节点绑定面 R13-g）</span>
+          </div>
+        </div>
+
+        <div class="ff-l1">
+          <h3><i data-lucide="milestone"></i>一期口径</h3>
+          <div class="ff-checklist">
+            <div class="ff-checkitem">
+              <i data-lucide="circle"></i
+              ><span
+                >本页设计面随流程画布二期（一期审批模板 = 种子预置固定模板，无设计面——分期裁定
+                §4.8）</span
+              >
+            </div>
+            <div class="ff-checkitem">
+              <i data-lucide="circle"></i
+              ><span>绑定解析与任务页消费面 = 一期切片 D（F0–F5 最小审批面）落码锚</span>
+            </div>
+            <div class="ff-checkitem">
+              <i data-lucide="circle"></i
+              ><span>步骤条 warn 态即时化（跨域预检 FR4）与双向预警闭环 FR5 = 二期</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="ff-status">
+        <span
+          ><i data-lucide="workflow"></i> 流程设计域 · 流程表单设计（流程画布 formBinding
+          卡聚焦展开态 · R14-d）</span
+        >
+        <span><i data-lucide="hash"></i>device-change-approval</span>
+        <span><i data-lucide="pencil"></i>草稿变更 · 已发布 v2</span>
+        <span>R13 单粒度：节点只对块说话 · displayFields / editableFields 退役</span>
+        <span>唯一存储 = BPMN 草稿 moddle 扩展（非第二编辑点）</span>
+        <span>发布解析 kx_node_binding（不可变）· 空块集 = ERROR</span>
+        <span>E8 permission-set-provider（SpiRegistry · R12-a）</span>
+        <span class="ff-sep"></span>
+        <span>deadline R3 剔除 · 掩码跟字段不跟块 · 行操作挂子表块级</span>
+        <span><i data-lucide="history"></i>快照三元锁定 v3（运行实例钉发起时快照）</span>
+        <span
+          ><i data-lucide="layout-template"></i> 基于业务建模工作台 · R14-i（/design/modeling/80100
+          · 深链 ?node=task_joint_sign）</span
+        >
+      </footer>
+
+      <div class="ff-deskonly" aria-hidden="true">
+        <i data-lucide="monitor"></i>
+        <strong>请使用桌面端</strong>
+        <span class="ff-muted">本系统面向 ≥1024px 桌面分辨率（UI风格与布局规范 §10）</span>
+      </div>
+
+      <script>
+        (function () {
+          var root = document.getElementById("k2-flowform");
+          /* 视角页签（页面变体切换 + 面包屑/原型注记联动） */
+          var vtabs = Array.prototype.slice.call(root.querySelectorAll(".ff-viewtab"));
+          var panels = Array.prototype.slice.call(root.querySelectorAll("[data-panel]"));
+          var crumbEl = document.getElementById("ff-crumbpath");
+          var protoEl = document.getElementById("ff-protochip");
+          vtabs.forEach(function (t) {
+            t.addEventListener("click", function () {
+              vtabs.forEach(function (x) {
+                var on = x === t;
+                x.classList.toggle("is-active", on);
+                x.setAttribute("aria-selected", on ? "true" : "false");
+              });
+              panels.forEach(function (p) {
+                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-role");
+              });
+              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
+              if (cur && crumbEl) crumbEl.innerHTML = cur.getAttribute("data-crumb") || "";
+              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+            });
+          });
+          /* 节点 chip 条：选中态切换（稿面演示——徽标随节点数据投影） */
+          var chips = Array.prototype.slice.call(root.querySelectorAll(".ff-nodechip"));
+          chips.forEach(function (c) {
+            c.addEventListener("click", function () {
+              chips.forEach(function (x) {
+                x.classList.toggle("is-active", x === c);
+              });
+            });
+          });
+          /* 全局导航分区下拉（§3 三分区；点击分区开合、点外部关闭） */
+          var drop = document.getElementById("ff-navdrop");
+          var parts = Array.prototype.slice.call(root.querySelectorAll(".ff-nav__part"));
+          var groups = drop ? drop.querySelectorAll("[data-navgroup]") : [];
+          parts.forEach(function (p) {
+            p.addEventListener("click", function (e) {
+              e.stopPropagation();
+              var willOpen = drop.hidden || p.getAttribute("aria-expanded") !== "true";
+              drop.hidden = !willOpen;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", willOpen && x === p ? "true" : "false");
+              });
+              if (willOpen) {
+                Array.prototype.forEach.call(groups, function (g) {
+                  g.hidden = g.getAttribute("data-navgroup") !== p.getAttribute("data-part");
+                });
+              }
+            });
+          });
+          document.addEventListener("click", function () {
+            if (drop) drop.hidden = true;
+            parts.forEach(function (x) {
+              x.setAttribute("aria-expanded", "false");
+            });
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && drop && !drop.hidden) {
+              drop.hidden = true;
+              parts.forEach(function (x) {
+                x.setAttribute("aria-expanded", "false");
+              });
+            }
+          });
+          /* 搭建向导态（R14-j 演示：从向导深链进入画布——返回去向/迷你锁形/向导胶囊；画布本体不动） */
+          var wizStrip = root.querySelector(".ff-strip");
+          var wizBack = document.getElementById("ff-wizback");
+          var wizChip = document.getElementById("ff-wizchip");
+          var wizTgl = document.getElementById("ff-wiztoggle");
+          var wizBackHtml = wizBack ? wizBack.innerHTML : "";
+          var wizBackTitle = wizBack ? wizBack.getAttribute("title") : "";
+          if (wizTgl)
+            wizTgl.addEventListener("click", function () {
+              var on = wizStrip.classList.toggle("is-wizard");
+              if (wizChip) wizChip.hidden = !on;
+              if (wizBack) {
+                if (on) {
+                  wizBack.innerHTML = '<i data-lucide="arrow-left"></i>返回搭建向导 · 第④步未完';
+                  wizBack.setAttribute(
+                    "title",
+                    "返回业务建模工作台 · 搭建向导页签（/design/modeling/80100）",
+                  );
+                } else {
+                  wizBack.innerHTML = wizBackHtml;
+                  wizBack.setAttribute("title", wizBackTitle);
+                }
+              }
+              wizTgl.innerHTML = '<i data-lucide="list-ordered"></i>向导态：' + (on ? "开" : "关");
+              if (window.lucide) {
+                lucide.createIcons();
+              }
+            });
+          /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
+          var themeBtn = document.getElementById("ff-theme");
+          var themeOrder = ["auto", "light", "dark"];
+          var themeLabel = { auto: "自动", light: "浅色", dark: "深色" };
+          if (themeBtn)
+            themeBtn.addEventListener("click", function () {
+              var cur = document.documentElement.dataset.theme || "auto";
+              var next = themeOrder[(themeOrder.indexOf(cur) + 1) % themeOrder.length];
+              if (next === "auto") delete document.documentElement.dataset.theme;
+              else document.documentElement.dataset.theme = next;
+              var label = document.getElementById("ff-themelabel");
+              if (label) label.textContent = "主题：" + themeLabel[next];
+            });
+          /* P3 左右栏折叠（§4 可折叠 + §5 约束 4：<1280 默认折叠，is-expanded 覆写） */
+          var p3panels = Array.prototype.slice.call(root.querySelectorAll(".ff-p3"));
+          var narrow = window.matchMedia
+            ? window.matchMedia("(max-width: 1279px)")
+            : { matches: false, addEventListener: null };
+          var lefttgl = document.getElementById("ff-lefttgl");
+          var righttgl = document.getElementById("ff-righttgl");
+          function sideClosed(side) {
+            return p3panels.some(function (p) {
+              return (
+                p.classList.contains("is-collapsed-" + side) ||
+                (narrow.matches && !p.classList.contains("is-expanded-" + side))
+              );
+            });
+          }
+          function syncToggles() {
+            root.classList.toggle("ff-lcollapsed", sideClosed("left"));
+            root.classList.toggle("ff-rcollapsed", sideClosed("right"));
+            if (lefttgl)
+              lefttgl.setAttribute("aria-label", sideClosed("left") ? "展开左栏" : "折叠左栏");
+            if (righttgl)
+              righttgl.setAttribute("aria-label", sideClosed("right") ? "展开右栏" : "折叠右栏");
+          }
+          function bindToggle(btn, side) {
+            if (!btn) return;
+            btn.addEventListener("click", function () {
+              var open = sideClosed(side);
+              p3panels.forEach(function (p) {
+                p.classList.toggle("is-collapsed-" + side, !open);
+                p.classList.toggle("is-expanded-" + side, open);
+              });
+              syncToggles();
+            });
+          }
+          bindToggle(lefttgl, "left");
+          bindToggle(righttgl, "right");
+          if (narrow.addEventListener) narrow.addEventListener("change", syncToggles);
+          syncToggles();
+        })();
+      </script>
+    </div>
+
+    <script>
+      (function () {
+        function go() {
+          if (window.lucide) lucide.createIcons({ attrs: { width: 16, height: 16 } });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+        else go();
+        window.addEventListener("load", go);
+      })();
+    </script>
+  </body>
+</html>

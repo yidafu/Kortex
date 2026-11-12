@@ -1,10 +1,16 @@
-// 表单设计域模块壳（M03 表单子系统 + M04 表结构治理 + M05 节点表单绑定的落位）：
-// 域内分层 core/domain/infra/web 四层镜像（架构规则 5），包基 dev.yidafu.kortex.design.modeling.form。
-// 空脚手架（2026-11-05 用户裁定）：本模块零源码，仅备齐依赖面，域代码随 M03 落码直接填入。
+// 表单设计域模块（M03 表单子系统 + M04 表结构治理 + M05 节点表单绑定的落位）：
+// 域内分层 core/domain/infra/web 四层镜像（架构规则 5），双子域包基（R6 切子域优先，包结构规范 §2.2）：
+//   dev.yidafu.kortex.design.modeling.form  —— 表单子域（随 P2/A2 落码）
+//   dev.yidafu.kortex.design.modeling.table —— 表结构子域（2026-11-12 P6.2 全栈提前批落码，表单域 §4.10/§4.10.4）
+//   + 顶级子域 dict / wotype（§5，随元数据批次落码）
+import kotlinx.kover.gradle.plugin.dsl.AggregationType
+import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.spring)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kover)
 }
 
 dependencies {
@@ -13,6 +19,8 @@ dependencies {
     // 契约统一在 kortex-api：本域控制器实现生成接口（架构规则 1）
     implementation(project(":kortex-api"))
     implementation(project(":kortex-common"))
+    // 表达式单栈（D2）：发布校验 #9 三键编译 + 零值试算消费 kortex-script 求值底座（A3 批接线）
+    implementation(project(":kortex-script"))
     // D21：Exposed 仅运行时映射/查询 DSL（禁运行期 SchemaUtils）；starter 桥接 Spring @Transactional
     implementation(libs.exposed.spring.boot4.starter)
     implementation(libs.exposed.json)
@@ -22,7 +30,105 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
 
+    testImplementation("org.springframework.boot:spring-boot-starter-test") {
+        exclude(group = "com.fasterxml.jackson")
+        exclude(group = "tools.jackson")
+    }
+    // IT：Testcontainers 真 PG（podman 口径见 AGENTS.md 环境坑；建表走 Table 对象同源 SchemaUtils，
+    // 生产通道 = kortex-app MigrationRunner 应用迁移 SQL——两路同源于 Table 对象权威，非双源）
+    testImplementation("org.springframework.boot:spring-boot-testcontainers")
+    // IT 走与生产同构的 ExposedAutoConfiguration 桥接（DataSource/TransactionTemplate 自动配置）
+    testImplementation("org.springframework.boot:spring-boot-starter-jdbc") { exclude(group = "com.fasterxml.jackson") }
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.postgresql:postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+// 单测覆盖硬门禁（承 kortex-flow 2026-11-10 口径）：INSTRUCTION/BRANCH 双 100%（useJacoco 同度量基线）。
+// 排除口径（比 flow 先例收窄——本域含持久化与协议层）：
+// 1. domain 包：Exposed Table/Row/Repository 数据层——由本模块 Testcontainers IT 实证（同 Table 对象
+//    权威源），百分比门禁不统计（IT 亦计入 Kover，但门禁口径以单测可控行为面为准）；
+// 2. web 包：控制器 = 生成接口薄协议适配（委托 core + mapper 映射），由 app 侧 IT/冒烟端到端实证；
+// 3. 编译器合成物（$WhenMappings/$$serializer/$DefaultImpls/copy$default）——零手写行为。
+// core/infra（diff 引擎/白名单/状态机/DDL 渲染/相容矩阵/seed）= 手写行为代码零豁免。
+kover {
+    useJacoco()
+
+    reports {
+        filters {
+            excludes {
+                packages(
+                    "dev.yidafu.kortex.design.modeling.table.domain",
+                    "dev.yidafu.kortex.design.modeling.form.domain",
+                    "dev.yidafu.kortex.design.modeling.table.web",
+                    "dev.yidafu.kortex.design.modeling.form.web",
+                    "dev.yidafu.kortex.design.wotype.domain",
+                )
+                // 纯常量声明（零手写逻辑）与数据载体类（合成物密集：copy$default/equals——flow 先例同口径；
+                // 行为面 = 服务/diff/渲染/校验/读回已全测）
+                classes(
+                    "dev.yidafu.kortex.design.modeling.table.core.TableErrorCodes",
+                    "dev.yidafu.kortex.design.modeling.table.core.LiveColumn",
+                    "dev.yidafu.kortex.design.modeling.table.core.LiveIndex",
+                    "dev.yidafu.kortex.design.modeling.table.core.LiveStructure",
+                    "dev.yidafu.kortex.design.modeling.table.core.SchemaPlanService\$PlanDetail",
+                    "dev.yidafu.kortex.design.modeling.table.core.TableModelService\$*",
+                    // CurrentSchemaReader：JDBC 资源管理 use-lambda 的 JaCoCo 仪器分支为结构噪音
+                    // （close/finally 半分支不可造）；行为面 = 全链 IT 真库读回实证 + parseType 全枚举单测
+                    "dev.yidafu.kortex.design.modeling.table.infra.introspect.CurrentSchemaReader",
+                    // A2 批同口径：form 子域纯常量与 @Serializable 载体（SnapshotField/FormSnapshot/
+                    // SnapshotPayload/BindingEntry/FieldSaveCmd/FieldFingerprint/BuiltinWidgetSeed）
+                    // + 值对象嵌套类（CreateCmd/MetaUpdateCmd/VersionSummary/事件载荷——合成
+                    // getter/copy$default 密集，行为面 = 服务/装配/词表已全测）
+                    "dev.yidafu.kortex.design.modeling.form.core.FormErrorCodes",
+                    "dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField",
+                    "dev.yidafu.kortex.design.modeling.form.core.snapshot.FormSnapshot",
+                    "dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotPayload",
+                    "dev.yidafu.kortex.design.modeling.form.core.snapshot.BindingEntry",
+                    "dev.yidafu.kortex.design.modeling.form.core.snapshot.BindingEntry\$*",
+                    "dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotPayload\$*",
+                    "dev.yidafu.kortex.design.modeling.form.core.spec.FieldSaveCmd",
+                    "dev.yidafu.kortex.design.modeling.form.core.spec.FieldKeySpecs\$FieldFingerprint",
+                    "dev.yidafu.kortex.design.modeling.form.infra.seed.BuiltinWidgetSeed",
+                    "dev.yidafu.kortex.design.modeling.form.core.FormDefService\$*",
+                    "dev.yidafu.kortex.design.modeling.form.core.FormPublishService\$*",
+                    "dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService\$*",
+                    "dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService\$*",
+                    "dev.yidafu.kortex.design.modeling.form.core.event.FormDomainEvent\$*",
+                )
+            }
+        }
+
+        verify {
+            rule {
+                bound {
+                    coverageUnits = CoverageUnit.INSTRUCTION
+                    aggregationForGroup = AggregationType.COVERED_PERCENTAGE
+                    minValue = 100
+                }
+                bound {
+                    coverageUnits = CoverageUnit.BRANCH
+                    aggregationForGroup = AggregationType.COVERED_PERCENTAGE
+                    minValue = 100
+                }
+            }
+        }
+    }
+}
+
+// IT 建表直接执行 kortex-app 迁移 SQL 真身（V1__*.sql 同源引用——零双源；
+// 生产通道 = app MigrationRunner，一致性由 app 侧 IT 同文件建表后全链走查）
+kotlin {
+    sourceSets {
+        getByName("test") {
+            resources.srcDir(rootProject.file("kortex-app/src/main/resources/migrations"))
+        }
+    }
+}
+
+tasks.named("check") {
+    dependsOn(tasks.koverVerify)
 }

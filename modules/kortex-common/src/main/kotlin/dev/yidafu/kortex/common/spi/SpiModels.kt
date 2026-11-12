@@ -57,4 +57,10 @@ object SpiTypeKeys {
 
     /** 表单数据读接管（表单域 §4.3-20 FormDataReadHandler） */
     const val FORM_DATA_READ = "form-data-read"
+
+    /** E17 QuickJS 宿主函数库贡献方（表单域 §4.13.2 R12-b，2026-11-12 A3 批落缝） */
+    const val SCRIPT_FUNCTION_CONTRIBUTOR = "script-function-contributor"
+
+    /** E8 节点视图解析槽位（表单域 §4.13.1 R12-a——P6.3 落码启用，先占词表位） */
+    const val PERMISSION_SET_PROVIDER = "permission-set-provider"
 }

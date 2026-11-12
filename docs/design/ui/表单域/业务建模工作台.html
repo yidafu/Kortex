@@ -563,6 +563,80 @@
           color: var(--bm-amber);
         }
 
+        /* 搭建向导（R14-j：步骤条硬锁序列引导形态 · 聚焦卡复用 bm-block 体系） */
+        #k2-model .bm-step.is-locked {
+          cursor: not-allowed;
+          opacity: 0.6;
+        }
+        #k2-model .bm-step.is-locked:hover {
+          background: transparent;
+        }
+        #k2-model .bm-step.is-locked .bm-step__name,
+        #k2-model .bm-step.is-locked .lucide {
+          color: var(--bm-muted);
+        }
+        #k2-model .bm-step.is-locked:not(:first-child)::before {
+          background: var(--bm-border);
+        }
+        #k2-model .bm-btn[disabled] {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+        #k2-model .bm-btn[disabled]:hover {
+          background: var(--bm-surface);
+        }
+        #k2-model .bm-btn--primary[disabled]:hover {
+          background: var(--bm-primary);
+        }
+        #k2-model .bm-wiz__ck {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 5px 8px;
+          border-radius: 6px;
+          font-size: 12.5px;
+        }
+        #k2-model .bm-wiz__ck .lucide {
+          width: 14px;
+          height: 14px;
+          flex: none;
+        }
+        #k2-model .bm-wiz__ck--ok {
+          color: var(--bm-green);
+        }
+        #k2-model .bm-wiz__ck--ok .lucide {
+          color: var(--bm-green);
+        }
+        #k2-model .bm-wiz__ck--gap {
+          color: var(--bm-red);
+          background: var(--bm-red-soft);
+        }
+        #k2-model .bm-wiz__ck--gap .lucide {
+          color: var(--bm-red);
+        }
+        #k2-model .bm-wiz__ck--wait {
+          color: var(--bm-muted);
+        }
+        #k2-model .bm-wiz__ck--wait .lucide {
+          color: var(--bm-muted);
+        }
+        #k2-model .bm-wiz__bar {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+          margin-top: 10px;
+          padding-top: 10px;
+          border-top: 1px solid var(--bm-border);
+        }
+        #k2-model .bm-wiz__why {
+          font-size: 12px;
+          color: var(--bm-muted);
+        }
+        #k2-model .bm-wiz__sim {
+          margin-left: auto;
+        }
+
         /* 会话三栏（P3 变体：216 / 1fr / 296，原型级例外） */
         #k2-model .bm-shell {
           display: grid;
@@ -842,6 +916,15 @@
         >
           <i data-lucide="minimize-2"></i>降级会话
         </button>
+        <button
+          type="button"
+          class="bm-viewtab"
+          data-role="wizard"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="list-ordered"></i>搭建向导
+        </button>
       </nav>
 
       <main class="bm-page">
@@ -1024,6 +1107,15 @@
                 </div>
                 <button type="button" class="bm-btn bm-btn--primary">
                   <i data-lucide="arrow-right"></i>打开发布序列（页签 ③）
+                </button>
+              </div>
+              <div class="bm-block">
+                <h3><i data-lucide="list-ordered"></i>搭建向导（R14-j）</h3>
+                <div class="bm-block__sub">
+                  空会话自动进入；改版 / 补漏可随时重进（硬锁仅约束向导内）
+                </div>
+                <button type="button" class="bm-btn bm-btn--primary" id="bm-wizentry">
+                  <i data-lucide="arrow-right"></i>进入搭建向导（页签 ⑥）
                 </button>
               </div>
             </aside>
@@ -1395,6 +1487,344 @@
             </div>
           </div>
         </div>
+
+        <!-- ⑥ 搭建向导（R14-j：步骤条硬锁序列引导形态 · 2026-11-12） -->
+        <div
+          class="bm-panel"
+          data-panel="wizard"
+          data-crumb="设计 / <b>业务建模 · 80100 搭建向导</b>"
+          data-proto="P2 详情 · L1 单列堆叠"
+          hidden
+        >
+          <div class="bm-stack">
+            <div class="bm-block">
+              <h3><i data-lucide="list-ordered"></i>向导模式（进入 / 退出 / 硬锁边界）</h3>
+              <div class="bm-block__sub">
+                把「配置一个工单业务」串成从零到发布的单线引导——表单与流程经第④步绑定衔接，
+                不再依赖配置员自悉五页资产
+              </div>
+              <div class="bm-frow">
+                <label>自动进入</label
+                ><span class="bm-chip bm-chip--blue"
+                  >空会话（无表单版本且无流程版本）首次进入工作台</span
+                ><span class="bm-chip">新建类型落库后深链直达</span>
+              </div>
+              <div class="bm-frow">
+                <label>显式入口</label
+                ><span class="bm-chip">会话总览「搭建向导」按钮（改版 / 补漏可随时重进）</span>
+              </div>
+              <div class="bm-frow">
+                <label>自动退出</label
+                ><span class="bm-chip bm-chip--green"
+                  >⑤ 发布就绪走完 → 自动落回自由模式（会话总览）</span
+                >
+              </div>
+              <div class="bm-frow">
+                <label>硬锁边界</label
+                ><span class="bm-chip bm-chip--amber">仅约束向导内：当前步达标才解锁下一步</span
+                ><span class="bm-chip">自由模式步骤条点跳不变（并行推进走会话总览）</span>
+              </div>
+              <div class="bm-note">
+                向导 = 步骤条序列引导运行形态（R14-j）：同一路由 / 同一组件 /
+                同一解析链推导——零新资产 · 零新版本轴 · 零持久化会话（R14-a 三零保持）；向导定位规则
+                = 第一个未达标步
+              </div>
+            </div>
+
+            <div
+              class="bm-steps"
+              id="bm-wizsteps"
+              role="list"
+              aria-label="搭建向导步骤条（硬锁 · 五步 · 80100 含审批）"
+            >
+              <button type="button" class="bm-step is-done" data-w="1">
+                <i data-lucide="check"></i><span class="bm-step__name">① 类型配置</span>
+                <span class="bm-step__meta">010204 · YD01</span>
+              </button>
+              <button type="button" class="bm-step is-done" data-w="2">
+                <i data-lucide="check"></i><span class="bm-step__name">② 表结构建模</span>
+                <span class="bm-step__meta">表组 v5 过审</span>
+              </button>
+              <button type="button" class="bm-step is-cur" data-w="3">
+                <span class="bm-step__dot"></span><span class="bm-step__name">③ 表单设计</span>
+                <span class="bm-step__meta">校验 11/12</span>
+              </button>
+              <button type="button" class="bm-step is-locked" data-w="4" disabled>
+                <i data-lucide="lock"></i><span class="bm-step__name">④ 流程与绑定</span>
+                <span class="bm-step__meta">待 ③ 达标解锁</span>
+              </button>
+              <button type="button" class="bm-step is-locked" data-w="5" disabled>
+                <i data-lucide="lock"></i><span class="bm-step__name">⑤ 发布就绪</span>
+                <span class="bm-step__meta">待 ④ 达标解锁</span>
+              </button>
+            </div>
+
+            <div class="bm-block" data-wpanel="1" hidden>
+              <h3>
+                <i data-lucide="check"></i>第①步 · 类型配置
+                <span class="bm-chip bm-chip--green">已达标 ✓</span>
+              </h3>
+              <div class="bm-block__sub">
+                本步做什么：树位 / 业务号前缀 / 责任部门 / 类型启用（可发起四条件的前置面）
+              </div>
+              <div class="bm-frow">
+                <label>落点</label
+                ><span class="bm-chip bm-chip--blue"
+                  >类型卡摘要（工作台内联）+ 管理面深链（字典与工单类型管理页）</span
+                >
+              </div>
+              <div class="bm-wiz__bar">
+                <span class="bm-wiz__why"
+                  >已达标步可回看重编辑；变更后下游步骤态随解析链推导自动刷新</span
+                >
+                <span class="bm-wiz__sim"
+                  ><button type="button" class="bm-btn">
+                    <i data-lucide="id-card"></i>重看类型卡
+                  </button></span
+                >
+              </div>
+            </div>
+
+            <div class="bm-block" data-wpanel="2" hidden>
+              <h3>
+                <i data-lucide="check"></i>第②步 · 表结构建模
+                <span class="bm-chip bm-chip--green">已达标 ✓</span>
+              </h3>
+              <div class="bm-block__sub">
+                本步做什么：表组建模 + DDL 审核通道（R6 表结构先行——列类型 PG 直选 /
+                只增不删白名单）
+              </div>
+              <div class="bm-frow">
+                <label>达标</label
+                ><span class="bm-chip bm-chip--green"
+                  >wo_device_change 表组 v5 过审 ✓（v6 增列在审不阻塞）</span
+                >
+              </div>
+              <div class="bm-wiz__bar">
+                <button type="button" class="bm-btn"><i data-lucide="arrow-left"></i>上一步</button>
+                <button type="button" class="bm-btn bm-btn--primary">
+                  <i data-lucide="table-2"></i>进入数据表建模器（独立稿 · 深链 ?from=modeling）
+                </button>
+              </div>
+            </div>
+
+            <div class="bm-block" data-wpanel="3">
+              <h3>
+                <span class="bm-step__dot"></span>第③步 · 表单设计
+                <span class="bm-chip bm-chip--blue">进行中 ●（向导定位步）</span>
+              </h3>
+              <div class="bm-block__sub">
+                本步做什么：把工单数据面搭出来——画布块化（R13）+ 字段↔列全绑定（R6）+ 12
+                规则发布校验
+              </div>
+              <div class="bm-wiz__ck bm-wiz__ck--ok">
+                <i data-lucide="check-circle-2"></i>表单版本存在：device-change-apply v3 草稿
+              </div>
+              <div class="bm-wiz__ck bm-wiz__ck--ok">
+                <i data-lucide="check-circle-2"></i>块目录完整：5 块（R13 单粒度）
+              </div>
+              <div class="bm-wiz__ck bm-wiz__ck--gap">
+                <i data-lucide="circle-x"></i>发布校验 12/12：#12 字段↔列全绑定拦截——site-photos
+                未绑列（11/12）
+              </div>
+              <div class="bm-wiz__bar">
+                <button type="button" class="bm-btn"><i data-lucide="arrow-left"></i>上一步</button>
+                <button type="button" class="bm-btn bm-btn--primary" id="bm-wizform">
+                  <i data-lucide="layout-template"></i>进入表单画布（form-designer mount）
+                </button>
+                <button
+                  type="button"
+                  class="bm-btn"
+                  id="bm-wiznext3"
+                  disabled
+                  title="#12 未清——当前步未达标"
+                >
+                  下一步 <i data-lucide="lock"></i>
+                </button>
+                <span class="bm-wiz__sim"
+                  ><button type="button" class="bm-btn" id="bm-wizsim3">
+                    <i data-lucide="wand-2"></i>演示：补绑过审 → 解锁 ④
+                  </button></span
+                >
+              </div>
+            </div>
+
+            <div class="bm-block" data-wpanel="4" hidden>
+              <h3>
+                <i data-lucide="lock"></i>第④步 · 流程与绑定
+                <span class="bm-chip" id="bm-wiz4chip">未解锁（待 ③ 达标）</span>
+              </h3>
+              <div class="bm-block__sub">
+                本步做什么：把表单与流程串起来——流程画布建模（BPMN）+ 节点 formBinding 块绑定（R13
+                单粒度）；绑定编辑落点 = 流程画布 formBinding 卡聚焦页（流程表单设计稿 · R14-d
+                深链）
+              </div>
+              <div data-wlocked4>
+                <div class="bm-wiz__ck bm-wiz__ck--wait">
+                  <i data-lucide="circle-dashed"></i>流程版本存在且已发布（V1–V6 校验过）
+                </div>
+                <div class="bm-wiz__ck bm-wiz__ck--wait">
+                  <i data-lucide="circle-dashed"></i>每个用户任务节点 formBinding ≥ 1 块
+                </div>
+                <div class="bm-note">
+                  达标条件预览可见、操作锁定——硬锁语义：完成第③步达标后本步解锁（本会话流程 v2
+                  已发布属改版态，向导仍按序定位 ③）
+                </div>
+              </div>
+              <div data-wopen4 hidden>
+                <div class="bm-wiz__ck bm-wiz__ck--ok">
+                  <i data-lucide="check-circle-2"></i>流程版本：device-change-approval v3 演进就绪
+                </div>
+                <div class="bm-wiz__ck bm-wiz__ck--ok">
+                  <i data-lucide="check-circle-2"></i>节点绑定：start_apply / task_leader /
+                  task_joint_sign 全绑块
+                </div>
+                <div class="bm-wiz__bar">
+                  <button type="button" class="bm-btn">
+                    <i data-lucide="arrow-left"></i>上一步
+                  </button>
+                  <button type="button" class="bm-btn bm-btn--primary">
+                    <i data-lucide="git-fork"></i>进入流程画布（packages/bpmn mount）
+                  </button>
+                  <button type="button" class="bm-btn">
+                    <i data-lucide="table-2"></i>节点绑定聚焦页（第 14 稿）
+                  </button>
+                  <button
+                    type="button"
+                    class="bm-btn"
+                    id="bm-wiznext4"
+                    disabled
+                    title="流程发布未过"
+                  >
+                    下一步 <i data-lucide="lock"></i>
+                  </button>
+                  <span class="bm-wiz__sim"
+                    ><button type="button" class="bm-btn" id="bm-wizsim4">
+                      <i data-lucide="wand-2"></i>演示：流程发布 → 解锁 ⑤
+                    </button></span
+                  >
+                </div>
+              </div>
+            </div>
+
+            <div class="bm-block" data-wpanel="5" hidden>
+              <h3>
+                <i data-lucide="lock"></i>第⑤步 · 发布就绪
+                <span class="bm-chip" id="bm-wiz5chip">未解锁（待 ④ 达标）</span>
+              </h3>
+              <div class="bm-block__sub">
+                向导终点：锁快照三元（表结构段过审 + 表单发布 + 流程发布，依赖序 = 发布序列 R14-f）
+              </div>
+              <div data-wlocked5>
+                <div class="bm-wiz__ck bm-wiz__ck--wait">
+                  <i data-lucide="circle-dashed"></i>表结构审核段过审（wo_device_change v6 在审）
+                </div>
+                <div class="bm-wiz__ck bm-wiz__ck--wait">
+                  <i data-lucide="circle-dashed"></i>表单发布（v3 待 #12 清障后走 12 规则管线）
+                </div>
+                <div class="bm-wiz__ck bm-wiz__ck--wait">
+                  <i data-lucide="circle-dashed"></i>流程发布（锁三元 · V1–V6）
+                </div>
+                <div class="bm-note">引导 ≠ 门禁：跳段发布仍由各域发布校验拦截（R14-f 同口径）</div>
+              </div>
+              <div data-wopen5 hidden>
+                <div class="bm-wiz__ck bm-wiz__ck--ok">
+                  <i data-lucide="check-circle-2"></i>三段序列引导就绪（页签 ③）
+                </div>
+                <div class="bm-wiz__bar">
+                  <button type="button" class="bm-btn">
+                    <i data-lucide="arrow-left"></i>上一步
+                  </button>
+                  <button type="button" class="bm-btn bm-btn--primary" id="bm-wizrel">
+                    <i data-lucide="rocket"></i>打开发布序列（页签 ③）
+                  </button>
+                </div>
+                <div class="bm-note">
+                  走完发布序列 → 向导自动退出落回自由模式（会话总览）；此后改版走自由模式 +
+                  就绪检查，无需重进向导
+                </div>
+              </div>
+            </div>
+
+            <div class="bm-duo">
+              <div class="bm-block">
+                <h3><i data-lucide="git-compare"></i>原仓五步向导 → K2 换轨映射</h3>
+                <div class="bm-block__sub">
+                  取材 = 原仓 apps/web design/wizard（29,776 行 / 207 文件五步同目录耦合，FD6
+                  不复刻）
+                </div>
+                <table class="bm-cols">
+                  <thead>
+                    <tr>
+                      <th>原仓向导</th>
+                      <th>K2 落点</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>step1 数据建模（表结构 + 表单同页）</td>
+                      <td>
+                        ② 表结构建模 + ③ 表单设计（R6
+                        表结构先行，一步拆两步——建表独立成步后表单引用绑定）
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>step2 流程设计（BPMN）</td>
+                      <td>④ 流程与绑定（流程画布 mount · R14-i 内嵌形态）</td>
+                    </tr>
+                    <tr>
+                      <td>step3 节点绑定（chip bar + WYSIWYG）</td>
+                      <td>④ 内节点绑定聚焦页（流程表单设计稿 · R14-d 深链）</td>
+                    </tr>
+                    <tr>
+                      <td>step4 节点分派</td>
+                      <td class="bm-cell--ro">
+                        不入向导——FD7 裁撤归分派域独立资产（向导留深链出口，绑定矩阵不含分派列）
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>step5 发布</td>
+                      <td>⑤ 发布就绪（衔接发布序列页签 · R14-f 序列引导）</td>
+                    </tr>
+                    <tr>
+                      <td>WizardRail（左轨 + 就绪徽标）</td>
+                      <td class="bm-cell--ed">stepbar 硬锁模式（同组件双形态 · R14-j）</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="bm-block">
+                <h3><i data-lucide="gavel"></i>裁定注记（R14-j · 2026-11-12）</h3>
+                <div class="bm-frow">
+                  <label>载体</label
+                  ><span class="bm-chip bm-chip--blue"
+                    >工作台页签（同路由 /design/modeling/$typeCode · 同步骤条组件）</span
+                  >
+                </div>
+                <div class="bm-frow">
+                  <label>序列</label
+                  ><span class="bm-chip bm-chip--amber">硬锁：当前步达标才解锁下一步</span
+                  ><span class="bm-chip">已达标步可回看重编辑</span>
+                </div>
+                <div class="bm-frow">
+                  <label>进度</label
+                  ><span class="bm-chip">解析链推导（同就绪检查驱动源）· 不持久化</span>
+                </div>
+                <div class="bm-frow">
+                  <label>分期</label
+                  ><span class="bm-chip">一期随 C6 最小壳（硬锁 = 纯前端推导 · 零新端点）</span>
+                </div>
+                <div class="bm-frow">
+                  <label>降级</label
+                  ><span class="bm-chip">四步形态（FR7 · 无审批业务同步裁 ④）</span>
+                </div>
+                <div class="bm-note">
+                  权威 = 表单设计器核心设计 §2-11 R14-j；流程域核心设计 §2.14 互指
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </main>
 
       <footer class="bm-status">
@@ -1405,6 +1835,7 @@
         <span>wo_type 单值绑定 R10</span>
         <span>快照三元 FL1</span>
         <span>块绑定单粒度 R13</span>
+        <span>搭建向导硬锁 R14-j（2026-11-12）</span>
         <span>一期最小壳随切片 C6</span>
         <span>稿 = 第 13 份（P3 变体 · stepbar 首个新组件）</span>
       </footer>
@@ -1458,6 +1889,143 @@
           document.addEventListener("click", function () {
             drop.hidden = true;
           });
+          /* 搭建向导（R14-j 硬锁演示：步切换 + 模拟达标推进——真实实现为解析链推导，此处仅稿面演示） */
+          var wizSteps = Array.prototype.slice.call(root.querySelectorAll("#bm-wizsteps .bm-step"));
+          var wizPanels = Array.prototype.slice.call(root.querySelectorAll("[data-wpanel]"));
+          var wizNames = {
+            1: "① 类型配置",
+            2: "② 表结构建模",
+            3: "③ 表单设计",
+            4: "④ 流程与绑定",
+            5: "⑤ 发布就绪",
+          };
+          var wizMetaOpen = {
+            1: "010204 · YD01",
+            2: "表组 v5 过审",
+            3: "校验 11/12",
+            4: "流程 v3 演进中",
+            5: "序列引导就绪",
+          };
+          var wizSim = { 3: false, 4: false };
+          var wizView = 3;
+          function wizCur() {
+            return wizSim[3] ? (wizSim[4] ? 5 : 4) : 3;
+          }
+          function wizRender() {
+            var cur = wizCur();
+            wizSteps.forEach(function (s) {
+              var n = +s.getAttribute("data-w");
+              var icon;
+              var meta = wizMetaOpen[n];
+              s.classList.remove("is-done", "is-cur", "is-locked");
+              s.disabled = false;
+              if (n < cur) {
+                s.classList.add("is-done");
+                icon = '<i data-lucide="check"></i>';
+              } else if (n === cur) {
+                s.classList.add("is-cur");
+                icon = '<span class="bm-step__dot"></span>';
+              } else {
+                s.classList.add("is-locked");
+                s.disabled = true;
+                icon = '<i data-lucide="lock"></i>';
+                meta = "待 " + (n - 1) + " 达标解锁";
+              }
+              s.innerHTML =
+                icon +
+                '<span class="bm-step__name">' +
+                wizNames[n] +
+                "</span>" +
+                '<span class="bm-step__meta">' +
+                meta +
+                "</span>";
+            });
+            wizPanels.forEach(function (p) {
+              p.hidden = +p.getAttribute("data-wpanel") !== wizView;
+            });
+            var lk4 = root.querySelector("[data-wlocked4]");
+            var op4 = root.querySelector("[data-wopen4]");
+            var lk5 = root.querySelector("[data-wlocked5]");
+            var op5 = root.querySelector("[data-wopen5]");
+            if (lk4) lk4.hidden = wizSim[3];
+            if (op4) op4.hidden = !wizSim[3];
+            if (lk5) lk5.hidden = wizSim[4];
+            if (op5) op5.hidden = !wizSim[4];
+            var c4 = document.getElementById("bm-wiz4chip");
+            var c5 = document.getElementById("bm-wiz5chip");
+            if (c4) c4.textContent = wizSim[3] ? "进行中 ●（已解锁）" : "未解锁（待 ③ 达标）";
+            if (c5) c5.textContent = wizSim[4] ? "进行中 ●（已解锁）" : "未解锁（待 ④ 达标）";
+            var n3 = document.getElementById("bm-wiznext3");
+            var n4 = document.getElementById("bm-wiznext4");
+            if (n3) n3.disabled = !wizSim[3];
+            if (n4) n4.disabled = !wizSim[4];
+            var b3 = document.getElementById("bm-wizsim3");
+            var b4 = document.getElementById("bm-wizsim4");
+            if (b3)
+              b3.innerHTML = wizSim[3]
+                ? '<i data-lucide="undo-2"></i>还原：撤回 ③ 达标'
+                : '<i data-lucide="wand-2"></i>演示：补绑过审 → 解锁 ④';
+            if (b4)
+              b4.innerHTML = wizSim[4]
+                ? '<i data-lucide="undo-2"></i>还原：撤回 ④ 达标'
+                : '<i data-lucide="wand-2"></i>演示：流程发布 → 解锁 ⑤';
+            if (window.lucide) {
+              lucide.createIcons();
+            }
+          }
+          wizSteps.forEach(function (s) {
+            s.addEventListener("click", function () {
+              var n = +s.getAttribute("data-w");
+              if (n <= wizCur()) {
+                wizView = n;
+                wizRender();
+              }
+            });
+          });
+          var wizSim3Btn = document.getElementById("bm-wizsim3");
+          if (wizSim3Btn)
+            wizSim3Btn.addEventListener("click", function () {
+              wizSim[3] = !wizSim[3];
+              if (!wizSim[3]) wizSim[4] = false;
+              wizView = wizCur();
+              wizRender();
+            });
+          var wizSim4Btn = document.getElementById("bm-wizsim4");
+          if (wizSim4Btn)
+            wizSim4Btn.addEventListener("click", function () {
+              wizSim[4] = !wizSim[4];
+              wizView = wizCur();
+              wizRender();
+            });
+          var wizNext3 = document.getElementById("bm-wiznext3");
+          if (wizNext3)
+            wizNext3.addEventListener("click", function () {
+              if (wizSim[3]) {
+                wizView = 4;
+                wizRender();
+              }
+            });
+          var wizNext4 = document.getElementById("bm-wiznext4");
+          if (wizNext4)
+            wizNext4.addEventListener("click", function () {
+              if (wizSim[4]) {
+                wizView = 5;
+                wizRender();
+              }
+            });
+          var wizRel = document.getElementById("bm-wizrel");
+          if (wizRel)
+            wizRel.addEventListener("click", function () {
+              var t = root.querySelector('.bm-viewtab[data-role="release"]');
+              if (t) t.click();
+            });
+          var wizEntry = document.getElementById("bm-wizentry");
+          if (wizEntry)
+            wizEntry.addEventListener("click", function () {
+              var t = root.querySelector('.bm-viewtab[data-role="wizard"]');
+              if (t) t.click();
+            });
+          wizRender();
           /* 主题切换（html[data-theme] 覆写 color-scheme，§2 预留位同机制） */
           var themeBtn = document.getElementById("bm-theme");
           var themeLabel = document.getElementById("bm-themelabel");

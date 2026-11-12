@@ -50,6 +50,9 @@ importers:
       '@stylexjs/stylex':
         specifier: ^0.19.1
         version: 0.19.1
+      '@tanstack/react-form':
+        specifier: ^1.23.0
+        version: 1.33.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-query':
         specifier: ^5.104.0
         version: 5.106.1(@types/react@19.3.0)(react@19.3.1)

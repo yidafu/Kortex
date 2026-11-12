@@ -1,0 +1,898 @@
+package dev.yidafu.kortex.design.modeling.form
+
+import dev.yidafu.kortex.common.actor.ActorContext
+import dev.yidafu.kortex.common.actor.ActorSnapshot
+import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.common.api.audit.AuditRecorder
+import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
+import dev.yidafu.kortex.common.outbox.KEvent
+import dev.yidafu.kortex.common.outbox.OutboxPublisher
+import dev.yidafu.kortex.design.api.model.PgColumnType
+import dev.yidafu.kortex.design.api.model.TableRole
+import dev.yidafu.kortex.design.modeling.form.core.FormDefService
+import dev.yidafu.kortex.design.modeling.form.core.FormFieldService
+import dev.yidafu.kortex.design.modeling.form.core.FormLayoutService
+import dev.yidafu.kortex.design.modeling.form.core.FormPublishService
+import dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService
+import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
+import dev.yidafu.kortex.design.modeling.form.core.port.TableRegistryReadAdapter
+import dev.yidafu.kortex.design.modeling.form.core.port.WoTypeQueryAdapter
+import dev.yidafu.kortex.design.modeling.form.core.spec.FieldSaveCmd
+import dev.yidafu.kortex.design.modeling.form.core.widget.WidgetRegistryService
+import dev.yidafu.kortex.design.modeling.form.domain.repository.FieldBindingRepository
+import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
+import dev.yidafu.kortex.design.modeling.form.domain.repository.FormFieldRepository
+import dev.yidafu.kortex.design.modeling.form.domain.repository.FormLayoutRepository
+import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepository
+import dev.yidafu.kortex.design.modeling.form.domain.repository.FormWidgetRepository
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefTable
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormWidgetTable
+import dev.yidafu.kortex.design.modeling.form.domain.table.WidgetSource
+import dev.yidafu.kortex.design.modeling.form.domain.table.WidgetStatus
+import dev.yidafu.kortex.design.modeling.form.infra.seed.DesignWidgetSeeder
+import dev.yidafu.kortex.design.modeling.table.core.SchemaExecutionService
+import dev.yidafu.kortex.design.modeling.table.core.SchemaPlanService
+import dev.yidafu.kortex.design.modeling.table.core.SchemaReviewService
+import dev.yidafu.kortex.design.modeling.table.core.TableModelService
+import dev.yidafu.kortex.design.modeling.table.core.TableRegistryService
+import dev.yidafu.kortex.design.modeling.table.domain.repository.DdlChangeLogRepository
+import dev.yidafu.kortex.design.modeling.table.domain.repository.SchemaChangeRepository
+import dev.yidafu.kortex.design.modeling.table.domain.repository.SchemaPlanRepository
+import dev.yidafu.kortex.design.modeling.table.domain.repository.SchemaVersionRepository
+import dev.yidafu.kortex.design.modeling.table.domain.repository.TableRegistryRepository
+import dev.yidafu.kortex.design.modeling.table.domain.table.ColumnDef
+import dev.yidafu.kortex.design.modeling.table.domain.table.TableStructure
+import dev.yidafu.kortex.design.modeling.table.infra.ddl.DdlExecutor
+import dev.yidafu.kortex.design.modeling.table.infra.ddl.DdlRenderer
+import dev.yidafu.kortex.design.modeling.table.infra.introspect.CurrentSchemaReader
+import dev.yidafu.kortex.design.wotype.core.WoTypeQueryService
+import dev.yidafu.kortex.design.wotype.domain.repository.WoTypeRepository
+import dev.yidafu.kortex.design.wotype.domain.table.WoTypeStatus
+import dev.yidafu.kortex.design.wotype.domain.table.WoTypeTable
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import javax.sql.DataSource
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.update
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.postgresql.ds.PGSimpleDataSource
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.SpringBootConfiguration
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
+import org.springframework.transaction.annotation.EnableTransactionManagement
+import org.springframework.transaction.support.TransactionTemplate
+import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.utility.DockerImageName
+
+/*
+ * 表单子域全链 IT（Testcontainers 真 PG；A2 验证面）：
+ * 种子（24 BUILTIN + 幂等三态）→ 建单（键校验/绑定四守卫）→ 字段（谓词族/废弃/不可变/定稿）
+ * → 布局 → 绑定（全量替换/owner 锁）→ 发布（校验链/快照/事件/幂等防呆）→ 版本读面。
+ * 建表 = 执行 V1+V2 迁移 SQL 真身（test resources 挂 app migrations 目录，与生产 MigrationRunner 同文件）。
+ */
+
+@SpringBootTest(classes = [FormModelingIT.Cfg::class])
+class FormModelingIT {
+    companion object {
+        private val pg = PostgreSQLContainer(DockerImageName.parse("postgres:19-alpine"))
+
+        @JvmStatic
+        @BeforeAll
+        fun startContainer() {
+            pg.start()
+        }
+    }
+
+    class RecordingOutbox : OutboxPublisher {
+        val events = mutableListOf<KEvent>()
+
+        override fun publish(event: KEvent) {
+            events += event
+        }
+    }
+
+    @SpringBootConfiguration(proxyBeanMethods = false)
+    @EnableAutoConfiguration
+    @EnableTransactionManagement
+    @Import(
+        FormDefService::class,
+        FormFieldService::class,
+        FormLayoutService::class,
+        FormPublishService::class,
+        FormVersionQueryService::class,
+        WidgetRegistryService::class,
+        FieldBindingService::class,
+        TableRegistryReadAdapter::class,
+        WoTypeQueryAdapter::class,
+        WoTypeQueryService::class,
+        FormDefRepository::class,
+        FormFieldRepository::class,
+        FormLayoutRepository::class,
+        FormVersionRepository::class,
+        FormWidgetRepository::class,
+        FieldBindingRepository::class,
+        WoTypeRepository::class,
+        TableModelService::class,
+        SchemaPlanService::class,
+        SchemaReviewService::class,
+        SchemaExecutionService::class,
+        TableRegistryService::class,
+        TableRegistryRepository::class,
+        SchemaPlanRepository::class,
+        SchemaChangeRepository::class,
+        SchemaVersionRepository::class,
+        DdlChangeLogRepository::class,
+        CurrentSchemaReader::class,
+        DdlExecutor::class,
+        Check01KeysBean::class,
+        Check02Bean::class,
+        Check03Bean::class,
+        Check05Bean::class,
+        Check07Bean::class,
+        Check08Bean::class,
+        Check10Bean::class,
+        Check11Bean::class,
+        Check12Bean::class,
+        Check09Bean::class,
+        DesignWidgetSeeder::class,
+    )
+    class Cfg {
+        @Bean
+        fun dataSource(): DataSource =
+            PGSimpleDataSource().apply {
+                setURL(pg.jdbcUrl)
+                user = pg.username
+                password = pg.password
+            }
+
+        @Bean
+        fun ddlRenderer(): DdlRenderer = DdlRenderer
+
+        @Bean
+        fun outbox(): RecordingOutbox = RecordingOutbox()
+
+        @Bean
+        fun auditRecorder(): AuditRecorder = NoOpAuditRecorder
+
+        @Bean
+        fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
+    }
+
+    /** 建表 = 执行 V1+V2 迁移 SQL 真身 */
+    class SchemaBoot(
+        private val ds: DataSource,
+    ) {
+        fun createAll() {
+            val sql =
+                listOf("V1__design_modeling_table.sql", "V2__design_modeling_form.sql")
+                    .joinToString("\n") {
+                        SchemaBoot::class.java.classLoader
+                            .getResource(it)!!
+                            .readText()
+                    }
+            val statements =
+                sql
+                    .lineSequence()
+                    .filterNot { it.trimStart().startsWith("--") }
+                    .joinToString("\n")
+                    .split(";")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+            ds.connection.use { conn ->
+                conn.autoCommit = true
+                conn.createStatement().use { stmt -> statements.forEach { stmt.execute(it) } }
+            }
+        }
+    }
+
+    // 校验链 bean（@Component 扫描在切片上下文不生效——显式装配九条）
+    class Check01KeysBean : dev.yidafu.kortex.design.modeling.form.core.publish.Check01Keys()
+
+    class Check02Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check02Immutability()
+
+    class Check03Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check03Binding()
+
+    class Check05Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check05WidgetCompat()
+
+    class Check07Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check07Subtable()
+
+    class Check08Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check08Conditions()
+
+    class Check10Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check10Deadline()
+
+    class Check11Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check11SchemaDrift()
+
+    class Check12Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check12Bindings()
+
+    class Check09Bean :
+        dev.yidafu.kortex.design.modeling.form.core.publish.Check09Scripts(
+            dev.yidafu.kortex.design.modeling.form.core.port.QuickJsScriptEvaluatorAdapter(
+                dev.yidafu.kortex.script.BoundScriptEvaluator(
+                    dev.yidafu.kortex.script.ScriptFunctionRegistry(
+                        dev.yidafu.kortex.common.spi
+                            .SpiRegistry(
+                                dev.yidafu.kortex.common.spi
+                                    .PluginStateSource { true },
+                            ),
+                        emptyList(),
+                    ),
+                ),
+            ),
+        )
+
+    @Autowired lateinit var defService: FormDefService
+
+    @Autowired lateinit var fieldService: FormFieldService
+
+    @Autowired lateinit var layoutService: FormLayoutService
+
+    @Autowired lateinit var publishService: FormPublishService
+
+    @Autowired lateinit var versionQueryService: FormVersionQueryService
+
+    @Autowired lateinit var widgetRegistry: WidgetRegistryService
+
+    @Autowired lateinit var bindingService: FieldBindingService
+
+    @Autowired lateinit var woTypeQuery: WoTypeQueryService
+
+    @Autowired lateinit var tableModelService: TableModelService
+
+    @Autowired lateinit var planService: SchemaPlanService
+
+    @Autowired lateinit var reviewService: SchemaReviewService
+
+    @Autowired lateinit var executionService: SchemaExecutionService
+
+    @Autowired lateinit var tableRegistryService: TableRegistryService
+
+    @Autowired lateinit var registryRepo: TableRegistryRepository
+
+    @Autowired lateinit var defRepo: FormDefRepository
+
+    @Autowired lateinit var fieldRepo: FormFieldRepository
+
+    @Autowired lateinit var bindingRepo: FieldBindingRepository
+
+    @Autowired lateinit var formVersionRepo: FormVersionRepository
+
+    @Autowired lateinit var widgetRepo: FormWidgetRepository
+
+    @Autowired lateinit var woTypeRepo: WoTypeRepository
+
+    @Autowired lateinit var outbox: RecordingOutbox
+
+    @Autowired lateinit var seeder: DesignWidgetSeeder
+
+    @Autowired lateinit var woTypePort: dev.yidafu.kortex.design.modeling.form.core.port.WoTypeQueryPort
+
+    @Autowired lateinit var txTemplate: TransactionTemplate
+
+    private fun <T> tx(block: () -> T): T = txTemplate.execute { block() }!!
+
+    @BeforeEach
+    fun actor() {
+        ActorContext.set(ActorSnapshot(username = "it-actor"))
+    }
+
+    @AfterEach
+    fun clearActor() {
+        ActorContext.clear()
+    }
+
+    private fun woType(
+        code: String,
+        name: String,
+        level: Int,
+        parent: String,
+        prefix: String?,
+        status: WoTypeStatus = WoTypeStatus.ENABLED,
+    ) {
+        tx {
+            WoTypeTable.insert {
+                it[typeCode] = code
+                it[WoTypeTable.name] = name
+                it[WoTypeTable.level] = level
+                it[parentCode] = parent
+                it[WoTypeTable.prefix] = prefix
+                it[WoTypeTable.status] = status.name
+                it[createBy] = "it"
+                it[createTime] = OffsetDateTime.now(ZoneOffset.UTC)
+                it[updateBy] = "it"
+                it[updateTime] = OffsetDateTime.now(ZoneOffset.UTC)
+            }
+        }
+    }
+
+    private fun cmd(
+        key: String,
+        dataType: String = "string",
+        widget: String = "input",
+        parent: String? = null,
+        semanticRole: String? = null,
+        label: String = key,
+        extJson: kotlinx.serialization.json.JsonElement? = null,
+    ): FieldSaveCmd =
+        FieldSaveCmd(key, parent, label, dataType, widget, false, false, false, null, true, semanticRole, "NONE", 0, null, extJson)
+
+    private fun activeTable(
+        tableName: String,
+        vararg cols: ColumnDef,
+    ) {
+        tableModelService.createTable(TableModelService.CreateCmd(tableName, "IT 表", TableRole.MAIN, TableStructure(cols.toList())))
+        val plan = planService.generate(tableName)
+        reviewService.approve(plan.id)
+        executionService.execute(plan.id)
+    }
+
+    @Test
+    fun `种子幂等三态与查询门面`() {
+        seeder.ensureSeeded() // 首轮已在 ApplicationReadyEvent 插入；此处显式再走一轮断言幂等
+        assertTrue(widgetRegistry.list(1, 200, null, null, null, null).second >= 24) // 收口轮 CUSTOM 组件可能先行入库
+
+        // CUSTOM 占位行不动 + BUILTIN 行结构刷新（第二轮幂等）
+        tx {
+            FormWidgetTable.update({ FormWidgetTable.widgetKey eq "geolocation" }) { it[assetSource] = WidgetSource.CUSTOM.name }
+        }
+        seeder.ensureSeeded()
+        assertEquals("定位", widgetRegistry.get("geolocation").name)
+
+        // 默认解析：精确作用域优先、NULL 通用兜底（§5.4）
+        assertEquals("input", widgetRegistry.resolveDefault("string", null)?.widgetKey)
+        assertEquals("select", widgetRegistry.resolveDefault("enum", null)?.widgetKey)
+        assertEquals("select", widgetRegistry.resolveDefault("enum", "FLAT")?.widgetKey)
+        assertEquals("tree-select", widgetRegistry.resolveDefault("enum", "TREE")?.widgetKey)
+        assertEquals(null, widgetRegistry.resolveDefault("no_such", null))
+
+        // 过滤面（非法枚举过滤值的 42201 收口在 web 控制器层——kover 排除面，不入 IT）
+        assertEquals(23, widgetRegistry.list(1, 200, WidgetSource.BUILTIN, null, null, null).second) // geolocation 已转 CUSTOM 占位
+        assertContains(widgetRegistry.list(1, 200, null, null, null, "金额").first.map { it.widgetKey }, "amount-input")
+
+        val missing = assertFailsWith<KortexException> { widgetRegistry.get("nope") }
+        assertEquals(40427, missing.errorCode.code)
+        assertEquals(0, widgetRegistry.detail("rich-editor").second.size) // 无人引用的组件（input 已被前序测试字段引用）
+    }
+
+    @Test
+    fun `wotype 查询与 isLaunchable 组合谓词`() {
+        woType("020000", "巡检", 1, "", null)
+        woType("020200", "管网巡检", 2, "020000", "XJ01")
+        woType("020203", "漏损巡检", 3, "020200", "XJ03")
+        woType("020300", "停用类", 2, "020000", "TD01", status = WoTypeStatus.DISABLED)
+        woType("020301", "停用子类", 3, "020300", "TD03")
+        woType("020400", "无前缀类", 2, "020000", null)
+
+        assertTrue(woTypeQuery.isLaunchable("020203"))
+        assertFalse(woTypeQuery.isLaunchable("020000")) // 一级
+        assertFalse(woTypeQuery.isLaunchable("020301")) // 祖先停用
+        assertFalse(woTypeQuery.isLaunchable("020400")) // 无前缀
+        assertFalse(woTypeQuery.isLaunchable("999999")) // 不存在
+        assertEquals(null, woTypeQuery.get("888888"))
+    }
+
+    @Test
+    fun `建单键校验与绑定四守卫`() {
+        woType("030000", "营帐", 1, "", null)
+        woType("030100", "营帐一类", 2, "030000", "YZ01")
+
+        val created =
+            defService.create(FormDefService.CreateCmd("it-form-guard", "表单A", "cat-a", null, "030100"))
+        assertEquals(FormStatus.DRAFT, created.status)
+        assertEquals("YZ01", defService.getDetail("it-form-guard").bizPrefix)
+
+        // 键/名校验
+        assertFormError(42201) { defService.create(FormDefService.CreateCmd("it-form-guard", "重复键", null, null, null)) }
+        assertFormError(42201) { defService.create(FormDefService.CreateCmd("Bad_Key", "非法键", null, null, null)) }
+        assertFormError(42201) { defService.create(FormDefService.CreateCmd("it-form-blank", " ", null, null, null)) }
+        // 绑定候选守卫（40422 族 + 40428）
+        assertFormError(40422) { defService.create(FormDefService.CreateCmd("it-form-l1", "一级绑定", null, null, "030000")) }
+        assertFormError(40428) { defService.create(FormDefService.CreateCmd("it-form-miss", "缺失节点", null, null, "999999")) }
+        assertFormError(40422) { defService.create(FormDefService.CreateCmd("it-form-occ", "占用", null, null, "030100")) }
+
+        // 清单与过滤
+        defService.create(FormDefService.CreateCmd("it-form-b", "表单B", "cat-b", null, null))
+        assertEquals(1, defService.list(1, 20, "cat-a", null).second)
+        assertEquals(1, defService.list(1, 20, "cat-b", null).second)
+        defService.list(1, 20, null, "DRAFT")
+        defService.list(1, 20, null, "PUBLISHED")
+        defService.list(1, 20, null, "DISABLED")
+        assertFormError(42201) { defService.list(1, 20, null, "NOT_A_STATUS") }
+
+        // 元信息更新（CAS + 空名）
+        val updated = defService.updateMeta("it-form-b", FormDefService.MetaUpdateCmd("表单B2", null, null, createdVersion("it-form-b")))
+        assertEquals("表单B2", updated.name)
+        assertFormError(42201) { defService.updateMeta("it-form-b", FormDefService.MetaUpdateCmd(" ", null, null, updated.versionNo)) }
+        assertFormError(40922) { defService.updateMeta("it-form-b", FormDefService.MetaUpdateCmd("陈旧", null, null, 0)) }
+        assertFormError(40425) { defService.updateMeta("missing-form", FormDefService.MetaUpdateCmd("x", null, null, 0)) }
+
+        // 换绑/解绑环：占用拦截 → 解绑（DRAFT）→ 换绑成功 → 目标缺失 40428
+        assertFormError(40422) { defService.changeBinding("it-form-b", "030100") }
+        defService.changeBinding("it-form-guard", null)
+        defService.changeBinding("it-form-b", "030100")
+        assertFormError(40428) { defService.changeBinding("it-form-b", "999999") }
+    }
+
+    @Test
+    fun `字段谓词族废弃与不可变`() {
+        defService.create(FormDefService.CreateCmd("it-fields", "字段面", null, null, null))
+
+        // 键校验 → 42201；截止标记 → 42246
+        assertFormError(42201) { fieldService.saveFields("it-fields", listOf(cmd("Bad"))) }
+        assertFormError(42246) { fieldService.saveFields("it-fields", listOf(cmd("dl", dataType = "string", semanticRole = "deadline"))) }
+        assertFormError(42246) {
+            fieldService.saveFields(
+                "it-fields",
+                listOf(
+                    cmd("dl1", dataType = "datetime", semanticRole = "deadline"),
+                    cmd("dl2", dataType = "datetime", semanticRole = "deadline"),
+                ),
+            )
+        }
+        assertFormError(40425) { fieldService.saveFields("missing", listOf(cmd("a"))) }
+
+        // 正常保存（含子表）+ 定稿
+        fieldService.saveFields(
+            "it-fields",
+            listOf(
+                cmd("title"),
+                cmd("items", dataType = "subtable", widget = "table-editor"),
+                cmd("items.qty", dataType = "decimal", widget = "number-input", parent = "items"),
+            ),
+        )
+        defService.create(FormDefService.CreateCmd("it-empty-fin", "空字段", null, null, null))
+        assertFormError(42201) { fieldService.finalizeFields("it-empty-fin") }
+        fieldService.finalizeFields("it-fields")
+        assertTrue(defService.require("it-fields").fieldsFinalized)
+        assertEquals(1, outbox.events.count { it.eventType == "design.form.field.finalized" })
+
+        // 再保存复位 finalized；缺席行废弃 + 键复用拦截
+        fieldService.saveFields("it-fields", listOf(cmd("title")))
+        assertFalse(defService.require("it-fields").fieldsFinalized)
+        assertEquals(true, fieldService.listFieldRows("it-fields").first { it.fieldKey == "items.qty" }.deprecated)
+        assertFormError(42201) { fieldService.saveFields("it-fields", listOf(cmd("items.qty", dataType = "decimal", parent = "items"))) }
+    }
+
+    @Test
+    fun `布局读写与上限`() {
+        defService.create(FormDefService.CreateCmd("it-layout", "布局面", null, null, null))
+        assertEquals(0, (layoutService.getLayout("it-layout") as JsonObject).size)
+        assertFormError(40425) { layoutService.getLayout("missing") }
+
+        val tree = buildJsonObject { put("type", "container") }
+        layoutService.saveLayout("it-layout", tree)
+        val savedLayout = layoutService.getLayout("it-layout") as JsonObject
+        assertEquals("container", (savedLayout["type"] as JsonPrimitive).content)
+
+        // 上限（> 2000 节点：2001 键扁平对象）
+        val huge = JsonObject((1..2001).associateBy({ "k$it" }, { JsonPrimitive(it) }))
+        assertFormError(42201) { layoutService.saveLayout("it-layout", huge) }
+    }
+
+    @Test
+    fun `绑定写面全量替换与 owner 锁`() {
+        tableRegistryService.ensureSeeded() // 平台表 kx_work_order / 示例 wo_alarm_record
+        activeTable(
+            "wo_it_bind",
+            ColumnDef("col_str", PgColumnType.VARCHAR, length = 64),
+            ColumnDef("col_dt", PgColumnType.TIMESTAMPTZ),
+        )
+        tableModelService.createTable(
+            TableModelService.CreateCmd("wo_it_draft", "草稿表", TableRole.MAIN, TableStructure(listOf(ColumnDef("c1", PgColumnType.TEXT)))),
+        )
+        defService.create(FormDefService.CreateCmd("it-bind", "绑定面", null, null, null))
+        fieldService.saveFields("it-bind", listOf(cmd("f_str"), cmd("f_dt", dataType = "datetime", widget = "datetime-picker")))
+
+        val binding = { field: String, table: String, col: String -> FieldBindingService.BindingCmd(field, table, col) }
+
+        // 校验面（全 42201 聚合）
+        assertFormError(42201) { bindingService.saveBindings("it-bind", listOf(binding("missing", "wo_it_bind", "col_str"))) }
+        assertFormError(42201) { bindingService.saveBindings("it-bind", listOf(binding("f_str", "wo_it_bind", "nope"))) }
+        assertFormError(42201) { bindingService.saveBindings("it-bind", listOf(binding("f_str", "unregistered", "c"))) }
+        assertFormError(42201) { bindingService.saveBindings("it-bind", listOf(binding("f_str", "wo_it_draft", "c1"))) }
+        assertFormError(42201) { bindingService.saveBindings("it-bind", listOf(binding("f_dt", "wo_it_bind", "col_str"))) } // 类型不相容
+        assertFormError(42201) { bindingService.saveBindings("it-bind", listOf(binding("f_str", "kx_work_order", "id"))) } // 平台表拒绑
+        assertFormError(42201) {
+            bindingService.saveBindings(
+                "it-bind",
+                listOf(binding("f_str", "wo_it_bind", "col_str"), binding("f_str", "wo_it_bind", "col_str")),
+            )
+        } // 重复
+        assertFormError(40425) { bindingService.saveBindings("missing", emptyList()) }
+
+        // happy：绑定 + owner 锁
+        bindingService.saveBindings("it-bind", listOf(binding("f_str", "wo_it_bind", "col_str"), binding("f_dt", "wo_it_bind", "col_dt")))
+        assertEquals("it-bind", tx { registryRepo.findByName("wo_it_bind") }!!.ownerFormKey)
+        assertEquals(2, bindingService.getBindings("it-bind").size)
+        assertTrue(bindingService.impactOf("wo_it_bind").isNotEmpty())
+
+        // 跨 form_key 共表 42249
+        defService.create(FormDefService.CreateCmd("it-bind2", "绑定面2", null, null, null))
+        fieldService.saveFields("it-bind2", listOf(cmd("g_str")))
+        assertFormError(42249) { bindingService.saveBindings("it-bind2", listOf(binding("g_str", "wo_it_bind", "col_str"))) }
+
+        // owner 锁竞态分支（直调：预置 owner 后 claim false）与释放
+        assertTrue(tableRegistryService.claimOwnerForForm("wo_it_draft", "it-bind", "it", OffsetDateTime.now(ZoneOffset.UTC)))
+        assertFalse(tableRegistryService.claimOwnerForForm("wo_it_draft", "it-bind", "it", OffsetDateTime.now(ZoneOffset.UTC)))
+        assertFormError(
+            40423,
+        ) { tableRegistryService.claimOwnerForForm("unregistered", "it-bind", "it", OffsetDateTime.now(ZoneOffset.UTC)) }
+        tableRegistryService.releaseOwnerForForm("unregistered", "it-bind", "it", OffsetDateTime.now(ZoneOffset.UTC)) // 缺失 no-op
+        bindingService.saveBindings("it-bind", listOf(binding("f_str", "wo_it_bind", "col_str"))) // 全量替换（f_dt 移除）
+        assertEquals(1, bindingService.getBindings("it-bind").size)
+    }
+
+    @Test
+    fun `发布校验链快照与版本读面`() {
+        woType("040000", "告警", 1, "", null)
+        woType("040100", "一网统管", 2, "040000", "GJ01")
+        activeTable(
+            "wo_it_pub",
+            ColumnDef("col_str", PgColumnType.VARCHAR, length = 64),
+        )
+        defService.create(FormDefService.CreateCmd("it-pub", "发布面", null, null, "040100"))
+
+        // 未绑定/无字段/未绑定列 → issues 聚合（HTTP 200 语义）
+        fieldService.saveFields("it-pub", listOf(cmd("f_str")))
+        val unbound = publishService.publish("it-pub")
+        assertFalse(unbound.published)
+        assertContains(unbound.issues.map { it.checkId }, "12")
+
+        // 绑定后发布成功
+        bindingService.saveBindings("it-pub", listOf(FieldBindingService.BindingCmd("f_str", "wo_it_pub", "col_str")))
+        val layout = buildJsonObject { put("type", "container") }
+        layoutService.saveLayout("it-pub", layout)
+        val result = publishService.publish("it-pub")
+        assertTrue(result.published, "issues=${result.issues}")
+        assertEquals(1, result.version)
+        assertContains(outbox.events.map { it.eventType }, "design.form.published")
+        val published = outbox.events.last { it.eventType == "design.form.published" }
+        assertEquals("GJ01", (published.payload["bizPrefix"] as JsonPrimitive).content)
+
+        // 快照断言：绑定 + 表结构版本集 + 布局（R6 二元锁定）
+        val snapshotJson = versionQueryService.getVersionSnapshot("it-pub", "1") as JsonObject
+        assertEquals(1, (snapshotJson["tableVersions"] as JsonObject).size)
+        val firstBinding = (snapshotJson["bindings"] as kotlinx.serialization.json.JsonArray).first() as JsonObject
+        assertEquals("col_str", (firstBinding["columnName"] as JsonPrimitive).content)
+
+        // 幂等防呆：无草稿变更再发布 → 40927
+        assertFormError(40927) { publishService.publish("it-pub") }
+
+        // 修字段 → v2；删字段 → v3 deprecatedKeys
+        fieldService.saveFields("it-pub", listOf(cmd("f_str", label = "改标"), cmd("f_new")))
+        bindingService.saveBindings(
+            "it-pub",
+            listOf(
+                FieldBindingService.BindingCmd("f_str", "wo_it_pub", "col_str"),
+                FieldBindingService.BindingCmd("f_new", "wo_it_pub", "col_str"),
+            ),
+        )
+        assertEquals(2, publishService.publish("it-pub").version)
+        fieldService.saveFields("it-pub", listOf(cmd("f_new")))
+        bindingService.saveBindings("it-pub", listOf(FieldBindingService.BindingCmd("f_new", "wo_it_pub", "col_str")))
+        assertEquals(3, publishService.publish("it-pub").version)
+        assertContains(tx { formVersionRepo.findByVersion("it-pub", 3) }!!.deprecatedKeys.orEmpty(), "f_str")
+
+        // 已发布 dataType 不可变（42242）
+        assertFormError(42242) { fieldService.saveFields("it-pub", listOf(cmd("f_new", dataType = "integer", widget = "number-input"))) }
+
+        // 快照损坏防呆：直改 v3 snapshot 为非法 JSON → 再发布放行（previousFields 降级 null）
+        tx {
+            dev.yidafu.kortex.design.modeling.form.domain.table.FormVersionTable.update({
+                (dev.yidafu.kortex.design.modeling.form.domain.table.FormVersionTable.formKey eq "it-pub") and
+                    (dev.yidafu.kortex.design.modeling.form.domain.table.FormVersionTable.version eq 3)
+            }) { it[snapshot] = JsonPrimitive("corrupt") }
+        }
+        fieldService.saveFields("it-pub", listOf(cmd("f_new", label = "再改")))
+        assertEquals(4, publishService.publish("it-pub").version)
+
+        // 已发布解绑拒（40927）+ 绑定缺失目标 40428
+        assertFormError(40927) { defService.changeBinding("it-pub", null) }
+        assertFormError(40428) { defService.changeBinding("it-pub", "999999") }
+
+        // 启停环 + DISABLED 拒写
+        publishService.disable("it-pub")
+        assertEquals(FormStatus.DISABLED, defService.require("it-pub").status)
+        assertFormError(40927) { fieldService.saveFields("it-pub", listOf(cmd("f_new"))) }
+        assertFormError(40927) { publishService.publish("it-pub") }
+        publishService.enable("it-pub")
+        assertEquals(FormStatus.PUBLISHED, defService.require("it-pub").status)
+
+        // 版本读面
+        val versions = versionQueryService.listVersions("it-pub")
+        assertEquals(listOf(4, 3, 2, 1), versions.map { it.version })
+        assertEquals(1, versions.last().fieldCount)
+        assertFormError(40426) { versionQueryService.getVersionSnapshot("it-pub", "abc") }
+        assertFormError(40426) { versionQueryService.getVersionSnapshot("it-pub", "99") }
+        assertFormError(40425) { versionQueryService.listVersions("missing") }
+
+        // schemaReady 投影 + 详情
+        assertTrue(defService.getDetail("it-pub").schemaReady)
+        fieldService.saveFields("it-pub", listOf(cmd("f_new"), cmd("f_unbound")))
+        assertFalse(defService.getDetail("it-pub").schemaReady)
+
+        // 废弃限 DRAFT（已发布 → 40927）；发布组件缺失面（#5）
+        assertFormError(40927) { defService.discard("it-pub") }
+        woType("040101", "组件缺失类", 2, "040000", "GJ02")
+        defService.create(FormDefService.CreateCmd("it-pub5", "组件缺失", null, null, "040101"))
+        fieldService.saveFields("it-pub5", listOf(cmd("f_x", widget = "ghost-widget")))
+        val ghost = publishService.publish("it-pub5")
+        assertFalse(ghost.published)
+        assertContains(ghost.issues.map { it.checkId }, "5")
+        // 前缀缺失面（#3）
+        woType("040200", "无前缀二级", 2, "040000", null)
+        defService.create(FormDefService.CreateCmd("it-pub3", "前缀缺失", null, null, "040200"))
+        fieldService.saveFields("it-pub3", listOf(cmd("f_y")))
+        val noPrefix = publishService.publish("it-pub3")
+        assertContains(noPrefix.issues.map { it.checkId }, "3")
+
+        // 脚本三键面（#9）：合法通过 / 破损拦截 / 旧键退役拦截
+        activeTable("wo_it_pub9", ColumnDef("col_s", PgColumnType.DECIMAL, precision = 20, scale = 6))
+        woType("040102", "脚本二级", 2, "040000", "GJ03")
+        defService.create(FormDefService.CreateCmd("it-pub9a", "脚本合法", null, null, "040102"))
+        fieldService.saveFields(
+            "it-pub9a",
+            listOf(
+                cmd(
+                    "f_s",
+                    dataType = "decimal",
+                    widget = "number-input",
+                    extJson =
+                        buildJsonObject {
+                            put("computeScript", "function evaluate(ctx){ return ctx.f_s > 100 ? 2 : 1 }")
+                        },
+                ),
+            ),
+        )
+        bindingService.saveBindings("it-pub9a", listOf(FieldBindingService.BindingCmd("f_s", "wo_it_pub9", "col_s")))
+        val scriptOk = publishService.publish("it-pub9a")
+        assertTrue(scriptOk.published, "issues=${scriptOk.issues}")
+
+        defService.create(FormDefService.CreateCmd("it-pub9b", "脚本破损", null, null, null))
+        fieldService.saveFields(
+            "it-pub9b",
+            listOf(
+                cmd(
+                    "f_b",
+                    dataType = "decimal",
+                    widget = "number-input",
+                    extJson =
+                        buildJsonObject {
+                            put("computeScript", "function evaluate(ctx){ while(true){} }")
+                        },
+                ),
+            ),
+        )
+        assertContains(publishService.publish("it-pub9b").issues.map { it.checkId }, "9")
+
+        defService.create(FormDefService.CreateCmd("it-pub9c", "旧键残留", null, null, null))
+        fieldService.saveFields(
+            "it-pub9c",
+            listOf(
+                cmd("f_l", dataType = "decimal", widget = "number-input", extJson = buildJsonObject { put("computeRule", "f_l * 0.13") }),
+            ),
+        )
+        val legacy = publishService.publish("it-pub9c")
+        assertContains(legacy.issues.map { it.checkId }, "9")
+        assertTrue(
+            legacy.issues
+                .first { it.checkId == "9" }
+                .message
+                .contains("computeRule"),
+        )
+    }
+
+    @Test
+    fun `草稿废弃环`() {
+        defService.create(FormDefService.CreateCmd("it-discard", "废弃", null, null, null))
+        defService.discard("it-discard")
+        assertTrue(tx { defRepo.findByKey("it-discard") == null })
+        assertNotNull(tx { defRepo.findByKey("it-discard", includeDeleted = true) })
+        assertFormError(40425) { defService.require("it-discard") }
+        assertFormError(40425) { defService.discard("it-discard") }
+        // 废弃键不复用
+        assertFormError(42201) { defService.create(FormDefService.CreateCmd("it-discard", "复用废弃键", null, null, null)) }
+    }
+
+    @Test
+    fun `覆盖收口轮（缺失面降级面幂等分支）`() {
+        woType("060000", "收口", 1, "", null)
+        woType("060100", "收口二级", 2, "060000", "SG01")
+        woType("060200", "停用二级", 2, "060000", "SG02", status = WoTypeStatus.DISABLED)
+        woType("060301", "断链三级", 3, "060300", "SG03") // 060300 不存在——ancestry 中段断链
+
+        // wotype 查询缺口：首跳缺失 / 中段断链 / 端口适配器直调
+        assertFalse(woTypeQuery.ancestryEnabled("999999"))
+        assertFalse(woTypeQuery.ancestryEnabled("060301"))
+        assertTrue(woTypePort.isLaunchable("060100"))
+        assertFalse(woTypePort.isLaunchable("060200"))
+
+        // 缺失表单 40425 族（各服务入口 elvis 抛出侧）
+        assertFormError(40425) { fieldService.listFieldRows("missing") }
+        assertFormError(40425) { fieldService.finalizeFields("missing") }
+        assertFormError(40425) { layoutService.saveLayout("missing", buildJsonObject { }) }
+        assertFormError(40425) { versionQueryService.getVersionSnapshot("missing", "1") }
+        assertFormError(40425) { publishService.publish("missing") }
+        assertFormError(40425) { publishService.disable("missing") }
+        assertFormError(40425) { publishService.enable("missing") }
+
+        // create：长度单坏键 + 停用节点守卫
+        assertFormError(42201) { defService.create(FormDefService.CreateCmd("a", "过短", null, null, null)) }
+        assertFormError(40422) { defService.create(FormDefService.CreateCmd("it-cov-disabled", "停用目标", null, null, "060200")) }
+
+        // 未绑定发布（#4 未绑定 + woTypeCode 空侧）
+        defService.create(FormDefService.CreateCmd("it-cov-unbound", "未绑定", "cov", null, null))
+        fieldService.saveFields("it-cov-unbound", listOf(cmd("u1")))
+        assertEquals(
+            "4",
+            publishService
+                .publish("it-cov-unbound")
+                .issues
+                .first()
+                .checkId,
+        )
+
+        // 无布局发布成功（assemble layout 空侧）
+        activeTable("wo_it_cov", ColumnDef("c1", PgColumnType.VARCHAR, length = 64))
+        defService.create(FormDefService.CreateCmd("it-cov-nolayout", "无布局", "cov", null, "060100"))
+        fieldService.saveFields("it-cov-nolayout", listOf(cmd("n1", dataType = "text", widget = "textarea")))
+        bindingService.saveBindings("it-cov-nolayout", listOf(FieldBindingService.BindingCmd("n1", "wo_it_cov", "c1")))
+        assertTrue(publishService.publish("it-cov-nolayout").published)
+        // 同 form 重绑同类型（holder==self 放行侧）
+        defService.changeBinding("it-cov-nolayout", "060100")
+
+        // 停用组件（findEnabled false 侧 + #5 + 状态复原）
+        tx { FormWidgetTable.update({ FormWidgetTable.widgetKey eq "textarea" }) { it[status] = WidgetStatus.DISABLED.name } }
+        defService.create(FormDefService.CreateCmd("it-cov-wd", "停用组件", "cov", null, null))
+        fieldService.saveFields("it-cov-wd", listOf(cmd("w1", dataType = "text", widget = "textarea")))
+        assertContains(publishService.publish("it-cov-wd").issues.map { it.checkId }, "5")
+        assertEquals(null, widgetRegistry.findEnabled("textarea"))
+        tx { FormWidgetTable.update({ FormWidgetTable.widgetKey eq "textarea" }) { it[status] = WidgetStatus.ENABLED.name } }
+
+        // 默认解析 fallback 假臂：插入 TREE 作用域 CUSTOM 默认组件后按 FLAT 解析（非空作用域先扫到）
+        tx {
+            FormWidgetTable.insert {
+                it[widgetKey] = "cov-tree-multi"
+                it[name] = "树多选自定义"
+                it[sortNo] = 0
+                it[dataTypes] = listOf("enum_multi")
+                it[defaultFor] = listOf("enum_multi")
+                it[dictStructure] = "TREE"
+                it[assetSource] = WidgetSource.CUSTOM.name
+                it[createBy] = "it"
+                it[createTime] = OffsetDateTime.now(ZoneOffset.UTC)
+                it[updateBy] = "it"
+                it[updateTime] = OffsetDateTime.now(ZoneOffset.UTC)
+            }
+        }
+        assertEquals("multi-select", widgetRegistry.resolveDefault("enum_multi", "FLAX")?.widgetKey)
+
+        // 绑定无前缀类型的详情（bizPrefix 前缀空臂）
+        woType("060400", "无前缀二级", 2, "060000", null)
+        defService.create(FormDefService.CreateCmd("it-cov-noprefix", "无前缀", "cov", null, "060400"))
+        assertEquals(null, defService.getDetail("it-cov-noprefix").bizPrefix)
+        // 绑定类型行被删（get 空臂——防御位）
+        tx { WoTypeTable.deleteWhere { WoTypeTable.typeCode eq "060400" } }
+        assertEquals(null, defService.getDetail("it-cov-noprefix").bizPrefix)
+
+        // 元信息三字段全量覆写（非空保持臂）
+        val metaForm = defService.require("it-cov-noprefix")
+        defService.updateMeta("it-cov-noprefix", FormDefService.MetaUpdateCmd("改名", "描述", "cov2", metaForm.versionNo))
+        val renamed = defService.require("it-cov-noprefix")
+        assertEquals("改名", renamed.name)
+        assertEquals("描述", renamed.description)
+        assertEquals("cov2", renamed.category)
+
+        // getDetail 引用表行缺失臂（绑定存在、注册行被删——防御位；独立表避免与本轮 cov2 互扰）
+        activeTable("wo_it_cov3", ColumnDef("c1", PgColumnType.VARCHAR, length = 64))
+        fieldService.saveFields("it-cov-noprefix", listOf(cmd("np1")))
+        bindingService.saveBindings("it-cov-noprefix", listOf(FieldBindingService.BindingCmd("np1", "wo_it_cov3", "c1")))
+        assertEquals(true, defService.getDetail("it-cov-noprefix").schemaReady)
+        tx {
+            dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.deleteWhere {
+                dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.dataTable eq
+                    "wo_it_cov3"
+            }
+        }
+        assertEquals(false, defService.getDetail("it-cov-noprefix").schemaReady)
+
+        // 分页/空 keyword 边界
+        widgetRegistry.list(0, 5, null, null, null, " ")
+        defService.list(0, 5, null, null)
+
+        // updateMeta null 保持侧 + 未绑定详情 bizPrefix 空侧
+        val before = defService.require("it-cov-unbound")
+        defService.updateMeta("it-cov-unbound", FormDefService.MetaUpdateCmd(null, null, null, before.versionNo))
+        assertEquals(null, defService.getDetail("it-cov-unbound").bizPrefix)
+
+        // getDetail：subtable 过滤侧 + 绑定后 ACTIVE 真 + 注册状态降级假（独立表避免 owner 锁）
+        activeTable("wo_it_cov2", ColumnDef("c1", PgColumnType.VARCHAR, length = 64))
+        fieldService.saveFields("it-cov-unbound", listOf(cmd("u1"), cmd("sub1", dataType = "subtable", widget = "table-editor")))
+        bindingService.saveBindings("it-cov-unbound", listOf(FieldBindingService.BindingCmd("u1", "wo_it_cov2", "c1")))
+        assertEquals(true, defService.getDetail("it-cov-unbound").schemaReady)
+        tx {
+            dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.update({
+                dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.dataTable eq
+                    "wo_it_cov2"
+            }) { it[status] = dev.yidafu.kortex.design.api.model.TableStatus.DRAFT.name }
+        }
+        assertEquals(false, defService.getDetail("it-cov-unbound").schemaReady)
+        tx {
+            dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.update({
+                dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.dataTable eq
+                    "wo_it_cov2"
+            }) { it[status] = dev.yidafu.kortex.design.api.model.TableStatus.ACTIVE.name }
+        }
+
+        // 子表字段列绑定拒
+        assertFormError(
+            42201,
+        ) { bindingService.saveBindings("it-cov-unbound", listOf(FieldBindingService.BindingCmd("sub1", "wo_it_cov2", "c1"))) }
+
+        // 空全量替换 = 解绑全部 + owner 释放环
+        bindingService.saveBindings("it-cov-unbound", emptyList())
+        assertTrue(bindingService.getBindings("it-cov-unbound").isEmpty())
+        assertEquals(null, tx { registryRepo.findByName("wo_it_cov2") }!!.ownerFormKey)
+
+        // finalize 前直改 deadline（string 字段）→ 42246 兜底
+        tx {
+            dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldTable.update({
+                (dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldTable.formKey eq "it-cov-unbound") and
+                    (dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldTable.fieldKey eq "u1")
+            }) { it[semanticRole] = "deadline" }
+        }
+        assertFormError(42246) { fieldService.finalizeFields("it-cov-unbound") }
+
+        // 废弃键复用真命中（顶层字段废弃后单独重加——不经 keyIssues 父存在性路径）
+        defService.create(FormDefService.CreateCmd("it-cov-reuse", "复用", "cov", null, null))
+        fieldService.saveFields("it-cov-reuse", listOf(cmd("k1")))
+        fieldService.saveFields("it-cov-reuse", emptyList())
+        assertFormError(42201) { fieldService.saveFields("it-cov-reuse", listOf(cmd("k1"))) }
+
+        // current_version 指空（快照行缺失）→ 不可变校验降级 + hasDraftChanges 保守放行；
+        // 同时清 owner（#12 ownerFormKey 空臂——绑定校验段保证的 owner 在发布期可为空）
+        tx {
+            FormDefTable.update({ FormDefTable.formKey eq "it-cov-nolayout" }) { it[FormDefTable.currentVersion] = 99 }
+            dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.update({
+                dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.dataTable eq "wo_it_cov"
+            }) { it[ownerFormKey] = null }
+        }
+        fieldService.saveFields("it-cov-nolayout", listOf(cmd("n1", dataType = "text", widget = "textarea", label = "改标")))
+        assertEquals(100, publishService.publish("it-cov-nolayout").version)
+
+        // 布局二次保存（update 路径）
+        layoutService.saveLayout("it-cov-unbound", buildJsonObject { put("v", 1) })
+        layoutService.saveLayout("it-cov-unbound", buildJsonObject { put("v", 2) })
+        val layoutView = layoutService.getLayout("it-cov-unbound") as JsonObject
+        assertEquals(2, (layoutView["v"] as JsonPrimitive).content.toInt())
+    }
+
+    private fun createdVersion(formKey: String): Long = defService.require(formKey).versionNo
+
+    private fun assertFormError(
+        code: Int,
+        block: () -> Unit,
+    ) {
+        val ex = assertFailsWith<KortexException> { block() }
+        assertEquals(code, ex.errorCode.code)
+    }
+}

@@ -1,35 +1,124 @@
+import { TopNav, type TopNavSection } from "@kortex/ui";
 import { APP_TITLE } from "@kortex/i18n";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "@tanstack/react-router";
 
 const styles = stylex.create({
+  shell: {
+    backgroundColor: "var(--kx-bg)",
+    color: "var(--kx-fg)",
+    display: "flex",
+    flexDirection: "column",
+    fontFamily: "var(--kx-font-sans)",
+    fontSize: 13,
+    lineHeight: 1.55,
+    minHeight: "100vh",
+  },
   header: {
     alignItems: "center",
+    backgroundColor: "var(--kx-surface)",
     borderBottom: "1px solid var(--kx-border)",
-    backgroundColor: "var(--kx-bg)",
     display: "flex",
+    gap: 16,
     height: 48,
     paddingInline: 16,
   },
-  title: {
-    fontSize: 16,
+  brand: {
+    alignItems: "center",
+    display: "flex",
+    gap: 8,
+  },
+  logo: {
+    alignItems: "center",
+    backgroundColor: "var(--kx-primary)",
+    borderRadius: 6,
+    color: "var(--kx-primary-fg)",
+    display: "inline-flex",
+    fontSize: 12,
+    fontWeight: 600,
+    height: 24,
+    justifyContent: "center",
+    width: 24,
+  },
+  brandName: {
+    fontSize: 13,
     fontWeight: 600,
   },
+  flex: {
+    flex: 1,
+  },
+  user: {
+    alignItems: "center",
+    backgroundColor: "var(--kx-primary-soft)",
+    borderRadius: "50%",
+    color: "var(--kx-primary)",
+    display: "inline-flex",
+    fontSize: 12,
+    height: 28,
+    justifyContent: "center",
+    width: 28,
+  },
   main: {
-    margin: "0 auto",
-    maxWidth: 960,
-    padding: 16,
+    display: "flex",
+    flexDirection: "column",
+    flex: 1,
+    minWidth: 0,
   },
 });
 
-/** 应用骨架（顶导航 + 主区；导航与完整布局随 UI 层落码） */
+/**
+ * 应用骨架（AppShell 顶栏 48px 三分区——UI 规范 §3；壳级导航件 = @kortex/ui TopNav）。
+ * 一期启用：设计区 = 数据表建模器（R6 P6.2 提前批）；工作台/画布随 C6、管理区随二期。
+ */
 export function AppShell({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const sections: TopNavSection[] = [
+    {
+      key: "exec",
+      label: t("nav.exec"),
+      items: [
+        { label: t("nav.exec.woList"), disabled: true },
+        { label: t("nav.exec.woCreate"), disabled: true },
+        { label: t("nav.exec.todo"), disabled: true },
+      ],
+    },
+    {
+      key: "design",
+      label: t("nav.design"),
+      current: true,
+      groupTitle: t("nav.design.group"),
+      items: [
+        { label: t("nav.design.workbench"), disabled: true },
+        { label: t("nav.design.formCanvas"), disabled: true },
+        { label: t("nav.design.flowCanvas"), disabled: true },
+        { label: t("nav.design.tables"), to: "/design/tables" },
+      ],
+    },
+    {
+      key: "admin",
+      label: t("nav.admin"),
+      groupTitle: t("nav.admin.group"),
+      items: [
+        { label: t("nav.admin.dicts"), disabled: true },
+        { label: t("nav.admin.org"), disabled: true },
+      ],
+    },
+  ];
   return (
-    <div>
+    <div {...stylex.props(styles.shell)}>
       <header {...stylex.props(styles.header)}>
-        <span {...stylex.props(styles.title)}>{t(APP_TITLE)}</span>
+        <div {...stylex.props(styles.brand)}>
+          <span {...stylex.props(styles.logo)}>K2</span>
+          <span {...stylex.props(styles.brandName)}>{t(APP_TITLE)}</span>
+        </div>
+        <TopNav sections={sections} onNavigate={(to) => void navigate({ to })} />
+        <span {...stylex.props(styles.flex)} />
+        <span {...stylex.props(styles.user)} aria-label="用户（占位）">
+          用
+        </span>
       </header>
       <main {...stylex.props(styles.main)}>{children}</main>
     </div>

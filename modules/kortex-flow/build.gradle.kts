@@ -60,6 +60,12 @@ kover {
                     "dev.yidafu.kortex.flow.core.kernel.engine.CrossOutcome",
                     "dev.yidafu.kortex.flow.core.kernel.engine.InstanceBinding",
                     "dev.yidafu.kortex.flow.core.kernel.engine.DockResult\$DefaultImpls",
+                    // ProcessCompilerPort API 载体（2026-11-12 编译器模块批新增——同数据载体口径）
+                    "dev.yidafu.kortex.flow.core.definition.CompileIssue",
+                    "dev.yidafu.kortex.flow.core.definition.CompilerOptions",
+                    "dev.yidafu.kortex.flow.core.definition.CompilationOutcome",
+                    // 纯枚举声明零手写逻辑：synthetic clinit / values / valueOf 非行为面
+                    "dev.yidafu.kortex.flow.core.definition.CompileIssueLevel",
                 )
             }
         }

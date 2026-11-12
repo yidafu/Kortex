@@ -391,6 +391,63 @@
           white-space: nowrap;
         }
 
+        /* 搭建向导态（R14-j：从向导深链进入画布——返回去向 = 向导页签 + 后续步锁定形 + 向导步胶囊） */
+        #k2-flow .fw-strip .fw-ico-lock {
+          display: none;
+        }
+        #k2-flow .fw-strip.is-wizard .fw-strip__step.is-wlock {
+          color: var(--fw-muted);
+          opacity: 0.6;
+        }
+        #k2-flow .fw-strip.is-wizard .fw-strip__step.is-wlock .fw-ico-orig {
+          display: none;
+        }
+        #k2-flow .fw-strip.is-wizard .fw-strip__step.is-wlock .fw-ico-lock {
+          display: inline-flex;
+        }
+        #k2-flow .fw-strip.is-wizard .fw-step-warn {
+          display: none;
+        }
+        #k2-flow .fw-strip__wiz {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          height: 22px;
+          padding: 0 8px;
+          border-radius: 6px;
+          background: var(--fw-primary-soft);
+          color: var(--fw-primary);
+          font-size: 12px;
+          white-space: nowrap;
+        }
+        #k2-flow .fw-strip__wiz .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-flow .fw-wiztoggle {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
+          border: 1px solid var(--fw-border);
+          border-radius: 6px;
+          background: var(--fw-surface);
+          color: var(--fw-muted);
+          font-size: 11px;
+          cursor: pointer;
+          font-family: inherit;
+          white-space: nowrap;
+        }
+        #k2-flow .fw-wiztoggle:hover {
+          background: var(--fw-surface2);
+          color: var(--fw-text);
+        }
+        #k2-flow .fw-wiztoggle .lucide {
+          width: 12px;
+          height: 12px;
+        }
+
         /* 页面变体页签（稿面 tab 面板体系，§9） */
         #k2-flow .fw-tabsbar {
           display: flex;
@@ -1142,10 +1199,14 @@
         <button
           type="button"
           class="fw-strip__back"
+          id="fw-wizback"
           title="返回业务建模工作台 · 会话总览（/design/modeling/80100）"
         >
           <i data-lucide="arrow-left"></i>业务建模工作台 · 80100 水力模型审批
         </button>
+        <span class="fw-strip__wiz" id="fw-wizchip" hidden
+          ><i data-lucide="list-ordered"></i>搭建向导 · 第④步（当前）</span
+        >
         <span class="fw-strip__sep">|</span>
         <span class="fw-strip__steps">
           <span class="fw-strip__step is-done"><i data-lucide="check"></i>①类型</span>
@@ -1161,11 +1222,12 @@
             ></i
           ></span>
           <span class="fw-strip__sep">›</span>
-          <span class="fw-strip__step"
-            ><i data-lucide="circle"></i>⑤发布<i
-              data-lucide="alert-triangle"
-              class="fw-step-warn"
+          <span class="fw-strip__step is-wlock"
+            ><i data-lucide="circle" class="fw-ico-orig"></i>⑤发布<i
+              data-lucide="lock"
+              class="fw-ico-lock"
             ></i
+            ><i data-lucide="alert-triangle" class="fw-step-warn"></i
           ></span>
         </span>
         <span class="fw-flex"></span>
@@ -1173,6 +1235,9 @@
           >会话 010204 · 80100 → device-change-apply@v3 → device-change-approval@v2（R14-b
           解析链）</span
         >
+        <button type="button" class="fw-wiztoggle" id="fw-wiztoggle">
+          <i data-lucide="list-ordered"></i>向导态：关
+        </button>
       </div>
 
       <nav class="fw-tabsbar" role="tablist" aria-label="流程设计视图">
@@ -1478,7 +1543,8 @@
                 单粒度（R13）：节点只对块说话，displayFields / editableFields 退役 · 块引用 ⊆
                 目标版本块目录（V2，缺席 = ERROR）· deadline 全链只读（R3
                 强制剔除，块编辑态不豁免）· 解析槽位 = SpiRegistry
-                permission-set-provider（R12-a，详见「跨域绑定」页）
+                permission-set-provider（R12-a，详见「跨域绑定」页）· 多节点绑定设计 / 整单预览
+                →「聚焦设计」深链同域稿「流程表单设计」（本卡聚焦展开态，同一草稿非第二编辑点）
               </div>
             </div>
           </details>
@@ -1995,7 +2061,8 @@
             </div>
             <div class="fw-note" style="margin-top: 6px">
               块 × 节点绑定矩阵 / 被引用清单 / 发布影响面 → 业务建模工作台 · 绑定总览页（R14-c
-              上收：只读总览 + 深链本页 formBinding 卡编辑 R14-d）；渲染消费面 → 表单设计器 ·
+              上收：只读总览 + 深链本页 formBinding 卡编辑 R14-d）；多节点绑定设计 / 整单预览 →
+              同域稿「流程表单设计」（本卡的聚焦展开态 · 第 14 稿）；渲染消费面 → 表单设计器 ·
               流程绑定页。
             </div>
           </div>
@@ -2302,6 +2369,34 @@
               });
             }
           });
+          /* 搭建向导态（R14-j 演示：从向导深链进入画布——返回去向/迷你锁形/向导胶囊；画布本体不动） */
+          var wizStrip = root.querySelector(".fw-strip");
+          var wizBack = document.getElementById("fw-wizback");
+          var wizChip = document.getElementById("fw-wizchip");
+          var wizTgl = document.getElementById("fw-wiztoggle");
+          var wizBackHtml = wizBack ? wizBack.innerHTML : "";
+          var wizBackTitle = wizBack ? wizBack.getAttribute("title") : "";
+          if (wizTgl)
+            wizTgl.addEventListener("click", function () {
+              var on = wizStrip.classList.toggle("is-wizard");
+              if (wizChip) wizChip.hidden = !on;
+              if (wizBack) {
+                if (on) {
+                  wizBack.innerHTML = '<i data-lucide="arrow-left"></i>返回搭建向导 · 第④步未完';
+                  wizBack.setAttribute(
+                    "title",
+                    "返回业务建模工作台 · 搭建向导页签（/design/modeling/80100）",
+                  );
+                } else {
+                  wizBack.innerHTML = wizBackHtml;
+                  wizBack.setAttribute("title", wizBackTitle);
+                }
+              }
+              wizTgl.innerHTML = '<i data-lucide="list-ordered"></i>向导态：' + (on ? "开" : "关");
+              if (window.lucide) {
+                lucide.createIcons();
+              }
+            });
           /* 主题切换（稿面设施 · html[data-theme] 覆写位，§2 预留位同机制） */
           var themeBtn = document.getElementById("fw-theme");
           var themeOrder = ["auto", "light", "dark"];

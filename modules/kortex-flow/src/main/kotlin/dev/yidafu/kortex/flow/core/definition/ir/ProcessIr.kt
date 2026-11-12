@@ -102,11 +102,14 @@ data class ConditionIr(
     }
 }
 
-/** 表单绑定（发布时已解析为具体 form_version——运行时不再做 FOLLOW_LATEST 解析，§2.3） */
+/**
+ * 表单绑定（formVersion 发布时由表单域目录解析为具体版本——运行时不再做 FOLLOW_LATEST 解析，§2.3；
+ * 编译器不可知 = null，发布路径解析回填 / 随发布快照锁定）。
+ */
 @Serializable
 data class FormBindingIr(
     val formKey: String,
-    val formVersion: Int,
+    val formVersion: Int? = null,
     val versionPolicy: VersionPolicyIr = VersionPolicyIr.FOLLOW_LATEST,
     val fixedVersion: Int? = null,
 )

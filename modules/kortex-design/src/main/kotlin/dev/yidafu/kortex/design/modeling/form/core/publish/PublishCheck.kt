@@ -1,0 +1,52 @@
+package dev.yidafu.kortex.design.modeling.form.core.publish
+
+import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
+import dev.yidafu.kortex.design.modeling.form.domain.table.FieldBindingRow
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormWidgetRow
+import dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryRow
+import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
+
+/*
+ * 发布校验链 SPI（表单域 §2.4-5 责任链 + §2.7.3 链表）：
+ * Spring 注入 List<FormPublishCheck>，order 为运行时唯一排序权威（M03 §4.6 编号沿语义供前端检索定位）；
+ * issue 聚合顺序不变、任一 issue 非空即 published=false（HTTP 200，不抛错——行为对齐原仓）。
+ * A2 落 #1/#2/#3·4/#5/#7/#8/#10/#11/#12；#6 字典引用随 C1（dict 子域）、#9 脚本试算随 A3（P3.1）。
+ */
+
+/** 发布校验 issue（与线格式 PublishIssue 同构；checkId = M03 §4.6 编号字符串） */
+data class PublishIssueValue(
+    val checkId: String,
+    val level: String,
+    val fieldKey: String?,
+    val message: String,
+) {
+    companion object {
+        fun error(
+            checkId: String,
+            message: String,
+            fieldKey: String? = null,
+        ): PublishIssueValue = PublishIssueValue(checkId, "ERROR", fieldKey, message)
+    }
+}
+
+/** 校验上下文（对草稿现态只读；惰性成员由 publish 编排注入） */
+@Suppress("LongParameterList") // 上下文一次性装配（§2.4-5 PublishContext 既定形态）
+class PublishContext(
+    val def: FormDefRow,
+    val rows: List<FormFieldRow>,
+    val bindings: List<FieldBindingRow>,
+    val tableEntries: List<TableRegistryRow>,
+    val woType: WoTypeRow?,
+    val woTypeLaunchable: Boolean,
+    val enabledWidget: (String) -> FormWidgetRow?,
+    /** 上版快照扁平字段集（currentVersion=0 或解析失败 → null；#2 兜底用） */
+    val previousFields: List<SnapshotField>?,
+)
+
+interface FormPublishCheck {
+    val order: Int
+
+    fun check(ctx: PublishContext): List<PublishIssueValue>
+}

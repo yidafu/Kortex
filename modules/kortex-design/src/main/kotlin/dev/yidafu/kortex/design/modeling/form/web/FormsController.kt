@@ -1,0 +1,194 @@
+package dev.yidafu.kortex.design.modeling.form.web
+
+import dev.yidafu.kortex.design.api.model.FormBindingUpdate
+import dev.yidafu.kortex.design.api.model.FormCreate
+import dev.yidafu.kortex.design.api.model.FormDef
+import dev.yidafu.kortex.design.api.model.FormDefPage
+import dev.yidafu.kortex.design.api.model.FormDiffReport
+import dev.yidafu.kortex.design.api.model.FormFieldBinding
+import dev.yidafu.kortex.design.api.model.FormFieldBindingSave
+import dev.yidafu.kortex.design.api.model.FormFieldRow
+import dev.yidafu.kortex.design.api.model.FormMetaUpdate
+import dev.yidafu.kortex.design.api.model.FormReference
+import dev.yidafu.kortex.design.api.model.FormVersionSummary
+import dev.yidafu.kortex.design.api.model.PublishResult
+import dev.yidafu.kortex.design.api.rest.FormsApi
+import dev.yidafu.kortex.design.modeling.form.core.FormDefService
+import dev.yidafu.kortex.design.modeling.form.core.FormFieldService
+import dev.yidafu.kortex.design.modeling.form.core.FormLayoutService
+import dev.yidafu.kortex.design.modeling.form.core.FormPublishService
+import dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService
+import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
+import dev.yidafu.kortex.design.modeling.form.web.mapper.toCmd
+import dev.yidafu.kortex.design.modeling.form.web.mapper.toWire
+import kotlinx.serialization.json.JsonElement
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.RestController
+
+/*
+ * /forms 族协议适配（架构规则 1/5：薄控制器委托 core + mapper 收口）。
+ * A2 实现面 = 18 端点（清单/详情/创建/更新/废弃/类型绑定/字段/定稿/布局/发布/启停/版本读/
+ * 字段绑定读写）；交换面与引用分析 5 端点随 C1（P2.7 收口）——50101 占位显式可辨。
+ */
+
+@RestController
+class FormsController(
+    private val defService: FormDefService,
+    private val fieldService: FormFieldService,
+    private val layoutService: FormLayoutService,
+    private val publishService: FormPublishService,
+    private val versionQueryService: FormVersionQueryService,
+    private val bindingService: FieldBindingService,
+) : FormsApi {
+    override fun listForms(
+        page: Int,
+        size: Int,
+        category: String?,
+        status: String?,
+    ): ResponseEntity<FormDefPage> {
+        val (rows, total) = defService.list(page, size, category, status)
+        return ResponseEntity.ok(
+            FormDefPage(items = rows.map { it.toWire(bizPrefix = null, schemaReady = false) }, total = total),
+        )
+    }
+
+    override fun createForm(
+        formCreate: FormCreate,
+        idempotencyKey: String?,
+    ): ResponseEntity<FormDef> {
+        val row =
+            defService.create(
+                FormDefService.CreateCmd(
+                    formCreate.formKey,
+                    formCreate.name,
+                    formCreate.category,
+                    formCreate.description,
+                    formCreate.woTypeCode,
+                ),
+            )
+        // 创建即详情投影（bizPrefix/schemaReady 现算——原仓同款）
+        return ResponseEntity.ok(defService.getDetail(row.formKey).toWire())
+    }
+
+    override fun getForm(formKey: String): ResponseEntity<FormDef> = ResponseEntity.ok(defService.getDetail(formKey).toWire())
+
+    override fun updateForm(
+        formKey: String,
+        formMetaUpdate: FormMetaUpdate,
+    ): ResponseEntity<FormDef> =
+        ResponseEntity.ok(
+            defService
+                .updateMeta(
+                    formKey,
+                    FormDefService.MetaUpdateCmd(
+                        formMetaUpdate.name,
+                        formMetaUpdate.description,
+                        formMetaUpdate.category,
+                        formMetaUpdate.version,
+                    ),
+                ).toWire(bizPrefix = null, schemaReady = false),
+        )
+
+    override fun discardForm(formKey: String): ResponseEntity<Unit> {
+        defService.discard(formKey)
+        return ResponseEntity.ok(Unit)
+    }
+
+    override fun bindFormWoType(
+        formKey: String,
+        formBindingUpdate: FormBindingUpdate,
+    ): ResponseEntity<Unit> {
+        // 置空 = 解绑（生成器将 required+nullable 折为非空 String，空串承载解绑语义）
+        defService.changeBinding(formKey, formBindingUpdate.woTypeCode.takeIf { it.isNotBlank() })
+        return ResponseEntity.ok(Unit)
+    }
+
+    override fun listFormFields(formKey: String): ResponseEntity<List<FormFieldRow>> =
+        ResponseEntity.ok(fieldService.listFieldRows(formKey).map { it.toWire() })
+
+    override fun saveFormFields(
+        formKey: String,
+        formFieldRow: List<FormFieldRow>,
+    ): ResponseEntity<Unit> {
+        fieldService.saveFields(formKey, formFieldRow.map { it.toCmd() })
+        return ResponseEntity.ok(Unit)
+    }
+
+    override fun finalizeFormFields(
+        formKey: String,
+        idempotencyKey: String?,
+    ): ResponseEntity<Unit> {
+        fieldService.finalizeFields(formKey)
+        return ResponseEntity.ok(Unit)
+    }
+
+    override fun getFormLayout(formKey: String): ResponseEntity<JsonElement> = ResponseEntity.ok(layoutService.getLayout(formKey))
+
+    override fun saveFormLayout(
+        formKey: String,
+        body: JsonElement,
+    ): ResponseEntity<Unit> {
+        layoutService.saveLayout(formKey, body)
+        return ResponseEntity.ok(Unit)
+    }
+
+    override fun publishForm(
+        formKey: String,
+        idempotencyKey: String?,
+    ): ResponseEntity<PublishResult> = ResponseEntity.ok(publishService.publish(formKey).toWire())
+
+    override fun disableForm(formKey: String): ResponseEntity<Unit> {
+        publishService.disable(formKey)
+        return ResponseEntity.ok(Unit)
+    }
+
+    override fun enableForm(formKey: String): ResponseEntity<Unit> {
+        publishService.enable(formKey)
+        return ResponseEntity.ok(Unit)
+    }
+
+    override fun listFormVersions(formKey: String): ResponseEntity<List<FormVersionSummary>> =
+        ResponseEntity.ok(versionQueryService.listVersions(formKey).map { it.toWire() })
+
+    override fun getFormVersion(
+        formKey: String,
+        version: String,
+    ): ResponseEntity<JsonElement> = ResponseEntity.ok(versionQueryService.getVersionSnapshot(formKey, version))
+
+    override fun listFormFieldBindings(formKey: String): ResponseEntity<List<FormFieldBinding>> =
+        ResponseEntity.ok(bindingService.getBindings(formKey).map { it.toWire() })
+
+    override fun saveFormFieldBindings(
+        formKey: String,
+        formFieldBindingSave: FormFieldBindingSave,
+    ): ResponseEntity<Unit> {
+        bindingService.saveBindings(formKey, formFieldBindingSave.bindings.map { it.toCmd() })
+        return ResponseEntity.ok(Unit)
+    }
+
+    // ---- 交换面 / 引用分析：随 C1（P2.7 端点收口），50101 占位 ----
+
+    override fun importForm(body: JsonElement): ResponseEntity<FormDef> = throw NotImplementedError("表单导入随 C1 批实现（FormExchangeService）")
+
+    override fun copyForm(
+        formKey: String,
+        idempotencyKey: String?,
+    ): ResponseEntity<FormDef> = throw NotImplementedError("表单复制随 C1 批实现（FormExchangeService）")
+
+    override fun exportForm(formKey: String): ResponseEntity<JsonElement> =
+        throw NotImplementedError("schema 导出随 C1 批实现（FormExchangeService）")
+
+    override fun diffFormVersions(
+        formKey: String,
+        base: String,
+        target: String,
+    ): ResponseEntity<FormDiffReport> = throw NotImplementedError("版本 diff 随 C1 批实现（FormVersionQueryService.diff）")
+
+    override fun listFormReferences(
+        dictKey: String?,
+        dataType: String?,
+        fieldKey: String?,
+        widget: String?,
+        sensitiveLevel: String?,
+    ): ResponseEntity<List<FormReference>> = throw NotImplementedError("引用分析随 C1 批实现（FormReferenceAnalyzer）")
+}

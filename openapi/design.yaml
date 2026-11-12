@@ -510,6 +510,51 @@ paths:
           "$ref": "./common.yaml#/components/responses/ValidationError"
         "500":
           "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/bindings":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - Forms
+      operationId: listFormFieldBindings
+      summary: 字段↔列绑定清单（R6 引用绑定；发布快照二元锁定成员的数据源）
+      responses:
+        "200":
+          description: 绑定清单
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/FormFieldBinding"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    put:
+      tags:
+        - Forms
+      operationId: saveFormFieldBindings
+      summary: 保存字段↔列绑定（全量替换；强制全绑定发布校验数据源，跨 form_key 共表拒 42249）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FormFieldBindingSave"
+      responses:
+        "200":
+          description: 保存成功
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
   "/forms/{formKey}/schema-versions":
     parameters:
       - name: formKey
@@ -1316,6 +1361,360 @@ paths:
           "$ref": "./common.yaml#/components/responses/NotFound"
         "500":
           "$ref": "./common.yaml#/components/responses/ServerError"
+  "/tables":
+    get:
+      tags:
+        - Tables
+      operationId: listTables
+      summary: 表清单（注册中心投影：状态/结构版本/owner_form_key/drift；R6 表结构先行——表单域 §4.10.4）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+        - name: status
+          in: query
+          schema:
+            "$ref": "#/components/schemas/TableStatus"
+        - name: driftStatus
+          in: query
+          schema:
+            "$ref": "#/components/schemas/DriftStatus"
+        - name: keyword
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 表分页
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TableEntryPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    post:
+      tags:
+        - Tables
+      operationId: createTable
+      summary: 新建草稿表（建模定义含列/索引；草稿期自由编辑；表名重复 40926）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/TableCreate"
+      responses:
+        "200":
+          description: 创建后的表
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TableDef"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/tables/compat-matrix":
+    get:
+      tags:
+        - Tables
+      operationId: getCompatMatrix
+      summary: 类型相容矩阵（dataType 封闭集 ↔ PG 列类型可绑集合；唯一出处 modeling.table，绑定编辑器与发布校验同源消费）
+      responses:
+        "200":
+          description: 相容矩阵
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CompatMatrix"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/tables/{tableName}":
+    parameters:
+      - name: tableName
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - Tables
+      operationId: getTable
+      summary: 表详情（注册信息 + 建模定义 structure_def：列/索引；40423 表不存在）
+      responses:
+        "200":
+          description: 表详情
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TableDef"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    put:
+      tags:
+        - Tables
+      operationId: updateTable
+      summary: 保存建模编辑（version 乐观锁；ACTIVE 表白名单内编辑——删列/改名/收窄/跨类型族保存即拒 42247；草稿自由编辑）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/TableDefUpdate"
+      responses:
+        "200":
+          description: 保存后的表
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TableDef"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    delete:
+      tags:
+        - Tables
+      operationId: deleteTable
+      summary: 删除草稿表（仅 DRAFT；已执行表 40923）
+      responses:
+        "200":
+          description: 删除成功
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/tables/{tableName}/drift-check":
+    parameters:
+      - name: tableName
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Tables
+      operationId: driftCheckTable
+      summary: 手动 drift 检测（live 结构 ↔ 注册快照比对；手动触发优先，定时后置——§4.10 存续清单）
+      responses:
+        "200":
+          description: 检测报告
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DriftReport"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/schema-plans/generate":
+    post:
+      tags:
+        - SchemaPlans
+      operationId: generateSchemaPlan
+      summary: 生成 DDL 方案（对 live 库 diff → 白名单变更集 + checksum；空变更集 NO_CHANGE 短路；生成即 PENDING_REVIEW）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SchemaPlanGenerateRequest"
+      responses:
+        "200":
+          description: 方案（空变更集返回 status=NO_CHANGE）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SchemaPlan"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/schema-plans":
+    get:
+      tags:
+        - SchemaPlans
+      operationId: listSchemaPlans
+      summary: 方案列表（状态过滤；含各状态机环节留痕摘要）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+        - name: status
+          in: query
+          schema:
+            "$ref": "#/components/schemas/SchemaPlanStatus"
+        - name: tableName
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 方案分页
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SchemaPlanPage"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/schema-plans/{planId}":
+    parameters:
+      - name: planId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags:
+        - SchemaPlans
+      operationId: getSchemaPlan
+      summary: 方案详情（结构化变更集 + DDL 预览 + 回滚 SQL + 影响面报告；40424 不存在）
+      responses:
+        "200":
+          description: 方案详情
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SchemaPlanDetail"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/schema-plans/{planId}/approve":
+    parameters:
+      - name: planId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      tags:
+        - SchemaPlans
+      operationId: approveSchemaPlan
+      summary: 批准（PENDING_REVIEW → APPROVED；状态前置不符 40924；乐观锁 40902）
+      responses:
+        "200":
+          description: 批准后的方案
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SchemaPlan"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/schema-plans/{planId}/reject":
+    parameters:
+      - name: planId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      tags:
+        - SchemaPlans
+      operationId: rejectSchemaPlan
+      summary: 驳回（意见必填留痕；PENDING_REVIEW → REJECTED，修改重提回 PENDING_REVIEW）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SchemaPlanRejectRequest"
+      responses:
+        "200":
+          description: 驳回后的方案
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SchemaPlan"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/schema-plans/{planId}/execute":
+    parameters:
+      - name: planId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      tags:
+        - SchemaPlans
+      operationId: executeSchemaPlan
+      summary: 执行 DDL（CAS 执行锁 40925 → 逐条独立提交 → 再比对 → 单事务登记三件套；checksum 不符 40963；失败自动逆序回滚 → FAILED）
+      responses:
+        "200":
+          description: 执行后的方案（SUCCESS/FAILED）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SchemaPlan"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/ddl-change-logs":
+    get:
+      tags:
+        - DdlLogs
+      operationId: listDdlChangeLogs
+      summary: DDL 台账流水（kx_ddl_change_log 只追加——成功失败均落行，应用层仅 INSERT）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+        - name: tableName
+          in: query
+          schema:
+            type: string
+        - name: result
+          in: query
+          schema:
+            type: string
+            enum:
+              - SUCCESS
+              - FAILED
+      responses:
+        "200":
+          description: 台账分页
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DdlLogPage"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+
 components:
   schemas:
     DataType:
@@ -1598,6 +1997,30 @@ components:
         woTypeCode:
           type: string
           nullable: true
+    FormFieldBinding:
+      type: object
+      description: 字段↔列绑定条目（R6 换轨承 kx_field_mapping，裁 direction/transform_rule——全绑定恒双向）
+      required:
+        - fieldKey
+        - tableName
+        - columnName
+      properties:
+        fieldKey:
+          type: string
+        tableName:
+          type: string
+        columnName:
+          type: string
+    FormFieldBindingSave:
+      type: object
+      description: 绑定全量替换保存（subtable 字段整表绑定形态随绑定编辑器批定案，本面暂不支持列绑定）
+      required:
+        - bindings
+      properties:
+        bindings:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FormFieldBinding"
     FormCreate:
       type: object
       description: 创建表单（F-M03-14 基本信息弹框——向导第①步启动与"就近创建"共用；前缀不收，随绑定类型派生）
@@ -2571,3 +2994,624 @@ components:
             "$ref": "#/components/schemas/WoTypeNode"
           nullable: true
           description: "/wo-types/tree 嵌套子节点（叶子空数组）；懒加载为 null"
+    PgColumnType:
+      type: string
+      description: PG 列类型直选封闭集（11 值调色板，承 M04；varchar 带 length、decimal 带 precision/scale 参数位）
+      enum:
+        - varchar
+        - text
+        - smallint
+        - int
+        - bigint
+        - decimal
+        - boolean
+        - date
+        - timestamp
+        - timestamptz
+        - jsonb
+    PgTypeSpec:
+      type: object
+      description: 类型参数化载体（ALTER_COL_TYPE 无损放大比较基准）
+      required:
+        - columnType
+      properties:
+        columnType:
+          "$ref": "#/components/schemas/PgColumnType"
+        length:
+          type: integer
+          format: int32
+          nullable: true
+          description: 仅 varchar 1..1024
+        precision:
+          type: integer
+          format: int32
+          nullable: true
+          description: 仅 decimal
+        scale:
+          type: integer
+          format: int32
+          nullable: true
+          description: 仅 decimal，0 ≤ scale ≤ precision
+    PgColumnDef:
+      type: object
+      description: 列定义（建模 structure_def 成员；新增列一律可空不回填默认值）
+      required:
+        - columnName
+        - columnType
+        - nullable
+      properties:
+        columnName:
+          type: string
+          maxLength: 63
+          description: snake_case，PG 保留字拒绝（42248）
+        columnType:
+          "$ref": "#/components/schemas/PgColumnType"
+        length:
+          type: integer
+          format: int32
+          nullable: true
+        precision:
+          type: integer
+          format: int32
+          nullable: true
+        scale:
+          type: integer
+          format: int32
+          nullable: true
+        nullable:
+          type: boolean
+        comment:
+          type: string
+          nullable: true
+          maxLength: 255
+    PgIndexDef:
+      type: object
+      description: 索引定义
+      required:
+        - indexName
+        - unique
+        - columns
+      properties:
+        indexName:
+          type: string
+          maxLength: 63
+        unique:
+          type: boolean
+        columns:
+          type: array
+          minItems: 1
+          items:
+            type: string
+    TableRole:
+      type: string
+      description: 表组角色（表组拓扑五类成员边中的引用角色；ORDER = kx_work_order 平台资产不入本集）
+      enum:
+        - MAIN
+        - SUB
+        - ASSOC
+        - MANAGED
+    TableStatus:
+      type: string
+      description: 表生命周期状态
+      enum:
+        - DRAFT
+        - ACTIVE
+        - ARCHIVED
+    DriftStatus:
+      type: string
+      description: drift 检测状态（手动触发优先，定时后置）
+      enum:
+        - NOT_CHECKED
+        - CONSISTENT
+        - DRIFT_DETECTED
+    TableEntry:
+      type: object
+      description: 注册中心行（kx_table_registry 投影）
+      required:
+        - tableName
+        - status
+        - role
+        - currentStructureVersion
+        - driftStatus
+      properties:
+        tableName:
+          type: string
+        displayName:
+          type: string
+          nullable: true
+        status:
+          "$ref": "#/components/schemas/TableStatus"
+        role:
+          "$ref": "#/components/schemas/TableRole"
+        platform:
+          type: boolean
+          description: 平台资产只读登记（kx_work_order ORDER 行；不可绑定不可编辑）
+        currentStructureVersion:
+          type: integer
+          format: int32
+          description: 已执行结构版本（DRAFT 恒 0）
+        ownerFormKey:
+          type: string
+          nullable: true
+          description: 首绑锁定后非空；跨 form_key 共表 = 绑定写入与发布校验双重拦截（42249）
+        driftStatus:
+          "$ref": "#/components/schemas/DriftStatus"
+        pendingPlanNo:
+          type: string
+          nullable: true
+          description: 在审方案号（列表 chip 消费）
+        updateTime:
+          type: string
+          format: date-time
+          nullable: true
+    TableEntryPage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TableEntry"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    TableCreate:
+      type: object
+      description: 新建草稿表请求
+      required:
+        - tableName
+        - role
+        - columns
+      properties:
+        tableName:
+          type: string
+          maxLength: 63
+        displayName:
+          type: string
+          nullable: true
+          maxLength: 128
+        role:
+          "$ref": "#/components/schemas/TableRole"
+        columns:
+          type: array
+          minItems: 1
+          items:
+            "$ref": "#/components/schemas/PgColumnDef"
+        indexes:
+          type: array
+          items:
+            "$ref": "#/components/schemas/PgIndexDef"
+    TableDef:
+      type: object
+      description: 表详情（注册信息 + 建模定义）
+      required:
+        - tableName
+        - status
+        - role
+        - currentStructureVersion
+        - driftStatus
+        - columns
+        - indexes
+        - version
+      properties:
+        tableName:
+          type: string
+        displayName:
+          type: string
+          nullable: true
+        status:
+          "$ref": "#/components/schemas/TableStatus"
+        role:
+          "$ref": "#/components/schemas/TableRole"
+        platform:
+          type: boolean
+        currentStructureVersion:
+          type: integer
+          format: int32
+        ownerFormKey:
+          type: string
+          nullable: true
+        driftStatus:
+          "$ref": "#/components/schemas/DriftStatus"
+        columns:
+          type: array
+          items:
+            "$ref": "#/components/schemas/PgColumnDef"
+        indexes:
+          type: array
+          items:
+            "$ref": "#/components/schemas/PgIndexDef"
+        version:
+          type: integer
+          format: int64
+          description: 乐观锁（PUT 带回，CAS 0 行 40902）
+    TableDefUpdate:
+      type: object
+      description: 保存建模编辑（白名单即时校验：删列/改名/收窄/跨类型族 → 42247）
+      required:
+        - columns
+        - version
+      properties:
+        displayName:
+          type: string
+          nullable: true
+          maxLength: 128
+        columns:
+          type: array
+          items:
+            "$ref": "#/components/schemas/PgColumnDef"
+        indexes:
+          type: array
+          items:
+            "$ref": "#/components/schemas/PgIndexDef"
+        version:
+          type: integer
+          format: int64
+    DriftReport:
+      type: object
+      description: drift 检测报告
+      required:
+        - tableName
+        - driftStatus
+        - checkedAt
+      properties:
+        tableName:
+          type: string
+        driftStatus:
+          "$ref": "#/components/schemas/DriftStatus"
+        differences:
+          type: array
+          items:
+            type: string
+          nullable: true
+          description: 差异描述行（live ↔ 注册快照）
+        checkedAt:
+          type: string
+          format: date-time
+    CompatMatrix:
+      type: object
+      description: 类型相容矩阵（唯一出处 modeling.table；dataType 封闭集 ↔ PG 列类型可绑集合）
+      required:
+        - entries
+      properties:
+        entries:
+          type: array
+          items:
+            type: object
+            required:
+              - dataType
+              - allowedTypes
+            properties:
+              dataType:
+                "$ref": "#/components/schemas/DataType"
+              allowedTypes:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/PgColumnType"
+    SchemaPlanStatus:
+      type: string
+      description: 方案状态机（M04 §4.5 语义照搬；NO_CHANGE = 空变更集短路终态）
+      enum:
+        - PENDING_REVIEW
+        - APPROVED
+        - EXECUTING
+        - SUCCESS
+        - FAILED
+        - REJECTED
+        - NO_CHANGE
+    SchemaPlanChange:
+      type: object
+      description: 结构化变更集密封基类（白名单四类；oneOf 按 changeType 判别——手写密封族，kortex-api handWrittenSchemas）
+      discriminator:
+        propertyName: changeType
+      oneOf:
+        - "$ref": "#/components/schemas/CreateTableChange"
+        - "$ref": "#/components/schemas/AddColumnChange"
+        - "$ref": "#/components/schemas/CreateIndexChange"
+        - "$ref": "#/components/schemas/AlterColumnTypeChange"
+    CreateTableChange:
+      type: object
+      description: 建表（草稿表首次方案）
+      required:
+        - changeType
+        - tableName
+        - role
+        - columns
+      properties:
+        changeType:
+          type: string
+          enum:
+            - CREATE_TABLE
+        tableName:
+          type: string
+        displayName:
+          type: string
+          nullable: true
+        role:
+          "$ref": "#/components/schemas/TableRole"
+        columns:
+          type: array
+          items:
+            "$ref": "#/components/schemas/PgColumnDef"
+        indexes:
+          type: array
+          items:
+            "$ref": "#/components/schemas/PgIndexDef"
+    AddColumnChange:
+      type: object
+      description: 增列（一律可空）
+      required:
+        - changeType
+        - tableName
+        - column
+      properties:
+        changeType:
+          type: string
+          enum:
+            - ADD_COLUMN
+        tableName:
+          type: string
+        column:
+          "$ref": "#/components/schemas/PgColumnDef"
+    CreateIndexChange:
+      type: object
+      description: 建索引
+      required:
+        - changeType
+        - tableName
+        - index
+      properties:
+        changeType:
+          type: string
+          enum:
+            - CREATE_INDEX
+        tableName:
+          type: string
+        index:
+          "$ref": "#/components/schemas/PgIndexDef"
+    AlterColumnTypeChange:
+      type: object
+      description: 列类型无损放大（仅长度/精度放大、int→bigint 升格——from→to 校验在方案生成期，构造即合法形态）
+      required:
+        - changeType
+        - tableName
+        - columnName
+        - from
+        - to
+      properties:
+        changeType:
+          type: string
+          enum:
+            - ALTER_COL_TYPE
+        tableName:
+          type: string
+        columnName:
+          type: string
+        from:
+          "$ref": "#/components/schemas/PgTypeSpec"
+        to:
+          "$ref": "#/components/schemas/PgTypeSpec"
+    PlanImpact:
+      type: object
+      description: 影响面报告（反查引用绑定；一表单族一表组下演进对既有绑定天然安全）
+      required:
+        - referencedBy
+      properties:
+        referencedBy:
+          type: array
+          items:
+            type: object
+            required:
+              - formKey
+              - fieldCount
+            properties:
+              formKey:
+                type: string
+              fieldCount:
+                type: integer
+                format: int32
+        note:
+          type: string
+          nullable: true
+    SchemaPlan:
+      type: object
+      description: 方案（列表行 + 状态机操作返回体）
+      required:
+        - planId
+        - planNo
+        - tableName
+        - status
+        - checksum
+        - changeCount
+      properties:
+        planId:
+          type: integer
+          format: int64
+        planNo:
+          type: string
+          description: 展示号（SP-yyyy-nnnn）
+        tableName:
+          type: string
+        status:
+          "$ref": "#/components/schemas/SchemaPlanStatus"
+        targetVersion:
+          type: integer
+          format: int32
+          nullable: true
+          description: 执行成功后的结构版本（CREATE_TABLE 首方案 = 1）
+        checksum:
+          type: string
+          description: 变更集 ddl_text sha256（批准锁定、执行前重算，不符 40963）
+        changeCount:
+          type: integer
+          format: int32
+        approvedBy:
+          type: string
+          nullable: true
+        approvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        rejectReason:
+          type: string
+          nullable: true
+        createdBy:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+          description: 乐观锁
+    SchemaPlanDetail:
+      type: object
+      description: 方案详情（变更集 + DDL 预览 + 回滚 SQL + 影响面）
+      required:
+        - plan
+        - changes
+        - ddlTexts
+        - rollbackSqls
+        - impact
+      properties:
+        plan:
+          "$ref": "#/components/schemas/SchemaPlan"
+        changes:
+          type: array
+          items:
+            "$ref": "#/components/schemas/SchemaPlanChange"
+        ddlTexts:
+          type: array
+          items:
+            type: string
+        rollbackSqls:
+          type: array
+          items:
+            type: string
+        impact:
+          "$ref": "#/components/schemas/PlanImpact"
+    SchemaPlanPage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/SchemaPlan"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    SchemaPlanGenerateRequest:
+      type: object
+      required:
+        - tableName
+      properties:
+        tableName:
+          type: string
+    SchemaPlanRejectRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+    DdlLogEntry:
+      type: object
+      description: DDL 台账行（只追加；成功失败均落行）
+      required:
+        - logId
+        - tableName
+        - operation
+        - ddlText
+        - result
+        - operator
+        - createTime
+      properties:
+        logId:
+          type: integer
+          format: int64
+        planNo:
+          type: string
+          nullable: true
+        tableName:
+          type: string
+        operation:
+          type: string
+          description: CREATE_TABLE / ADD_COLUMN / CREATE_INDEX / ALTER_COL_TYPE / GENERATE
+        ddlText:
+          type: string
+        checksum:
+          type: string
+          nullable: true
+        operator:
+          type: string
+        approvedBy:
+          type: string
+          nullable: true
+        result:
+          type: string
+          enum:
+            - SUCCESS
+            - FAILED
+        durationMs:
+          type: integer
+          format: int64
+          nullable: true
+        createTime:
+          type: string
+          format: date-time
+    DdlLogPage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DdlLogEntry"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32

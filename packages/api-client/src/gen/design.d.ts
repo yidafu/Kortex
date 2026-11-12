@@ -308,6 +308,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/forms/{formKey}/bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        /** 字段↔列绑定清单（R6 引用绑定；发布快照二元锁定成员的数据源） */
+        get: operations["listFormFieldBindings"];
+        /** 保存字段↔列绑定（全量替换；强制全绑定发布校验数据源，跨 form_key 共表拒 42249） */
+        put: operations["saveFormFieldBindings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/forms/{formKey}/schema-versions": {
         parameters: {
             query?: never;
@@ -697,6 +717,208 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 表清单（注册中心投影：状态/结构版本/owner_form_key/drift；R6 表结构先行——表单域 §4.10.4） */
+        get: operations["listTables"];
+        put?: never;
+        /** 新建草稿表（建模定义含列/索引；草稿期自由编辑；表名重复 40926） */
+        post: operations["createTable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tables/compat-matrix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 类型相容矩阵（dataType 封闭集 ↔ PG 列类型可绑集合；唯一出处 modeling.table，绑定编辑器与发布校验同源消费） */
+        get: operations["getCompatMatrix"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tables/{tableName}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableName: string;
+            };
+            cookie?: never;
+        };
+        /** 表详情（注册信息 + 建模定义 structure_def：列/索引；40423 表不存在） */
+        get: operations["getTable"];
+        /** 保存建模编辑（version 乐观锁；ACTIVE 表白名单内编辑——删列/改名/收窄/跨类型族保存即拒 42247；草稿自由编辑） */
+        put: operations["updateTable"];
+        post?: never;
+        /** 删除草稿表（仅 DRAFT；已执行表 40923） */
+        delete: operations["deleteTable"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tables/{tableName}/drift-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableName: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 手动 drift 检测（live 结构 ↔ 注册快照比对；手动触发优先，定时后置——§4.10 存续清单） */
+        post: operations["driftCheckTable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schema-plans/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 生成 DDL 方案（对 live 库 diff → 白名单变更集 + checksum；空变更集 NO_CHANGE 短路；生成即 PENDING_REVIEW） */
+        post: operations["generateSchemaPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schema-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 方案列表（状态过滤；含各状态机环节留痕摘要） */
+        get: operations["listSchemaPlans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schema-plans/{planId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: number;
+            };
+            cookie?: never;
+        };
+        /** 方案详情（结构化变更集 + DDL 预览 + 回滚 SQL + 影响面报告；40424 不存在） */
+        get: operations["getSchemaPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schema-plans/{planId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批准（PENDING_REVIEW → APPROVED；状态前置不符 40924；乐观锁 40902） */
+        post: operations["approveSchemaPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schema-plans/{planId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 驳回（意见必填留痕；PENDING_REVIEW → REJECTED，修改重提回 PENDING_REVIEW） */
+        post: operations["rejectSchemaPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schema-plans/{planId}/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 执行 DDL（CAS 执行锁 40925 → 逐条独立提交 → 再比对 → 单事务登记三件套；checksum 不符 40963；失败自动逆序回滚 → FAILED） */
+        post: operations["executeSchemaPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ddl-change-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** DDL 台账流水（kx_ddl_change_log 只追加——成功失败均落行，应用层仅 INSERT） */
+        get: operations["listDdlChangeLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -816,6 +1038,16 @@ export interface components {
         /** @description 绑定/换绑工单类型节点（绑定唯一入口；置空 = 解绑，仅草稿态） */
         FormBindingUpdate: {
             woTypeCode: string | null;
+        };
+        /** @description 字段↔列绑定条目（R6 换轨承 kx_field_mapping，裁 direction/transform_rule——全绑定恒双向） */
+        FormFieldBinding: {
+            fieldKey: string;
+            tableName: string;
+            columnName: string;
+        };
+        /** @description 绑定全量替换保存（subtable 字段整表绑定形态随绑定编辑器批定案，本面暂不支持列绑定） */
+        FormFieldBindingSave: {
+            bindings: components["schemas"]["FormFieldBinding"][];
         };
         /** @description 创建表单（F-M03-14 基本信息弹框——向导第①步启动与"就近创建"共用；前缀不收，随绑定类型派生） */
         FormCreate: {
@@ -1226,6 +1458,294 @@ export interface components {
             status: "ENABLED" | "DISABLED";
             /** @description /wo-types/tree 嵌套子节点（叶子空数组）；懒加载为 null */
             children?: components["schemas"]["WoTypeNode"][] | null;
+        };
+        /**
+         * @description PG 列类型直选封闭集（11 值调色板，承 M04；varchar 带 length、decimal 带 precision/scale 参数位）
+         * @enum {string}
+         */
+        PgColumnType: "varchar" | "text" | "smallint" | "int" | "bigint" | "decimal" | "boolean" | "date" | "timestamp" | "timestamptz" | "jsonb";
+        /** @description 类型参数化载体（ALTER_COL_TYPE 无损放大比较基准） */
+        PgTypeSpec: {
+            columnType: components["schemas"]["PgColumnType"];
+            /**
+             * Format: int32
+             * @description 仅 varchar 1..1024
+             */
+            length?: number | null;
+            /**
+             * Format: int32
+             * @description 仅 decimal
+             */
+            precision?: number | null;
+            /**
+             * Format: int32
+             * @description 仅 decimal，0 ≤ scale ≤ precision
+             */
+            scale?: number | null;
+        };
+        /** @description 列定义（建模 structure_def 成员；新增列一律可空不回填默认值） */
+        PgColumnDef: {
+            /** @description snake_case，PG 保留字拒绝（42248） */
+            columnName: string;
+            columnType: components["schemas"]["PgColumnType"];
+            /** Format: int32 */
+            length?: number | null;
+            /** Format: int32 */
+            precision?: number | null;
+            /** Format: int32 */
+            scale?: number | null;
+            nullable: boolean;
+            comment?: string | null;
+        };
+        /** @description 索引定义 */
+        PgIndexDef: {
+            indexName: string;
+            unique: boolean;
+            columns: string[];
+        };
+        /**
+         * @description 表组角色（表组拓扑五类成员边中的引用角色；ORDER = kx_work_order 平台资产不入本集）
+         * @enum {string}
+         */
+        TableRole: "MAIN" | "SUB" | "ASSOC" | "MANAGED";
+        /**
+         * @description 表生命周期状态
+         * @enum {string}
+         */
+        TableStatus: "DRAFT" | "ACTIVE" | "ARCHIVED";
+        /**
+         * @description drift 检测状态（手动触发优先，定时后置）
+         * @enum {string}
+         */
+        DriftStatus: "NOT_CHECKED" | "CONSISTENT" | "DRIFT_DETECTED";
+        /** @description 注册中心行（kx_table_registry 投影） */
+        TableEntry: {
+            tableName: string;
+            displayName?: string | null;
+            status: components["schemas"]["TableStatus"];
+            role: components["schemas"]["TableRole"];
+            /** @description 平台资产只读登记（kx_work_order ORDER 行；不可绑定不可编辑） */
+            platform?: boolean;
+            /**
+             * Format: int32
+             * @description 已执行结构版本（DRAFT 恒 0）
+             */
+            currentStructureVersion: number;
+            /** @description 首绑锁定后非空；跨 form_key 共表 = 绑定写入与发布校验双重拦截（42249） */
+            ownerFormKey?: string | null;
+            driftStatus: components["schemas"]["DriftStatus"];
+            /** @description 在审方案号（列表 chip 消费） */
+            pendingPlanNo?: string | null;
+            /** Format: date-time */
+            updateTime?: string | null;
+        };
+        TableEntryPage: {
+            items: components["schemas"]["TableEntry"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        /** @description 新建草稿表请求 */
+        TableCreate: {
+            tableName: string;
+            displayName?: string | null;
+            role: components["schemas"]["TableRole"];
+            columns: components["schemas"]["PgColumnDef"][];
+            indexes?: components["schemas"]["PgIndexDef"][];
+        };
+        /** @description 表详情（注册信息 + 建模定义） */
+        TableDef: {
+            tableName: string;
+            displayName?: string | null;
+            status: components["schemas"]["TableStatus"];
+            role: components["schemas"]["TableRole"];
+            platform?: boolean;
+            /** Format: int32 */
+            currentStructureVersion: number;
+            ownerFormKey?: string | null;
+            driftStatus: components["schemas"]["DriftStatus"];
+            columns: components["schemas"]["PgColumnDef"][];
+            indexes: components["schemas"]["PgIndexDef"][];
+            /**
+             * Format: int64
+             * @description 乐观锁（PUT 带回，CAS 0 行 40902）
+             */
+            version: number;
+        };
+        /** @description 保存建模编辑（白名单即时校验：删列/改名/收窄/跨类型族 → 42247） */
+        TableDefUpdate: {
+            displayName?: string | null;
+            columns: components["schemas"]["PgColumnDef"][];
+            indexes?: components["schemas"]["PgIndexDef"][];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description drift 检测报告 */
+        DriftReport: {
+            tableName: string;
+            driftStatus: components["schemas"]["DriftStatus"];
+            /** @description 差异描述行（live ↔ 注册快照） */
+            differences?: string[] | null;
+            /** Format: date-time */
+            checkedAt: string;
+        };
+        /** @description 类型相容矩阵（唯一出处 modeling.table；dataType 封闭集 ↔ PG 列类型可绑集合） */
+        CompatMatrix: {
+            entries: {
+                dataType: components["schemas"]["DataType"];
+                allowedTypes: components["schemas"]["PgColumnType"][];
+            }[];
+        };
+        /**
+         * @description 方案状态机（M04 §4.5 语义照搬；NO_CHANGE = 空变更集短路终态）
+         * @enum {string}
+         */
+        SchemaPlanStatus: "PENDING_REVIEW" | "APPROVED" | "EXECUTING" | "SUCCESS" | "FAILED" | "REJECTED" | "NO_CHANGE";
+        /** @description 结构化变更集密封基类（白名单四类；oneOf 按 changeType 判别——手写密封族，kortex-api handWrittenSchemas） */
+        SchemaPlanChange: components["schemas"]["CreateTableChange"] | components["schemas"]["AddColumnChange"] | components["schemas"]["CreateIndexChange"] | components["schemas"]["AlterColumnTypeChange"];
+        /** @description 建表（草稿表首次方案） */
+        CreateTableChange: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            changeType: "CreateTableChange";
+            tableName: string;
+            displayName?: string | null;
+            role: components["schemas"]["TableRole"];
+            columns: components["schemas"]["PgColumnDef"][];
+            indexes?: components["schemas"]["PgIndexDef"][];
+        };
+        /** @description 增列（一律可空） */
+        AddColumnChange: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            changeType: "AddColumnChange";
+            tableName: string;
+            column: components["schemas"]["PgColumnDef"];
+        };
+        /** @description 建索引 */
+        CreateIndexChange: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            changeType: "CreateIndexChange";
+            tableName: string;
+            index: components["schemas"]["PgIndexDef"];
+        };
+        /** @description 列类型无损放大（仅长度/精度放大、int→bigint 升格——from→to 校验在方案生成期，构造即合法形态） */
+        AlterColumnTypeChange: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            changeType: "AlterColumnTypeChange";
+            tableName: string;
+            columnName: string;
+            from: components["schemas"]["PgTypeSpec"];
+            to: components["schemas"]["PgTypeSpec"];
+        };
+        /** @description 影响面报告（反查引用绑定；一表单族一表组下演进对既有绑定天然安全） */
+        PlanImpact: {
+            referencedBy: {
+                formKey: string;
+                /** Format: int32 */
+                fieldCount: number;
+            }[];
+            note?: string | null;
+        };
+        /** @description 方案（列表行 + 状态机操作返回体） */
+        SchemaPlan: {
+            /** Format: int64 */
+            planId: number;
+            /** @description 展示号（SP-yyyy-nnnn） */
+            planNo: string;
+            tableName: string;
+            status: components["schemas"]["SchemaPlanStatus"];
+            /**
+             * Format: int32
+             * @description 执行成功后的结构版本（CREATE_TABLE 首方案 = 1）
+             */
+            targetVersion?: number | null;
+            /** @description 变更集 ddl_text sha256（批准锁定、执行前重算，不符 40963） */
+            checksum: string;
+            /** Format: int32 */
+            changeCount: number;
+            approvedBy?: string | null;
+            /** Format: date-time */
+            approvedAt?: string | null;
+            rejectReason?: string | null;
+            createdBy?: string;
+            /** Format: date-time */
+            createTime?: string;
+            /**
+             * Format: int64
+             * @description 乐观锁
+             */
+            version?: number;
+        };
+        /** @description 方案详情（变更集 + DDL 预览 + 回滚 SQL + 影响面） */
+        SchemaPlanDetail: {
+            plan: components["schemas"]["SchemaPlan"];
+            changes: components["schemas"]["SchemaPlanChange"][];
+            ddlTexts: string[];
+            rollbackSqls: string[];
+            impact: components["schemas"]["PlanImpact"];
+        };
+        SchemaPlanPage: {
+            items: components["schemas"]["SchemaPlan"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        SchemaPlanGenerateRequest: {
+            tableName: string;
+        };
+        SchemaPlanRejectRequest: {
+            reason: string;
+        };
+        /** @description DDL 台账行（只追加；成功失败均落行） */
+        DdlLogEntry: {
+            /** Format: int64 */
+            logId: number;
+            planNo?: string | null;
+            tableName: string;
+            /** @description CREATE_TABLE / ADD_COLUMN / CREATE_INDEX / ALTER_COL_TYPE / GENERATE */
+            operation: string;
+            ddlText: string;
+            checksum?: string | null;
+            operator: string;
+            approvedBy?: string | null;
+            /** @enum {string} */
+            result: "SUCCESS" | "FAILED";
+            /** Format: int64 */
+            durationMs?: number | null;
+            /** Format: date-time */
+            createTime: string;
+        };
+        DdlLogPage: {
+            items: components["schemas"]["DdlLogEntry"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            totalPages: number;
         };
         /** @description 校验失败字段级明细单项（kortex-common FieldError 同构） */
         FieldIssue: {
@@ -1837,6 +2357,57 @@ export interface operations {
                 content?: never;
             };
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFormFieldBindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 绑定清单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormFieldBinding"][];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    saveFormFieldBindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormFieldBindingSave"];
+            };
+        };
+        responses: {
+            /** @description 保存成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationError"];
             500: components["responses"]["ServerError"];
         };
@@ -2603,6 +3174,381 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listTables: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+                status?: components["schemas"]["TableStatus"];
+                driftStatus?: components["schemas"]["DriftStatus"];
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 表分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableEntryPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createTable: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableCreate"];
+            };
+        };
+        responses: {
+            /** @description 创建后的表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableDef"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getCompatMatrix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 相容矩阵 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompatMatrix"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 表详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableDef"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    updateTable: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                tableName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableDefUpdate"];
+            };
+        };
+        responses: {
+            /** @description 保存后的表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableDef"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    deleteTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 删除成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    driftCheckTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tableName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 检测报告 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriftReport"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    generateSchemaPlan: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchemaPlanGenerateRequest"];
+            };
+        };
+        responses: {
+            /** @description 方案（空变更集返回 status=NO_CHANGE） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaPlan"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listSchemaPlans: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+                status?: components["schemas"]["SchemaPlanStatus"];
+                tableName?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 方案分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaPlanPage"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getSchemaPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 方案详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaPlanDetail"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    approveSchemaPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 批准后的方案 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaPlan"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    rejectSchemaPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchemaPlanRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description 驳回后的方案 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaPlan"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    executeSchemaPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 执行后的方案（SUCCESS/FAILED） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaPlan"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listDdlChangeLogs: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+                tableName?: string;
+                result?: "SUCCESS" | "FAILED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 台账分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DdlLogPage"];
+                };
+            };
             500: components["responses"]["ServerError"];
         };
     };

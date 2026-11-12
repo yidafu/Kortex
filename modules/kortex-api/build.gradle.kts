@@ -31,6 +31,16 @@ val handWrittenSchemas: Map<String, Map<String, String>> =
                 "ConditionNot" to "dev.yidafu.kortex.dispatch.api.ConditionNode.Not",
                 "ConditionLeaf" to "dev.yidafu.kortex.dispatch.api.ConditionNode.Leaf",
             ),
+        // design：DDL 变更集密封族（SchemaPlanChange oneOf 四变体 = R6 白名单四类，表单域 §4.10.4；
+        // 形态同 ConditionNode——@JsonClassDiscriminator + @SerialName，见 SchemaPlanChange.kt 头注）
+        "design" to
+            mapOf(
+                "SchemaPlanChange" to "dev.yidafu.kortex.design.api.SchemaPlanChange",
+                "CreateTableChange" to "dev.yidafu.kortex.design.api.SchemaPlanChange.CreateTable",
+                "AddColumnChange" to "dev.yidafu.kortex.design.api.SchemaPlanChange.AddColumn",
+                "CreateIndexChange" to "dev.yidafu.kortex.design.api.SchemaPlanChange.CreateIndex",
+                "AlterColumnTypeChange" to "dev.yidafu.kortex.design.api.SchemaPlanChange.AlterColumnType",
+            ),
     )
 
 // date-time 一律钉成 java.time.Instant（UTC 瞬时，与领域行载体一致）；自由形态对象
