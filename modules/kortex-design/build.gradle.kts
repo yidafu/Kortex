@@ -66,8 +66,10 @@ kover {
                     "dev.yidafu.kortex.design.modeling.table.web",
                     "dev.yidafu.kortex.design.modeling.form.web",
                     "dev.yidafu.kortex.design.wotype.domain",
-                    // C1 dict 子域半成品（进行中——服务/控制器/测试随 C1 批齐；齐后移出）
-                    "dev.yidafu.kortex.design.dict",
+                    // C1 收口（2026-11-13）：domain/web 协议层同口径排除（DictWoTypeIT 承载实证）
+                    "dev.yidafu.kortex.design.dict.domain",
+                    "dev.yidafu.kortex.design.dict.web",
+                    "dev.yidafu.kortex.design.wotype.web",
                 )
                 // 纯常量声明（零手写逻辑）与数据载体类（合成物密集：copy$default/equals——flow 先例同口径；
                 // 行为面 = 服务/diff/渲染/校验/读回已全测）
@@ -86,6 +88,16 @@ kover {
                     // + 值对象嵌套类（CreateCmd/MetaUpdateCmd/VersionSummary/事件载荷——合成
                     // getter/copy$default 密集，行为面 = 服务/装配/词表已全测）
                     "dev.yidafu.kortex.design.modeling.form.core.FormErrorCodes",
+                    // C1：dict/wotype 纯常量错误码对象（A2 同口径）
+                    "dev.yidafu.kortex.design.dict.core.DictErrorCodes",
+                    "dev.yidafu.kortex.design.wotype.core.WoTypeErrorCodes",
+                    // C1：聚合面数据载体（消费方 web 层排除——getter 面由 DictWoTypeIT 断言承载，
+                    // 合成 getter/copy 密集同 A2 快照族口径）
+                    "dev.yidafu.kortex.design.wotype.core.WoTypeNodeDto",
+                    "dev.yidafu.kortex.design.wotype.core.WoTypeNodeDto\$*",
+                    "dev.yidafu.kortex.design.wotype.core.WoTypeBoundFormDto",
+                    "dev.yidafu.kortex.design.dict.core.DictItemNodeDto",
+                    "dev.yidafu.kortex.design.dict.core.DictItemNodeDto\$*",
                     "dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField",
                     "dev.yidafu.kortex.design.modeling.form.core.snapshot.FormSnapshot",
                     "dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotPayload",

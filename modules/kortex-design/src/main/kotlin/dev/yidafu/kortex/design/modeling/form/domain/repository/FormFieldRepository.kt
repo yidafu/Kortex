@@ -148,6 +148,12 @@ class FormFieldRepository {
     }
 
     /** 组件引用反查（FormWidgetDetail.references 供给；含废弃行 = 历史引用仍可见） */
+    fun referencesOfDict(dictKey: String): List<Pair<String, String>> =
+        FormFieldTable
+            .selectAll()
+            .where { FormFieldTable.dictKey eq dictKey }
+            .map { it[FormFieldTable.formKey] to it[FormFieldTable.fieldKey] }
+
     fun referencesOfWidget(widgetKey: String): List<Pair<String, String>> =
         FormFieldTable
             .selectAll()
