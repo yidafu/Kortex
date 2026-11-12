@@ -22,7 +22,8 @@ enum class DispatchRole { HANDLER, REVIEWER, CC }
 /** 投影变量数据类型（input_vars_json.data_type 封闭十值，D14） */
 enum class RuleInputDataType { TEXT, NUMBER, BOOLEAN, DATE, DATETIME, DICT, REGION, COORD, PERSON, ORG }
 
-/** 投影变量声明（input_vars_json 数组元素，D14/D22） */
+/** 投影变量声明（input_vars_json 数组元素，D14/D22——@Serializable 供 jsonb 载体绑定） */
+@kotlinx.serialization.Serializable
 data class VarDecl(
     val varKey: String,
     val name: String,
