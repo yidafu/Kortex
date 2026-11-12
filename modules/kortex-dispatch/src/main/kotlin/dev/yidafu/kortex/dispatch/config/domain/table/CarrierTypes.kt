@@ -52,7 +52,8 @@ object InputVarsCarrier {
 
 /** condition_json 载体（ConditionNode 密封族——api 手写契约单源贯穿 wire→领域→jsonb） */
 object ConditionNodeCarrier {
-    fun decode(json: String?): ConditionNode? = json?.takeIf { it.isNotBlank() }?.let { KJson.default.decodeFromString(ConditionNode.serializer(), it) }
+    fun decode(json: String?): ConditionNode? =
+        json?.takeIf { it.isNotBlank() }?.let { KJson.default.decodeFromString(ConditionNode.serializer(), it) }
 
     fun encode(node: ConditionNode?): String? = node?.let { KJson.default.encodeToString(ConditionNode.serializer(), it) }
 }
@@ -64,8 +65,7 @@ object StringListCarrier {
             KJson.default.decodeFromString(ListSerializer(String.serializer()), carrier)
         }
 
-    fun encode(values: List<String>?): String? =
-        values?.let { KJson.default.encodeToString(ListSerializer(String.serializer()), it) }
+    fun encode(values: List<String>?): String? = values?.let { KJson.default.encodeToString(ListSerializer(String.serializer()), it) }
 }
 
 /** 就地取值助手：JsonObject 数组字段 → List<String>（脏键防御——非字符串元素跳过，Q-02-01 口径） */

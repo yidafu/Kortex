@@ -10,8 +10,8 @@ import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
-import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -61,6 +61,7 @@ class DictTypeRepository {
         return rows to total
     }
 
+    @Suppress("LongParameterList") // 仓签名 = 业务键平铺 + 审计双尾参（表建模批同款口径）
     fun insert(
         dictKey: String,
         name: String,
@@ -80,6 +81,7 @@ class DictTypeRepository {
             }.let { checkNotNull(it)[DictTypeTable.id].value }
 
     /** 元信息更新（name/description 可空列 = 传值才覆写；CAS version_no） */
+    @Suppress("LongParameterList") // 仓签名 = 业务键平铺 + 审计双尾参（表建模批同款口径）
     fun updateMeta(
         dictKey: String,
         name: String?,

@@ -48,6 +48,7 @@ class DictItemRepository {
             .orderBy(DictItemTable.itemCode to org.jetbrains.exposed.v1.core.SortOrder.ASC)
             .map(DictItemRow::of)
 
+    @Suppress("LongParameterList") // 仓签名 = 业务键平铺 + 审计双尾参（表建模批同款口径）
     fun insert(
         dictKey: String,
         itemCode: String,
@@ -71,6 +72,7 @@ class DictItemRepository {
             }.let { checkNotNull(it)[DictItemTable.id].value }
 
     /** 项编辑/启停/排序（label/sortNo/status/extJson 传值才覆写；item_code/parent 不可改——移动走 moveItem） */
+    @Suppress("LongParameterList") // 仓签名 = 业务键平铺 + 审计双尾参（表建模批同款口径）
     fun update(
         id: Long,
         label: String?,

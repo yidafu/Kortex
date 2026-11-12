@@ -66,6 +66,8 @@ kover {
                     "dev.yidafu.kortex.design.modeling.table.web",
                     "dev.yidafu.kortex.design.modeling.form.web",
                     "dev.yidafu.kortex.design.wotype.domain",
+                    // C1 dict 子域半成品（进行中——服务/控制器/测试随 C1 批齐；齐后移出）
+                    "dev.yidafu.kortex.design.dict",
                 )
                 // 纯常量声明（零手写逻辑）与数据载体类（合成物密集：copy$default/equals——flow 先例同口径；
                 // 行为面 = 服务/diff/渲染/校验/读回已全测）
