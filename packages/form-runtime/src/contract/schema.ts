@@ -7,7 +7,7 @@
  */
 
 import type { DataType } from "../behavior/data-type";
-import type { ConditionNode, LinkageRule } from "../condition/model";
+import type { LinkageRule } from "../condition/model";
 import type { RowOperationFlags, ViewMode } from "./submit";
 
 /** 敏感级（kx_form_field.sensitivity_level，NONE/LOW/MEDIUM/HIGH，默认 NONE） */
