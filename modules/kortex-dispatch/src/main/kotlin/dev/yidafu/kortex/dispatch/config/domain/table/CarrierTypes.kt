@@ -8,34 +8,43 @@ import dev.yidafu.kortex.dispatch.api.VarDecl
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /*
  * 规则侧 JSONB 载体（分派域核心设计 §2.3.7；kotlinx @Serializable 强类型——禁 String/Map 裸承载）：
  * op/runIf 写侧恒显式落盘，读侧宽容解析（缺省 REPLACE / ALWAYS——原仓存量行口径，绿地宽容保留）。
  */
 
-/** 有序分派步骤（steps_json 数组元素；config = 真自由载荷 JsonObject，D48 ① 豁免清单） */
+/**
+ * 有序分派步骤（steps_json 数组元素；config = 真自由载荷 JsonObject，D48 ① 豁免清单）。
+ * op/runIf 读侧宽容（缺省 REPLACE/ALWAYS——原仓存量行口径 §2.3.2）；写侧经
+ * [DispatchStepsCarrier] 恒显式落盘（encodeDefaults=true 局部实例，写读不对称定式）。
+ */
 @Serializable
 data class DispatchStep(
     val dispatcher: String,
     val config: JsonObject? = null,
-    val op: StepOp,
+    val op: StepOp = StepOp.REPLACE,
     val runIf: RunIf = RunIf.ALWAYS,
 )
 
 /** steps_json 载体（List<DispatchStep>；jsonb 列绑定边界序列化） */
 object DispatchStepsCarrier {
+    /** 写侧恒显式（op/runIf 默认值也落盘——缺省不省略） */
+    private val explicitJson =
+        kotlinx.serialization.json.Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+
     fun decode(json: String?): List<DispatchStep> =
         if (json.isNullOrBlank()) {
             emptyList()
         } else {
-            KJson.default.decodeFromString(ListSerializer(DispatchStep.serializer()), json)
+            explicitJson.decodeFromString(ListSerializer(DispatchStep.serializer()), json)
         }
 
-    fun encode(steps: List<DispatchStep>): String = KJson.default.encodeToString(ListSerializer(DispatchStep.serializer()), steps)
+    fun encode(steps: List<DispatchStep>): String = explicitJson.encodeToString(ListSerializer(DispatchStep.serializer()), steps)
 }
 
 /** input_vars_json 载体（List<VarDecl>——api 手写契约单源；发布校验必填项类型/说明齐备消费） */
@@ -67,12 +76,3 @@ object StringListCarrier {
 
     fun encode(values: List<String>?): String? = values?.let { KJson.default.encodeToString(ListSerializer(String.serializer()), it) }
 }
-
-/** 就地取值助手：JsonObject 数组字段 → List<String>（脏键防御——非字符串元素跳过，Q-02-01 口径） */
-fun JsonObject.stringList(varName: String): List<String> {
-    val arr = this[varName] as? JsonArray ?: return emptyList()
-    return arr.mapNotNull { item -> (item as? JsonPrimitive)?.takeIf { it.isString }?.content }
-}
-
-/** 就地取值助手：JsonObject 字符串字段（camel/snake 双形态键由调用面归一后取值） */
-fun JsonObject.string(varName: String): String? = (this[varName] as? JsonPrimitive)?.takeIf { it.isString }?.content
