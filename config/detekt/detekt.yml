@@ -31,6 +31,10 @@ complexity:
     active: false
 
 style:
+  VarCouldBeVal:
+    # lateinit var（@Autowired 测试字段）Kotlin 语义上必须是 var——规则对 Spring 测试装配字段为
+    # 系统性误报；主代码真实可 val 化点由 IDE/评审承担（2026-11-12 A4 批登记）
+    excludes: ["**/test/**"]
   # 通配 import 为既有习惯（两侧口径与 ktlint/.editorconfig 对齐）
   WildcardImport:
     active: false

@@ -1,0 +1,230 @@
+package dev.yidafu.kortex.runtime.formdata.domain.repository
+
+import dev.yidafu.kortex.common.db.stampCreated
+import dev.yidafu.kortex.common.db.stampUpdated
+import dev.yidafu.kortex.runtime.formdata.domain.table.ExtensionRow
+import dev.yidafu.kortex.runtime.formdata.domain.table.ExtensionTable
+import dev.yidafu.kortex.runtime.formdata.domain.table.FormDataVersionRow
+import dev.yidafu.kortex.runtime.formdata.domain.table.FormDataVersionTable
+import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderPoolRow
+import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderPoolTable
+import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTransitionRow
+import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTransitionTable
+import java.time.OffsetDateTime
+import kotlinx.serialization.json.JsonElement
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
+import org.springframework.stereotype.Component
+
+/*
+ * 运行态支撑四仓（迁移日志 append-only / 工单池 / 普适延期 / 表单数据版本快照）。
+ * 迁移日志 insert 唯一（禁 update/delete——§4.11.7 只增纪律，仓面不提供改写方法即防线）。
+ */
+
+@Component
+class WorkOrderTransitionRepository {
+    @Suppress("LongParameterList") // 迁移日志行 = §4.11.7 列集平铺（append-only 权威行）
+    fun insert(
+        businessKey: String,
+        seq: Long,
+        fromStatus: String?,
+        toStatus: String,
+        action: String,
+        actorKey: String,
+        actorName: String?,
+        reason: String?,
+        eventId: String,
+        occurredAt: OffsetDateTime,
+        detail: JsonElement?,
+        actor: String,
+    ): Long =
+        WorkOrderTransitionTable
+            .insert {
+                it[WorkOrderTransitionTable.businessKey] = businessKey
+                it[WorkOrderTransitionTable.seq] = seq
+                it[WorkOrderTransitionTable.fromStatus] = fromStatus
+                it[WorkOrderTransitionTable.toStatus] = toStatus
+                it[WorkOrderTransitionTable.action] = action
+                it[WorkOrderTransitionTable.actorKey] = actorKey
+                it[WorkOrderTransitionTable.actorName] = actorName
+                it[WorkOrderTransitionTable.reason] = reason
+                it[WorkOrderTransitionTable.eventId] = eventId
+                it[WorkOrderTransitionTable.occurredAt] = occurredAt
+                it[WorkOrderTransitionTable.detail] = detail
+                it.stampCreated(WorkOrderTransitionTable, actor, occurredAt)
+            }.let { checkNotNull(it)[WorkOrderTransitionTable.id].value }
+
+    fun findByEventId(eventId: String): WorkOrderTransitionRow? =
+        WorkOrderTransitionTable.selectAll().where { WorkOrderTransitionTable.eventId eq eventId }.singleOrNull()?.let(
+            WorkOrderTransitionRow::of,
+        )
+
+    /** 时间线（seq 升序分页；§4.11.8 读义务） */
+    fun pageByBusinessKey(
+        businessKey: String,
+        page: Int,
+        size: Int,
+    ): Pair<List<WorkOrderTransitionRow>, Long> {
+        val total =
+            WorkOrderTransitionTable.selectAll().where { WorkOrderTransitionTable.businessKey eq businessKey }.count()
+        val items =
+            WorkOrderTransitionTable
+                .selectAll()
+                .where { WorkOrderTransitionTable.businessKey eq businessKey }
+                .orderBy(WorkOrderTransitionTable.seq to org.jetbrains.exposed.v1.core.SortOrder.ASC)
+                .limit(size)
+                .offset(((page - 1) * size).toLong())
+                .map(WorkOrderTransitionRow::of)
+        return items to total
+    }
+}
+
+@Component
+class WorkOrderPoolRepository {
+    @Suppress("LongParameterList") // 池行 = §4.11.6 列集平铺 + 审计双尾参（表建模批同款口径）
+    fun insert(
+        poolKey: String,
+        name: String,
+        scopeType: String,
+        scopeKeys: JsonElement?,
+        strategy: String,
+        actor: String,
+        now: OffsetDateTime,
+    ): Long =
+        WorkOrderPoolTable
+            .insert {
+                it[WorkOrderPoolTable.poolKey] = poolKey
+                it[WorkOrderPoolTable.name] = name
+                it[WorkOrderPoolTable.scopeType] = scopeType
+                it[WorkOrderPoolTable.scopeKeys] = scopeKeys
+                it[WorkOrderPoolTable.strategy] = strategy
+                it.stampCreated(WorkOrderPoolTable, actor, now)
+            }.let { checkNotNull(it)[WorkOrderPoolTable.id].value }
+
+    fun findByKey(poolKey: String): WorkOrderPoolRow? =
+        WorkOrderPoolTable
+            .selectAll()
+            .where { WorkOrderPoolTable.poolKey eq poolKey }
+            .singleOrNull()
+            ?.let(WorkOrderPoolRow::of)
+
+    /** 池启用 guard（DISABLED 拒落单） */
+    fun isEnabled(poolKey: String): Boolean = findByKey(poolKey)?.status == "ENABLED"
+}
+
+@Component
+class ExtensionRepository {
+    @Suppress("LongParameterList") // 延期申请行 = §4.9.2 列集平铺（审批人解析结果申请时固化）
+    fun insert(
+        businessKey: String,
+        applicant: String,
+        origDeadlineAt: OffsetDateTime?,
+        requestedDeadlineAt: OffsetDateTime,
+        reason: String,
+        dispatchRuleKey: String?,
+        approverSource: String,
+        resolvedApprovers: JsonElement,
+        actor: String,
+        now: OffsetDateTime,
+    ): Long =
+        ExtensionTable
+            .insert {
+                it[ExtensionTable.businessKey] = businessKey
+                it[ExtensionTable.applicant] = applicant
+                it[ExtensionTable.origDeadlineAt] = origDeadlineAt
+                it[ExtensionTable.requestedDeadlineAt] = requestedDeadlineAt
+                it[ExtensionTable.reason] = reason
+                it[ExtensionTable.status] = "PENDING"
+                it[ExtensionTable.dispatchRuleKey] = dispatchRuleKey
+                it[ExtensionTable.approverSource] = approverSource
+                it[ExtensionTable.resolvedApprovers] = resolvedApprovers
+                it.stampCreated(ExtensionTable, actor, now)
+            }.let { checkNotNull(it)[ExtensionTable.id].value }
+
+    fun findById(
+        businessKey: String,
+        extensionId: Long,
+    ): ExtensionRow? =
+        ExtensionTable
+            .selectAll()
+            .where { (ExtensionTable.id eq extensionId) and (ExtensionTable.businessKey eq businessKey) }
+            .singleOrNull()
+            ?.let(ExtensionRow::of)
+
+    fun findPendingByBusinessKey(businessKey: String): ExtensionRow? =
+        ExtensionTable
+            .selectAll()
+            .where { (ExtensionTable.businessKey eq businessKey) and (ExtensionTable.status eq "PENDING") }
+            .singleOrNull()
+            ?.let(ExtensionRow::of)
+
+    fun listByBusinessKey(businessKey: String): List<ExtensionRow> =
+        ExtensionTable.selectAll().where { ExtensionTable.businessKey eq businessKey }.map(ExtensionRow::of)
+
+    /** 审批操作 CAS（PENDING → 终态；0 行 = 40991 状态冲突——幂等层②） */
+    @Suppress("LongParameterList") // CAS 双尾参（actor/now）+ 终态三列——域定式
+    fun casResolve(
+        extensionId: Long,
+        toStatus: String,
+        approverActor: String,
+        approveComment: String?,
+        actor: String,
+        now: OffsetDateTime,
+    ): ExtensionRow? {
+        val updated =
+            ExtensionTable.update({ (ExtensionTable.id eq extensionId) and (ExtensionTable.status eq "PENDING") }) {
+                it[ExtensionTable.status] = toStatus
+                it[ExtensionTable.approverActor] = approverActor
+                it[ExtensionTable.approvedAt] = now
+                it[ExtensionTable.approveComment] = approveComment
+                it.stampUpdated(ExtensionTable, actor, now)
+            } > 0
+        return if (!updated) {
+            null
+        } else {
+            ExtensionTable
+                .selectAll()
+                .where { ExtensionTable.id eq extensionId }
+                .single()
+                .let(ExtensionRow::of)
+        }
+    }
+}
+
+@Component
+class FormDataVersionRepository {
+    fun insert(
+        businessKey: String,
+        docVersion: Int,
+        payload: JsonElement,
+        actor: String,
+        now: OffsetDateTime,
+    ): Long =
+        FormDataVersionTable
+            .insert {
+                it[FormDataVersionTable.businessKey] = businessKey
+                it[FormDataVersionTable.docVersion] = docVersion
+                it[FormDataVersionTable.payload] = payload
+                it[FormDataVersionTable.createBy] = actor
+                it[FormDataVersionTable.createTime] = now
+            }.let { checkNotNull(it)[FormDataVersionTable.id].value }
+
+    fun findByBusinessKeyAndVersion(
+        businessKey: String,
+        docVersion: Int,
+    ): FormDataVersionRow? =
+        FormDataVersionTable
+            .selectAll()
+            .where { (FormDataVersionTable.businessKey eq businessKey) and (FormDataVersionTable.docVersion eq docVersion) }
+            .singleOrNull()
+            ?.let(FormDataVersionRow::of)
+
+    fun latestVersion(businessKey: String): Int? =
+        FormDataVersionTable
+            .selectAll()
+            .where { FormDataVersionTable.businessKey eq businessKey }
+            .maxOfOrNull { it[FormDataVersionTable.docVersion] }
+}

@@ -1,0 +1,444 @@
+package dev.yidafu.kortex.runtime.formdata.core.workorder
+
+import dev.yidafu.kortex.common.api.ErrorCodes
+import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.common.api.audit.AuditEntry
+import dev.yidafu.kortex.common.api.audit.AuditRecorder
+import dev.yidafu.kortex.common.idempotency.IdempotencyOutcome
+import dev.yidafu.kortex.common.idempotency.IdempotencyPort
+import dev.yidafu.kortex.common.json.KJson
+import dev.yidafu.kortex.common.outbox.KEvent
+import dev.yidafu.kortex.common.outbox.OutboxPublisher
+import dev.yidafu.kortex.dispatch.api.DispatchTriggerType
+import dev.yidafu.kortex.runtime.api.ActorInfo
+import dev.yidafu.kortex.runtime.api.OrgMembershipPort
+import dev.yidafu.kortex.runtime.api.SlaDocumentClockPort
+import dev.yidafu.kortex.runtime.api.WorkOrderDispatchPort
+import dev.yidafu.kortex.runtime.api.WorkOrderDispatchTrigger
+import dev.yidafu.kortex.runtime.formdata.core.event.RuntimeEvents
+import dev.yidafu.kortex.runtime.formdata.domain.repository.HolderUpdate
+import dev.yidafu.kortex.runtime.formdata.domain.repository.TerminalUpdate
+import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderPoolRepository
+import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
+import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderTransitionRepository
+import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
+import java.security.MessageDigest
+import java.time.OffsetDateTime
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+
+/*
+ * 工单状态命令服务（§4.12.3 命令管线执行面）：同事务四件套 = 状态 CAS UPDATE + 迁移日志 INSERT
+ * + outbox INSERT + 审计 record；三层幂等 = ①API 幂等键回放 ②CAS guard + 重载分类 ③event_id 唯一。
+ * 端口 stub 落池（WorkOrderDispatchPort/SLA/组织——infra/port 缺省装配，切片 B/C4/D 换真）。
+ */
+
+/** 状态命令（web 层装配；idemKey = Idempotency-Key 头） */
+data class WorkOrderCommand(
+    val businessKey: String,
+    val action: WoAction,
+    val actor: ActorInfo,
+    val reason: String? = null,
+    val targetHandlerActor: String? = null,
+    val targetPoolKey: String? = null,
+    val closeReason: String? = null,
+    val idemKey: String? = null,
+)
+
+/** 命令结果（WorkOrderActionResult 的域载体；eventId = 幂等锚回显） */
+@Serializable
+data class WorkOrderCommandResult(
+    val businessKey: String,
+    val fromStatus: String,
+    val toStatus: String,
+    val eventId: String,
+    val decisionId: Long? = null,
+    val assigneeKey: String? = null,
+    val poolKey: String? = null,
+) {
+    companion object {
+        fun json(result: WorkOrderCommandResult): JsonElement = KJson.default.encodeToJsonElement(serializer(), result)
+
+        fun ofJson(snapshot: JsonElement): WorkOrderCommandResult = KJson.default.decodeFromJsonElement(serializer(), snapshot)
+    }
+}
+
+@Service
+@Suppress("LongParameterList") // 命令管线聚合面 = §4.12.3 依赖全集（仓三件 + 平台件四 + 端口二）
+class WorkOrderCommandService(
+    private val orderRepo: WorkOrderRepository,
+    private val transitionRepo: WorkOrderTransitionRepository,
+    private val poolRepo: WorkOrderPoolRepository,
+    private val idempotency: IdempotencyPort,
+    private val outbox: OutboxPublisher,
+    private val audit: AuditRecorder,
+    private val dispatchPort: WorkOrderDispatchPort,
+    private val slaClock: SlaDocumentClockPort,
+    private val orgPort: OrgMembershipPort,
+) {
+    @Transactional(rollbackFor = [Exception::class])
+    fun execute(cmd: WorkOrderCommand): WorkOrderCommandResult = doExecute(cmd)
+
+    /**
+     * 建单自动派单入口（**调用方事务内直调**——不经独立事务：REQUIRES_NEW 看不见外层未提交的
+     * 工单行〔自我可见性〕；亦不经 REQUIRED 代理边界〔异常跨界即标 rollback-only 毒化建单〕。
+     * 本方法无 @Transactional = 无事务拦截器 = 异常由建单编排吸收（PRD 硬约束「分派异常不阻塞」）。
+     */
+    fun dispatchForWorkOrder(cmd: WorkOrderCommand): WorkOrderCommandResult = doExecute(cmd)
+
+    private fun doExecute(cmd: WorkOrderCommand): WorkOrderCommandResult {
+        // 幂等层①（API Idempotency-Key；begin 判定先于一切写）
+        if (cmd.idemKey != null) {
+            when (val outcome = idempotency.begin(cmd.idemKey, cmd.actor.username, "WO_ACTION", digestOf(cmd))) {
+                is IdempotencyOutcome.Replay -> return replayOf(outcome.responseSnapshot)
+
+                IdempotencyOutcome.DigestMismatch -> throw KortexException(ErrorCodes.IDEMPOTENCY_DIGEST_MISMATCH, "同幂等键异摘要")
+                IdempotencyOutcome.InFlight -> throw KortexException(ErrorCodes.VERSION_CONFLICT, "并发重入（幂等键处理中）")
+                IdempotencyOutcome.Proceed -> Unit
+            }
+        }
+        val order = orderRepo.requireByBusinessKey(cmd.businessKey)
+        val transition =
+            WorkOrderStateMachine.resolve(WoState.valueOf(order.status), cmd.action)
+                ?: throw KortexException(ErrorCodes.STATE_CONFLICT, "非法迁移：${order.status} × ${cmd.action}（迁移表外一律拒绝；终态不可变）")
+        checkGuards(order, cmd, transition)
+
+        // DISPATCH/TRANSFER 目标解析（手工目标优先；DISPATCH 无目标 = 自动派单经端口）
+        var decisionId: Long? = null
+        var holder: HolderUpdate? = null
+        if (transition.writesHolder) {
+            val resolved = resolveTarget(order, cmd)
+            decisionId = resolved.decisionId
+            holder = resolved.holder
+            if (holder == null) {
+                // §4.11.6 结果应用 3：空结果落兜底池保持待分派（不阻塞——PRD 硬约束），记 degraded
+                return emptyDispatchResult(cmd, order, decisionId)
+            }
+        }
+        if (cmd.action == WoAction.ACCEPT && order.handlerActor == null) {
+            // 认领路径（§4.11.4 迁移 #7 guard：actor ∈ pool 成员）：认领并写 handler、保留池
+            holder = HolderUpdate(cmd.actor.username, cmd.actor.displayName, order.poolKey, order.poolName)
+        }
+
+        val eventId = eventIdOf(order, cmd, transition)
+        val now = OffsetDateTime.now()
+        val terminal = transition.terminalReason?.let { TerminalUpdate(closeReason = cmd.closeReason ?: it.name) }
+        val updated =
+            orderRepo.casTransition(
+                businessKey = cmd.businessKey,
+                expectedStatus = order.status,
+                expectedVersionNo = order.versionNo,
+                toStatus = transition.to.name,
+                actor = cmd.actor.username,
+                now = now,
+                holder = holder,
+                terminal = terminal,
+                processingStart = transition.marksProcessingStart,
+                clearHandler = transition.clearsHandler,
+            ) ?: classifyOnReload(cmd, transition, eventId)
+
+        // 同事务四件套之二：迁移日志（seq = 迁移后 version_no；uk(event_id) 即幂等层③）
+        transitionRepo.insert(
+            businessKey = cmd.businessKey,
+            seq = updated.versionNo,
+            fromStatus = order.status,
+            toStatus = updated.status,
+            action = cmd.action.name,
+            actorKey = cmd.actor.username,
+            actorName = cmd.actor.displayName,
+            reason = cmd.reason,
+            eventId = eventId,
+            occurredAt = now,
+            detail = transitionDetail(updated, holder),
+            actor = cmd.actor.username,
+        )
+        clockHookOf(cmd.action, cmd.businessKey)
+        outbox.publish(
+            KEvent.now(
+                eventId = eventId,
+                eventType = RuntimeEvents.ofAction(cmd.action.name),
+                businessKey = cmd.businessKey,
+                formKey = updated.formKey,
+                docVersion = updated.docVersion,
+                actor = cmd.actor.username,
+                payload = transitionDetail(updated, holder),
+            ),
+        )
+        audit.record(
+            AuditEntry(
+                action = "WO_${cmd.action.name}",
+                businessKey = cmd.businessKey,
+                actor = cmd.actor.username,
+                detail = transitionDetail(updated, holder),
+            ),
+        )
+        val result =
+            WorkOrderCommandResult(
+                businessKey = cmd.businessKey,
+                fromStatus = order.status,
+                toStatus = updated.status,
+                eventId = eventId,
+                decisionId = decisionId,
+                assigneeKey = holder?.handlerActor,
+                poolKey = holder?.poolKey ?: updated.poolKey,
+            )
+        if (cmd.idemKey != null) {
+            idempotency.complete(cmd.idemKey, cmd.actor.username, WorkOrderCommandResult.json(result))
+        }
+        return result
+    }
+
+    /** 非迁移动作：优先级调整（PRIORITY_CHANGE——写主表 + 事件，不占迁移 seq，§4.11.4） */
+    @Transactional(rollbackFor = [Exception::class])
+    fun changePriority(
+        businessKey: String,
+        priority: String,
+        actor: ActorInfo,
+    ) {
+        val order = orderRepo.requireByBusinessKey(businessKey)
+        if (WorkOrderStateMachine.isTerminal(WoState.valueOf(order.status))) {
+            throw KortexException(ErrorCodes.STATE_CONFLICT, "终态单据不可调整优先级")
+        }
+        orderRepo.updatePriority(businessKey, priority, actor.username, OffsetDateTime.now())
+        outbox.publish(
+            KEvent.now(
+                eventId = ulid(),
+                eventType = RuntimeEvents.WO_PRIORITY_CHANGED,
+                businessKey = businessKey,
+                formKey = order.formKey,
+                docVersion = order.docVersion,
+                actor = actor.username,
+                payload = buildJsonObject { put("priority", priority) },
+            ),
+        )
+        audit.record(
+            AuditEntry(
+                action = "WO_PRIORITY_CHANGE",
+                businessKey = businessKey,
+                actor = actor.username,
+                detail =
+                    buildJsonObject {
+                        put("priority", priority)
+                    },
+            ),
+        )
+    }
+
+    // ------------------------------------------------------------ guard 执行
+
+    @Suppress("ThrowsCount") // guard 规格逐条拒绝（40302/42201 各自语义面——§4.11.4 guard 列）
+    internal fun checkGuards(
+        order: WorkOrderRow,
+        cmd: WorkOrderCommand,
+        transition: WoTransition,
+    ) {
+        transition.guards.forEach { guard ->
+            when (guard) {
+                Guard.APPLICANT ->
+                    if (cmd.actor.username != order.startedBy) {
+                        throw KortexException(ErrorCodes.FORBIDDEN, "仅申请人可执行（${cmd.action}）")
+                    }
+
+                Guard.HANDLER_OR_SUPERVISOR ->
+                    if (cmd.actor.username != order.handlerActor && !orgPort.deptSubtreeOf(cmd.actor.username).contains(order.deptCode)) {
+                        throw KortexException(ErrorCodes.FORBIDDEN, "仅处理人或主管可执行（${cmd.action}）")
+                    }
+
+                Guard.HANDLER_OR_POOL_MEMBER ->
+                    when {
+                        order.handlerActor == null && order.poolKey == null ->
+                            throw KortexException(ErrorCodes.FORBIDDEN, "无处理人且未落池，不可接单")
+
+                        order.handlerActor != null && cmd.actor.username != order.handlerActor ->
+                            throw KortexException(ErrorCodes.FORBIDDEN, "已有处理人（${order.handlerActor}），他人不可接单")
+
+                        order.handlerActor == null && !orgPort.isPoolMember(order.poolKey.orEmpty(), cmd.actor.username) ->
+                            throw KortexException(ErrorCodes.FORBIDDEN, "非池成员（${order.poolKey}）不可认领")
+
+                        else -> Unit
+                    }
+
+                Guard.TARGET_ACTIVE -> {
+                    if (cmd.targetHandlerActor != null && !orgPort.isActive(cmd.targetHandlerActor)) {
+                        throw KortexException(ErrorCodes.VALIDATION_FAILED, "目标处理人不在职：${cmd.targetHandlerActor}")
+                    }
+                    if (cmd.targetPoolKey != null && !poolRepo.isEnabled(cmd.targetPoolKey)) {
+                        throw KortexException(ErrorCodes.VALIDATION_FAILED, "目标池不存在或停用：${cmd.targetPoolKey}")
+                    }
+                }
+
+                Guard.REASON_REQUIRED ->
+                    if (cmd.reason.isNullOrBlank()) {
+                        throw KortexException(ErrorCodes.VALIDATION_FAILED, "${cmd.action} 须携带 reason")
+                    }
+
+                // 目标非空在 resolveTarget 判（空结果走不改状态的落池路径）；审批人集 A4 fake 恒过
+                Guard.DISPATCH_RESULT_NON_EMPTY, Guard.APPROVER_SET -> Unit
+            }
+        }
+    }
+
+    private data class ResolvedTarget(
+        val decisionId: Long?,
+        val holder: HolderUpdate?,
+    )
+
+    /** 目标解析：手工目标优先（DISPATCH/TRANSFER）；DISPATCH 无目标 = 端口自动派单（§4.11.6） */
+    private fun resolveTarget(
+        order: WorkOrderRow,
+        cmd: WorkOrderCommand,
+    ): ResolvedTarget {
+        if (cmd.targetHandlerActor != null || cmd.targetPoolKey != null) {
+            return ResolvedTarget(null, holderOf(cmd.targetHandlerActor, cmd.targetPoolKey))
+        }
+        if (cmd.action == WoAction.TRANSFER) {
+            throw KortexException(ErrorCodes.VALIDATION_FAILED, "TRANSFER 须指定目标处理人或目标池")
+        }
+        // 自动派单——端口跑规则管道只返回结果不写任务候选；A4 stub 空结果由调用方走落池路径
+        val outcome =
+            dispatchPort.resolveForWorkOrder(
+                WorkOrderDispatchTrigger(
+                    triggerType = DispatchTriggerType.WO_MANUAL_DISPATCH,
+                    businessKey = order.businessKey,
+                    formKey = order.formKey,
+                    woTypeCode = order.woTypeCode,
+                    actor = cmd.actor.username,
+                ),
+            )
+        val holder = holderOf(outcome.assigneeKey, outcome.poolKey)
+        return ResolvedTarget(outcome.decisionId, holder.takeIf { it.handlerActor != null || it.poolKey != null })
+    }
+
+    private fun holderOf(
+        handlerActor: String?,
+        poolKey: String?,
+    ): HolderUpdate =
+        HolderUpdate(
+            handlerActor = handlerActor,
+            handlerName = handlerActor,
+            poolKey = poolKey,
+            poolName = poolKey?.let { poolRepo.findByKey(it)?.name },
+        )
+
+    /** 空派派结果：不改状态（保持待分派）、无迁移行，仅事件 + 审计留 degraded 痕（§4.11.6 结果应用 3） */
+    private fun emptyDispatchResult(
+        cmd: WorkOrderCommand,
+        order: WorkOrderRow,
+        decisionId: Long?,
+    ): WorkOrderCommandResult {
+        val eventId = ulid()
+        val detail =
+            buildJsonObject {
+                put("status", order.status)
+                put("degraded", true)
+                put("fallbackLevel", "EMPTY_RESULT")
+            }
+        outbox.publish(
+            KEvent.now(
+                eventId = eventId,
+                eventType = RuntimeEvents.WO_DISPATCHED,
+                businessKey = cmd.businessKey,
+                formKey = order.formKey,
+                docVersion = order.docVersion,
+                actor = cmd.actor.username,
+                payload = detail,
+            ),
+        )
+        audit.record(AuditEntry(action = "WO_DISPATCH", businessKey = cmd.businessKey, actor = cmd.actor.username, detail = detail))
+        return WorkOrderCommandResult(
+            businessKey = cmd.businessKey,
+            fromStatus = order.status,
+            toStatus = order.status,
+            eventId = eventId,
+            decisionId = decisionId,
+        )
+    }
+
+    // ------------------------------------------------------------ 幂等与冲突分类
+
+    /** 0 行 → 重载分类：已到达目标态且 event 行在 = 幂等层②（返回现态）/ 仍合法 = 40902 / 已非法 = 40901 */
+    internal fun classifyOnReload(
+        cmd: WorkOrderCommand,
+        transition: WoTransition,
+        eventId: String,
+    ): WorkOrderRow {
+        val reloaded = orderRepo.requireByBusinessKey(cmd.businessKey)
+        val eventIdFound = transitionRepo.findByEventId(eventId) != null
+        return if (reloaded.status == transition.to.name && eventIdFound) {
+            reloaded
+        } else {
+            throw conflictOf(reloaded.status, cmd.action, transition.to.name)
+        }
+    }
+
+    /** event_id = sha256(businessKey|action|from|to|actor|idemKey ?: ulid)——§4.11.7 */
+    private fun eventIdOf(
+        order: WorkOrderRow,
+        cmd: WorkOrderCommand,
+        transition: WoTransition,
+    ): String =
+        sha256(
+            "${order.businessKey}|${cmd.action.name}|${order.status}|${transition.to.name}|${cmd.actor.username}|${cmd.idemKey ?: ulid()}",
+        )
+
+    private fun transitionDetail(
+        updated: WorkOrderRow,
+        holder: HolderUpdate?,
+    ) = buildJsonObject {
+        put("status", updated.status)
+        put("versionNo", updated.versionNo)
+        if (holder?.handlerActor != null) put("handlerActor", holder.handlerActor)
+        if (holder?.poolKey != null) put("poolKey", holder.poolKey)
+        if (updated.closeReason != null) put("closeReason", updated.closeReason)
+    }
+
+    /** SLA 时钟接线（恰一次——重放路径已在幂等层①/③ 提前返回，§4.12.4） */
+    private fun clockHookOf(
+        action: WoAction,
+        businessKey: String,
+    ) {
+        when (action) {
+            WoAction.APPROVE -> slaClock.onApproved(businessKey)
+            WoAction.ACCEPT -> slaClock.onProcessingStarted(businessKey)
+            WoAction.TRANSFER, WoAction.RETURN_TO_POOL -> slaClock.onTransferred(businessKey)
+            WoAction.CLOSE, WoAction.CANCEL, WoAction.REJECT, WoAction.WITHDRAW -> slaClock.onClosed(businessKey)
+            WoAction.DISPATCH -> Unit
+        }
+    }
+
+    private fun digestOf(cmd: WorkOrderCommand): String =
+        sha256("${cmd.action}|${cmd.targetHandlerActor}|${cmd.targetPoolKey}|${cmd.closeReason}|${cmd.reason}")
+
+    private fun sha256(text: String): String =
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") {
+            (it.toInt() and 0xFF).toString(16).padStart(2, '0')
+        }
+
+    private fun ulid(): String =
+        java.util.UUID
+            .randomUUID()
+            .toString()
+            .replace("-", "")
+}
+
+/** CAS 0 行重载分类（纯函数——§4.12.3 三臂：已到目标态且 event 行在 = 幂等层② 由调用方返回；本函数只产冲突异常） */
+internal fun conflictOf(
+    reloadedStatus: String,
+    action: WoAction,
+    toStatus: String,
+): KortexException =
+    if (WorkOrderStateMachine.resolve(WoState.valueOf(reloadedStatus), action) != null) {
+        KortexException(ErrorCodes.VERSION_CONFLICT, "并发冲突（版本已变，请重试）")
+    } else {
+        KortexException(ErrorCodes.STATE_CONFLICT, "非法迁移：$reloadedStatus × ${action.name}（目标 $toStatus 不可达）")
+    }
+
+/** 幂等回放快照还原（快照缺失 = 平台数据完整性破坏——INTERNAL_ERROR 显式可辨；hoist 直测） */
+internal fun replayOf(snapshot: kotlinx.serialization.json.JsonElement?): WorkOrderCommandResult =
+    WorkOrderCommandResult.ofJson(
+        snapshot ?: throw KortexException(ErrorCodes.INTERNAL_ERROR, "幂等回放快照缺失"),
+    )

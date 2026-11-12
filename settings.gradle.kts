@@ -36,6 +36,8 @@ val moduleDirs =
         "kortex-flow",
         "kortex-flow-compiler",
         "kortex-script",
+        "kortex-workforce",
+        "kortex-sla",
     )
 for (name in moduleDirs) {
     include(":$name")

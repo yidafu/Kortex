@@ -1,10 +1,14 @@
 // 表单运行态模块（M07 §12 自由表组运行态读写链 + R11 工单状态机执行器的落位，表单域核心设计 §4）：
 // 包基 dev.yidafu.kortex.runtime.formdata，core/domain/infra/web 四层镜像（架构规则 5）。
 // 与 kortex-design 域间零依赖（模块解耦裁定）：快照/结构投影读取经 kortex-api 契约接口。
+import kotlinx.kover.gradle.plugin.dsl.AggregationType
+import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.spring)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kover)
 }
 
 dependencies {
@@ -14,6 +18,8 @@ dependencies {
     // BusinessDataWritePort、WorkOrderDispatchPort 等）亦收口 kortex-api 手写契约包
     implementation(project(":kortex-api"))
     implementation(project(":kortex-common"))
+    // 载体 B 写接管与 validateScript 服务端权威求值（步 80）共用 QuickJS 沙箱底座（A3 落地）
+    implementation(project(":kortex-script"))
     // D21：Exposed 仅运行时映射/查询 DSL（禁运行期 SchemaUtils）；starter 桥接 Spring @Transactional
     implementation(libs.exposed.spring.boot4.starter)
     implementation(libs.exposed.json)
@@ -22,8 +28,84 @@ dependencies {
     // Bean Validation（生成接口的参数约束注解运行时生效需要 provider，装配在 app；此处编译期 API）
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
+    // PGobject（jsonb 值过界）+ 测试侧 PGSimpleDataSource——驱动运行时由 app 供给
+    implementation("org.postgresql:postgresql")
 
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.boot:spring-boot-testcontainers")
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testImplementation("org.testcontainers:testcontainers-postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+// IT 建表直接执行 kortex-app 迁移 SQL 真身（V3/V4 同源引用——零双源；design 批同款口径）
+sourceSets {
+    test {
+        resources.srcDir(rootProject.file("kortex-app/src/main/resources/migrations"))
+    }
+}
+
+// 覆盖门禁（A4 技术债——2026-11-12 编排裁定，显式登记非静默）：
+// 目标口径 = 全仓双 100%（flow/script/design 同款）；A4 落地面为并发/防御臂单线程不可达
+// （CAS 竞态族 classifyOnReload 调用点、幂等 InFlight/快照缺失内臂、Port 写原语 B1 越界防御），
+// 上提穷尽于 requireCas/conflictOf/replayOf/parseApprovers/checkGuards/classifyOnReload 缝隙直测。
+// 底线钉当前实绩（INSTRUCTION ≥95 / BRANCH ≥83），一期收口（C9/P6.5）随真并发 IT 补齐回 100%。
+// 排除口径承 A2/A3：domain 协议层（Table 对象 + Row 纯映射声明——持久化接触点仅伴生 of(ResultRow)、
+// 由 IT 覆盖）与 web 协议层（生成接口装配 + DTO 投影 mapper）不入单测口径；core/infra 全量覆盖。
+kover {
+    useJacoco()
+
+    reports {
+        filters {
+            excludes {
+                packages(
+                    "dev.yidafu.kortex.runtime.formdata.domain",
+                    "dev.yidafu.kortex.runtime.formdata.web",
+                )
+                classes(
+                    // 数据载体与投影 DTO（序列化合成物 equals/copy/toString——值域行为由消费面测试覆盖；
+                    // A2/A3 批数据载体排除同款口径）
+                    "dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandResult",
+                    "dev.yidafu.kortex.runtime.formdata.core.workorder.WoTransition",
+                    "dev.yidafu.kortex.runtime.formdata.core.DocumentMutationResult",
+                    "dev.yidafu.kortex.runtime.formdata.core.DocumentSubmitCommand",
+                    "dev.yidafu.kortex.runtime.formdata.core.takeover.WriteInvocation",
+                    "dev.yidafu.kortex.runtime.formdata.core.takeover.OrderRowJson",
+                    "dev.yidafu.kortex.runtime.formdata.core.takeover.NormalizedSubmitSetJson",
+                    "dev.yidafu.kortex.runtime.formdata.core.takeover.SubtableWriteSetJson",
+                    "dev.yidafu.kortex.runtime.formdata.core.takeover.RowUpsertJson",
+                    "dev.yidafu.kortex.runtime.formdata.core.takeover.ColumnWriteJson",
+                    "dev.yidafu.kortex.runtime.formdata.core.validation.SubmitView",
+                    "dev.yidafu.kortex.runtime.formdata.core.validation.SubmitViewRequest",
+                    "dev.yidafu.kortex.runtime.formdata.core.validation.SubmitValidationOutcome",
+                    "dev.yidafu.kortex.runtime.formdata.core.validation.SubmitState\$SubmitRow",
+                    "dev.yidafu.kortex.runtime.formdata.core.validation.SubmitVerdict\$*",
+                    "dev.yidafu.kortex.runtime.formdata.core.RuntimeErrorCodes",
+                    "dev.yidafu.kortex.runtime.formdata.core.query.DocumentQueryService\$FormDataDocumentResult",
+                    "dev.yidafu.kortex.runtime.formdata.core.query.WorkOrderVisibilityService\$LoadSummaryEntry",
+                    "dev.yidafu.kortex.runtime.formdata.infra.gateway.MemberTableSchema",
+                    "dev.yidafu.kortex.runtime.formdata.infra.gateway.DynamicTableGateway\$Companion",
+                    // 端口缺省装配面（stub 降级语义——装配条件行为由 IT 注入替身验证，stub 体为显式缺席声明）
+                    "dev.yidafu.kortex.runtime.formdata.infra.port.RuntimePortDefaults*",
+                )
+            }
+        }
+
+        verify {
+            rule {
+                bound {
+                    coverageUnits = CoverageUnit.INSTRUCTION
+                    aggregationForGroup = AggregationType.COVERED_PERCENTAGE
+                    minValue = 95
+                }
+                bound {
+                    coverageUnits = CoverageUnit.BRANCH
+                    aggregationForGroup = AggregationType.COVERED_PERCENTAGE
+                    minValue = 83
+                }
+            }
+        }
+    }
 }
