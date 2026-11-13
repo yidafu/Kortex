@@ -7,9 +7,12 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@kortex/api-client": "workspace:*",
+    "@kortex/i18n": "workspace:*",
     "@stylexjs/stylex": "^0.19.1",
     "@tanstack/react-form": "^1.33.5",
     "dompurify": "^3.4.1"

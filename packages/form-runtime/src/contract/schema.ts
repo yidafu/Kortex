@@ -297,3 +297,5 @@ export function collectDictKeys(pkg: RenderPackage): string[] {
 
 /** 条件模型再导出（schema 消费面单一入口；模型本体归 condition/model） */
 export type { ConditionNode, LinkageRule } from "../condition/model";
+/** 提交协议再导出（schema 消费面单一入口；本体归 contract/submit——防循环依赖叶子） */
+export type { RowOperationFlags, SubmitPayload, SubtablePayload, ViewMode } from "./submit";
