@@ -11,6 +11,7 @@ import type { DefaultWidgetMap } from "../registry/form-meta";
 import type {
   DictItem,
   DictOption,
+  FormBlockDef,
   FormFieldDef,
   RenderPackage,
   SubtableData,
@@ -138,6 +139,34 @@ function coerceField(raw: unknown, defaultWidgets?: DefaultWidgetMap): FormField
   };
 }
 
+/** 块目录条目容错投影（blockKey 必带；title 缺省取 key；sortNo 缺省 0） */
+function coerceBlock(raw: unknown): FormBlockDef | null {
+  const source = asObject(raw);
+  if (!source) return null;
+  const blockKey = str(source, "blockKey", "block_key");
+  if (!blockKey) return null;
+  const sortNoRaw = typeof source.sortNo === "number" ? source.sortNo : source.sort_no;
+  return {
+    blockKey,
+    title: str(source, "title", "name") ?? blockKey,
+    sortNo: typeof sortNoRaw === "number" ? sortNoRaw : 0,
+  };
+}
+
+/**
+ * 块目录解析（R13 §4.14.1）：按 sortNo 稳定排序（缺省 0，同值保持 wire 序——
+ * Array.prototype.sort 稳定性 ES2019+ 语义）；目录缺席 / 全部条目非法 / 空目录
+ * → undefined（未分块，渲染结构零变化）。
+ */
+function coerceBlocks(raw: unknown): FormBlockDef[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const blocks = raw
+    .map(coerceBlock)
+    .filter((block): block is FormBlockDef => block !== null)
+    .sort((a, b) => (a.sortNo ?? 0) - (b.sortNo ?? 0));
+  return blocks.length > 0 ? blocks : undefined;
+}
+
 /**
  * 开放对象面（spec {[key:string]:unknown}）→ RenderPackage 容错投影：字段名多键
  * 回落、dataType 封闭集外回落 string、widget 缺省按 dataType 默认组件（D20 降级链，
@@ -167,6 +196,7 @@ export function coerceRenderPackage(
   if (fields.length === 0 && !commentCtx) return null;
 
   const layoutRaw = form?.layout;
+  const blocks = coerceBlocks(form?.blocks);
   const viewModeRaw = str(ctx, "viewMode", "view_mode");
   const viewMode: ViewMode =
     viewModeRaw === "START" || viewModeRaw === "HISTORY" || viewModeRaw === "TASK"
@@ -209,6 +239,7 @@ export function coerceRenderPackage(
     },
     form: {
       layout: Array.isArray(layoutRaw) ? (layoutRaw as RenderPackage["form"]["layout"]) : undefined,
+      blocks,
       fields,
     },
     data: {

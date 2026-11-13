@@ -22,6 +22,8 @@ export interface FormFieldRow {
   semanticRole: string | null;
   sensitiveLevel: string | null;
   sortNo: number;
+  /** 内容块归属（R13 §4.14.1——FormFieldDef.group ↔ wire groupName；null = 未归属） */
+  groupName: string | null;
   /** 字段级业务配置 + 组件配置项（kx_form_field.ext_json：fieldConfig 平铺 + widgetConfig 子对象） */
   extJson: ({ widgetConfig?: Record<string, unknown> } & Record<string, unknown>) | null;
   /** 已废弃标记（随下版移除引用；渲染划线置灰） */
@@ -67,6 +69,7 @@ export function fieldsToRows(fields: readonly FormFieldDef[]): FormFieldRow[] {
         semanticRole: field.semanticRole ?? null,
         sensitiveLevel: field.sensitiveLevel ?? null,
         sortNo: index + 1,
+        groupName: field.group ?? null,
         ...(hasFieldConfig || hasWidgetConfig
           ? { extJson: { ...fieldConfig, ...(hasWidgetConfig ? { widgetConfig } : {}) } }
           : { extJson: null }),
@@ -104,6 +107,8 @@ export function rowsToFields(rows: readonly FormFieldRow[]): FormFieldDef[] {
       dictLeafOnly: row.dictLeafOnly || undefined,
       semanticRole: row.semanticRole ?? undefined,
       sensitiveLevel: (row.sensitiveLevel ?? undefined) as FormFieldDef["sensitiveLevel"],
+      // 块归属（R13）：null 不落键（wire 面零残键——非 group: undefined 置位）
+      ...(row.groupName != null ? { group: row.groupName } : {}),
       ...(Object.keys(fieldConfig).length > 0
         ? { fieldConfig: fieldConfig as FormFieldDef["fieldConfig"] }
         : {}),

@@ -105,6 +105,7 @@ class SnapshotAssemblerTest {
     fun `序列化解析往返与二元锁定成员`() {
         val def = def()
         val bindings = listOf(BindingEntry("b", "wo_x", "col_b"))
+        val blocks = listOf(SnapshotBlock("apply", "申请区", 1), SnapshotBlock("items", "明细区"))
         val snapshot =
             SnapshotAssembler.assemble(
                 def,
@@ -114,6 +115,7 @@ class SnapshotAssemblerTest {
                 bizPrefix = "ABCD",
                 bindings = bindings,
                 tableVersions = mapOf("wo_x" to 3),
+                blocks = blocks,
             )
         val column = SnapshotAssembler.serialize(snapshot, listOf("d1"), listOf("gone"))
         val parsed = SnapshotAssembler.parse(column)
@@ -129,13 +131,15 @@ class SnapshotAssemblerTest {
         assertEquals(mapOf("wo_x" to 3), rt.tableVersions)
         assertEquals(bindings, rt.bindings)
         assertEquals("010203", rt.woTypeCode)
+        // R13：块目录随快照冻结（sortNo 缺省回填 0）
+        assertEquals(listOf(SnapshotBlock("apply", "申请区", 1), SnapshotBlock("items", "明细区", 0)), rt.blocks)
     }
 
     @Test
     fun `快照 extJson 保留`() {
         val ext = buildJsonObject { put("rule", JsonPrimitive("x")) }
         val rowWithExt = row("a").copy(extJson = ext)
-        val snapshot = SnapshotAssembler.assemble(def(), listOf(rowWithExt), null, 1, null, emptyList(), emptyMap())
+        val snapshot = SnapshotAssembler.assemble(def(), listOf(rowWithExt), null, 1, null, emptyList(), emptyMap(), emptyList())
         val parsed = SnapshotAssembler.parse(SnapshotAssembler.serialize(snapshot, emptyList(), emptyList()))
         assertEquals(ext, SnapshotAssembler.fieldsOf(parsed).first().extJson)
     }

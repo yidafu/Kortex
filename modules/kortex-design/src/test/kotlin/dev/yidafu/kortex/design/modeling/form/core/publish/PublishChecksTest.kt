@@ -4,6 +4,7 @@ import dev.yidafu.kortex.design.api.model.DriftStatus
 import dev.yidafu.kortex.design.api.model.PgColumnType
 import dev.yidafu.kortex.design.api.model.TableRole
 import dev.yidafu.kortex.design.api.model.TableStatus
+import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotBlock
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
 import dev.yidafu.kortex.design.modeling.form.domain.table.FieldBindingRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
@@ -26,7 +27,7 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** 发布校验链九条全分支（#6 字典随 C1、#9 脚本随 A3） */
+/** 发布校验链九条全分支（#6 字典随 C1、#9 脚本随 A3、#13 块归属随 C7 P6.3） */
 class PublishChecksTest {
     private val now = OffsetDateTime.now()
 
@@ -39,6 +40,7 @@ class PublishChecksTest {
         widget: String = "input",
         parent: String? = null,
         semanticRole: String? = null,
+        groupName: String? = null,
         extJson: kotlinx.serialization.json.JsonElement? = null,
     ): FormFieldRow =
         FormFieldRow(
@@ -57,7 +59,7 @@ class PublishChecksTest {
             semanticRole,
             "NONE",
             0,
-            null,
+            groupName,
             false,
             extJson,
             0,
@@ -140,7 +142,8 @@ class PublishChecksTest {
         launchable: Boolean = true,
         widgetLookup: (String) -> FormWidgetRow? = { widgetRow(it) },
         previous: List<SnapshotField>? = null,
-    ) = PublishContext(def, rows, bindings, entries, woType, launchable, widgetLookup, previous)
+        blocks: List<SnapshotBlock> = emptyList(),
+    ) = PublishContext(def, rows, bindings, entries, woType, launchable, widgetLookup, previous, blocks)
 
     // ── #1 键合法 ──
 
@@ -307,6 +310,57 @@ class PublishChecksTest {
         ) // 类型不相容
         // subtable 字段豁免列绑定（整表绑定随绑定编辑器批定案）——其余绑定齐备即整体通过
         assertTrue(Check12Bindings().check(ctx(rows = listOf(field("a"), field("sub", dataType = "subtable")))).isEmpty())
+    }
+
+    // ── #13 块归属（R13 表单侧三条；C7 P6.3）──
+
+    @Test
+    fun `#13 空目录与未归属与引用不存在`() {
+        // 目录空（layout 无 blocks 段或空数组 → ctx.blocks 空）→ 单 issue 短路
+        val empty = Check13Blocks().check(ctx())
+        assertEquals("13", empty.single().checkId)
+        assertEquals("表单未定义内容块", empty.single().message)
+        // 根级字段无 groupName → 未归属
+        val unassigned = Check13Blocks().check(ctx(blocks = listOf(SnapshotBlock("main", "主区", 1))))
+        assertEquals("字段未归属内容块：a", unassigned.single().message)
+        assertEquals("a", unassigned.single().fieldKey)
+        // groupName 不在目录 → 引用不存在
+        val unknown =
+            Check13Blocks().check(
+                ctx(blocks = listOf(SnapshotBlock("main", "主区", 1)), rows = listOf(field("a", groupName = "ghost"))),
+            )
+        assertEquals("字段引用块不存在：a → ghost", unknown.single().message)
+        assertEquals("a", unknown.single().fieldKey)
+    }
+
+    @Test
+    fun `#13 归属齐备与子表容器整块`() {
+        val blocks = listOf(SnapshotBlock("apply", "申请区", 1), SnapshotBlock("items", "明细区", 2))
+        // 根级字段（主表叶子 + subtable 容器）全归属 → 通过
+        assertTrue(
+            Check13Blocks()
+                .check(
+                    ctx(
+                        blocks = blocks,
+                        rows = listOf(field("a", groupName = "apply"), field("sub", dataType = "subtable", groupName = "items")),
+                    ),
+                ).isEmpty(),
+        )
+        // 子表列随容器整块归属（R13-d）：叶子无 groupName 不拦、有 groupName（悬空亦然）不单独校验
+        assertTrue(
+            Check13Blocks()
+                .check(
+                    ctx(
+                        blocks = blocks,
+                        rows =
+                            listOf(
+                                field("sub", dataType = "subtable", groupName = "items"),
+                                field("sub.c", parent = "sub"),
+                                field("sub.d", parent = "sub", groupName = "gone"),
+                            ),
+                    ),
+                ).isEmpty(),
+        )
     }
 
     @Test

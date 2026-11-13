@@ -239,9 +239,26 @@ export type LayoutBlock =
 
 export type LayoutSnapshot = LayoutBlock[];
 
+/* ---------- 内容块目录（R13 §4.14.1——块 = schema 一等结构单元） ---------- */
+
+/**
+ * 内容块目录条目（kx_form_layout.layoutTree `blocks` 段同构）：blockKey 稳定标识
+ * （节点绑定/权限的唯一粒度锚，R13-a）、title 节标题、sortNo 目录序（缺省 0，按值
+ * 稳定排序）。每根级字段唯一归属一块（字段侧载体 = FormFieldDef.group ↔ wire
+ * groupName）；子表容器整块随行（R13-d，容器下叶子不要求归属）。缺席 = 未分块
+ * 表单，渲染结构零变化。
+ */
+export interface FormBlockDef {
+  blockKey: string;
+  title: string;
+  sortNo?: number;
+}
+
 /** 表单结构（渲染包 form 段；快照 schema 的字段树载体） */
 export interface FormDesignSchema {
   layout?: LayoutSnapshot;
+  /** 内容块目录（R13 §4.14.1；存在且非空时块分节优先于 layout——§4.14 画布组织单元） */
+  blocks?: FormBlockDef[];
   fields: FormFieldDef[];
 }
 

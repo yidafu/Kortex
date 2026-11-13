@@ -4,11 +4,16 @@ import {
   AddFieldDialog,
   FieldListCard,
   PropertyPanel,
+  addBlock,
   adjustAfterMove,
   adjustAfterRemove,
   appendAt,
   moveAt,
+  moveFieldToBlock,
   removeAt,
+  removeBlock,
+  renameBlock,
+  reorderBlocks,
   siblingsOf,
   updateAt,
   type FieldPath,
@@ -40,9 +45,13 @@ export function ModelingSplit({
 }: ModelingSplitProps) {
   const [selectedPath, setSelectedPath] = useState<FieldPath | null>(null);
   const [addTarget, setAddTarget] = useState<FieldPath | null | undefined>(undefined);
+  /** 添加落点默认归属块（FieldListCard 节头添加入口回传——非法值弹框内回落必选） */
+  const [addBlockKey, setAddBlockKey] = useState<string | null>(null);
   const fields = schema.fields;
+  const blocks = schema.blocks ?? [];
   const replace = (nextFields: readonly FormFieldDef[]) =>
     onChange({ ...schema, fields: [...nextFields] });
+  const replaceBlocks = (nextBlocks: typeof blocks) => onChange({ ...schema, blocks: nextBlocks });
   const selected = selectedPath !== null ? findAt(fields, selectedPath) : undefined;
 
   return (
@@ -68,9 +77,11 @@ export function ModelingSplit({
             selectedPath={selectedPath}
             bindings={context.bindings}
             columnTypeOf={columnTypeOf}
+            blocks={schema.blocks}
             onSelect={setSelectedPath}
-            onAdd={(parentPath) => {
+            onAdd={(parentPath, blockKey) => {
               setAddTarget(parentPath);
+              setAddBlockKey(blockKey ?? null);
             }}
             onMove={(path, direction) => {
               replace(moveAt(fields, path, direction));
@@ -79,6 +90,21 @@ export function ModelingSplit({
             onRemove={(path) => {
               replace(removeAt(fields, path));
               setSelectedPath((prev) => adjustAfterRemove(prev, path));
+            }}
+            onFieldAssign={(path, blockKey) => {
+              replace(moveFieldToBlock(fields, path, blockKey));
+            }}
+            onBlockCreate={(title) => {
+              replaceBlocks(addBlock(blocks, title));
+            }}
+            onBlockRename={(blockKey, title) => {
+              replaceBlocks(renameBlock(blocks, blockKey, title));
+            }}
+            onBlockRemove={(blockKey) => {
+              replaceBlocks(removeBlock(blocks, blockKey, fields));
+            }}
+            onBlockMove={(blockKey, direction) => {
+              replaceBlocks(reorderBlocks(blocks, blockKey, direction));
             }}
           />
         }
@@ -91,6 +117,8 @@ export function ModelingSplit({
         defaultWidgets={defaultWidgets}
         resolveDictStructure={context.resolveDictStructure}
         dictKeyOptions={context.dictKeyOptions}
+        blocks={schema.blocks}
+        defaultBlockKey={addBlockKey}
         onClose={() => {
           setAddTarget(undefined);
         }}

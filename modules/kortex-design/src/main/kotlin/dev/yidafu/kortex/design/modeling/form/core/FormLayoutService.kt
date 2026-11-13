@@ -25,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional
  * 布局服务（表单域 §2.7.2：读 readOnly / 写事务 + 节点数上限 + DISABLED 拒）：
  * 一表单一行草稿现态（uk form_key）；空载体回空对象（原仓 layoutObjectOf 口径）。
  * 节点数上限 = 防滥用护栏（K2 设计要求校验；原仓无显式值，取宽裕上界 2000）。
+ * 块目录形态守卫（R13，C7 P6.3）：layoutTree 含 blocks 键时按 LayoutBlocks.shapeIssues 聚检
+ * （对象数组 / blockKey·title 非空 / sortNo 整数可缺省 / 去重 / ≤32）——草稿拦一次，发布 Check13 兜底存量。
  */
 
 @Service
@@ -49,6 +51,14 @@ class FormLayoutService(
         val def =
             defRepo.findByKey(formKey) ?: throw KortexException(FormErrorCodes.FORM_DEF_NOT_FOUND, "表单不存在：$formKey")
         FormStateMachine.assertCan(def.status, FormEvent.EDIT_DRAFT)
+        val shapeIssues = LayoutBlocks.shapeIssues(layoutTree)
+        if (shapeIssues.isNotEmpty()) {
+            throw KortexException(
+                ErrorCodes.VALIDATION_FAILED,
+                "布局块目录校验未通过（${shapeIssues.size} 项）",
+                shapeIssues,
+            )
+        }
         val nodeCount = countNodes(layoutTree)
         if (nodeCount > maxNodes) {
             throw KortexException(

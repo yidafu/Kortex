@@ -10,6 +10,7 @@ import { evaluateLinkage, type FieldValues, type LinkageEffects } from "../condi
 import { collectDataTypes } from "./render-package";
 import {
   computeFieldStates,
+  expandBlockSections,
   expandLayout,
   type FieldStates,
   type LayoutSection,
@@ -77,7 +78,9 @@ export function FormBody({
     [pkg, values, dataTypes],
   );
   const states = useMemo(() => computeFieldStates(pkg, effects), [pkg, effects]);
-  const sections = useMemo(() => expandLayout(pkg), [pkg]);
+  // 分节序：块目录存在时按块分节（R13 §4.14.1——画布组织单元优先），否则按布局快照
+  // 展开（未分块表单渲染结构零变化）
+  const sections = useMemo(() => expandBlockSections(pkg) ?? expandLayout(pkg), [pkg]);
   const fieldMap = useMemo(
     () => new Map(pkg.form.fields.map((field) => [field.key, field])),
     [pkg],
@@ -225,7 +228,11 @@ function SectionBlock({ section, states, effects, fieldMap }: SectionBlockProps)
   });
   if (rendered.length === 0) return null;
   return (
-    <section data-kx-section={section.title ?? ""} data-columns={section.columns ?? 1}>
+    <section
+      data-kx-section={section.title ?? ""}
+      data-columns={section.columns ?? 1}
+      data-kx-warning={section.warning === true ? "" : undefined}
+    >
       {section.title && <h4>{section.title}</h4>}
       {rendered}
     </section>

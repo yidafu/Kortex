@@ -81,6 +81,22 @@ describe("fieldsToRows", () => {
     ]);
     expect(rows[0]!.extJson).toBeNull();
   });
+
+  test("块归属映射（R13）：group → groupName（wire 键）；未归属 null 化", () => {
+    const rows = fieldsToRows([
+      { key: "a", label: "A", dataType: "string", widget: "input", group: "apply" },
+      { key: "b", label: "B", dataType: "string", widget: "input" },
+      {
+        key: "items",
+        label: "明细",
+        dataType: "subtable",
+        widget: "table-editor",
+        group: "items-block",
+        children: [],
+      },
+    ]);
+    expect(rows.map((row) => row.groupName)).toEqual(["apply", null, "items-block"]);
+  });
 });
 
 describe("rowsToFields", () => {
@@ -104,6 +120,7 @@ describe("rowsToFields", () => {
         required: false,
         readonly: false,
         hidden: false,
+        group: "apply",
       },
       {
         key: "devices",
@@ -132,6 +149,47 @@ describe("rowsToFields", () => {
     expect(rowsToFields(fieldsToRows(wireTree))).toEqual(wireTree);
   });
 
+  test("groupName → group 回填（wire groupName 键）；null 不落键", () => {
+    const restored = rowsToFields([
+      {
+        fieldKey: "a",
+        parentFieldKey: null,
+        label: "A",
+        dataType: "string",
+        widget: "input",
+        required: false,
+        readonly: false,
+        hidden: false,
+        dictKey: null,
+        dictLeafOnly: false,
+        semanticRole: null,
+        sensitiveLevel: null,
+        sortNo: 1,
+        groupName: "apply",
+        extJson: null,
+      },
+      {
+        fieldKey: "b",
+        parentFieldKey: null,
+        label: "B",
+        dataType: "string",
+        widget: "input",
+        required: false,
+        readonly: false,
+        hidden: false,
+        dictKey: null,
+        dictLeafOnly: false,
+        semanticRole: null,
+        sensitiveLevel: null,
+        sortNo: 2,
+        groupName: null,
+        extJson: null,
+      },
+    ]);
+    expect(restored[0]?.group).toBe("apply");
+    expect("group" in (restored[1] ?? {})).toBe(false);
+  });
+
   test("孤儿行归主表尾（父键缺席 / 父非子表容器——防脏数据丢字段）", () => {
     const rows: FormFieldRow[] = [
       {
@@ -148,6 +206,7 @@ describe("rowsToFields", () => {
         semanticRole: null,
         sensitiveLevel: null,
         sortNo: 1,
+        groupName: null,
         extJson: null,
       },
     ];
@@ -171,6 +230,7 @@ describe("filterDeprecatedRows（C-04 双闸读侧级联）", () => {
     semanticRole: null,
     sensitiveLevel: null,
     sortNo: 1,
+    groupName: null,
     extJson: null,
     ...(deprecated ? { deprecated: true } : {}),
   });

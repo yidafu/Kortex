@@ -11,6 +11,7 @@
 import { maskPathsOf } from "../contract/mask";
 import type { FormFieldDef, RenderPackage } from "../contract/schema";
 import type { LinkageEffects } from "../condition/evaluate";
+import { message } from "../messages";
 
 export type FieldRenderState = "editable" | "readonly" | "hidden";
 
@@ -115,6 +116,8 @@ export interface LayoutSection {
   title?: string;
   columns?: number;
   items: { key: string; span?: number }[];
+  /** 未分组兜底节标记（R13 块分节尾部警示节；渲染端以 data-kx-warning 承载） */
+  warning?: boolean;
 }
 
 /**
@@ -151,5 +154,37 @@ export function expandLayout(pkg: RenderPackage): LayoutSection[] {
 
   const rest = pkg.form.fields.map((field) => field.key).filter((key) => !seen.has(key));
   if (rest.length > 0) sections.push({ items: rest.map((key) => ({ key })) });
+  return sections;
+}
+
+/**
+ * 块分节展开（R13 §4.14.1 纯函数派生）：块目录按 sortNo 稳定排序（缺省 0）为节序，
+ * 根级字段按 `group`（↔ wire groupName）归节——子表容器整块随行（R13-d 不拆半）；
+ * 无 group / group 悬空（目录无此 blockKey）的字段入尾部「未分组」警示节（Check13
+ * 发布拦截的渲染侧预检呈现，非权威）。节内字段保持定义顺序；目录缺席 / 空目录
+ * → null（未分块表单，调用方回落 expandLayout——渲染结构零变化）。
+ */
+export function expandBlockSections(pkg: RenderPackage): LayoutSection[] | null {
+  const catalog = pkg.form.blocks;
+  if (!catalog || catalog.length === 0) return null;
+  const ordered = [...catalog].sort((a, b) => (a.sortNo ?? 0) - (b.sortNo ?? 0));
+  const byKey = new Map<string, { key: string; span?: number }[]>(
+    ordered.map((block) => [block.blockKey, []]),
+  );
+  const ungrouped: { key: string; span?: number }[] = [];
+  for (const field of pkg.form.fields) {
+    const bucket = field.group !== undefined ? byKey.get(field.group) : undefined;
+    (bucket ?? ungrouped).push({ key: field.key });
+  }
+  const sections: LayoutSection[] = ordered
+    .filter((block) => (byKey.get(block.blockKey) ?? []).length > 0)
+    .map((block) => ({ title: block.title, items: byKey.get(block.blockKey) ?? [] }));
+  if (ungrouped.length > 0) {
+    sections.push({
+      title: message("formRuntime.ungroupedSection"),
+      items: ungrouped,
+      warning: true,
+    });
+  }
   return sections;
 }

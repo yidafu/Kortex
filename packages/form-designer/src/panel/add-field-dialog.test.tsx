@@ -10,7 +10,12 @@ import { describe, expect, test, vi } from "vitest";
 import { AddFieldDialog } from "./add-field-dialog";
 import type { DictKeyOption } from "../property/property-card";
 import type { DictBinding } from "../model/schema";
-import type { DefaultWidgetMap, FormFieldDef, WidgetMeta } from "@kortex/form-runtime";
+import type {
+  DefaultWidgetMap,
+  FormBlockDef,
+  FormFieldDef,
+  WidgetMeta,
+} from "@kortex/form-runtime";
 
 const WIDGETS: WidgetMeta[] = [
   {
@@ -48,11 +53,18 @@ function resolveDict(dictKey: string): DictBinding {
 
 const DEFAULT_WIDGETS: DefaultWidgetMap = { string: "input", enum: "select" };
 
+const BLOCKS: FormBlockDef[] = [
+  { blockKey: "apply", title: "申请信息", sortNo: 1 },
+  { blockKey: "approve", title: "审批意见", sortNo: 2 },
+];
+
 function renderDialog(props: {
   open?: boolean;
   parentPath?: Parameters<typeof AddFieldDialog>[0]["parentPath"];
   onCreated?: (field: FormFieldDef) => void;
   fields?: readonly FormFieldDef[];
+  blocks?: readonly FormBlockDef[];
+  defaultBlockKey?: string | null;
 }): ReturnType<typeof render> {
   return render(
     <AddFieldDialog
@@ -63,6 +75,8 @@ function renderDialog(props: {
       defaultWidgets={DEFAULT_WIDGETS}
       resolveDictStructure={resolveDict}
       dictKeyOptions={DICT_OPTIONS}
+      blocks={props.blocks}
+      defaultBlockKey={props.defaultBlockKey}
       onClose={() => undefined}
       onCreated={props.onCreated ?? vi.fn()}
     />,
@@ -81,6 +95,8 @@ function openDialog(props?: Parameters<typeof renderDialog>[0]): void {
       defaultWidgets={DEFAULT_WIDGETS}
       resolveDictStructure={resolveDict}
       dictKeyOptions={DICT_OPTIONS}
+      blocks={props?.blocks}
+      defaultBlockKey={props?.defaultBlockKey}
       onClose={() => undefined}
       onCreated={props?.onCreated ?? vi.fn()}
     />,
@@ -216,5 +232,61 @@ describe("AddFieldDialog（关闭回路）", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+/* ---------- R13 块归属选择器（§4.14.1——主表根级必选） ---------- */
+
+describe("AddFieldDialog（块归属选择器——R13）", () => {
+  test("主表根级 + 目录非空：出示归属块下拉（sortNo 序），默认取落点所在块", () => {
+    openDialog({ blocks: BLOCKS, defaultBlockKey: "approve" });
+    const select = screen.getByLabelText("归属内容块") as HTMLSelectElement;
+    expect(select.value).toBe("approve");
+    expect([...select.options].map((option) => option.label)).toEqual([
+      "选择内容块",
+      "申请信息",
+      "审批意见",
+    ]);
+  });
+
+  test("无默认落点块时空值待选；未选即添加被拦（alert 注明发布校验）", () => {
+    const onCreated = vi.fn();
+    openDialog({ blocks: BLOCKS, onCreated });
+    const select = screen.getByLabelText("归属内容块") as HTMLSelectElement;
+    expect(select.value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "添加" }));
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("请选择归属内容块");
+    // 选块后错误清且创建落 group
+    fireEvent.change(select, { target: { value: "apply" } });
+    fireEvent.click(screen.getByRole("button", { name: "添加" }));
+    expect(onCreated).toHaveBeenCalledWith(
+      expect.objectContaining({ key: "field_1", group: "apply" }),
+    );
+  });
+
+  test("子表容器创建同必选（R13-d 整块）；创建落 group", () => {
+    const onCreated = vi.fn();
+    openDialog({ blocks: BLOCKS, defaultBlockKey: "apply", onCreated });
+    fireEvent.change(screen.getByLabelText("数据类型"), { target: { value: "subtable" } });
+    expect(screen.getByLabelText("归属内容块")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "添加" }));
+    expect(onCreated).toHaveBeenCalledWith(
+      expect.objectContaining({ dataType: "subtable", group: "apply" }),
+    );
+  });
+
+  test("列位不出示（列随容器块不持归属）；目录缺席 / 空目录均不出示", () => {
+    openDialog({ blocks: BLOCKS, parentPath: [0] });
+    expect(screen.queryByLabelText("归属内容块")).toBeNull();
+    openDialog({ parentPath: null });
+    expect(screen.queryByLabelText("归属内容块")).toBeNull();
+    openDialog({ blocks: [], parentPath: null });
+    expect(screen.queryByLabelText("归属内容块")).toBeNull();
+  });
+
+  test("defaultBlockKey 非法值（目录无此键）回落空值待选", () => {
+    openDialog({ blocks: BLOCKS, defaultBlockKey: "ghost" });
+    expect((screen.getByLabelText("归属内容块") as HTMLSelectElement).value).toBe("");
   });
 });

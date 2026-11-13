@@ -1,7 +1,8 @@
 /**
  * 添加字段弹框（§2-7 添加流；原仓 apps/web modeling/add-field-dialog.tsx 294 行上提进包）：
  * 要素一次填就——dataType × 注册表组件（D20 兼容过滤）× 键预生成可改 × 名称 × 必填 ×
- * 字典键（enum/enum_multi 形态出示——目录经 ctx 注入，K2 无手输降级）× deadline 标记。
+ * 字典键（enum/enum_multi 形态出示——目录经 ctx 注入，K2 无手输降级）× deadline 标记
+ * × 块归属（R13 §4.14.1——blocks 供给且非空时主表根级必选，默认 = 添加落点所在块）。
  * 打开即重置全新草稿（open 翻转沿——useEffect 承载，§2-9 渲染期 setState 惯用法改写）。
  * D40 禁嵌套：仅主表根出示「子表」（canNestSubtable）；子表列位残留 dataType 越界回落
  * string。确认时三连校验（格式 → SQL 关键字末段 → 全树唯一），与属性面板同一
@@ -12,6 +13,7 @@ import {
   DATA_TYPES,
   type DataType,
   type DefaultWidgetMap,
+  type FormBlockDef,
   type FormFieldDef,
   type WidgetMeta,
 } from "@kortex/form-runtime";
@@ -57,6 +59,10 @@ export interface AddFieldDialogProps {
   resolveDictStructure?: (dictKey: string) => DictBinding | undefined;
   /** 字典类型目录（dictKey 下拉——K2 无手输降级分支） */
   dictKeyOptions?: readonly DictKeyOption[];
+  /** 内容块目录（R13 §4.14.1：供给且非空时主表根级出示归属块选择器——必选） */
+  blocks?: readonly FormBlockDef[];
+  /** 默认归属块（当前添加落点所在块——FieldListCard 节头添加入口回传；非法值回落必选） */
+  defaultBlockKey?: string | null;
   /** 创建回传（apps 层 appendAt 落点容器尾 + 选中新建行） */
   onCreated: (field: FormFieldDef) => void;
   /** 关闭（清 addTarget 三态） */
@@ -78,6 +84,8 @@ function AddFieldDialogDraft({
   defaultWidgets,
   resolveDictStructure,
   dictKeyOptions,
+  blocks,
+  defaultBlockKey,
   onCreated,
   onClose,
 }: AddFieldDialogProps): ReactNode {
@@ -90,6 +98,13 @@ function AddFieldDialogDraft({
   const [dictKeyValue, setDictKeyValue] = useState("");
   const [deadline, setDeadline] = useState(false);
   const [keyError, setKeyError] = useState<string | null>(null);
+  const [blockError, setBlockError] = useState<string | null>(null);
+  // 块归属（R13：主表根级必选——默认取添加落点所在块；非法/缺省回落空 = 待选）
+  const [blockKeyValue, setBlockKeyValue] = useState(() =>
+    defaultBlockKey != null && (blocks ?? []).some((block) => block.blockKey === defaultBlockKey)
+      ? defaultBlockKey
+      : "",
+  );
 
   const subtableAllowed = canNestSubtable(parentPath);
   // D40 禁嵌套：子表列位不出示「子表」选项
@@ -99,6 +114,9 @@ function AddFieldDialogDraft({
   const isDictType = effectiveType === "enum" || effectiveType === "enum_multi";
   const isSubtable = effectiveType === "subtable";
   const trimmedDictKey = isDictType ? dictKeyValue.trim() : "";
+  // 归属块选择器出示条件：主表根级（含子表容器——R13-d 整块同选）∧ 目录非空；
+  // 列位不持有归属（随容器块）
+  const blockRequired = parentPath === null && blocks !== undefined && blocks.length > 0;
 
   const dictBinding = trimmedDictKey === "" ? undefined : resolveDictStructure?.(trimmedDictKey);
   const compatible = compatibleWidgets(
@@ -134,6 +152,12 @@ function AddFieldDialogDraft({
     const error = validateKey();
     setKeyError(error);
     if (error !== null) return;
+    // R13 主表根级归属必选（Check13 预检同向——后端发布校验为权威）
+    if (blockRequired && blockKeyValue === "") {
+      setBlockError("请选择归属内容块——发布校验将拦截无归属字段");
+      return;
+    }
+    setBlockError(null);
     const field = createField({
       dataType: effectiveType,
       widget: effectiveWidgetKey,
@@ -141,6 +165,7 @@ function AddFieldDialogDraft({
       defaultWidgets,
       key: keyValue.trim(),
       label: labelValue.trim() === "" ? undefined : labelValue.trim(),
+      ...(blockRequired ? { group: blockKeyValue } : {}),
       ...(isSubtable
         ? {}
         : {
@@ -225,6 +250,32 @@ function AddFieldDialogDraft({
           />
         </div>
       </div>
+      {blockRequired && (
+        <div {...stylex.props(styles.row)}>
+          <span {...stylex.props(styles.label)}>归属块</span>
+          <div {...stylex.props(styles.control)}>
+            <Select
+              value={blockKeyValue}
+              onChange={(next) => {
+                setBlockKeyValue(next);
+                setBlockError(null);
+              }}
+              ariaLabel="归属内容块"
+              placeholder="选择内容块"
+              invalid={blockError !== null}
+              options={(blocks ?? [])
+                .slice()
+                .sort((a, b) => (a.sortNo ?? 0) - (b.sortNo ?? 0))
+                .map((block) => ({ value: block.blockKey, label: block.title }))}
+            />
+            {blockError !== null && (
+              <div role="alert" {...stylex.props(styles.hint)}>
+                {blockError}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       {!isSubtable && (
         <>
           <div {...stylex.props(styles.row)}>

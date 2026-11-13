@@ -55,6 +55,7 @@ export {
 export type {
   DictStructure,
   FieldConfig,
+  FormBlockDef,
   FormDesignSchema,
   FormFieldDef,
   LayoutBlock,
@@ -87,7 +88,12 @@ export type {
 /* ---------- 纯函数面（L3 headless 组合 + 组件测试沙箱） ---------- */
 export { evaluateCondition, evaluateLinkage, isConditionHit } from "./condition/evaluate";
 export type { FieldValues, LinkageEffects } from "./condition/evaluate";
-export { computeFieldStates, expandLayout, isFieldRequired } from "./engine/field-states";
+export {
+  computeFieldStates,
+  expandBlockSections,
+  expandLayout,
+  isFieldRequired,
+} from "./engine/field-states";
 export { runSubmitPipeline } from "./pipeline/submit-pipeline";
 export type { SubmitPipelineResult } from "./pipeline/submit-pipeline";
 export { coerceRenderPackage, initialValues, optionsForField } from "./engine/render-package";

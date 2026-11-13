@@ -27,8 +27,9 @@ import org.springframework.transaction.annotation.Transactional
  * 表单交换面（表单域 §2.7.2 FormVersionService 交换方法族 + M03 §4.9 语义；C6 设计器消费批）：
  * 另存（copy）= 新 form_key 草稿——**不继承** wo_type 绑定 / 字段绑定 / 版本快照（M03 §4.9）；
  * 导出（export）= 当前草稿结构化快照 JSON（R6 增补：固化携带绑定清单 + 每引用表结构版本号——
- * §4.10.3 快照二元锁定形态）；导入（import）= 新 form_key 草稿——**剥离绑定与前缀语义**
- * （绑定不继承、导入后重新绑定；bizPrefix 随重新绑定类型派生——woTypeCode 置空）。
+ * §4.10.3 快照二元锁定形态；R13 增补：块目录 blocks 同体携带）；导入（import）= 新 form_key 草稿——
+ * **剥离绑定与前缀语义**（绑定不继承、导入后重新绑定；bizPrefix 随重新绑定类型派生——woTypeCode 置空），
+ * 布局与块目录随载荷落新键（R13-c 剥绑定不剥块）。
  */
 
 /** 表单键 kebab-case（与 FormDefService.create 同一口径——2–64 位；纯函数双臂纯测直测） */
@@ -133,7 +134,8 @@ class FormExchangeService(
 
     /**
      * 快照导入（新 form_key 草稿）：payload 剥离 = bindings/tableVersions 丢弃、woTypeCode/bizPrefix
-     * 置空（绑定不继承、前缀随重新绑定派生——M03 §4.9）；字段树重建为草稿行（sortNo = 同级序）。
+     * 置空（绑定不继承、前缀随重新绑定派生——M03 §4.9）；字段树重建为草稿行（sortNo = 同级序）；
+     * 布局（含块目录）随载荷落新键——R13-c 剥绑定不剥块（块目录缺失则导入表单不可发布，Check13 拦）。
      */
     @Transactional
     fun import(
@@ -154,6 +156,7 @@ class FormExchangeService(
         }
         defRepo.insert(targetKey, importNameOf(body, targetKey), category = null, description = null, woTypeCode = null, actor, now)
         insertFieldTree(targetKey, payload.fields, parentKey = null, actor, now)
+        payload.layout?.let { layoutRepo.insert(targetKey, it, actor, now) }
         return Objects.requireNonNull<FormDefRow>(defRepo.findByKey(targetKey))
     }
 
@@ -218,6 +221,7 @@ class FormExchangeService(
             schemaVersion = schemaVersion,
             fields = FieldNode.build(rows),
             layout = layout,
+            blocks = LayoutBlocks.parse(layout), // R13-c：块目录随快照整体携带（交换面与发布装配同源解析）
             bindings = bindings,
             tableVersions = tableVersions,
         )

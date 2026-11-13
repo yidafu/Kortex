@@ -59,6 +59,7 @@ const BUILTIN_ZH_CN: Record<string, string> = {
   "formRuntime.subtableNoColumns": "子表列未定义",
   "formRuntime.subtableNoRows": "暂无明细行",
   "formRuntime.treeExpand": "展开 {{label}}",
+  "formRuntime.ungroupedSection": "未分组",
   "formRuntime.validateFileMaxCount": "最多上传 {{count}} 个文件",
   "formRuntime.validateInteger": "请输入整数",
   "formRuntime.validateMax": "不能大于 {{value}}",

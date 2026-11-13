@@ -107,6 +107,8 @@ export interface CreateFieldInput {
   required?: boolean;
   dictKey?: string;
   semanticRole?: SemanticRole;
+  /** 内容块归属（R13——块键非空时落 FormFieldDef.group；空串 = 未归属不落键） */
+  group?: string;
 }
 
 export function createField(input: CreateFieldInput): FormFieldDef {
@@ -121,6 +123,7 @@ export function createField(input: CreateFieldInput): FormFieldDef {
     ...(input.required === true ? { required: true } : {}),
     ...(input.dictKey !== undefined && input.dictKey !== "" ? { dictKey: input.dictKey } : {}),
     ...(input.semanticRole !== undefined ? { semanticRole: input.semanticRole } : {}),
+    ...(input.group !== undefined && input.group !== "" ? { group: input.group } : {}),
     // 子表初始无列定义；列字段经画布/属性面板追加（分节表添加列入口）
     ...(input.dataType === "subtable" ? { children: [] } : {}),
   };

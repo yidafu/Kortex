@@ -9,7 +9,8 @@ import kotlinx.serialization.json.JsonObject
 
 /*
  * 快照装配（表单域 §2.7.4 算法条目①-⑥评审对照锚）：
- * ① assemble 行重组树（含 R6 增补成员 bindings + tableVersions——二元锁定载体面）
+ * ① assemble 行重组树（含 R6 增补成员 bindings + tableVersions——二元锁定载体面；
+ *   R13 增补成员 blocks——块目录随快照冻结，C7 P6.3）
  * ② deprecatedKeys = 上版字段键集 − 本版字段键集（字段键集口径，U3 修正）
  * ③ serialize SnapshotPayload { json, dictKeys, deprecatedKeys }——KJson 单例编码
  * ④ flatten 树→扁平行（FieldNode 承载）
@@ -46,6 +47,14 @@ data class BindingEntry(
     val columnName: String,
 )
 
+/** 内容块目录成员（R13-c 块随 form_version 快照，不独立成版本轴；C7 P6.3） */
+@Serializable
+data class SnapshotBlock(
+    val blockKey: String,
+    val title: String,
+    val sortNo: Int = 0,
+)
+
 /** 发布快照本体（json 载体） */
 @Serializable
 data class FormSnapshot(
@@ -57,6 +66,8 @@ data class FormSnapshot(
     val bizPrefix: String? = null,
     val fields: List<SnapshotField> = emptyList(),
     val layout: JsonElement? = null,
+    /** 块目录（R13：layout blocks 段投影，块随快照冻结——流程侧块绑定词表的解析权威） */
+    val blocks: List<SnapshotBlock> = emptyList(),
     val bindings: List<BindingEntry> = emptyList(),
     val tableVersions: Map<String, Int> = emptyMap(),
 )
@@ -72,7 +83,7 @@ data class SnapshotPayload(
 object SnapshotAssembler {
     private val payloadSerializer = SnapshotPayload.serializer()
 
-    /** ① 行重组树 + R6 二元成员装配（bizPrefix 由发布编排经 WoTypeQueryPort 解析一次传入，§2.7.4①） */
+    /** ① 行重组树 + R6 二元成员装配（bizPrefix 由发布编排经 WoTypeQueryPort 解析一次传入，§2.7.4①；blocks 同源发布 ctx 预载） */
     @Suppress("LongParameterList") // 装配输入 = §2.7.4① 算法签名（收参数对象只加解包噪音——表建模批同款口径）
     fun assemble(
         def: FormDefRow,
@@ -82,6 +93,7 @@ object SnapshotAssembler {
         bizPrefix: String?,
         bindings: List<BindingEntry>,
         tableVersions: Map<String, Int>,
+        blocks: List<SnapshotBlock>,
     ): FormSnapshot =
         FormSnapshot(
             formKey = def.formKey,
@@ -90,6 +102,7 @@ object SnapshotAssembler {
             bizPrefix = bizPrefix,
             fields = FieldNode.build(rows),
             layout = layout,
+            blocks = blocks,
             bindings = bindings,
             tableVersions = tableVersions,
         )

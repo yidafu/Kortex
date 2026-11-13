@@ -14,7 +14,11 @@ import { useTranslation } from "react-i18next";
 import { useParams } from "@tanstack/react-router";
 import { createKortexClient } from "@kortex/api-client";
 import { Empty, Panel, toast } from "@kortex/ui";
-import { assemblePreviewPackage, wireRowsToModelRows } from "../../../../lib/designer-preview";
+import {
+  assemblePreviewPackage,
+  layoutBlocksOf,
+  wireRowsToModelRows,
+} from "../../../../lib/designer-preview";
 
 const client = createKortexClient("/api");
 
@@ -51,10 +55,20 @@ export function FormPreviewFillPage() {
       return data;
     },
   });
+  // 块目录（R13 C7：layout 行 blocks 段——预览按块分节；空目录 = 渲染零变化）
+  const layout = useQuery({
+    queryKey: ["form-layout", formKey],
+    queryFn: async () => {
+      const { data } = await client.GET("/forms/{formKey}/layout", {
+        params: { path: { formKey } },
+      });
+      return layoutBlocksOf(data);
+    },
+  });
   const pkg = useMemo(() => {
-    if (formDef.data == null || fields.data === undefined) return null;
-    return assemblePreviewPackage(formDef.data, wireRowsToModelRows(fields.data));
-  }, [formDef.data, fields.data]);
+    if (formDef.data == null || fields.data === undefined || layout.data === undefined) return null;
+    return assemblePreviewPackage(formDef.data, wireRowsToModelRows(fields.data), layout.data);
+  }, [formDef.data, fields.data, layout.data]);
 
   if (pkg === null) {
     return (

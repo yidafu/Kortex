@@ -103,6 +103,9 @@ kover {
                     "dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotPayload",
                     "dev.yidafu.kortex.design.modeling.form.core.snapshot.BindingEntry",
                     "dev.yidafu.kortex.design.modeling.form.core.snapshot.BindingEntry\$*",
+                    // C7 P6.3：R13 块目录快照成员（同上口径——@Serializable 载体 + copy/serializer 合成物）
+                    "dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotBlock",
+                    "dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotBlock\$*",
                     "dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotPayload\$*",
                     "dev.yidafu.kortex.design.modeling.form.core.spec.FieldSaveCmd",
                     "dev.yidafu.kortex.design.modeling.form.core.spec.FieldKeySpecs\$FieldFingerprint",

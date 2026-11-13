@@ -46,6 +46,21 @@ export {
 } from "./model/rows-fields";
 export type { FormFieldRow } from "./model/rows-fields";
 
+/* ---------- model/blocks：内容块目录基元（R13 §4.14.1——声明/资产链前端面） ---------- */
+export {
+  addBlock,
+  blockFields,
+  blockGroups,
+  blockOf,
+  isBlockEmpty,
+  moveFieldToBlock,
+  nextBlockKey,
+  removeBlock,
+  renameBlock,
+  reorderBlocks,
+} from "./model/blocks";
+export type { BlockFieldGroup } from "./model/blocks";
+
 /* ---------- model/linkage：联动规则 parse/serialize ---------- */
 export {
   EFFECT_OPTIONS,
@@ -100,6 +115,7 @@ export type {
   DataType,
   DefaultWidgetMap,
   DictStructure,
+  FormBlockDef,
   FormDesignSchema,
   FormFieldDef,
   WidgetMeta,

@@ -159,6 +159,7 @@ class FormModelingIT {
         Check10Bean::class,
         Check11Bean::class,
         Check12Bean::class,
+        Check13Bean::class,
         Check09Bean::class,
         DesignWidgetSeeder::class,
     )
@@ -211,7 +212,7 @@ class FormModelingIT {
         }
     }
 
-    // 校验链 bean（@Component 扫描在切片上下文不生效——显式装配九条）
+    // 校验链 bean（@Component 扫描在切片上下文不生效——显式装配；#13 块归属随 C7 P6.3）
     class Check01KeysBean : dev.yidafu.kortex.design.modeling.form.core.publish.Check01Keys()
 
     class Check02Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check02Immutability()
@@ -229,6 +230,8 @@ class FormModelingIT {
     class Check11Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check11SchemaDrift()
 
     class Check12Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check12Bindings()
+
+    class Check13Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check13Blocks()
 
     class Check09Bean :
         dev.yidafu.kortex.design.modeling.form.core.publish.Check09Scripts(
@@ -343,8 +346,44 @@ class FormModelingIT {
         label: String = key,
         extJson: kotlinx.serialization.json.JsonElement? = null,
         sortNo: Int = 0,
+        groupName: String? = null,
     ): FieldSaveCmd =
-        FieldSaveCmd(key, parent, label, dataType, widget, false, false, false, null, true, semanticRole, "NONE", sortNo, null, extJson)
+        FieldSaveCmd(
+            key,
+            parent,
+            label,
+            dataType,
+            widget,
+            false,
+            false,
+            false,
+            null,
+            true,
+            semanticRole,
+            "NONE",
+            sortNo,
+            groupName,
+            extJson,
+        )
+
+    /** 块目录布局（R13：layout blocks 段平铺目录；发布 Check13 / 快照 blocks 消费） */
+    private fun blocksLayout(vararg keys: String): JsonObject =
+        buildJsonObject {
+            put(
+                "blocks",
+                kotlinx.serialization.json.buildJsonArray {
+                    keys.forEachIndexed { i, key ->
+                        add(
+                            buildJsonObject {
+                                put("blockKey", key)
+                                put("title", "区块-$key")
+                                put("sortNo", i + 1)
+                            },
+                        )
+                    }
+                },
+            )
+        }
 
     private fun activeTable(
         tableName: String,
@@ -494,6 +533,33 @@ class FormModelingIT {
         val savedLayout = layoutService.getLayout("it-layout") as JsonObject
         assertEquals("container", (savedLayout["type"] as JsonPrimitive).content)
 
+        // 块目录形态守卫（R13：42201 聚检——草稿拦一次，发布 Check13 兜底存量）
+        assertFormError(42201) { layoutService.saveLayout("it-layout", buildJsonObject { put("blocks", 1) }) }
+        assertFormError(42201) { layoutService.saveLayout("it-layout", blocksLayout("dup", "dup")) }
+        assertFormError(42201) {
+            layoutService.saveLayout(
+                "it-layout",
+                buildJsonObject {
+                    put(
+                        "blocks",
+                        kotlinx.serialization.json.buildJsonArray {
+                            add(buildJsonObject { put("blockKey", "no-title") }) // title 缺失
+                        },
+                    )
+                },
+            )
+        }
+        assertFormError(42201) {
+            val overflow = (1..33).map { "b$it" }.toTypedArray()
+            layoutService.saveLayout("it-layout", blocksLayout(*overflow))
+        }
+        layoutService.saveLayout("it-layout", blocksLayout("main")) // 合法目录放行
+        val blocksView = layoutService.getLayout("it-layout") as JsonObject
+        assertEquals(
+            "main",
+            (((blocksView["blocks"] as kotlinx.serialization.json.JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive).content,
+        )
+
         // 上限（> 2000 节点：2001 键扁平对象）
         val huge = JsonObject((1..2001).associateBy({ "k$it" }, { JsonPrimitive(it) }))
         assertFormError(42201) { layoutService.saveLayout("it-layout", huge) }
@@ -563,15 +629,14 @@ class FormModelingIT {
         defService.create(FormDefService.CreateCmd("it-pub", "发布面", null, null, "040100"))
 
         // 未绑定/无字段/未绑定列 → issues 聚合（HTTP 200 语义）
-        fieldService.saveFields("it-pub", listOf(cmd("f_str")))
+        fieldService.saveFields("it-pub", listOf(cmd("f_str", groupName = "main")))
         val unbound = publishService.publish("it-pub")
         assertFalse(unbound.published)
         assertContains(unbound.issues.map { it.checkId }, "12")
 
         // 绑定后发布成功
         bindingService.saveBindings("it-pub", listOf(FieldBindingService.BindingCmd("f_str", "wo_it_pub", "col_str")))
-        val layout = buildJsonObject { put("type", "container") }
-        layoutService.saveLayout("it-pub", layout)
+        layoutService.saveLayout("it-pub", blocksLayout("main"))
         val result = publishService.publish("it-pub")
         assertTrue(result.published, "issues=${result.issues}")
         assertEquals(1, result.version)
@@ -579,17 +644,23 @@ class FormModelingIT {
         val published = outbox.events.last { it.eventType == "design.form.published" }
         assertEquals("GJ01", (published.payload!!["bizPrefix"] as JsonPrimitive).content)
 
-        // 快照断言：绑定 + 表结构版本集 + 布局（R6 二元锁定）
+        // 快照断言：绑定 + 表结构版本集 + 布局（R6 二元锁定）+ 块目录（R13 随快照冻结）
         val snapshotJson = versionQueryService.getVersionSnapshot("it-pub", "1") as JsonObject
         assertEquals(1, (snapshotJson["tableVersions"] as JsonObject).size)
         val firstBinding = (snapshotJson["bindings"] as kotlinx.serialization.json.JsonArray).first() as JsonObject
         assertEquals("col_str", (firstBinding["columnName"] as JsonPrimitive).content)
+        assertEquals(
+            "main",
+            (((snapshotJson["blocks"] as kotlinx.serialization.json.JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive).content,
+        )
+        val firstField = (snapshotJson["fields"] as kotlinx.serialization.json.JsonArray).first() as JsonObject
+        assertEquals("main", (firstField["groupName"] as JsonPrimitive).content)
 
         // 幂等防呆：无草稿变更再发布 → 40927
         assertFormError(40927) { publishService.publish("it-pub") }
 
         // 修字段 → v2；删字段 → v3 deprecatedKeys
-        fieldService.saveFields("it-pub", listOf(cmd("f_str", label = "改标"), cmd("f_new")))
+        fieldService.saveFields("it-pub", listOf(cmd("f_str", label = "改标", groupName = "main"), cmd("f_new", groupName = "main")))
         bindingService.saveBindings(
             "it-pub",
             listOf(
@@ -598,7 +669,7 @@ class FormModelingIT {
             ),
         )
         assertEquals(2, publishService.publish("it-pub").version)
-        fieldService.saveFields("it-pub", listOf(cmd("f_new")))
+        fieldService.saveFields("it-pub", listOf(cmd("f_new", groupName = "main")))
         bindingService.saveBindings("it-pub", listOf(FieldBindingService.BindingCmd("f_new", "wo_it_pub", "col_str")))
         assertEquals(3, publishService.publish("it-pub").version)
         assertContains(tx { formVersionRepo.findByVersion("it-pub", 3) }!!.deprecatedKeys.orEmpty(), "f_str")
@@ -613,7 +684,7 @@ class FormModelingIT {
                     (dev.yidafu.kortex.design.modeling.form.domain.table.FormVersionTable.version eq 3)
             }) { it[snapshot] = JsonPrimitive("corrupt") }
         }
-        fieldService.saveFields("it-pub", listOf(cmd("f_new", label = "再改")))
+        fieldService.saveFields("it-pub", listOf(cmd("f_new", label = "再改", groupName = "main")))
         assertEquals(4, publishService.publish("it-pub").version)
 
         // 已发布解绑拒（40927）+ 绑定缺失目标 40428
@@ -667,6 +738,7 @@ class FormModelingIT {
                     "f_s",
                     dataType = "decimal",
                     widget = "number-input",
+                    groupName = "main",
                     extJson =
                         buildJsonObject {
                             put("computeScript", "function evaluate(ctx){ return ctx.f_s > 100 ? 2 : 1 }")
@@ -674,6 +746,7 @@ class FormModelingIT {
                 ),
             ),
         )
+        layoutService.saveLayout("it-pub9a", blocksLayout("main"))
         bindingService.saveBindings("it-pub9a", listOf(FieldBindingService.BindingCmd("f_s", "wo_it_pub9", "col_s")))
         val scriptOk = publishService.publish("it-pub9a")
         assertTrue(scriptOk.published, "issues=${scriptOk.issues}")
@@ -762,11 +835,12 @@ class FormModelingIT {
                 .checkId,
         )
 
-        // 无布局发布成功（assemble layout 空侧）
+        // 块目录齐备发布成功（快照 blocks 成员；assemble layout 空侧由 SnapshotAssemblerTest 直测承载）
         activeTable("wo_it_cov", ColumnDef("c1", PgColumnType.VARCHAR, length = 64))
         defService.create(FormDefService.CreateCmd("it-cov-nolayout", "无布局", "cov", null, "060100"))
-        fieldService.saveFields("it-cov-nolayout", listOf(cmd("n1", dataType = "text", widget = "textarea")))
+        fieldService.saveFields("it-cov-nolayout", listOf(cmd("n1", dataType = "text", widget = "textarea", groupName = "main")))
         bindingService.saveBindings("it-cov-nolayout", listOf(FieldBindingService.BindingCmd("n1", "wo_it_cov", "c1")))
+        layoutService.saveLayout("it-cov-nolayout", blocksLayout("main"))
         assertTrue(publishService.publish("it-cov-nolayout").published)
         // 同 form 重绑同类型（holder==self 放行侧）
         defService.changeBinding("it-cov-nolayout", "060100")
@@ -887,7 +961,10 @@ class FormModelingIT {
                 dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.dataTable eq "wo_it_cov"
             }) { it[ownerFormKey] = null }
         }
-        fieldService.saveFields("it-cov-nolayout", listOf(cmd("n1", dataType = "text", widget = "textarea", label = "改标")))
+        fieldService.saveFields(
+            "it-cov-nolayout",
+            listOf(cmd("n1", dataType = "text", widget = "textarea", label = "改标", groupName = "main")),
+        )
         assertEquals(100, publishService.publish("it-cov-nolayout").version)
 
         // 布局二次保存（update 路径）
@@ -939,7 +1016,24 @@ class FormModelingIT {
                 FieldBindingService.BindingCmd("items.qty", table, "col_dec"),
             ),
         )
-        layoutService.saveLayout(formKey, buildJsonObject { put("rows", 1) })
+        layoutService.saveLayout(
+            formKey,
+            buildJsonObject {
+                put("rows", 1)
+                put(
+                    "blocks",
+                    kotlinx.serialization.json.buildJsonArray {
+                        add(
+                            buildJsonObject {
+                                put("blockKey", "main")
+                                put("title", "主区")
+                                put("sortNo", 1)
+                            },
+                        )
+                    },
+                )
+            },
+        )
     }
 
     @Test
@@ -954,6 +1048,12 @@ class FormModelingIT {
         assertEquals(0, view.row.currentVersion)
         assertEquals(3, fieldService.listFieldRows(copied.formKey).size)
         assertEquals(0, bindingService.getBindings(copied.formKey).size)
+        // R13-c：块目录随布局复制保留（copy 布局行整体拷贝）
+        val copyLayout = layoutService.getLayout(copied.formKey) as JsonObject
+        assertEquals(
+            "main",
+            (((copyLayout["blocks"] as kotlinx.serialization.json.JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive).content,
+        )
         // 键查重递增（kebab）：再复制一份 → -copy-2
         assertEquals("it-ex-src-copy-2", exchangeService.copy("it-ex-src").formKey)
     }
@@ -967,12 +1067,23 @@ class FormModelingIT {
         val firstBinding = exported["bindings"] as kotlinx.serialization.json.JsonArray
         assertEquals("wo_it_ex_io", ((firstBinding.first() as JsonObject)["tableName"] as JsonPrimitive).content)
         assertEquals(1, (exported["tableVersions"] as JsonObject).size)
-        // 导入剥离：绑定与前缀语义不落新键（M03 §4.9）
+        // R13-c：块目录随导出快照整体携带
+        assertEquals(
+            "main",
+            (((exported["blocks"] as kotlinx.serialization.json.JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive).content,
+        )
+        // 导入剥离：绑定与前缀语义不落新键（M03 §4.9）；布局与块目录随载荷落新键（剥绑定不剥块）
         exchangeService.import(exported, formKey = "it-ex-io-in")
         assertNull(defService.getDetail("it-ex-io-in").row.woTypeCode)
         assertEquals(3, fieldService.listFieldRows("it-ex-io-in").size)
         assertEquals("items", fieldService.listFieldRows("it-ex-io-in").first { it.fieldKey == "items.qty" }.parentFieldKey)
         assertEquals(0, bindingService.getBindings("it-ex-io-in").size)
+        val importedLayout = layoutService.getLayout("it-ex-io-in") as JsonObject
+        assertEquals(
+            "main",
+            (((importedLayout["blocks"] as kotlinx.serialization.json.JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive)
+                .content,
+        )
         // 同键导入拒（含已废弃行查重口径）+ 载荷非法 42281
         assertFormError(42201) { exchangeService.import(exported, formKey = "it-ex-io") }
         assertFormError(42281) { exchangeService.import(buildJsonObject { put("fields", 1) }, formKey = "it-ex-bad") }
@@ -1014,7 +1125,8 @@ class FormModelingIT {
         seedExchangeType("050300", "DF")
         val key = "it-ex-diff"
         defService.create(FormDefService.CreateCmd(key, "diff 表单", null, null, "050300"))
-        fieldService.saveFields(key, listOf(cmd("a"), cmd("b")))
+        layoutService.saveLayout(key, blocksLayout("main"))
+        fieldService.saveFields(key, listOf(cmd("a", groupName = "main"), cmd("b", groupName = "main")))
         bindingService.saveBindings(
             key,
             listOf(
@@ -1026,7 +1138,7 @@ class FormModelingIT {
         println("DIFF-PUB-V1: published=${r1.published} issues=${r1.issues}")
         val v1 = r1.version
         assertNotNull(v1)
-        fieldService.saveFields(key, listOf(cmd("a", label = "改标"), cmd("c")))
+        fieldService.saveFields(key, listOf(cmd("a", label = "改标", groupName = "main"), cmd("c", groupName = "main")))
         bindingService.saveBindings(
             key,
             listOf(
@@ -1059,9 +1171,10 @@ class FormModelingIT {
         val b = "it-ref-b"
         defService.create(FormDefService.CreateCmd(a, "引用A", null, null, "050400"))
         defService.create(FormDefService.CreateCmd(b, "引用B", null, null, null))
-        fieldService.saveFields(a, listOf(cmd("dept", widget = "select", label = "部门")))
+        fieldService.saveFields(a, listOf(cmd("dept", widget = "select", label = "部门", groupName = "main")))
         fieldService.saveFields(b, listOf(cmd("dept2", widget = "select", label = "部门2")))
         bindingService.saveBindings(a, listOf(FieldBindingService.BindingCmd("dept", "wo_it_ex_ref", "col_title")))
+        layoutService.saveLayout(a, blocksLayout("main"))
         val ra = publishService.publish(a)
         println("REFS-PUB: published=${ra.published} issues=${ra.issues}")
         // 损坏快照行（publishedHits runCatching 失败降级臂——解析失败不阻断扫描）

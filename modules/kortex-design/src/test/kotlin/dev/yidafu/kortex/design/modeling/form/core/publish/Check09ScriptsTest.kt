@@ -77,6 +77,7 @@ class Check09ScriptsTest {
             false,
             { null },
             null,
+            emptyList(),
         )
 
     @Test

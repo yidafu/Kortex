@@ -1,6 +1,12 @@
 /** 测试fixtures：渲染包构造辅助（原仓 fixtures.ts 同位——包内测试共用，不进导出面） */
 
-import type { FormFieldDef, LayoutSnapshot, LinkageRule, RenderPackage } from "./contract/schema";
+import type {
+  FormBlockDef,
+  FormFieldDef,
+  LayoutSnapshot,
+  LinkageRule,
+  RenderPackage,
+} from "./contract/schema";
 
 export function fieldOf(partial: Partial<FormFieldDef> & Pick<FormFieldDef, "key">): FormFieldDef {
   const { label, ...rest } = partial;
@@ -15,6 +21,7 @@ export function fieldOf(partial: Partial<FormFieldDef> & Pick<FormFieldDef, "key
 export function pkgOf(options?: {
   fields?: FormFieldDef[];
   layout?: LayoutSnapshot;
+  blocks?: FormBlockDef[];
   main?: Record<string, unknown>;
   subtables?: RenderPackage["data"]["subtables"];
   linkage?: LinkageRule[];
@@ -42,7 +49,7 @@ export function pkgOf(options?: {
       rowOperations: options?.rowOperations,
       comment: options?.comment,
     },
-    form: { layout: options?.layout, fields },
+    form: { layout: options?.layout, blocks: options?.blocks, fields },
     data: {
       main: options?.main ?? {},
       subtables: options?.subtables,

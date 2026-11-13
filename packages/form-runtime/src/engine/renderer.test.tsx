@@ -478,3 +478,83 @@ describe("DynamicForm 视角语义（渲染包携带，FE §8.4）", () => {
     expect(screen.queryByRole("button", { name: "提交" })).toBeNull();
   });
 });
+
+describe("DynamicForm 块分节（R13 §4.14.1 最小呈现）", () => {
+  it("blocks 存在时按块目录分节（节标题 = 块 title；group 归节）", () => {
+    const pkg = pkgOf({
+      fields: [
+        fieldOf({ key: "device", label: "设备", group: "apply" }),
+        fieldOf({ key: "phone", label: "电话", group: "apply" }),
+        fieldOf({ key: "comment", label: "意见", group: "approve" }),
+      ],
+      blocks: [
+        { blockKey: "approve", title: "审批块", sortNo: 2 },
+        { blockKey: "apply", title: "申请块", sortNo: 1 },
+      ],
+    });
+    const { container } = renderForm(pkg);
+    // 节序 = sortNo 序（申请块在前）；字段落各自节
+    const sections = [...container.querySelectorAll("section[data-kx-section]")];
+    expect(sections.map((section) => section.getAttribute("data-kx-section"))).toEqual([
+      "申请块",
+      "审批块",
+    ]);
+    expect(screen.getByLabelText("设备")).toBeDefined();
+    expect(screen.getByLabelText("意见")).toBeDefined();
+    // 无 warning 标记（全字段归块）
+    expect(container.querySelector("section[data-kx-warning]")).toBeNull();
+  });
+
+  it("无 group / 悬空 group 字段入尾部「未分组」警示节（data-kx-warning）", () => {
+    const pkg = pkgOf({
+      fields: [
+        fieldOf({ key: "a", label: "A", group: "blk" }),
+        fieldOf({ key: "free", label: "自由" }),
+      ],
+      blocks: [{ blockKey: "blk", title: "基础", sortNo: 1 }],
+    });
+    const { container } = renderForm(pkg);
+    const warning = container.querySelector("section[data-kx-warning]");
+    expect(warning).not.toBeNull();
+    expect(warning?.getAttribute("data-kx-section")).toBe("未分组");
+    expect(warning?.querySelector('[data-kx-field="free"]')).not.toBeNull();
+    expect(screen.getByText("未分组")).toBeDefined();
+  });
+
+  it("子表容器整块随其 group 落节（R13-d 不拆半）；blocks 缺席渲染结构零变化", () => {
+    const subtable = fieldOf({
+      key: "items",
+      label: "明细",
+      dataType: "subtable",
+      widget: "table-editor",
+      group: "items-block",
+      children: [
+        fieldOf({ key: "qty", label: "数量", dataType: "integer", widget: "number-input" }),
+      ],
+    });
+    const pkg = pkgOf({
+      fields: [subtable],
+      editableFields: ["items", "items.qty"],
+      rowOperations: { items: { add: true, delete: true } },
+      blocks: [{ blockKey: "items-block", title: "明细块", sortNo: 1 }],
+    });
+    const { container } = renderForm(pkg);
+    expect(screen.getByText("明细块")).toBeDefined();
+    // 子表容器整体在明细块节内（列字段随容器，不独立归节）
+    const blockSection = container.querySelector('section[data-kx-section="明细块"]');
+    expect(blockSection?.querySelector('[data-kx-field="items"]')).not.toBeNull();
+
+    // blocks 缺席 → 回落布局展开（无标题匿名节、无 warning——既有渲染结构零变化）
+    const plain = pkgOf({
+      fields: [fieldOf({ key: "solo", label: "单字段" })],
+      editableFields: ["solo"],
+    });
+    const { container: plainContainer, unmount } = renderForm(plain);
+    const plainSections = plainContainer.querySelectorAll("section[data-kx-section]");
+    expect(plainSections).toHaveLength(1);
+    expect(plainSections[0]?.getAttribute("data-kx-section")).toBe("");
+    expect(plainContainer.querySelector("section[data-kx-warning]")).toBeNull();
+    expect(screen.getByLabelText("单字段")).toBeDefined();
+    unmount();
+  });
+});

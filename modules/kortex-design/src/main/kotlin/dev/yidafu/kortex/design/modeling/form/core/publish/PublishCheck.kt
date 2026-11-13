@@ -1,5 +1,6 @@
 package dev.yidafu.kortex.design.modeling.form.core.publish
 
+import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotBlock
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
 import dev.yidafu.kortex.design.modeling.form.domain.table.FieldBindingRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
@@ -43,6 +44,8 @@ class PublishContext(
     val enabledWidget: (String) -> FormWidgetRow?,
     /** 上版快照扁平字段集（currentVersion=0 或解析失败 → null；#2 兜底用） */
     val previousFields: List<SnapshotField>?,
+    /** 块目录（layout blocks 段预载投影——#13 块归属 + 快照 blocks 成员同源，R13） */
+    val blocks: List<SnapshotBlock>,
 )
 
 interface FormPublishCheck {

@@ -76,6 +76,8 @@ class FormPublishService(
         val woType = def.woTypeCode?.let { woTypePort.get(it) } // 缺失 → null → #4 报节点不存在
         val launchable = def.woTypeCode?.let { woTypePort.ancestryEnabled(it) } ?: false // #4 语义：节点及祖先启用（prefix 属 #3）
         val previousFields = previousFieldsOf(def)
+        val layoutTree = layoutRepo.findByKey(formKey)?.layoutTree
+        val blocks = LayoutBlocks.parse(layoutTree) // #13 块归属 + 快照 blocks 成员同源（R13）
 
         val issues =
             orderedChecks.flatMap {
@@ -89,6 +91,7 @@ class FormPublishService(
                         woTypeLaunchable = launchable,
                         enabledWidget = { key -> widgetRegistry.findEnabled(key) },
                         previousFields = previousFields,
+                        blocks = blocks,
                     ),
                 )
             }
@@ -103,11 +106,12 @@ class FormPublishService(
             SnapshotAssembler.assemble(
                 def,
                 rows,
-                layoutRepo.findByKey(formKey)?.layoutTree,
+                layoutTree,
                 nextVersion,
                 Objects.requireNonNull<WoTypeRow>(woType, "校验链通过即绑定节点就绪（#3/#4 已拦）").prefix,
                 bindings.map { BindingEntry(it.fieldKey, it.tableName, it.columnName) },
                 tableVersions,
+                blocks,
             )
         val actor = ActorContext.require().username
         val now = OffsetDateTime.now(ZoneOffset.UTC)
