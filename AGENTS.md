@@ -41,6 +41,8 @@ Kortex2 是对现有 Kortex（`/Users/yidafu/github/Kortex`，**只读参考仓�
 
 **流程域裁定（2026-11-07）**：维持自建引擎；流程规范 = **BPMN 2.0 子集**（固定约束，不另设 DSL/流程规范；「流程规范设计」不作为设计议题）；**BPMN XML 作者/交换层 + 发布期编译 IR + 运行时只执行 IR**（BPMN XML 保留 bpmn-js/审计/Flowable 退路；IR 为紧凑执行图，引擎零 XML 解析）；设计面收敛到内核/IR/执行语义/持久化/调度/历史/迁移（**2026-11-10 拆分**：引擎本体——FL 裁定 §0 / 原仓基线 §1 / 七件套 §2.3–§2.9 / 差分门禁 §2.11——自流程域核心设计.md 拆出为 `docs/design/流程引擎核心设计.md`，节号零改动，域装配面〔契约 §2.10/配置 §2.12/边界 §2.13/二开 §2.14/步进 §5〕留原文件；详见该文 §0/§2.3；内核组件/命令管线/行为模型/关键算法的落码评审粒度展开 = 同文 §2.5.5–§2.5.8，2026-11-07 补充；**FL0–FL9 已于 2026-11-07 批准生效**，涟漪已回填——表单域 §4.1 触发收窄 / §4.8 编排器族 / §4.10.3 三元分流 / R1 表述收窄 + D2 单栈修订〔本文件规则 9〕、SLA/分派域联裁先行回填、消息域 §7-14 解除阻塞、统计域 PROCESS 维挂流程域待裁定③、packages/bpmn 登记入包结构规范 §3.3；流程域 §7 待裁定条目仍为提案态，随里程碑排期联裁）。
 
+**切片 C2/C5 并行落码批（2026-11-13，五路子代理并行 + 主会话集线，提交 0d3cae5/cece37a）**：① 审计 A1+A2（kortex-audit 新模块：audit.yaml 三读契约 + V8 迁移〔kx_op_log/kx_op_log_detail 复合主键预留 + REVOKE 双账号〕+ AuditRecorderImpl〔MANDATORY 同事务三表写 + 掩码内建三规则 fail-safe + 明细 2000 上限〕+ 双账号权限 IT，kover 六指标双百）；② 接入 I1+I2（kortex-intake 新模块：凭证六操作〔签发 fail-fast/状态机 CAS 40445·40944/rotate 一事务/secret 明文仅一次〕+ AK 验签链〔OpenApiAuthFilter order=-10 双闸 41302/三态同码 40141/常数时间比对〕+ CryptoBox〔AES-GCM enc:v1:，common crypto/ 横切，kortex.crypto.key〕+ IdempotencyPortImpl〔三结果型 begin〔23505 支路/5s 轮询〕+ REQUIRES_NEW 短事务 + CleanupJob〕，43 用例 kover 98.38/91.04 钉版〔残差三类注记挂账 I3/I4〕）；③ 消息 N1（kortex-message 新模块：message.api 契约〔KEvent 七字段 Instant+scope 三键+ActorSnapshot/eventType 禁连字符校验；OutboxPublisher MANDATORY F-M10-05-01；MessageEvents 33 常量起步集——dispatch.completed/cc 起步即登记〔§11-10 清偿〕〕+ 出箱实现〔insertIgnore/SKIP LOCKED 认领/FAILED 退避 60s×2^n 封顶 30min/上限 8/afterCommit wakeUp/就绪门〕+ V11 匹配列，29 用例 kover 六指标全百）；④ 人员组织 W0–W2（kortex-workforce：workforce.yaml 36 path/46 op + V10 五表 + 组织树〔HierarchyMatrix 层级矩阵覆写键/move 子树守卫/停用阻断 40910〕/班组树/人员〔生命周期状态机/主属三规则/画像聚合/skill-keys〕，kover 双百；W3 角色代理/W4 五端口随 C3）；⑤ C5 渲染器 P4（form-runtime 74 文件：registry 三级降级链/engine〔DynamicForm Facade + H1–H4 钩子族 + 提交锁〕/24 widget 全键/条件 8 算子/SUBMIT_STEPS 提交管线/字典批量预取/子表 CSV，136 用例 + oracle 锚双链，pnpm gate 全链绿）；⑥ **契约收编**（幂等/发件箱契约自 common 物理迁 kortex-api intake.api/message.api 手写契约包〔kortex-api 新增 api→common 依赖边，KEvent 引 ActorSnapshot〕；common outbox/idempotency 两包删除；PlatformTables 收缩为 FormDataChangeTable 单文件单权威〔跨域平台表：runtime 写壳 + audit 读面双消费〕；runtime/design/flow 14 文件切换〔KEvent 字段形态适配 8 构造点 + 幂等四态→三结果型〔旧 InFlight 40902 随 Conflict 合并退役〕+ afterCompletion 绑定 abandon〔回滚放行同键重试——旧底座「complete 先于业务提交」缺陷一并修复〕〕；flow 补 kortex-api 依赖边，双百保住）；⑦ 自研 `/api/health`（待裁定⑩前移项：信封包装 + db isValid 探测 + UP/DOWN 503；actuator 关闭重估选项随之关闭）；⑧ MigrationRunner 版本号数值排序修复（字典序 V10<V2 实测坑）；⑨ app 装配 audit/intake/message/workforce 四域 + kortex.crypto.key 配置位；gen.sh/oasdiff 扩三域输入源 + 三 d.ts 入库 + contract-baseline 重钉。五路并行执行注记：账号 5 小时限额两度触发（11:44 三路中断 13:44 重置恢复、14:27 workforce 尾段由主会话接手补齐 kover 双百）；dispatch 模块为并行会话在制品全程未触碰。
+
 **表建模器提前批（2026-11-12，用户裁定「实现独立数据表（DDL）的设计页面功能」全栈）**：P6.2 主体自切片 C7 提前落码（先例 = kortex-flow T0；切片 A 主线 A2–A5 不受影响，独立成批）。产出五面：① UI 第 15 稿 `docs/design/ui/表单域/数据表建模器.html`（四页签：表清单/建模画布/方案与审核/DDL 台账；独立资产页 + 会话深链 `?from=modeling` 双形态）——表单设计器稿「表建模与审核」页签降级为「表结构引用」、工作台向导第②步落点改指本稿；② 契约 design.yaml 增 14 端点（/tables 7 + /schema-plans 6 + /ddl-change-logs 1，tag Tables/SchemaPlans/DdlLogs）+ SchemaPlanChange 手写密封族（kortex-api handWrittenSchemas，四变体 = 白名单四类）；③ 后端 kortex-design modeling.table 子域全量（五表 kx_table_registry/kx_schema_plan/kx_schema_change/kx_schema_version/kx_ddl_change_log + form 侧 kx_form_field_binding〔绑定写面/端点随 A2/C1〕；core 五服务 + StructureDiffer 白名单 diff 引擎 + DdlRenderer + CurrentSchemaReader + TableSeedCatalog〔kx_work_order 平台登记 + wo_alarm_record 示例〕+ web 三控制器；迁移 V1__design_modeling_table.sql〔Table 对象人工对照手写，Exposed Migrations diff 工具挂账基建批〕）；④ 前端 `/design/tables`（apps/web 管理路由，四页签真实页面 + TanStack Form 新建表 + stubFetch 组件测试；packages/ui TopNav 三分区壳件 + tokens.css §1 值表全量回填〔触发点 = 本批消费，§8 口径〕；api-client 增 fetchImpl 注入与 baseUrl 绝对化〔undici Request 相对 URL 实证坑〕）；⑤ 落码定案回填表单域核心设计 §4.10.4（端点清单/五表 DDL/状态机/相容矩阵值/白名单即时校验/seed 清单/错误码 40423-40426·40963·42247-42249）。门禁：kortex-design kover INSTRUCTION/BRANCH 双 100%（排除 domain/web 协议层与数据载体——口径见 build 脚本注；46 测试含 Testcontainers 全链 IT：建→审→执→登记→drift→checksum 篡改→部分回滚→回滚失败容错）；错误码占用表同步登记；contract-baseline 重钉 HEAD（Phase 0 删 /ping 漏重钉欠账顺带清偿）。
 
 **工单表单裁定（2026-11-07，R11）**：工单表单 = **工单的工作台**，不是审批的附属品——生命周期不止于审批通过，审批之后才进入分派 → 接单 → 处理 / SLA → 回复 → 转派 → 关闭的主战场；工单表单是运营数据锚点（申请人看处理人/进度/预计响应；处理人只看本人技能组/工单池；主管做负载/时效/异常追溯）。**自研对象 = 工单状态机执行器，不是通用流程引擎**，职责严格封闭四项：① 工单状态的合法跃迁；② SLA 计时与超时触发（arm/disarm + 消费，不算策略/不跑扫描）；③ 派单路由的规则执行（组装触发 + 应用结果，规则资产与算法归分派域）；④ 审计事件的幂等记录（迁移日志 + event_id + outbox 同事务）。基础字段（标题/描述/优先级/状态/申请人/处理人/所属工单池/SLA 截止时间）由工单领域模型固化持有，主表为权威。**审批与工单分流**：审批前置段归流程域 BPMN 引擎（`kx_flow_task` 仅审批任务面）；工单不建流程实例、不进引擎变量/历史/迁移面，保持扁平六态（PENDING_APPROVAL / PENDING_DISPATCH / PENDING_ACCEPT / PROCESSING / CLOSED / CANCELLED）。若工单需求出现并行/会签/定时改道/流程变量/版本迁移，建模为审批流程，不扩状态机。设计权威：`docs/design/表单域核心设计.md` §4.11；边界见 `流程域核心设计.md` §2.13、`分派域核心设计.md` §7-8 注记、`工单工作台读面核心设计.md` §2-3/§7-2。
@@ -50,7 +52,7 @@ Kortex2 是对现有 Kortex（`/Users/yidafu/github/Kortex`，**只读参考仓�
 **前后端空脚手架已落地、双链全绿（2026-11-05；用户裁定：脚手架不携带域实现与真实契约内容）**。目录结构（镜像原仓布局）：入口 `kortex-app` 留仓库根，域模块居 `modules/`，前端 pnpm workspace 同置仓库根（工程名 kortex-ui），两条构建链互不感知：
 
 ```
-kortex-app/               # 装配入口：Boot 启动类 + application.yaml（VT/数据源/迁移配置）+ migrations/（V1__design_modeling_table.sql——表结构子域六表，2026-11-12）
+kortex-app/               # 装配入口：Boot 启动类 + application.yaml（VT/数据源/迁移/crypto 键配置）+ migrations/（V1–V11：V2 设计态/V3 平台三表/V4 运行态/V5 dict·wotype/V7 分派/V8 审计/V9 接入凭证/V10 人员组织/V11 出箱匹配列）
 modules/
   kortex-bom/             # java-platform 版本约束（exposed 全家 / kotlinx-serialization-json / kotlinx-datetime）
   kortex-common/          # 平台横切内核：KJson 单例 / ApiEnvelope+ErrorCodes / 全局异常处理 /
@@ -59,19 +61,38 @@ modules/
   kortex-design/          # 表单设计域（2026-11-12 P6.2 提前批落码 modeling.table 表结构子域全量；同日 A2 批落码 modeling.form 设计态最小面〔五表+发布校验链+绑定写面+widget 种子〕+ wotype 最小读面；dict/wotype 管理面随 C1）
   kortex-runtime/         # 表单运行态模块（2026-11-12 A4 全量落码：六态命令面/写接管双载体/九规则/动态表网关三件套；
                           # kover 95/83 技术债钉底〔C9 收口回 100〕；V4 迁移；端口 stub 落池——B/C4/D 批换真）
-  kortex-dispatch/        # 分派域模块壳（2026-11-07 切片注册；落码随切片 B，jts 依赖已备）
+  kortex-dispatch/        # 分派域（2026-11-13 B-core 落码提交 693ac3b：六阶段管道 + 12 类分派器 + geo/GRID
+                          #   + 决策/沙箱/纠偏 + 22 端点，130 用例 kover 钉版 98.77/91.69〔残差挂账 B-finish〕）
   kortex-flow/            # 流程域引擎内核（2026-11-10 落码：T0 内核 + 命令面 15 命令 + 七件套骨架；单测 171 用例，Kover（JaCoCo 引擎）INSTRUCTION/BRANCH 双 100% 门禁随 check；2026-11-12 增 ProcessCompilerPort 编译端口 + API 载体，FormBindingIr.formVersion 转 nullable〔编译期不可知，发布解析回填〕）
   kortex-flow-compiler/   # BPMN 2.0 XML → IR 编译器（2026-11-12 落码：自写 DOM 解析器〔DOCTYPE 禁收 + secure processing，待裁定②落定自写档〕+ V1/V4/V5 编译器本地校验 + 确定性 ir_hash〔SHA-256 规范 JSON〕；实现 ProcessCompilerPort，仅发布路径装配、内核零 parser 依赖；Kover 双 100% 门禁同 kortex-flow 口径；包基 dev.yidafu.kortex.flow.compiler）
-  kortex-script/          # 表达式栈平台模块（2026-11-12 A3 批落码：P3.1 QuickJS 沙箱 + E17 宿主函数库缝；kover 双 100%）（2026-11-12 落码：自写 DOM 解析器〔DOCTYPE 禁收 + secure processing，待裁定②落定自写档〕+ V1/V4/V5 编译器本地校验 + 确定性 ir_hash〔SHA-256 规范 JSON〕；实现 ProcessCompilerPort，仅发布路径装配、内核零 parser 依赖；Kover 双 100% 门禁同 kortex-flow 口径；包基 dev.yidafu.kortex.flow.compiler）
+  kortex-script/          # 表达式栈平台模块（2026-11-12 A3 批落码：P3.1 QuickJS 沙箱 + E17 宿主函数库缝；kover 双 100%）
+  kortex-sla/             # SLA 域模块壳（注册待 C4 批 S0–S2 落码）
+  kortex-workforce/       # 人员组织域（2026-11-13 C2 批 W0–W2 落码：workforce.yaml 36 path/46 op + V10 五表
+                          #   + 组织树〔层级矩阵/move/停用阻断〕/班组树/人员〔状态机/主属规则/画像〕；kover 双百；
+                          #   W3 角色代理/W4 五端口随 C3）
+  kortex-audit/           # 审计域（2026-11-13 C2 批 A1+A2 落码：audit.yaml 三读契约 + V8 双表〔复合主键预留
+                          #   + REVOKE 双账号〕+ AuditRecorderImpl MANDATORY 同事务三表写 + 掩码内建三规则；
+                          #   kover 六指标双百；A3 查询端点实现一期顺延）
+  kortex-intake/          # 接入集成域（2026-11-13 C2 批 I1+I2 落码：intake.yaml 凭证管理面/开放面契约 + V9
+                          #   + 凭证六操作 + AK 验签链〔三态同码/常数时间比对〕+ CryptoBox + IdempotencyPortImpl
+                          #   三结果型；43 用例 kover 98.38/91.04 钉版；I3–I5 一期顺延）
+  kortex-message/         # 消息通知域（2026-11-13 C2 批 N1 落码：出箱 MANDATORY + insertIgnore + SKIP LOCKED
+                          #   认领 + FAILED 退避 + afterCommit wakeUp + V11 匹配列；29 用例 kover 六指标全百；
+                          #   N2–N5 一期顺延；message.api 契约 = KEvent/OutboxPublisher/MessageEvents）
 openapi/
   design.yaml             # 表单设计域契约（原仓切片 37 path：/forms*、/form-widgets*、/dict-types*、/wo-types + extension.yaml 聚合面——2026-11-07 切片 Phase 0）
   dispatch.yaml           # 分派域契约（原仓切片 22 path = D1 15 + geo 族 7 + resolve 新增——随切片 B 落码）
   runtime.yaml            # 运行态契约（K2 原生手铸 /form-data 族 10 path，R11 面——表单域 §4.11.8 注记）
+  audit.yaml              # 审计域契约（A1 三读端点：op-logs 清单/详情 + trace 链路——2026-11-13 C2）
+  intake.yaml             # 接入集成域契约（凭证管理面六操作 + 开放面三端点契约先行〔I3 实现延后〕——2026-11-13 C2）
+  workforce.yaml          # 人员组织域契约（W0 携带面 36 path/46 op；延后 75 path = 排班值班 62 + 同步族 13——2026-11-13 C2）
   common.yaml             # 平台共享组件：分页/幂等参数 + ErrorEnvelope/FieldIssue + 标准错误响应
 apps/web/                 # 前端入口：home 占位页 + AppShell；React Compiler 已启用（oxc-transform-react）
 packages/
   api-client/             # 契约客户端（openapi-fetch + 信封解包中间件 + ApiError；gen/ 入库走 diff 门禁）
-  form-designer / form-runtime / ui   # 空壳包（依赖面备齐；ui 带 tokens.css token 基线）
+  form-designer / ui      # 空壳包（依赖面备齐；ui 带 tokens.css token 基线）
+  form-runtime            # 表单渲染器（2026-11-13 C5 批 P4 全量落码提交 cece37a：registry/engine/24 widget/
+                          #   条件求值/提交管线/字典四查法/子表；136 用例 + oracle 锚；headless 零视觉依赖）
   i18n / test-utils       # zh-CN 基线 + initLocale；setup + stubFetch 请求桩
 tools/
   contract-gen/scripts/   # gen.sh（FE 类型）/ check-breaking.sh（oasdiff 门禁）/ extract-form-slice.{sh,rb}（表单契约一键重提）
