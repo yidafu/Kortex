@@ -1,4 +1,4 @@
-import { TopNav, type TopNavSection } from "@kortex/ui";
+import { TopNav, ToastHost, type TopNavSection } from "@kortex/ui";
 import { APP_TITLE } from "@kortex/i18n";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
@@ -70,7 +70,7 @@ const styles = stylex.create({
 
 /**
  * 应用骨架（AppShell 顶栏 48px 三分区——UI 规范 §3；壳级导航件 = @kortex/ui TopNav）。
- * 一期启用：设计区 = 数据表建模器（R6 P6.2 提前批）；工作台/画布随 C6、管理区随二期。
+ * 一期启用：设计区 = 业务建模工作台（R14 主入口 · C6）+ 表单清单/画布深链 + 数据表建模器；管理区随二期。
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
@@ -91,8 +91,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       current: true,
       groupTitle: t("nav.design.group"),
       items: [
-        { label: t("nav.design.workbench"), disabled: true },
-        { label: t("nav.design.formCanvas"), disabled: true },
+        { label: t("nav.design.workbench"), to: "/design/modeling" },
+        { label: t("nav.design.formCanvas"), to: "/design/forms" },
         { label: t("nav.design.flowCanvas"), disabled: true },
         { label: t("nav.design.tables"), to: "/design/tables" },
       ],
@@ -121,6 +121,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </span>
       </header>
       <main {...stylex.props(styles.main)}>{children}</main>
+      <ToastHost />
     </div>
   );
 }

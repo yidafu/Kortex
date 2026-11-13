@@ -53,6 +53,7 @@ export {
 
 /* ---------- 数据契约 ---------- */
 export type {
+  DictStructure,
   FieldConfig,
   FormDesignSchema,
   FormFieldDef,

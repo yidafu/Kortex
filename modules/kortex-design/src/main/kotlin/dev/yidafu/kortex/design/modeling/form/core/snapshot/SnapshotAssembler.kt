@@ -51,6 +51,8 @@ data class BindingEntry(
 data class FormSnapshot(
     val formKey: String,
     val version: Int,
+    /** 交换格式版本（M03 §4.9 快照骨架成员；v1 = R6 增补成员同体携带） */
+    val schemaVersion: Int = 1,
     val woTypeCode: String? = null,
     val bizPrefix: String? = null,
     val fields: List<SnapshotField> = emptyList(),

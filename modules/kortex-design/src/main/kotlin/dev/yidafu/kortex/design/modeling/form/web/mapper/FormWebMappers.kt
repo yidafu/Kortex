@@ -2,8 +2,11 @@ package dev.yidafu.kortex.design.modeling.form.web.mapper
 
 import dev.yidafu.kortex.design.api.model.DataType
 import dev.yidafu.kortex.design.api.model.FormDef
+import dev.yidafu.kortex.design.api.model.FormDiffEntry
+import dev.yidafu.kortex.design.api.model.FormDiffReport
 import dev.yidafu.kortex.design.api.model.FormFieldBinding
 import dev.yidafu.kortex.design.api.model.FormFieldRow
+import dev.yidafu.kortex.design.api.model.FormReference
 import dev.yidafu.kortex.design.api.model.FormVersionSummary
 import dev.yidafu.kortex.design.api.model.FormWidget
 import dev.yidafu.kortex.design.api.model.FormWidgetDetail
@@ -12,6 +15,7 @@ import dev.yidafu.kortex.design.api.model.PublishResult
 import dev.yidafu.kortex.design.api.model.WidgetReference
 import dev.yidafu.kortex.design.modeling.form.core.FormDefService
 import dev.yidafu.kortex.design.modeling.form.core.FormPublishService
+import dev.yidafu.kortex.design.modeling.form.core.FormReferenceAnalyzer
 import dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService
 import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
 import dev.yidafu.kortex.design.modeling.form.core.publish.PublishIssueValue
@@ -116,6 +120,12 @@ fun FormPublishService.PublishResultValue.toWire(): PublishResult =
     )
 
 fun FieldBindingRow.toWire(): FormFieldBinding = FormFieldBinding(fieldKey, tableName, columnName)
+
+fun FormVersionQueryService.DiffEntry.toWire(): FormDiffEntry = FormDiffEntry(path, FormDiffEntry.Change.forValue(change), before, after)
+
+fun FormVersionQueryService.DiffReport.toWire(): FormDiffReport = FormDiffReport(propertyEntries = entries.map { it.toWire() })
+
+fun FormReferenceAnalyzer.Reference.toWire(): FormReference = FormReference(formKey, fieldKey, state, formName, widget)
 
 fun FormFieldBinding.toCmd(): FieldBindingService.BindingCmd = FieldBindingService.BindingCmd(fieldKey, tableName, columnName)
 

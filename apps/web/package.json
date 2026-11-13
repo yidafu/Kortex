@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@kortex/api-client": "workspace:*",
+    "@kortex/form-designer": "workspace:*",
+    "@kortex/form-runtime": "workspace:*",
     "@kortex/i18n": "workspace:*",
     "@kortex/ui": "workspace:*",
     "@stylexjs/stylex": "^0.19.1",

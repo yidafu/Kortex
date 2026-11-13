@@ -14,9 +14,11 @@ import dev.yidafu.kortex.design.api.model.FormVersionSummary
 import dev.yidafu.kortex.design.api.model.PublishResult
 import dev.yidafu.kortex.design.api.rest.FormsApi
 import dev.yidafu.kortex.design.modeling.form.core.FormDefService
+import dev.yidafu.kortex.design.modeling.form.core.FormExchangeService
 import dev.yidafu.kortex.design.modeling.form.core.FormFieldService
 import dev.yidafu.kortex.design.modeling.form.core.FormLayoutService
 import dev.yidafu.kortex.design.modeling.form.core.FormPublishService
+import dev.yidafu.kortex.design.modeling.form.core.FormReferenceAnalyzer
 import dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService
 import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toCmd
@@ -28,10 +30,12 @@ import org.springframework.web.bind.annotation.RestController
 /*
  * /forms 族协议适配（架构规则 1/5：薄控制器委托 core + mapper 收口）。
  * A2 实现面 = 18 端点（清单/详情/创建/更新/废弃/类型绑定/字段/定稿/布局/发布/启停/版本读/
- * 字段绑定读写）；交换面与引用分析 5 端点随 C1（P2.7 收口）——50101 占位显式可辨。
+ * 字段绑定读写）；交换面与引用分析 5 端点随 C6 设计器批补齐（copy/export/import/diff/references）——
+ * design 23 path 全真。
  */
 
 @RestController
+@Suppress("LongParameterList") // 协议适配面：/forms 族 23 path 全量委托——构造即生成接口依赖图（薄控制器收口既有口径）
 class FormsController(
     private val defService: FormDefService,
     private val fieldService: FormFieldService,
@@ -39,6 +43,8 @@ class FormsController(
     private val publishService: FormPublishService,
     private val versionQueryService: FormVersionQueryService,
     private val bindingService: FieldBindingService,
+    private val exchangeService: FormExchangeService,
+    private val referenceAnalyzer: FormReferenceAnalyzer,
 ) : FormsApi {
     override fun listForms(
         page: Int,
@@ -166,23 +172,23 @@ class FormsController(
         return ResponseEntity.ok(Unit)
     }
 
-    // ---- 交换面 / 引用分析：随 C1（P2.7 端点收口），50101 占位 ----
+    // ---- 交换面 / 引用分析（C6 设计器消费批：M03 §4.9 语义——另存/导入不继承绑定与前缀） ----
 
-    override fun importForm(body: JsonElement): ResponseEntity<FormDef> = throw NotImplementedError("表单导入随 C1 批实现（FormExchangeService）")
+    override fun importForm(body: JsonElement): ResponseEntity<FormDef> =
+        ResponseEntity.ok(defService.getDetail(exchangeService.import(body, formKey = null).formKey).toWire())
 
     override fun copyForm(
         formKey: String,
         idempotencyKey: String?,
-    ): ResponseEntity<FormDef> = throw NotImplementedError("表单复制随 C1 批实现（FormExchangeService）")
+    ): ResponseEntity<FormDef> = ResponseEntity.ok(defService.getDetail(exchangeService.copy(formKey).formKey).toWire())
 
-    override fun exportForm(formKey: String): ResponseEntity<JsonElement> =
-        throw NotImplementedError("schema 导出随 C1 批实现（FormExchangeService）")
+    override fun exportForm(formKey: String): ResponseEntity<JsonElement> = ResponseEntity.ok(exchangeService.export(formKey))
 
     override fun diffFormVersions(
         formKey: String,
         base: String,
         target: String,
-    ): ResponseEntity<FormDiffReport> = throw NotImplementedError("版本 diff 随 C1 批实现（FormVersionQueryService.diff）")
+    ): ResponseEntity<FormDiffReport> = ResponseEntity.ok(versionQueryService.diff(formKey, base, target).toWire())
 
     override fun listFormReferences(
         dictKey: String?,
@@ -190,5 +196,6 @@ class FormsController(
         fieldKey: String?,
         widget: String?,
         sensitiveLevel: String?,
-    ): ResponseEntity<List<FormReference>> = throw NotImplementedError("引用分析随 C1 批实现（FormReferenceAnalyzer）")
+    ): ResponseEntity<List<FormReference>> =
+        ResponseEntity.ok(referenceAnalyzer.references(dictKey, dataType, fieldKey, widget, sensitiveLevel).map { it.toWire() })
 }

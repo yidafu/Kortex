@@ -37,6 +37,9 @@ object FormErrorCodes {
 
     /** 截止时间标记非法（占用表 42246 表单域行既有登记，常量随 A2 落码收编本文件） */
     val FORM_DEADLINE_MARKER_INVALID = ErrorCode(42246, "FORM_DEADLINE_MARKER_INVALID")
+
+    /** 交换面载荷非法（导入快照解码失败——C6 交换批新增；42279/42280 为原仓对照引用位避让，段内顺延取 42281） */
+    val FORM_EXCHANGE_PAYLOAD_INVALID = ErrorCode(42281, "FORM_EXCHANGE_PAYLOAD_INVALID")
 }
 
 /**

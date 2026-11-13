@@ -23,4 +23,48 @@ const tablesRoute = createRoute({
   component: lazyRouteComponent(() => import("./pages/design/tables"), "TablesModelingPage"),
 });
 
-export const routeTree = rootRoute.addChildren([homeRoute, tablesRoute]);
+const modelingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/design/modeling",
+  component: lazyRouteComponent(() => import("./pages/design/modeling"), "ModelingWorkbenchPage"),
+});
+
+const modelingTypeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/design/modeling/$typeCode",
+  component: lazyRouteComponent(
+    () => import("./pages/design/modeling/type-session"),
+    "ModelingTypeSessionPage",
+  ),
+});
+
+const formsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/design/forms",
+  component: lazyRouteComponent(() => import("./pages/design/forms"), "FormsListPage"),
+});
+
+const formDesignerRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/design/forms/$formKey",
+  component: lazyRouteComponent(() => import("./pages/design/forms/$formKey"), "FormDesignerPage"),
+});
+
+const formPreviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/design/forms/$formKey/preview",
+  component: lazyRouteComponent(
+    () => import("./pages/design/forms/$formKey/preview"),
+    "FormPreviewFillPage",
+  ),
+});
+
+export const routeTree = rootRoute.addChildren([
+  homeRoute,
+  tablesRoute,
+  modelingRoute,
+  modelingTypeRoute,
+  formsRoute,
+  formDesignerRoute,
+  formPreviewRoute,
+]);

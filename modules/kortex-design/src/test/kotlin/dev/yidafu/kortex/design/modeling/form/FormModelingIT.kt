@@ -8,9 +8,11 @@ import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
 import dev.yidafu.kortex.design.api.model.PgColumnType
 import dev.yidafu.kortex.design.api.model.TableRole
 import dev.yidafu.kortex.design.modeling.form.core.FormDefService
+import dev.yidafu.kortex.design.modeling.form.core.FormExchangeService
 import dev.yidafu.kortex.design.modeling.form.core.FormFieldService
 import dev.yidafu.kortex.design.modeling.form.core.FormLayoutService
 import dev.yidafu.kortex.design.modeling.form.core.FormPublishService
+import dev.yidafu.kortex.design.modeling.form.core.FormReferenceAnalyzer
 import dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService
 import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
 import dev.yidafu.kortex.design.modeling.form.core.port.TableRegistryReadAdapter
@@ -25,6 +27,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepos
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormWidgetRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefTable
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormVersionTable
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormWidgetTable
 import dev.yidafu.kortex.design.modeling.form.domain.table.WidgetSource
 import dev.yidafu.kortex.design.modeling.form.domain.table.WidgetStatus
@@ -58,6 +61,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -116,6 +120,8 @@ class FormModelingIT {
     @EnableTransactionManagement
     @Import(
         FormDefService::class,
+        FormExchangeService::class,
+        FormReferenceAnalyzer::class,
         FormFieldService::class,
         FormLayoutService::class,
         FormPublishService::class,
@@ -288,6 +294,10 @@ class FormModelingIT {
 
     @Autowired lateinit var txTemplate: TransactionTemplate
 
+    @Autowired lateinit var exchangeService: dev.yidafu.kortex.design.modeling.form.core.FormExchangeService
+
+    @Autowired lateinit var referenceAnalyzer: dev.yidafu.kortex.design.modeling.form.core.FormReferenceAnalyzer
+
     private fun <T> tx(block: () -> T): T = txTemplate.execute { block() }!!
 
     @BeforeEach
@@ -332,8 +342,9 @@ class FormModelingIT {
         semanticRole: String? = null,
         label: String = key,
         extJson: kotlinx.serialization.json.JsonElement? = null,
+        sortNo: Int = 0,
     ): FieldSaveCmd =
-        FieldSaveCmd(key, parent, label, dataType, widget, false, false, false, null, true, semanticRole, "NONE", 0, null, extJson)
+        FieldSaveCmd(key, parent, label, dataType, widget, false, false, false, null, true, semanticRole, "NONE", sortNo, null, extJson)
 
     private fun activeTable(
         tableName: String,
@@ -884,6 +895,256 @@ class FormModelingIT {
         layoutService.saveLayout("it-cov-unbound", buildJsonObject { put("v", 2) })
         val layoutView = layoutService.getLayout("it-cov-unbound") as JsonObject
         assertEquals(2, (layoutView["v"] as JsonPrimitive).content.toInt())
+    }
+
+    private fun seedExchangeType(
+        code: String,
+        prefix: String,
+    ) {
+        // WoTypeCodes.parentOf 推导规则：二级码父 = code.take(2)+"0000"（030000 恒为 03 族一级锚）
+        val l1 = code.take(2) + "0000"
+        if (woTypePort.get(code) == null) {
+            if (woTypePort.get(l1) == null) {
+                woType(l1, "交换L1-$prefix", 1, "", null)
+            }
+            woType(code, "交换L2-$prefix", 2, l1, prefix)
+        }
+    }
+
+    private fun exchangeForm(
+        formKey: String,
+        typeName: String,
+        table: String,
+        typeCode: String,
+    ) {
+        seedExchangeType(typeCode, typeName)
+        activeTable(
+            table,
+            ColumnDef("col_title", PgColumnType.VARCHAR, length = 64),
+            ColumnDef("col_dec", PgColumnType.DECIMAL, precision = 20, scale = 6),
+        )
+        defService.create(FormDefService.CreateCmd(formKey, "交换测试表单", null, null, typeCode))
+        fieldService.saveFields(
+            formKey,
+            listOf(
+                cmd("title", sortNo = 1),
+                cmd("items", dataType = "subtable", widget = "subtable", sortNo = 2),
+                cmd("items.qty", dataType = "decimal", widget = "number", parent = "items", sortNo = 1),
+            ),
+        )
+        bindingService.saveBindings(
+            formKey,
+            listOf(
+                FieldBindingService.BindingCmd("title", table, "col_title"),
+                FieldBindingService.BindingCmd("items.qty", table, "col_dec"),
+            ),
+        )
+        layoutService.saveLayout(formKey, buildJsonObject { put("rows", 1) })
+    }
+
+    @Test
+    fun `交换面——另存不继承绑定与版本快照`() {
+        exchangeForm("it-ex-src", "EX", "wo_it_ex_src", "050100")
+        val copied = exchangeService.copy("it-ex-src")
+        assertEquals("it-ex-src-copy", copied.formKey)
+        val view = defService.getDetail(copied.formKey)
+        // 不继承 wo_type 绑定与版本快照（M03 §4.9）
+        assertNull(view.row.woTypeCode)
+        assertNull(view.bizPrefix)
+        assertEquals(0, view.row.currentVersion)
+        assertEquals(3, fieldService.listFieldRows(copied.formKey).size)
+        assertEquals(0, bindingService.getBindings(copied.formKey).size)
+        // 键查重递增（kebab）：再复制一份 → -copy-2
+        assertEquals("it-ex-src-copy-2", exchangeService.copy("it-ex-src").formKey)
+    }
+
+    @Test
+    fun `交换面——导出 R6 成员与导入剥离`() {
+        exchangeForm("it-ex-io", "EI", "wo_it_ex_io", "050200")
+        val exported = exchangeService.export("it-ex-io")
+        // R6 增补成员：绑定清单 + 每引用表结构版本号 + bizPrefix 只读派生（§4.10.3 二元锁定）
+        assertEquals("050200", (exported["woTypeCode"] as JsonPrimitive).content)
+        val firstBinding = exported["bindings"] as kotlinx.serialization.json.JsonArray
+        assertEquals("wo_it_ex_io", ((firstBinding.first() as JsonObject)["tableName"] as JsonPrimitive).content)
+        assertEquals(1, (exported["tableVersions"] as JsonObject).size)
+        // 导入剥离：绑定与前缀语义不落新键（M03 §4.9）
+        exchangeService.import(exported, formKey = "it-ex-io-in")
+        assertNull(defService.getDetail("it-ex-io-in").row.woTypeCode)
+        assertEquals(3, fieldService.listFieldRows("it-ex-io-in").size)
+        assertEquals("items", fieldService.listFieldRows("it-ex-io-in").first { it.fieldKey == "items.qty" }.parentFieldKey)
+        assertEquals(0, bindingService.getBindings("it-ex-io-in").size)
+        // 同键导入拒（含已废弃行查重口径）+ 载荷非法 42281
+        assertFormError(42201) { exchangeService.import(exported, formKey = "it-ex-io") }
+        assertFormError(42281) { exchangeService.import(buildJsonObject { put("fields", 1) }, formKey = "it-ex-bad") }
+        // formKey 缺省 → 载荷 formKey 承载目标键（buildSnapshot 无类型臂顺带覆盖：export 类型无关表单）
+        val bare =
+            buildJsonObject {
+                put("formKey", "it-ex-nullkey")
+                put("version", 0)
+                put(
+                    "fields",
+                    kotlinx.serialization.json.buildJsonArray {
+                        add(
+                            buildJsonObject {
+                                put("fieldKey", "n1")
+                                put("label", "n1")
+                                put("dataType", "string")
+                                put("widget", "input")
+                                put("sortNo", 1)
+                            },
+                        )
+                    },
+                )
+            }
+        exchangeService.import(bare, formKey = null)
+        assertEquals("it-ex-nullkey", defService.getDetail("it-ex-nullkey").row.formKey)
+        assertEquals(1, fieldService.listFieldRows("it-ex-nullkey").size)
+        val exportedBare = exchangeService.export("it-ref-b")
+        assertNull(exportedBare["woTypeCode"])
+    }
+
+    @Test
+    fun `版本 diff——键集增删改与投影变更`() {
+        activeTable(
+            "wo_it_ex_diff",
+            ColumnDef("col_a", PgColumnType.VARCHAR, length = 64),
+            ColumnDef("col_b", PgColumnType.VARCHAR, length = 64),
+            ColumnDef("col_c", PgColumnType.VARCHAR, length = 64),
+        )
+        seedExchangeType("050300", "DF")
+        val key = "it-ex-diff"
+        defService.create(FormDefService.CreateCmd(key, "diff 表单", null, null, "050300"))
+        fieldService.saveFields(key, listOf(cmd("a"), cmd("b")))
+        bindingService.saveBindings(
+            key,
+            listOf(
+                FieldBindingService.BindingCmd("a", "wo_it_ex_diff", "col_a"),
+                FieldBindingService.BindingCmd("b", "wo_it_ex_diff", "col_b"),
+            ),
+        )
+        val r1 = publishService.publish(key)
+        println("DIFF-PUB-V1: published=${r1.published} issues=${r1.issues}")
+        val v1 = r1.version
+        assertNotNull(v1)
+        fieldService.saveFields(key, listOf(cmd("a", label = "改标"), cmd("c")))
+        bindingService.saveBindings(
+            key,
+            listOf(
+                FieldBindingService.BindingCmd("a", "wo_it_ex_diff", "col_a"),
+                FieldBindingService.BindingCmd("c", "wo_it_ex_diff", "col_c"),
+            ),
+        )
+        val v2 = publishService.publish(key).version
+        assertNotNull(v2)
+        val report = versionQueryService.diff(key, v1.toString(), v2.toString())
+        val byChange = report.entries.groupBy { it.change }
+        assertEquals(listOf("a"), byChange["MODIFIED"]?.map { it.path })
+        assertEquals(listOf("b"), byChange["REMOVED"]?.map { it.path })
+        assertEquals(listOf("c"), byChange["ADDED"]?.map { it.path })
+        // 无变更投影 → 空报告
+        val same = versionQueryService.diff(key, v2.toString(), v2.toString())
+        assertTrue(same.entries.isEmpty())
+        assertFormError(40426) { versionQueryService.diff(key, "9", v2.toString()) }
+        assertFormError(40425) { versionQueryService.diff("it-ex-missing", "1", "2") }
+    }
+
+    @Test
+    fun `引用分析——草稿与发布双通道与空过滤防全表扫`() {
+        activeTable(
+            "wo_it_ex_ref",
+            ColumnDef("col_title", PgColumnType.VARCHAR, length = 64),
+        )
+        seedExchangeType("050400", "RF")
+        val a = "it-ref-a"
+        val b = "it-ref-b"
+        defService.create(FormDefService.CreateCmd(a, "引用A", null, null, "050400"))
+        defService.create(FormDefService.CreateCmd(b, "引用B", null, null, null))
+        fieldService.saveFields(a, listOf(cmd("dept", widget = "select", label = "部门")))
+        fieldService.saveFields(b, listOf(cmd("dept2", widget = "select", label = "部门2")))
+        bindingService.saveBindings(a, listOf(FieldBindingService.BindingCmd("dept", "wo_it_ex_ref", "col_title")))
+        val ra = publishService.publish(a)
+        println("REFS-PUB: published=${ra.published} issues=${ra.issues}")
+        // 损坏快照行（publishedHits runCatching 失败降级臂——解析失败不阻断扫描）
+        // 多版本取最新（publishedHits 最大版本臂）：B 旧版 6 = A 的合法快照、最新版 7 = 损坏行 → 最新者胜
+        val validSnapshot = tx { formVersionRepo.listByFormKey(a).first().snapshot }
+        listOf(
+            6 to validSnapshot,
+            7 to kotlinx.serialization.json.JsonPrimitive("junk-not-a-payload"),
+        ).forEach { (no, payload) ->
+            tx {
+                FormVersionTable.insert {
+                    it[FormVersionTable.formKey] = b
+                    it[version] = no
+                    it[snapshot] = payload
+                    it[dictKeys] = null
+                    it[deprecatedKeys] = null
+                    it[FormVersionTable.updateBy] = "it"
+                    it[FormVersionTable.updateTime] = OffsetDateTime.now(ZoneOffset.UTC)
+                    it[createBy] = "it"
+                    it[createTime] = OffsetDateTime.now(ZoneOffset.UTC)
+                }
+            }
+        }
+        val hits = referenceAnalyzer.references(dictKey = null, dataType = null, fieldKey = null, widget = "select", sensitiveLevel = null)
+        val byState = hits.groupBy { it.state }
+        // 草稿通道：A 草稿行（发布后保留）+ B 草稿行；发布通道：A 最新版快照
+        assertTrue(byState.getValue("DRAFT").map { it.formKey }.containsAll(listOf(a, b)))
+        assertTrue(byState.getValue("PUBLISHED").map { it.formKey }.contains(a))
+        // B 最新版（7）损坏 → 发布通道零命中（旧版 6 的合法快照不被回退采用）
+        assertTrue(byState.getValue("PUBLISHED").none { it.formKey == b })
+        // formName / widget 投影消费（草稿 A 命中行 + 发布通道行全字段读取）
+        val draftA = byState.getValue("DRAFT").first { it.formKey == a }
+        assertEquals("引用A", draftA.formName)
+        assertEquals("select", draftA.widget)
+        val publishedA = byState.getValue("PUBLISHED").first { it.formKey == a }
+        assertEquals(a, publishedA.formKey)
+        assertEquals("dept", publishedA.fieldKey)
+        assertEquals("select", publishedA.widget)
+        assertEquals("PUBLISHED", publishedA.state)
+        // 五维全空 → 防全表扫空集
+        assertTrue(referenceAnalyzer.references(null, null, null, null, null).isEmpty())
+    }
+
+    @Test
+    fun `交换面——缺失表单 40425 与无布局另存 悬空类型导出 缺省序号回填`() {
+        assertFormError(40425) { exchangeService.copy("it-ex-absent") }
+        assertFormError(40425) { exchangeService.export("it-ex-absent") }
+        // 载荷字段不带 sortNo（缺省 0）→ 同级序回填 index+1
+        val field = { key: String ->
+            buildJsonObject {
+                put("fieldKey", key)
+                put("label", key)
+                put("dataType", "string")
+                put("widget", "input")
+            }
+        }
+        val payload =
+            buildJsonObject {
+                put("formKey", "it-ex-nosort")
+                put("version", 0)
+                put(
+                    "fields",
+                    kotlinx.serialization.json.buildJsonArray {
+                        add(field("s1"))
+                        add(field("s2"))
+                    },
+                )
+            }
+        exchangeService.import(payload, formKey = null)
+        val imported = fieldService.listFieldRows("it-ex-nosort").associate { it.fieldKey to it.sortNo }
+        assertEquals(mapOf("s1" to 1, "s2" to 2), imported)
+        // 无布局表单另存：字段照搬、布局仍缺失
+        val copied = exchangeService.copy("it-ex-nosort")
+        assertEquals("it-ex-nosort-copy", copied.formKey)
+        assertEquals(2, fieldService.listFieldRows(copied.formKey).size)
+        // 无布局表单另存后布局仍缺失（getLayout 缺失读空对象语义）
+        assertEquals(0, (layoutService.getLayout(copied.formKey) as JsonObject).size)
+        // 悬空类型码（类型行不存在）→ 导出保留 woTypeCode、bizPrefix 派生为空
+        tx { FormDefTable.update({ FormDefTable.formKey eq "it-ex-nosort" }) { it[FormDefTable.woTypeCode] = "059999" } }
+        val exported = exchangeService.export("it-ex-nosort")
+        assertEquals("059999", (exported["woTypeCode"] as JsonPrimitive).content)
+        val prefix = exported["bizPrefix"]
+        assertTrue(prefix == null || prefix is kotlinx.serialization.json.JsonNull)
     }
 
     private fun createdVersion(formKey: String): Long = defService.require(formKey).versionNo
