@@ -252,6 +252,9 @@ class RuntimeFormdataIT {
         override fun onCreated(
             businessKey: String,
             deadlineAt: String?,
+            startedAt: String,
+            slaKey: String?,
+            docStatus: String,
         ) {
             calls += "onCreated"
         }
@@ -268,7 +271,10 @@ class RuntimeFormdataIT {
             calls += "onTransferred"
         }
 
-        override fun onClosed(businessKey: String) {
+        override fun onClosed(
+            businessKey: String,
+            docStatus: String,
+        ) {
             calls += "onClosed"
         }
 

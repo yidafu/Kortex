@@ -147,7 +147,7 @@ class DocumentSubmitService(
             now = now,
         )
         val order = orderRepo.requireByBusinessKey(businessKey)
-        slaClock.onCreated(businessKey, deadlineAt?.toString())
+        slaClock.onCreated(businessKey, deadlineAt?.toString(), now.toString(), snapshot.publishConfig.slaKey, status)
 
         // 表单数据行（Port 读写域不含 ORDER 根——§4.3-22）
         val port = portFactory.forSnapshot(snapshot, businessKey, now)

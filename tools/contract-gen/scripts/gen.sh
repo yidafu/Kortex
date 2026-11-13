@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 契约类型生成（spec-first 消费方式）：openapi/{design,runtime,dispatch}.yaml →
+# 契约类型生成（spec-first 消费方式）：openapi/{design,runtime,dispatch,audit,intake,workforce,sla}.yaml →
 # packages/api-client/src/gen/{design,runtime,dispatch}.d.ts（多域，R8 聚合面与运行态/分派域契约增补后扩域）。
 # 生成物入库（PR diff 可审，contract:check 为 diff 门禁）；openapi-typescript 内部经
 # @redocly/openapi-core validate+bundle，外部 $ref（→ common.yaml）随 bundle 内联——
@@ -15,6 +15,6 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 OUT=packages/api-client/src/gen
 mkdir -p "$OUT"
-for domain in design runtime dispatch audit intake workforce; do
+for domain in design runtime dispatch audit intake workforce sla; do
   pnpm exec openapi-typescript "openapi/${domain}.yaml" --output "${OUT}/${domain}.d.ts" --empty-objects-unknown
 done

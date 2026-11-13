@@ -1,0 +1,622 @@
+# Kortex2 契约（spec-first，前后端唯一接口来源）。
+# SLA 域 S0 携带面（SLA域核心设计 §2.6/§2.6.1——原仓 workorder.yaml SLA 段 + runtime.yaml 升级链段
+# 两段聚合，切片 C4 = S0+S1+S2）：sla-policies CRUD 5 / escalation-policies CRUD 5 / escalation-executions 1 /
+# documents 时限三端点（deadline 详情 + task-deadlines〔随 S6〕+ urge〔随 S3〕——原仓挂 workorder.yaml
+# /work-orders/* 与实例操作 op=URGE，Kortex2 换轨单据面 documents 形，裁定归档 §2.1-3）。
+# extensions 族随 R4 移交表单运行态契约族（表单域 §4.9.2），不入本文件。
+# 实现分期：策略/链 CRUD + 时限详情随 S1/S2（C4）；urge 随 S3、escalation-executions 随 S4、
+# task-deadlines 随 S6（契约照落，未到批 = NotImplementedError 50101 显式可辨）。
+# 取材 = 原仓 workorder.yaml:110-296/304-380 + runtime.yaml:772-975 实文；错误码权威 = §2.6.2 清单。
+# 改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。
+openapi: 3.1.0
+info:
+  title: Kortex2 SLA 域 API（S0 携带面）
+  version: 0.1.0
+tags:
+  - name: SlaPolicies
+  - name: EscalationPolicies
+  - name: SlaDeadlines
+paths:
+  # ============================== SLA 策略资产（S1） ==============================
+  "/sla-policies":
+    get:
+      tags: [SlaPolicies]
+      operationId: listSlaPolicies
+      summary: SLA 策略资产列表（含停用；资产数小全量返回——绑定引用选择与管理页消费）
+      responses:
+        "200":
+          description: 策略列表（数据面）
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SlaPolicy" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+    post:
+      tags: [SlaPolicies]
+      operationId: createSlaPolicy
+      summary: 新建 SLA 策略（sla_key 唯一不可改；键冲突 40993，口径/暂停规则校验失败 422）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SlaPolicyUpsert" }
+      responses:
+        "200":
+          description: 创建后的策略
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SlaPolicy" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./common.yaml#/components/responses/ValidationError" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/sla-policies/{slaKey}":
+    parameters:
+      - { name: slaKey, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [SlaPolicies]
+      operationId: getSlaPolicy
+      summary: SLA 策略详情（按 sla_key）
+      responses:
+        "200":
+          description: 策略
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SlaPolicy" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+    put:
+      tags: [SlaPolicies]
+      operationId: updateSlaPolicy
+      summary: 更新 SLA 策略（sla_key 不可改；version 乐观锁——冲突 40994；内容变更实时生效、不进版本三元组）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SlaPolicyUpsert" }
+      responses:
+        "200":
+          description: 更新后的策略
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SlaPolicy" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./common.yaml#/components/responses/ValidationError" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+    delete:
+      tags: [SlaPolicies]
+      operationId: deleteSlaPolicy
+      summary: 删除 SLA 策略（删除后在途绑定退化为无 SLA 行为——引用不回溯改写；在途时钟行保留供查询；version 冲突 40994）
+      parameters:
+        - { $ref: "./common.yaml#/components/parameters/IdempotencyKey" }
+        - {
+            name: version,
+            in: query,
+            required: true,
+            schema: { type: integer, format: int64 },
+            description: 乐观锁版本（冲突 40994）,
+          }
+      responses:
+        "200":
+          description: 删除成功
+          content:
+            application/json:
+              schema: { type: object }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  # ============================== 升级链资产（S1 落 CRUD；执行面随 S4） ==============================
+  "/escalation-policies":
+    get:
+      tags: [EscalationPolicies]
+      operationId: listEscalationPolicies
+      summary: 升级链资产列表（含停用；资产数小全量返回——绑定引用选择与管理页消费）
+      responses:
+        "200":
+          description: 升级链列表（数据面）
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/EscalationPolicy" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+    post:
+      tags: [EscalationPolicies]
+      operationId: createEscalationPolicy
+      summary: 新建升级链（escalation_key 唯一不可改；键冲突 40954，档位值域校验失败 42278）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EscalationPolicyUpsert" }
+      responses:
+        "200":
+          description: 创建后的升级链
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EscalationPolicy" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./common.yaml#/components/responses/ValidationError" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/escalation-policies/{escalationKey}":
+    parameters:
+      - { name: escalationKey, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [EscalationPolicies]
+      operationId: getEscalationPolicy
+      summary: 升级链详情（按 escalation_key）
+      responses:
+        "200":
+          description: 升级链
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EscalationPolicy" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+    put:
+      tags: [EscalationPolicies]
+      operationId: updateEscalationPolicy
+      summary: 更新升级链（escalation_key 不可改；version 乐观锁——冲突 40955；档位内容变更实时生效、运行中对象按新内容执行）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EscalationPolicyUpsert" }
+      responses:
+        "200":
+          description: 更新后的升级链
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EscalationPolicy" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./common.yaml#/components/responses/ValidationError" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+    delete:
+      tags: [EscalationPolicies]
+      operationId: deleteEscalationPolicy
+      summary: 删除升级链（删除后引用退化为不执行升级链——执行记录保留供查询；version 冲突 40955）
+      parameters:
+        - { $ref: "./common.yaml#/components/parameters/IdempotencyKey" }
+        - {
+            name: version,
+            in: query,
+            required: true,
+            schema: { type: integer, format: int64 },
+            description: 乐观锁版本（冲突 40955）,
+          }
+      responses:
+        "200":
+          description: 删除成功
+          content:
+            application/json:
+              schema: { type: object }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  # ============================== 档位执行记录（契约先行；实现随 S4） ==============================
+  "/escalation-executions":
+    get:
+      tags: [EscalationPolicies]
+      operationId: listEscalationExecutions
+      summary: 档位执行记录分页（幂等查询与报表聚合面——同〔对象 × 档位〕命中次数/档位分布；businessKey/escalationKey 至少其一）
+      parameters:
+        - {
+            name: businessKey,
+            in: query,
+            schema: { type: string },
+            description: 单据维度（object_key 过滤）,
+          }
+        - { name: escalationKey, in: query, schema: { type: string } }
+        - { $ref: "./common.yaml#/components/parameters/PageParam" }
+        - { $ref: "./common.yaml#/components/parameters/SizeParam" }
+      responses:
+        "200":
+          description: 执行记录分页
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EscalationExecutionPage" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  # ============================== 单据时限（S2；urge 随 S3 / task-deadlines 随 S6） ==============================
+  "/documents/{businessKey}/deadline":
+    get:
+      tags: [SlaDeadlines]
+      operationId: getDocumentDeadline
+      summary: 时限详情（截止值/口径投影/催办·超期·越限标记/结论词表——按时/超时判定权威）
+      parameters: [{ name: businessKey, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: 时限投影行
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentDeadline" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/documents/{businessKey}/urge":
+    post:
+      tags: [SlaDeadlines]
+      operationId: urgeDocument
+      summary: 人工催办（单据面操作——逐接收人频控，全命中 40975 显式拒绝；实现随 S3）
+      parameters:
+        - { $ref: "./common.yaml#/components/parameters/IdempotencyKey" }
+        - { name: businessKey, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                comment: { type: string, description: 催办备注（可省） }
+      responses:
+        "200":
+          description: 频控计数回显
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UrgeResult" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/documents/{businessKey}/task-deadlines":
+    get:
+      tags: [SlaDeadlines]
+      operationId: listTaskDeadlines
+      summary: 任务级 TTO 时钟记录（该单全部任务起算/签收/止表/结论/已升级——随 S6 任务面供给批）
+      parameters: [{ name: businessKey, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: 时钟记录列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TaskDeadlineRecord" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+components:
+  schemas:
+    SlaClockConfig:
+      type: object
+      description: TTO/TTR 时限口径（D26③——DURATION 按业务日历计时；AT 为起算日自然时刻；TTR 另支持 ABSOLUTE 跟随单据截止值）
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [DURATION, AT, ABSOLUTE]
+          description: DURATION=ISO-8601 时长（工作时段口径）/ AT=HH:mm 自然时刻（TTO 起算日）/ ABSOLUTE=跟随单据 deadline_at（TTR 缺省）
+        duration: { type: string, description: ISO-8601 时长（type=DURATION 必填，如 PT2H） }
+        at: { type: string, description: 本地时刻 HH:mm（type=AT 必填） }
+    SlaPauseConfig:
+      type: object
+      description: 暂停规则（D26③——挂起恒暂停；委托中/等待态是否计时可配，缺省计时；suspended 恒 true，false 资产毒化 422 拒）
+      required: [suspended, delegate, waiting]
+      properties:
+        suspended: { type: boolean, description: 挂起暂停（恒 true） }
+        delegate: { type: boolean, description: 委托中是否计时（false=计时） }
+        waiting: { type: boolean, description: 等待态是否计时（false=计时） }
+    SlaPolicy:
+      type: object
+      description: SLA 策略资产（sla_key 可复用命名资产——表单组级发布配置绑定，缺省无 SLA 退化）
+      required: [slaKey, name, enabled, tto, ttr, pause, ttoBreachAction, versionNo]
+      properties:
+        slaKey: { type: string, description: 业务键（唯一，创建后不可改） }
+        name: { type: string }
+        enabled: { type: boolean }
+        tto: { $ref: "#/components/schemas/SlaClockConfig" }
+        ttr: { $ref: "#/components/schemas/SlaClockConfig" }
+        calendarKey:
+          {
+            type: string,
+            nullable: true,
+            description: 业务日历引用（空 = 平台窗口键 + dateType 契约；无日历资产表——§2.4.2）,
+          }
+        pause: { $ref: "#/components/schemas/SlaPauseConfig" }
+        ttoBreachAction:
+          type: string
+          enum: [REMIND, ESCALATION, AUTO_ASSIGN, RECALL_REDISPATCH]
+          description: TTO 越限动作（D26② 值域；缺省 REMIND——ESCALATION 联动 escalationKey）
+        escalationKey:
+          {
+            type: string,
+            nullable: true,
+            description: 绑定升级链键（存在性不在资产层强制——发布校验 + 运行期缺位跳过两级兜底）,
+          }
+        description: { type: string, nullable: true }
+        versionNo: { type: integer, format: int64, description: 乐观锁版本（PUT 携带，冲突 40994） }
+        updateTime: { type: string, format: date-time, nullable: true }
+    SlaPolicyUpsert:
+      type: object
+      description: SLA 策略创建/更新载荷（PUT 时 slaKey 须与路径一致；version 仅 PUT 必填）
+      required: [slaKey, name, tto, ttr, pause]
+      properties:
+        slaKey:
+          { type: string, description: "键格式 ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$（创建后不可改）" }
+        name: { type: string, description: 显示名（非空） }
+        enabled: { type: boolean, default: true }
+        tto: { $ref: "#/components/schemas/SlaClockConfig" }
+        ttr: { $ref: "#/components/schemas/SlaClockConfig" }
+        calendarKey: { type: string, nullable: true }
+        pause: { $ref: "#/components/schemas/SlaPauseConfig" }
+        ttoBreachAction:
+          {
+            type: string,
+            enum: [REMIND, ESCALATION, AUTO_ASSIGN, RECALL_REDISPATCH],
+            default: REMIND,
+          }
+        escalationKey: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        version: { type: integer, format: int64, description: 乐观锁版本（PUT 必填） }
+    DocumentDeadline:
+      type: object
+      description: 单据时限投影行（kx_wo_deadline 读面——截止值/口径投影/标记位/结论词表；S2 手铸，原仓为自由对象）
+      required: [businessKey, status, docStatus, conclusion, deadlineMark]
+      properties:
+        businessKey: { type: string }
+        slaKey: { type: string, nullable: true, description: 绑定策略键（空 = 无 SLA 退化） }
+        status:
+          {
+            type: string,
+            enum: [ACTIVE, INVALID],
+            description: 单行生命周期（INVALID = 终态失效退出扫描）,
+          }
+        docStatus:
+          {
+            type: string,
+            enum:
+              [PENDING_APPROVAL, PENDING_DISPATCH, PENDING_ACCEPT, PROCESSING, CLOSED, CANCELLED],
+            description: 单据状态投影（R11 六态值域；中间态以主表为权威——本列为在途/终态判定投影）,
+          }
+        deadlineAt:
+          {
+            type: string,
+            format: date-time,
+            nullable: true,
+            description: 截止值副本（权威 = 主表 deadline_at，创建/延期两时点同事务同步）,
+          }
+        dueAt:
+          {
+            type: string,
+            format: date-time,
+            nullable: true,
+            description: "TTR-DURATION 口径投影（next_due_at = advanceWorking(startedAt, duration) 反解；ABSOLUTE/无 SLA 恒 null）",
+          }
+        conclusion:
+          {
+            type: string,
+            enum: [NONE, ON_TIME, OVERDUE],
+            description: 结论词表（判定权威在本域；NONE 不进统计分母）,
+          }
+        deadlineMark:
+          type: string
+          enum: [NONE, URGED, OVERDUE, BREACHED]
+          description: 时限投影标记（优先级 BREACHED > OVERDUE > URGED > NONE；前端 deadline-view 三档同源口径）
+        suspended: { type: boolean, description: 挂起投影（起步恒 false——触发源随消费域引入） }
+        urgeDeadlineAt:
+          {
+            type: string,
+            format: date-time,
+            nullable: true,
+            description: 已催办的截止值（截止值防重标记）,
+          }
+        overdueAt:
+          { type: string, format: date-time, nullable: true, description: 首次超期判定时刻 }
+        escalatedAt:
+          { type: string, format: date-time, nullable: true, description: TTR 越限「已升级」标记 }
+        updateTime: { type: string, format: date-time, nullable: true }
+    UrgeResult:
+      type: object
+      description: 人工催办频控计数回显（实现随 S3）
+      required: [passed, throttled]
+      properties:
+        passed: { type: integer, format: int32, description: 放行接收人数 }
+        throttled: { type: integer, format: int32, description: 频控命中接收人数 }
+    TaskDeadlineRecord:
+      type: object
+      description: 任务级 TTO 时钟记录（随 S6 任务面供给批——契约先行）
+      required: [taskId, businessKey, instanceId, slaKey, startedAt, status, ttoType, ttoValue]
+      properties:
+        taskId: { type: string }
+        businessKey: { type: string }
+        instanceId: { type: string }
+        nodeKey: { type: string, nullable: true }
+        slaKey: { type: string }
+        startedAt: { type: string, format: date-time, description: 起算时刻（任务创建进入待签收） }
+        signedAt: { type: string, format: date-time, nullable: true, description: 签收时点 }
+        stoppedAt: { type: string, format: date-time, nullable: true, description: 止表时点 }
+        conclusion: { type: string, enum: [ON_TIME, OVERDUE, NONE], nullable: true }
+        escalatedAt: { type: string, format: date-time, nullable: true, description: TTO 越限标记 }
+        ttoType:
+          {
+            type: string,
+            enum: [DURATION, AT],
+            description: 口径快照（起算时点锁定，策略后续变更不影响在途）,
+          }
+        ttoValue: { type: string, description: 口径快照值（ISO-8601 时长或 HH:mm） }
+        remindCount: { type: integer, format: int32 }
+        lastRemindAt: { type: string, format: date-time, nullable: true }
+        status: { type: string, enum: [RUNNING, STOPPED] }
+    EscalationTier:
+      type: object
+      description: 升级链档位（D27——触发条件 × 动作 × 目标；数组序 = 执行序，按序评估）
+      required: [triggerType, action, target]
+      properties:
+        triggerType:
+          type: string
+          enum: [TTO_BREACH, TTR_BREACH, TASK_DWELL, DOC_DWELL]
+          description: TTO 越限 / TTR 越限 / 任务停留超阈值 / 单据停留超阈值
+        threshold:
+          {
+            type: string,
+            description: ISO-8601 时长（TASK_DWELL/DOC_DWELL 必填且可解析；TTO/TTR_BREACH 忽略——越限时刻即触发）,
+          }
+        action:
+          {
+            type: string,
+            description: "内置动作键（大写七键）∪ 插件动作键（小写连字符 ^[a-z0-9][a-z0-9-]{0,63}$）",
+          }
+        actionParams:
+          {
+            type: object,
+            additionalProperties: { type: string },
+            description: 动作参数（平铺字符串键值，如 CHANGE_PRIORITY 的 priority=HIGH）,
+          }
+        target:
+          type: object
+          required: [type]
+          description: 目标解析（角色 / 组织 / 上级链第 N 级〔防自批〕/ 区域·归属公司调度中心）
+          properties:
+            type:
+              {
+                type: string,
+                enum: [ROLE, ORG, SUPERVISOR, REGION_DISPATCH_CENTER, COMPANY_DISPATCH_CENTER],
+              }
+            ref:
+              { type: string, nullable: true, description: 角色键 / 组织键（type=ROLE|ORG 必填） }
+            level:
+              {
+                type: integer,
+                format: int32,
+                nullable: true,
+                description: 上级链第 N 级（type=SUPERVISOR 必填，≥1）,
+              }
+            relativeTo:
+              {
+                type: string,
+                enum: [INITIATOR, CURRENT_HANDLER],
+                nullable: true,
+                description: 上级链相对人（缺省 INITIATOR）,
+              }
+        repeatIntervalMinutes:
+          {
+            type: integer,
+            format: int32,
+            nullable: true,
+            minimum: 1,
+            description: 重复提醒间隔（null = 幂等一次不重复；提醒/通知类缺省取链级→平台键三级缺省）,
+          }
+    EscalationPolicy:
+      type: object
+      description: 升级链资产（escalation_key 可复用命名资产——SLA 策略绑定 / 表单组级声明引用）
+      required: [escalationKey, name, enabled, tiers, versionNo]
+      properties:
+        escalationKey: { type: string, description: 业务键（唯一，创建后不可改） }
+        name: { type: string }
+        enabled: { type: boolean }
+        tiers:
+          {
+            type: array,
+            minItems: 1,
+            maxItems: 20,
+            items: { $ref: "#/components/schemas/EscalationTier" },
+            description: 有序档位列表（执行序 = 数组序；空列表/超 20 拒 42278）,
+          }
+        minGapMinutes:
+          {
+            type: integer,
+            format: int32,
+            nullable: true,
+            minimum: 1,
+            description: 档位间隔下界覆盖（null = 平台配置缺省 15min）,
+          }
+        repeatIntervalMinutes:
+          {
+            type: integer,
+            format: int32,
+            nullable: true,
+            minimum: 1,
+            description: 重复提醒间隔缺省（null = 平台配置缺省 240min）,
+          }
+        description: { type: string, nullable: true }
+        versionNo: { type: integer, format: int64, description: 乐观锁版本（PUT 携带，冲突 40955） }
+        updateTime: { type: string, format: date-time, nullable: true }
+    EscalationPolicyUpsert:
+      type: object
+      description: 升级链创建/更新载荷（PUT 时 escalationKey 须与路径一致；version 仅 PUT 必填）
+      required: [escalationKey, name, tiers]
+      properties:
+        escalationKey: { type: string, description: 键格式同 SLA 策略（创建后不可改） }
+        name: { type: string }
+        enabled: { type: boolean, default: true }
+        tiers:
+          {
+            type: array,
+            minItems: 1,
+            maxItems: 20,
+            items: { $ref: "#/components/schemas/EscalationTier" },
+          }
+        minGapMinutes: { type: integer, format: int32, nullable: true, minimum: 1 }
+        repeatIntervalMinutes: { type: integer, format: int32, nullable: true, minimum: 1 }
+        description: { type: string, nullable: true }
+        version: { type: integer, format: int64, description: 乐观锁版本（PUT 必填） }
+    EscalationExecution:
+      type: object
+      description: 档位执行记录（只追加——幂等判定输入 + 报表聚合面；实现随 S4）
+      required:
+        [
+          id,
+          escalationKey,
+          objectType,
+          objectKey,
+          tierIndex,
+          triggerType,
+          action,
+          status,
+          executedAt,
+        ]
+      properties:
+        id: { type: integer, format: int64 }
+        escalationKey: { type: string }
+        objectType: { type: string, enum: [TASK, DOC], description: 任务面缺位期仅 DOC 落值 }
+        objectKey: { type: string, description: 对象键（businessKey 或 taskId） }
+        businessKey: { type: string, nullable: true, description: 工单维查询锚（TASK 行冗余） }
+        tierIndex: { type: integer, format: int32, description: 档位序号（0 起，数组序） }
+        triggerType: { type: string, enum: [TTO_BREACH, TTR_BREACH, TASK_DWELL, DOC_DWELL] }
+        action: { type: string }
+        targets:
+          {
+            type: array,
+            items: { type: string },
+            nullable: true,
+            description: 目标解析结果（FAILED 行 null）,
+          }
+        status:
+          {
+            type: string,
+            enum: [SUCCESS, FAILED, SKIPPED],
+            description: FAILED 下轮重试不计幂等；SKIPPED = 前置不满足（如已签收不自动改派）,
+          }
+        detail:
+          {
+            type: string,
+            nullable: true,
+            description: 结果注记（SKIPPED 原因 / 插件 detail / FAILED 异常消息截 500）,
+          }
+        executedAt: { type: string, format: date-time }
+    EscalationExecutionPage:
+      type: object
+      description: 档位执行记录分页（实现随 S4）
+      required: [items, total]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/EscalationExecution" } }
+        total: { type: integer, format: int64 }
+        page: { type: integer, format: int32 }
+        size: { type: integer, format: int32 }

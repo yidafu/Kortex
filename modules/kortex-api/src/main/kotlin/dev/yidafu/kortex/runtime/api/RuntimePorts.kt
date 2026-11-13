@@ -41,6 +41,10 @@ data class PublishConfigView(
     val dataWriteKey: String? = null,
     val dataWriteScript: String? = null,
     val dataReadKey: String? = null,
+    // SLA 声明面并入（C4 S2 联动增补——表单域 §4.11.11-2「同族后续并入」兑现；声明键存在性校验随发布校验链，
+    // 编辑器面随 C6 存储卡；escalationKey = SLA 域 §2.4 升级链绑定声明）
+    val slaKey: String? = null,
+    val escalationKey: String? = null,
 )
 
 /** 发布快照视图（运行态消费面——发布校验后冻结形态） */
@@ -104,27 +108,49 @@ interface WorkOrderApprovalPort {
     fun withdraw(businessKey: String)
 }
 
-/** SLA 时钟端口（SLA 域实现——执行器是武装者与消费者，不算策略；A4 = fake no-op 可注入） */
+/**
+ * SLA 时钟端口（SLA 域实现——执行器是武装者与消费者，不算策略；A4 = fake no-op，C4 起域真实现
+ * 经 @ConditionalOnMissingBean 让位替换）。时间载体 = ISO-8601 字符串（OffsetDateTime.toString 形，
+ * 域侧 parse 还原）。方法面 = SLA域核心设计 §2.5.4 端口表 + §7-15 裁定（onCreated 增 startedAt 形参）。
+ */
 interface SlaDocumentClockPort {
+    /**
+     * 创建步序「截止时间提取」后同事务直调：建投影行 / INVALID 复活 + bindSlaKey；
+     * [deadlineAt] = 主表权威值（R4 副本同事务同步；过去时刻 42264 同事务拒——回滚提交）；
+     * [startedAt] = 主表发起时刻（DURATION 反解锚，不可变可固化）；[slaKey] = 表单组级发布配置声明
+     * （空 = 无 SLA 退化）；[docStatus] = 创建态（R11 六态封闭集）。
+     */
     fun onCreated(
         businessKey: String,
         deadlineAt: String?,
+        startedAt: String,
+        slaKey: String?,
+        docStatus: String,
     )
 
+    /** 审批通过（arm TTO 首响钟随 C9 P6.6 接线——当前仅 doc_status 投影同步） */
     fun onApproved(businessKey: String)
 
+    /** 接单（停 TTO 随 C9——processing_started_at 首写时点；当前仅 doc_status 投影同步） */
     fun onProcessingStarted(businessKey: String)
 
+    /** 转派 / 退回池（默认不重置已发生首响——防「转派洗时效」；幂等 no-op） */
     fun onTransferred(businessKey: String)
 
-    fun onClosed(businessKey: String)
+    /** 终态止表（CLOSED/CANCELLED/REJECT/WITHDRAW——conclusion 判定权威在 SLA 域，[docStatus] = 终态投影；
+     *  CANCELLED → conclusion 恒 NONE 不进统计分母，CLOSED → writeConclusionAuto CASE 判定） */
+    fun onClosed(
+        businessKey: String,
+        docStatus: String,
+    )
 
+    /** 延期批准（deadline 副本同步 + 催办标记随新值自然重新武装 + DURATION next_due_at 重算） */
     fun onDeadlineExtended(
         businessKey: String,
         newDeadlineAt: String,
     )
 
-    /** 申请人可见的预计响应时间（无 TTO 策略 = null 不造值） */
+    /** 申请人可见的预计响应时间（无 TTO 策略 = null 不造值；首响 arm 随 C9 P6.6 接线——当前恒 null） */
     fun expectedResponseAt(businessKey: String): String?
 }
 

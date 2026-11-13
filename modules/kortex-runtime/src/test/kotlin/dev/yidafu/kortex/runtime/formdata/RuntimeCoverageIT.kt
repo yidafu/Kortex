@@ -207,6 +207,9 @@ class RuntimeCoverageIT {
         override fun onCreated(
             businessKey: String,
             deadlineAt: String?,
+            startedAt: String,
+            slaKey: String?,
+            docStatus: String,
         ) = Unit
 
         override fun onApproved(businessKey: String) = Unit
@@ -215,7 +218,10 @@ class RuntimeCoverageIT {
 
         override fun onTransferred(businessKey: String) = Unit
 
-        override fun onClosed(businessKey: String) = Unit
+        override fun onClosed(
+            businessKey: String,
+            docStatus: String,
+        ) = Unit
 
         override fun onDeadlineExtended(
             businessKey: String,

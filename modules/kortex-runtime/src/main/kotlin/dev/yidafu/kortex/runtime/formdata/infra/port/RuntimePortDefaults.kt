@@ -38,7 +38,7 @@ class RuntimePortDefaults {
                 )
         }
 
-    /** SLA 时钟 no-op（arm/disarm 面随 C4 S0-S2 落真——本 stub 不算不判不造值） */
+    /** SLA 时钟 no-op（kortex-sla 装配后 @ConditionalOnMissingBean 让位真实现——本 stub 不算不判不造值） */
     @Bean
     @ConditionalOnMissingBean(SlaDocumentClockPort::class)
     fun noOpSlaClock(): SlaDocumentClockPort =
@@ -46,6 +46,9 @@ class RuntimePortDefaults {
             override fun onCreated(
                 businessKey: String,
                 deadlineAt: String?,
+                startedAt: String,
+                slaKey: String?,
+                docStatus: String,
             ) = Unit
 
             override fun onApproved(businessKey: String) = Unit
@@ -54,7 +57,10 @@ class RuntimePortDefaults {
 
             override fun onTransferred(businessKey: String) = Unit
 
-            override fun onClosed(businessKey: String) = Unit
+            override fun onClosed(
+                businessKey: String,
+                docStatus: String,
+            ) = Unit
 
             override fun onDeadlineExtended(
                 businessKey: String,

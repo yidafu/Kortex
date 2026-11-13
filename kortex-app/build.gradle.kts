@@ -32,6 +32,9 @@ dependencies {
     implementation(project(":kortex-intake"))
     implementation(project(":kortex-message"))
     implementation(project(":kortex-workforce"))
+    // 切片 C4 SLA 域装配（2026-11-13）：SlaDocumentClockPort 真实现经 RuntimePortDefaults
+    // @ConditionalOnMissingBean 让位替换 no-op stub；V14 三表入迁移链
+    implementation(project(":kortex-sla"))
     // D21：Exposed 仅运行时映射/查询 DSL；starter 桥接 Spring @Transactional
     implementation(libs.exposed.spring.boot4.starter)
     implementation(libs.exposed.json)

@@ -168,7 +168,7 @@ class WorkOrderCommandService(
             detail = transitionDetail(updated, holder),
             actor = cmd.actor.username,
         )
-        clockHookOf(cmd.action, cmd.businessKey)
+        clockHookOf(cmd.action, cmd.businessKey, updated.status)
         outbox.publish(
             KEvent(
                 eventId = eventId,
@@ -403,16 +403,17 @@ class WorkOrderCommandService(
         if (updated.closeReason != null) put("closeReason", updated.closeReason)
     }
 
-    /** SLA 时钟接线（恰一次——重放路径已在幂等层①/③ 提前返回，§4.12.4） */
+    /** SLA 时钟接线（恰一次——重放路径已在幂等层①/③ 提前返回，§4.12.4；终态携 updated.status——conclusion 判定权威在 SLA 域） */
     private fun clockHookOf(
         action: WoAction,
         businessKey: String,
+        updatedStatus: String,
     ) {
         when (action) {
             WoAction.APPROVE -> slaClock.onApproved(businessKey)
             WoAction.ACCEPT -> slaClock.onProcessingStarted(businessKey)
             WoAction.TRANSFER, WoAction.RETURN_TO_POOL -> slaClock.onTransferred(businessKey)
-            WoAction.CLOSE, WoAction.CANCEL, WoAction.REJECT, WoAction.WITHDRAW -> slaClock.onClosed(businessKey)
+            WoAction.CLOSE, WoAction.CANCEL, WoAction.REJECT, WoAction.WITHDRAW -> slaClock.onClosed(businessKey, updatedStatus)
             WoAction.DISPATCH -> Unit
         }
     }

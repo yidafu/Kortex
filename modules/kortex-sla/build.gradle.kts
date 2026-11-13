@@ -1,16 +1,20 @@
 // SLA 域模块（以 businessKey 单据为锚的独立时钟域：策略/档位/时钟 arm-disarm/超时消费/结论词表——
 // SLA域核心设计 §2.1 收口裁定）：包基 dev.yidafu.kortex.sla。
 // 无引擎、无实例、无任务面环境下可独立运行（端口缺位降级）；表单数据面（kortex-runtime）不夹带 SLA。
+import kotlinx.kover.gradle.plugin.dsl.AggregationType
+import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.spring)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kover)
 }
 
 dependencies {
     implementation(platform(project(":kortex-bom")))
     implementation(platform(libs.spring.boot.dependencies))
-    // 契约统一在 kortex-api：本域控制器实现生成接口；跨域端口（deadline 计算供给/超时事件消费）收口手写契约包
+    // 契约统一在 kortex-api：本域控制器实现生成接口；跨域端口（SlaDocumentReadPort）收口手写契约包
     implementation(project(":kortex-api"))
     implementation(project(":kortex-common"))
     // D21：Exposed 仅运行时映射/查询 DSL（禁运行期 SchemaUtils）；starter 桥接 Spring @Transactional
@@ -24,5 +28,73 @@ dependencies {
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    // IT：Testcontainers 真 PG（podman 口径见 AGENTS.md 环境坑；建表 = 执行迁移 SQL 真身）
+    testImplementation("org.springframework.boot:spring-boot-testcontainers")
+    testImplementation("org.springframework.boot:spring-boot-starter-jdbc")
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.postgresql:postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+// IT 建表直接执行 kortex-app 迁移 SQL 真身（V14 同源引用——零双源；workforce 批同款口径）
+kotlin {
+    sourceSets {
+        getByName("test") {
+            resources.srcDir(rootProject.file("kortex-app/src/main/resources/migrations"))
+        }
+    }
+}
+
+// 覆盖门禁（口径承 workforce/design 先例——domain/web 协议层与数据载体、纯常量声明对象不入单测口径，
+// 行为面由纯 JVM 单测 + Testcontainers IT 实证）。
+kover {
+    useJacoco()
+
+    reports {
+        filters {
+            excludes {
+                packages(
+                    "dev.yidafu.kortex.sla.policy.domain",
+                    "dev.yidafu.kortex.sla.policy.web",
+                    "dev.yidafu.kortex.sla.clock.domain",
+                    "dev.yidafu.kortex.sla.clock.web",
+                )
+                classes(
+                    // 纯常量声明（零手写逻辑；错误码行为面 = 服务/控制器抛点已全测）
+                    "dev.yidafu.kortex.sla.policy.core.SlaErrorCodes",
+                    // 数据载体（构造/序列化合成物——值域行为由消费面测试覆盖；workforce 批数据载体排除同款口径）
+                    "dev.yidafu.kortex.sla.policy.core.SlaPolicyUpsertCommand",
+                    "dev.yidafu.kortex.sla.policy.core.EscalationPolicyUpsertCommand",
+                    "dev.yidafu.kortex.sla.core.SlaEvent",
+                )
+            }
+        }
+
+        verify {
+            rule {
+                bound {
+                    coverageUnits = CoverageUnit.INSTRUCTION
+                    aggregationForGroup = AggregationType.COVERED_PERCENTAGE
+                    // C4 S0-S2 残差钉版（dispatch 98.77/intake 98.38 先例同款）：97 —— 残差四族（单线程
+                    // 不可达/载体前置拒绝，非行为缺口）：① 服务层 insertOf UQ 兜底 catch 臂 ×2（先查与插入
+                    // 并发间隙单线程不可达——rethrowKeyConflict/EscalationKeyConflict 纯函数双臂 +
+                    // raw-SQL 23505 实证兜底）；② SlaSpecValidator.validatePause false 臂（SlaPauseSpec
+                    // 载体 init require 构造期先拒——毒化载荷进不到服务层）；③ advanceWorking >3660 饱和 /
+                    // 口径解析 micro 臂（Pure 测已证其功能本体）；④ rowOf/actorKey 归因 micro。S3/S4/S6
+                    // 批（催办频控/升级链执行/TTO 段）扩域时复核收窄
+                    minValue = 97
+                }
+                bound {
+                    coverageUnits = CoverageUnit.BRANCH
+                    aggregationForGroup = AggregationType.COVERED_PERCENTAGE
+                    minValue = 89
+                }
+            }
+        }
+    }
+}
+
+tasks.named("check") {
+    dependsOn(tasks.koverVerify)
 }

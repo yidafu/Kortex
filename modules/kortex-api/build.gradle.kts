@@ -20,6 +20,8 @@ val domainApiBasePackages =
         "audit" to "dev.yidafu.kortex.audit.api",
         "intake" to "dev.yidafu.kortex.intake.api",
         "workforce" to "dev.yidafu.kortex.workforce.api",
+        // 切片 C4（2026-11-13 注册）：sla.yaml S0 携带面（14 path——策略/链 CRUD + 时限三端点 + 执行记录）
+        "sla" to "dev.yidafu.kortex.sla.api",
     )
 
 // oneOf + discriminator 形态的 schema：生成器跳过建模（schemaMappings 短名），指向本模块手写强类型类
