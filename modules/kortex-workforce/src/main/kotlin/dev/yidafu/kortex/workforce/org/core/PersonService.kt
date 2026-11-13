@@ -6,6 +6,8 @@ import dev.yidafu.kortex.common.api.FieldIssue
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.workforce.org.domain.repository.OrgUnitRepository
 import dev.yidafu.kortex.workforce.org.domain.repository.PersonRepository
+import dev.yidafu.kortex.workforce.org.domain.repository.ProxyRepository
+import dev.yidafu.kortex.workforce.org.domain.repository.RoleRepository
 import dev.yidafu.kortex.workforce.org.domain.table.OrgType
 import dev.yidafu.kortex.workforce.org.domain.table.PersonOrgRelType
 import dev.yidafu.kortex.workforce.org.domain.table.PersonRow
@@ -16,10 +18,10 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 人员应用服务（原仓 PersonService 行为对齐；roles/proxy 族随 W3/W4 批——详情聚合角色/代理面恒空集）：
- * 属性全集维护（username 不可改 + superior=self 拒 + 工号排除自身查重）、状态机（§2.4.2 迁移表——
- * 同态/RESIGNED 源 40901、离职不可逆）、技能/区域/组织关系集合替换（PUT 整组删全重插）、
- * 批量画像（组织/技能一次聚合无 N+1；onDuty/workload 供给缺位期 null）、技能键目录。
+ * 人员应用服务（原仓 PersonService 行为对齐）：属性全集维护（username 不可改 + superior=self 拒 +
+ * 工号排除自身查重）、状态机（§2.4.2 迁移表——同态/RESIGNED 源 40901、离职不可逆）、
+ * 技能/区域/组织关系/角色四集合替换（PUT 整组删全重插；角色存在性 42201——同步永不覆盖，§2.4.3）、
+ * 批量画像（组织/角色/技能一次聚合无 N+1；roleNames 与 roleKeys 同序对齐）、技能键目录。
  * 离职联动换轨 = 事件留痕（person.status.changed afterCommit）；DepartureHandoverPort 缺省 NoOp 随 W4 装配。
  */
 
@@ -27,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional
 class PersonService(
     private val personRepo: PersonRepository,
     private val orgRepo: OrgUnitRepository,
+    private val roleRepo: RoleRepository,
+    private val proxyRepo: ProxyRepository,
     private val notifier: WorkforceEventNotifier,
 ) {
     // ------------------------------------------------------------ 查询
@@ -34,7 +38,7 @@ class PersonService(
     @Transactional(readOnly = true, rollbackFor = [Exception::class])
     fun page(query: PersonPageQuery): Pair<List<PersonRow>, Long> = personRepo.page(query.page, query.size, query.filters, query.sorts)
 
-    /** 详情聚合五面（组织关系/组织/角色/技能/代理；角色与代理 W3/W4 前恒空集） */
+    /** 详情聚合五面（组织关系/组织/角色/技能/代理——W3 起角色与代理回填真值） */
     @Transactional(readOnly = true, rollbackFor = [Exception::class])
     fun get(id: Long): PersonDetail {
         val person = requirePerson(id)
@@ -44,9 +48,9 @@ class PersonService(
             person = person,
             orgRelations = relations.map { OrgRelationView(it.id, it.personId, it.orgId, it.relType) },
             orgs = orgs,
-            roleIds = emptyList(),
+            roleIds = personRepo.listRoleLinks(person.id).map { it.roleId },
             skills = personRepo.listSkills(person.id),
-            proxies = emptyList(),
+            proxies = proxyRepo.listByPerson(person.id),
         )
     }
 
@@ -65,8 +69,13 @@ class PersonService(
         val persons = personRepo.findByIds(personIds)
         val relationsByPerson = personRepo.listOrgRelationsByPersonIds(persons.map { it.id }).groupBy { it.personId }
         val skillsByPerson = personRepo.listSkillsByPersonIds(persons.map { it.id }).groupBy { it.personId }
+        // 角色三面批装配（roleIds/roleKeys/roleNames 同序对齐；悬空链——角色已逻辑删——整链不出现，
+        // 三面恒等长；replaceRoles 存在性校验使悬空链为脏数据态，聚合面以沉默丢弃而非占位补假）
+        val linksByPerson = personRepo.listRoleLinksByPersonIds(persons.map { it.id }).groupBy { it.personId }
+        val rolesById = roleRepo.findByIds(linksByPerson.values.flatten().map { it.roleId }).associateBy { it.id }
         return persons.map { person ->
             val relations = relationsByPerson[person.id].orEmpty()
+            val roles = linksByPerson[person.id].orEmpty().mapNotNull { rolesById[it.roleId] }
             PersonProfileView(
                 personId = person.id,
                 username = person.username,
@@ -75,8 +84,9 @@ class PersonService(
                 employeeNo = person.employeeNo,
                 primaryOrgId = relations.firstOrNull { it.relType == PersonOrgRelType.PRIMARY }?.orgId,
                 concurrentOrgIds = relations.filter { it.relType == PersonOrgRelType.CONCURRENT }.map { it.orgId },
-                roleIds = emptyList(),
-                roleKeys = emptyList(),
+                roleIds = roles.map { it.id },
+                roleKeys = roles.map { it.roleKey },
+                roleNames = roles.map { it.name },
                 skills = skillsByPerson[person.id].orEmpty().map { PersonSkillView(it.skillKey, it.level) },
                 homeRegionKey = person.homeRegionKey,
                 serviceRegionKeys = person.serviceRegionKeys?.values.orEmpty(),
@@ -243,6 +253,26 @@ class PersonService(
             }
         }
         personRepo.replaceOrgRelations(id, relations, currentActor())
+        notifier.personEdited(id, requirePerson(id).username)
+    }
+
+    /**
+     * 角色分配集合替换（批量勾选；角色存在性 42201——同步永不覆盖，§2.4.3/§2.5.1 #26）：
+     * 整组删全重插无行级 CAS（PUT 语义）；事件仅 person 缓存族面（不发 STATUS_CHANGED——非状态变迁）。
+     */
+    @Transactional(rollbackFor = [Exception::class])
+    fun replaceRoles(
+        id: Long,
+        roleIds: List<Long>,
+    ) {
+        requirePerson(id)
+        val distinct = roleIds.distinct()
+        val roles = roleRepo.findByIds(distinct)
+        if (roles.size != distinct.size) {
+            val missing = distinct - roles.map { it.id }.toSet()
+            throw fieldError("roleIds", "角色不存在：$missing")
+        }
+        personRepo.replaceRoles(id, distinct, currentActor())
         notifier.personEdited(id, requirePerson(id).username)
     }
 

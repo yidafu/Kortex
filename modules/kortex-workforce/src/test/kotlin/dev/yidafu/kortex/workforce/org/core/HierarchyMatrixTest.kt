@@ -95,8 +95,8 @@ class HierarchyMatrixTest {
 
     @Test
     fun `WorkforceProperties 覆写键接入——空值回落默认矩阵`() {
-        assertTrue(WorkforceProperties("").hierarchyMatrix().isAllowed(OrgType.GROUP, null))
-        val overridden = WorkforceProperties("roots=DEPT").hierarchyMatrix()
+        assertTrue(WorkforceProperties("", 0.5).hierarchyMatrix().isAllowed(OrgType.GROUP, null))
+        val overridden = WorkforceProperties("roots=DEPT", 0.5).hierarchyMatrix()
         assertTrue(overridden.isAllowed(OrgType.DEPT, null))
         assertFalse(overridden.isAllowed(OrgType.GROUP, null))
         assertEquals(

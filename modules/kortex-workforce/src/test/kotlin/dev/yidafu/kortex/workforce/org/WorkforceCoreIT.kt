@@ -4,15 +4,21 @@ import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.workforce.org.core.CreateCrewTreeCommand
 import dev.yidafu.kortex.workforce.org.core.CreateOrgCommand
 import dev.yidafu.kortex.workforce.org.core.CreatePersonCommand
+import dev.yidafu.kortex.workforce.org.core.CreateRoleCommand
 import dev.yidafu.kortex.workforce.org.core.CrewTreeService
 import dev.yidafu.kortex.workforce.org.core.OrgService
 import dev.yidafu.kortex.workforce.org.core.PersonPageQuery
 import dev.yidafu.kortex.workforce.org.core.PersonService
 import dev.yidafu.kortex.workforce.org.core.PersonSkillView
 import dev.yidafu.kortex.workforce.org.core.PersonStatusChangeCommand
+import dev.yidafu.kortex.workforce.org.core.ProxyService
+import dev.yidafu.kortex.workforce.org.core.ProxyUpsertCommand
+import dev.yidafu.kortex.workforce.org.core.RolePageQuery
+import dev.yidafu.kortex.workforce.org.core.RoleService
 import dev.yidafu.kortex.workforce.org.core.UpdateCrewTreeCommand
 import dev.yidafu.kortex.workforce.org.core.UpdateOrgCommand
 import dev.yidafu.kortex.workforce.org.core.UpdatePersonCommand
+import dev.yidafu.kortex.workforce.org.core.UpdateRoleCommand
 import dev.yidafu.kortex.workforce.org.core.WorkforceDomainEvent
 import dev.yidafu.kortex.workforce.org.core.WorkforceEventNotifier
 import dev.yidafu.kortex.workforce.org.core.WorkforceEvents
@@ -23,8 +29,10 @@ import dev.yidafu.kortex.workforce.org.domain.table.OrgStatus
 import dev.yidafu.kortex.workforce.org.domain.table.OrgType
 import dev.yidafu.kortex.workforce.org.domain.table.PersonOrgRelType
 import dev.yidafu.kortex.workforce.org.domain.table.PersonStatus
+import java.time.OffsetDateTime
 import java.util.Collections
 import javax.sql.DataSource
+import kotlin.math.roundToInt
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -73,11 +81,21 @@ class WorkforceCoreIT {
         OrgService::class,
         CrewTreeService::class,
         PersonService::class,
+        RoleService::class,
+        ProxyService::class,
         WorkforceProperties::class,
         WorkforceEventNotifier::class,
+        dev.yidafu.kortex.workforce.core.WorkforceApiImpl::class,
+        dev.yidafu.kortex.workforce.core.RosterViewStub::class,
+        dev.yidafu.kortex.workforce.core.ActorResolutionBridge::class,
+        dev.yidafu.kortex.workforce.workload.core.WorkloadCounterService::class,
+        dev.yidafu.kortex.workforce.workload.core.WorkloadReadService::class,
         OrgUnitRepository::class,
         dev.yidafu.kortex.workforce.org.domain.repository.CrewTreeRepository::class,
         PersonRepository::class,
+        dev.yidafu.kortex.workforce.org.domain.repository.RoleRepository::class,
+        dev.yidafu.kortex.workforce.org.domain.repository.ProxyRepository::class,
+        dev.yidafu.kortex.workforce.workload.domain.repository.WorkloadRepository::class,
     )
     class Cfg {
         @Bean
@@ -90,6 +108,10 @@ class WorkforceCoreIT {
 
         @Bean
         fun recorder(): EventRecorder = EventRecorder()
+
+        /** KEvent 入箱记录桩（WorkforceEventNotifier 出站面断言锚；真实现 = 消息域 kx_outbox_event 行） */
+        @Bean
+        fun recordingOutbox(): RecordingOutbox = RecordingOutbox()
 
         @Bean
         fun schemaBoot(ds: DataSource) = SchemaBoot(ds).apply { createAll() }
@@ -105,15 +127,27 @@ class WorkforceCoreIT {
         }
     }
 
-    /** 建表 = V10 迁移真身（五表 + uk_person_org_primary 部分唯一索引 raw 段） */
+    /** KEvent 入箱记录桩（outbox 升档出站面——发布即记录，事务语义由调用方 @Transactional 承载） */
+    class RecordingOutbox : dev.yidafu.kortex.message.api.OutboxPublisher {
+        val published: MutableList<dev.yidafu.kortex.message.api.KEvent> = Collections.synchronizedList(mutableListOf())
+
+        override fun publish(event: dev.yidafu.kortex.message.api.KEvent) {
+            published.add(event)
+        }
+    }
+
+    /** 建表 = V10 + V12 迁移真身（五表 + uk_person_org_primary raw 段 + W3 三表 + btree_gist 排他段） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
-                SchemaBoot::class.java.classLoader
-                    .getResource("V10__workforce_core.sql")!!
-                    .readText()
+                listOf("V10__workforce_core.sql", "V12__workforce_role_proxy.sql")
+                    .joinToString("\n") { file ->
+                        SchemaBoot::class.java.classLoader
+                            .getResource(file)!!
+                            .readText()
+                    }
             val statements =
                 sql
                     .lineSequence()
@@ -153,7 +187,34 @@ class WorkforceCoreIT {
     private lateinit var recorder: EventRecorder
 
     @Autowired
+    private lateinit var roleService: RoleService
+
+    @Autowired
+    private lateinit var proxyService: ProxyService
+
+    @Autowired
+    private lateinit var api: dev.yidafu.kortex.workforce.core.WorkforceApiImpl
+
+    @Autowired
+    private lateinit var counter: dev.yidafu.kortex.workforce.workload.core.WorkloadCounterService
+
+    @Autowired
+    private lateinit var outbox: RecordingOutbox
+
+    @Autowired
+    private lateinit var proxyRepo: dev.yidafu.kortex.workforce.org.domain.repository.ProxyRepository
+
+    @Autowired
+    private lateinit var workloadRepo: dev.yidafu.kortex.workforce.workload.domain.repository.WorkloadRepository
+
+    @Autowired
+    private lateinit var workloadRead: dev.yidafu.kortex.workforce.workload.core.WorkloadReadService
+
+    @Autowired
     private lateinit var tx: org.springframework.transaction.support.TransactionTemplate
+
+    @Autowired
+    private lateinit var dataSource: javax.sql.DataSource
 
     // ------------------------------------------------------------ 直读仓助手（仓不发起事务——测试直读经短事务包裹）
 
@@ -970,14 +1031,14 @@ class WorkforceCoreIT {
     }
 
     @Test
-    fun `事件通知器——无事务面直接发布（else 分支）与词表常量`() {
+    fun `事件通知器——事务内注册 afterCommit 面与词表常量`() {
         val before = recorder.events.size
-        notifier.orgChanged("CREW_TREE_TEST", orgKey = "k")
+        tx.executeWithoutResult { notifier.orgChanged("CREW_TREE_TEST", orgKey = "k") }
         assertEquals(before + 1, recorder.events.size)
         assertEquals("workforce.org.changed", recorder.events.last().eventType)
         assertEquals("CREW_TREE_TEST", recorder.events.last().payload["action"])
 
-        notifier.personEdited(1L, "u")
+        tx.executeWithoutResult { notifier.personEdited(1L, "u") }
         assertEquals("workforce.person.edited", recorder.events.last().eventType)
         assertEquals(
             listOf("workforce.org.changed", "workforce.person.status.changed", "workforce.person.edited", "workforce.role.changed"),
@@ -1422,5 +1483,668 @@ class WorkforceCoreIT {
                 ),
             )
         assertEquals(child, attached.crewParentId)
+    }
+
+    // ------------------------------------------------------------ W3：角色
+
+    @Test
+    fun `角色 CRUD——roleKey 重复 42201、create 恒 ENABLED、update 有值才变更 status 可逆`() {
+        val created = roleService.create(CreateRoleCommand("r-crud", "调度岗", "调度受理"))
+        assertEquals(OrgStatus.ENABLED, created.status)
+
+        val dup = assertThrows<KortexException> { roleService.create(CreateRoleCommand("r-crud", "重复键", null)) }
+        assertEquals(42201, errorCode(dup))
+
+        // update 无 status → 不变更；name/description 更新生效（非空 description safe-call 直通臂）
+        val renamed = roleService.update(created.id, UpdateRoleCommand("调度岗二", "调度受理二", null))
+        assertEquals("调度岗二", renamed.name)
+        assertEquals("调度受理二", renamed.description)
+        assertEquals(OrgStatus.ENABLED, renamed.status)
+
+        // 停用可逆
+        val disabled = roleService.update(created.id, UpdateRoleCommand("调度岗二", null, OrgStatus.DISABLED))
+        assertEquals(OrgStatus.DISABLED, disabled.status)
+        val enabled = roleService.update(created.id, UpdateRoleCommand("调度岗二", null, OrgStatus.ENABLED))
+        assertEquals(OrgStatus.ENABLED, enabled.status)
+
+        // 404
+        assertEquals(40401, errorCode(assertThrows { roleService.get(999_999) }))
+        // 引用反查恒空集
+        assertTrue(roleService.references(created.id).references.isEmpty())
+    }
+
+    @Test
+    fun `角色变更双面事件——KEvent 入箱与 afterCommit Spring 双面`() {
+        outbox.published.clear()
+        recorder.events.clear()
+        val created = roleService.create(CreateRoleCommand("r-evt", "事件岗", null))
+        val outEvent = outbox.published.last { it.eventType == "workforce.role.changed" }
+        assertEquals("CREATED", (outEvent.payload!!["action"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("r-evt", (outEvent.payload!!["roleKey"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("r-evt", outEvent.scope.businessKey)
+        val springEvent = recorder.events.last { it.eventType == "workforce.role.changed" }
+        assertEquals("CREATED", springEvent.payload["action"])
+        assertTrue(created.id > 0)
+    }
+
+    @Test
+    fun `角色分页——filter 与 sort DSL 生效`() {
+        roleService.create(CreateRoleCommand("r-pg-a", "分页甲岗", null))
+        roleService.create(CreateRoleCommand("r-pg-b", "分页乙岗", null))
+        val page = roleService.page(RolePageQuery.parse(1, 10, "name,desc", "name:contains:分页"))
+        assertTrue(page.first.size >= 2)
+        assertTrue(page.second >= 2)
+        val byStatus = roleService.page(RolePageQuery.parse(1, 10, null, "status:eq:ENABLED"))
+        assertTrue(byStatus.first.all { it.status == OrgStatus.ENABLED })
+    }
+
+    @Test
+    fun `角色分页 DSL 边角——空段、缺方向、缺操作符、缺值逐臂`() {
+        val blank = RolePageQuery.parse(1, 20, " ", " ") // 空白 sort/filter → 双空
+        assertEquals(0, blank.sorts.size)
+        assertEquals(0, blank.filters.size)
+        assertThrows<KortexException> { RolePageQuery.parse(1, 20, ",asc", ":eq:v") } // 空 field 段 → 双 issue 走 42201
+        val noDirection = RolePageQuery.parse(1, 20, "name", null)
+        assertEquals(listOf("name" to true), noDirection.sorts) // 缺方向段回落 asc
+        assertThrows<KortexException> { RolePageQuery.parse(1, 20, null, "name") } // 缺操作符与值段 → issue 走 42201
+        assertThrows<KortexException> { RolePageQuery.parse(1, 20, null, "name:eq") } // 有操作符缺值段
+        assertThrows<KortexException> { RolePageQuery.parse(1, 20, null, "status:eq:") } // 缺值
+        assertThrows<KortexException> { RolePageQuery.parse(1, 20, "name,up", null) } // 非法方向
+        assertThrows<KortexException> { RolePageQuery.parse(1, 20, null, "status:between:a,b") } // 非法算子
+    }
+
+    @Test
+    fun `角色 CRUD 边角——空键空名超长描述 42201、同值 status 不重发、ActorContext 传播`() {
+        assertThrows<KortexException> { roleService.create(CreateRoleCommand("", "名", null)) }
+        assertThrows<KortexException> { roleService.create(CreateRoleCommand("r-edge", "  ", null)) }
+        assertThrows<KortexException> { roleService.create(CreateRoleCommand("r-edge2", "名", "d".repeat(513))) }
+        val role = roleService.create(CreateRoleCommand("r-edge-ok", "边角岗", null))
+        assertThrows<KortexException> { roleService.update(role.id, UpdateRoleCommand("  ", null, null)) }
+
+        // 同值 status：DISABLED→DISABLED 不走变更支路（重发面差异化——事件 action=UPDATED 而非 STATUS_*）
+        roleService.update(role.id, UpdateRoleCommand("边角岗", null, OrgStatus.ENABLED))
+        val same = roleService.update(role.id, UpdateRoleCommand("边角岗", null, OrgStatus.ENABLED))
+        assertEquals(OrgStatus.ENABLED, same.status)
+
+        // get 成功臂（CRUD 读面非异常路径）
+        assertEquals("边角岗", roleService.get(role.id).name)
+
+        assertThrows<KortexException> { roleService.create(CreateRoleCommand("k".repeat(65), "名", null)) } // roleKey 超 64
+        assertThrows<KortexException> { roleService.create(CreateRoleCommand("r-edge3", "n".repeat(129), null)) } // name 超 128
+        assertThrows<KortexException> { roleService.update(role.id, UpdateRoleCommand("n".repeat(129), null, null)) } // update 长名
+
+        // ActorContext 非空臂：create/update_by = 快照 username（解析过滤器回填面同源）
+        dev.yidafu.kortex.common.actor.ActorContext.set(
+            dev.yidafu.kortex.common.actor
+                .ActorSnapshot(username = "edge-actor"),
+        )
+        val created = roleService.create(CreateRoleCommand("r-edge-actor", "传播岗", null))
+        roleService.update(role.id, UpdateRoleCommand("传播岗二", null, null))
+        proxyService.create(
+            newPerson("px-edge-owner"),
+            ProxyUpsertCommand(newPerson("px-edge-proxy"), OffsetDateTime.now(java.time.ZoneOffset.UTC), null, null),
+        )
+        dev.yidafu.kortex.common.actor.ActorContext
+            .clear()
+        assertTrue(
+            dataSource.connection.use { conn ->
+                conn
+                    .createStatement()
+                    .use { st ->
+                        st.executeQuery("SELECT create_by FROM kx_role WHERE id = ${created.id}").use { rs ->
+                            rs.next()
+                            rs.getString(1) == "edge-actor"
+                        }
+                    }
+            },
+        )
+        assertEquals(40401, errorCode(assertThrows { roleService.get(999_999) }))
+    }
+
+    @Test
+    fun `代理 404 面——列表被代理人不存在、更新行不存在`() {
+        assertEquals(40401, errorCode(assertThrows { proxyService.listByPerson(999_999) }))
+        assertEquals(
+            40401,
+            errorCode(
+                assertThrows {
+                    proxyService.update(
+                        999_999,
+                        ProxyUpsertCommand(newPerson("px-404-p"), OffsetDateTime.now(java.time.ZoneOffset.UTC), null, null),
+                    )
+                },
+            ),
+        )
+    }
+
+    @Test
+    fun `代理更新排他竞态——前置过闸但撞未提交新行 23P01 同文案 42201`() {
+        val owner = newPerson("px-u-race-owner")
+        val proxy = newPerson("px-u-race-proxy")
+        val utc = java.time.ZoneOffset.UTC
+
+        fun at(day: Int) = OffsetDateTime.of(2027, 2, day, 0, 0, 0, 0, utc)
+        proxyService.create(owner, ProxyUpsertCommand(proxy, at(1), at(10), null))
+        val row = proxyService.listByPerson(owner).single()
+
+        // A 事务：插入未提交新行 [15,25)（B 的前置校验不可见）
+        val barrier = java.util.concurrent.CountDownLatch(1)
+        val writer =
+            Thread {
+                tx.executeWithoutResult {
+                    org.springframework.transaction.support.TransactionSynchronizationManager
+                        .registerSynchronization(
+                            object : org.springframework.transaction.support.TransactionSynchronization {
+                                override fun beforeCommit(readOnly: Boolean) {
+                                    barrier.countDown()
+                                    Thread.sleep(400)
+                                }
+                            },
+                        )
+                    proxyRepo.insert(owner, proxy, at(15), at(25), null, "race-b")
+                }
+            }
+        writer.start()
+        barrier.await()
+        // B：更新既有行到 [12,18)——对已提交面无重叠，撞 A 未提交区间 → 23P01 → 42201（含文案锚）
+        val loser =
+            assertThrows<KortexException> {
+                proxyService.update(row.id, ProxyUpsertCommand(proxy, at(12), at(18), null))
+            }
+        assertTrue(errorCode(loser) == 42201)
+        assertTrue(loser.message!!.contains("排他约束拦截"))
+        writer.join()
+    }
+
+    @Test
+    fun `端口供给读面全集——getOrg 族、成员三查询、角色圈人与反查缺位臂`() {
+        val company = newOrg("sp-co", "供给公司", OrgType.COMPANY)
+        val dept = newOrg("sp-dept", "供给部门", OrgType.DEPT, company)
+        val role = roleService.create(CreateRoleCommand("sp-role", "供给岗", null))
+        val hit = newPerson("sp-hit")
+        personService.replaceOrgRelations(hit, listOf(dept to PersonOrgRelType.PRIMARY))
+        personService.replaceRoles(hit, listOf(role.id))
+        val gone = newPerson("sp-gone")
+        personService.replaceOrgRelations(gone, listOf(dept to PersonOrgRelType.PRIMARY))
+        personService.replaceRoles(gone, listOf(role.id))
+        personService.changeStatus(
+            gone,
+            PersonStatusChangeCommand(dev.yidafu.kortex.workforce.org.domain.table.PersonStatus.RESIGNED, personRead(gone)!!.versionNo),
+        )
+
+        // getOrg / getOrgByKey / 缺臂
+        assertEquals("sp-co", api.getOrg(company)?.orgKey)
+        assertEquals(null, api.getOrg(999_999))
+        assertEquals("sp-dept", api.getOrgByKey("sp-dept")?.orgKey)
+        assertEquals(null, api.getOrgByKey("ghost-key"))
+
+        // listChildren（启用/含停用两态）
+        assertEquals(listOf(dept), api.listChildren(company).map { it.orgId })
+        assertEquals(listOf(dept), api.listChildren(company, includeDisabled = true).map { it.orgId })
+
+        // listSubtree（含自身；缺根 → 空集）
+        assertEquals(setOf(company, dept), api.listSubtree("sp-co").map { it.orgId }.toSet())
+        assertTrue(api.listSubtree("ghost-subtree").isEmpty())
+
+        // 成员三查询：PRIMARY/CONCURRENT 在列、RESIGNED 排除、批版去重
+        assertTrue(api.listOrgMembers(company).none { it.personId == gone })
+        assertTrue(api.listOrgMembersByOrgIds(listOf(company, dept)).none { it.personId == gone })
+        assertEquals(listOf(hit), api.listOrgMembersByOrgIds(listOf(dept, dept)).map { it.personId }.sorted()) // RESIGNED 排除 + 关系批查去重面
+        assertTrue(api.listOrgMembers(company).none { it.personId == gone }) // 公司直挂面（空——dept 间接挂靠不涨）
+        assertTrue(api.listCrewMembers(company).isEmpty()) // 公司无 CONCURRENT 面
+        assertTrue(api.listCrewMembers(dept).isEmpty()) // dept 主属关系被 CONCURRENT 谓词过滤（FALSE 臂真跑）
+        // 画像技能映射臂（PersonSkillView 构造——此前面孔 person 均无技能）
+        personService.replaceSkills(
+            hit,
+            listOf(
+                dev.yidafu.kortex.workforce.org.core
+                    .PersonSkillView("sp-skill", 3),
+            ),
+        )
+        assertTrue(
+            api
+                .batchProfile(listOf(hit))
+                .single()
+                .skills
+                .any { it.skillKey == "sp-skill" },
+        )
+        assertEquals(
+            3,
+            api
+                .byUsername("sp-hit")
+                ?.skills
+                ?.single()
+                ?.level,
+        )
+
+        // 树头断链臂：CREW 树头 parentId null 非 COMPANY → resolveCompany null
+        crewTreeService.create(CreateCrewTreeCommand("sp-tree", "供给树", null))
+        val crewHead = newOrg("sp-crew-head", "供给树头", OrgType.CREW, null, "sp-tree")
+        assertEquals(null, api.resolveCompany(crewHead))
+
+        // listByCrewTree：ghost 树空集臂 + includeDisabled=true 直通臂
+        crewTreeService.create(CreateCrewTreeCommand("sp-tree2", "供给树二", null))
+        newOrg("sp-crew-head2", "树头二", OrgType.CREW, null, "sp-tree2")
+        assertTrue(api.listByCrewTree("ghost-tree").isEmpty())
+        assertEquals(1, api.listByCrewTree("sp-tree2", includeDisabled = true).size)
+
+        // findActiveProxy 无代理臂 + 代理人行悬空臂（raw 删行——快照面无 FK，合法 IT 手法）
+        assertEquals(null, api.findActiveProxy(hit, kotlinx.datetime.Instant.fromEpochMilliseconds(System.currentTimeMillis())))
+        val danglingProxy = newPerson("sp-dangle")
+        proxyService.create(
+            hit,
+            ProxyUpsertCommand(danglingProxy, OffsetDateTime.now(java.time.ZoneOffset.UTC).plusSeconds(3600), null, null),
+        )
+        dataSource.connection.use { conn ->
+            conn.createStatement().use { it.execute("DELETE FROM kx_person WHERE id = $danglingProxy") }
+        }
+        assertEquals(null, api.findActiveProxy(hit, kotlinx.datetime.Instant.fromEpochMilliseconds(System.currentTimeMillis() + 7200_000)))
+
+        // 空集批版臂
+        assertTrue(api.listOrgMembersByOrgIds(emptyList()).isEmpty())
+        assertEquals(listOf(hit), api.listOrgMembers(dept).map { it.personId }) // 非空集 map 直通臂
+
+        // listByRoleKey：命中（RESIGNED 排除）/ 角色停用排除 / 角色不存在空集
+        assertEquals(listOf(hit), api.listByRoleKey("sp-role").map { it.personId })
+        roleService.update(role.id, UpdateRoleCommand("供给岗", null, OrgStatus.DISABLED))
+        assertTrue(api.listByRoleKey("sp-role").isEmpty())
+        assertTrue(api.listByRoleKey("ghost-role").isEmpty())
+
+        // byUsername 命中/缺臂
+        assertEquals(hit, api.byUsername("sp-hit")?.personId)
+        assertEquals(null, api.byUsername("ghost-un"))
+
+        // batchByUsername：存在留、RESIGNED 排、未知不出现
+        val batch = api.batchByUsername(listOf("sp-hit", "sp-gone", "ghost-un"))
+        assertEquals(listOf("sp-hit"), batch.map { it.username })
+    }
+
+    @Test
+    fun `双标识快照悬空主属臂——主属组织行被删 orgKey null`() {
+        val person = newPerson("sp-orphan-org")
+        val org = newOrg("sp-orphan-co", "悬空公司", OrgType.COMPANY)
+        attach(person, org)
+        dataSource.connection.use { conn ->
+            conn.createStatement().use { it.execute("DELETE FROM kx_org_unit WHERE id = $org") }
+        }
+        assertEquals(null, (api.resolve("sp-orphan-org") as dev.yidafu.kortex.workforce.api.ActorResolution.ResolvedActor).snapshot.orgId)
+    }
+
+    @Test
+    fun `双标识 id 回落臂与快照缺组织臂——非数字 username 者 id 直解、无挂靠 orgKey null`() {
+        // CONCURRENT-only 人（主属缺位——画像/解析谓词 FALSE 臂）
+        crewTreeService.create(CreateCrewTreeCommand("id-tree", "id树", null))
+        val co = newOrg("id-co", "id公司", OrgType.COMPANY)
+        val crew = newOrg("id-crew", "id班组", OrgType.CREW, co, "id-tree")
+        val concurrentOnly = newPerson("sp-concurrent")
+        personService.replaceOrgRelations(concurrentOnly, listOf(crew to PersonOrgRelType.CONCURRENT, co to PersonOrgRelType.PRIMARY))
+        // 主属在位（PRIMARY 谓词 TRUE）——快照回填 orgKey = co 键
+        assertEquals(
+            "id-co",
+            (api.resolve("sp-concurrent") as dev.yidafu.kortex.workforce.api.ActorResolution.ResolvedActor).snapshot.orgId,
+        )
+
+        val loner = newPerson("sp-loner") // 无组织挂靠
+        val numericOnly = "987654321"
+        val fallback = newPerson(numericOnly, "纯数字名外者") // 占用 numericOnly username 干扰面
+        assertEquals(
+            fallback,
+            (api.resolve(numericOnly) as dev.yidafu.kortex.workforce.api.ActorResolution.ResolvedActor).snapshot.personId!!.toLong(),
+        )
+        // loner 的真实 id 直解（username 面未命中——loner.id 数字串无 username 占用）→ id 回落命中
+        val byId = api.resolve(loner.toString()) as dev.yidafu.kortex.workforce.api.ActorResolution.ResolvedActor
+        assertEquals("sp-loner", byId.snapshot.username)
+        assertEquals(null, byId.snapshot.orgId) // 无主属 → orgKey null
+    }
+
+    @Test
+    fun `角色分配替换——存在性 42201、整组替换幂等、画像三面回填同序`() {
+        val r1 = roleService.create(CreateRoleCommand("r-as-a", "分配甲", null))
+        val r2 = roleService.create(CreateRoleCommand("r-as-b", "分配乙", null))
+        val personId = newPerson("r-as-user")
+
+        personService.replaceRoles(personId, listOf(r1.id, r2.id, r1.id))
+        val detail = personService.get(personId)
+        assertEquals(setOf(r1.id, r2.id), detail.roleIds.toSet())
+        val profile = personService.profiles(listOf(personId)).single()
+        assertEquals(listOf(r1.id, r2.id), profile.roleIds)
+        assertEquals(listOf("r-as-a", "r-as-b"), profile.roleKeys)
+        assertEquals(listOf("分配甲", "分配乙"), profile.roleNames)
+
+        // 缺角色 42201（FieldIssue roleIds；混合既有+缺失——差集真算面）
+        val missing = assertThrows<KortexException> { personService.replaceRoles(personId, listOf(r1.id, 999_999)) }
+        assertEquals(42201, errorCode(missing))
+        assertThrows<KortexException> { personService.replaceRoles(personId, listOf(999_999)) }
+
+        // 整组替换清空
+        personService.replaceRoles(personId, emptyList())
+        assertTrue(personService.get(personId).roleIds.isEmpty())
+    }
+
+    // ------------------------------------------------------------ W3：代理
+
+    @Test
+    fun `代理区间——相接不冲突、重叠 42201、代理人非在职 42201、起止倒序 42201`() {
+        val owner = newPerson("px-owner")
+        val proxyA = newPerson("px-a")
+        val proxyB = newPerson("px-b")
+        val utc = java.time.ZoneOffset.UTC
+
+        fun at(day: Int) = OffsetDateTime.of(2026, 11, day, 0, 0, 0, 0, utc)
+
+        proxyService.create(owner, ProxyUpsertCommand(proxyA, at(1), at(10), null))
+        // '[)' 相接：前段 end == 后段 start 不冲突（同 person 两段相邻——服务层与排他约束 '[)' 同口径）
+        proxyService.create(owner, ProxyUpsertCommand(proxyB, at(10), at(20), null))
+
+        // 重叠前置
+        val overlap = assertThrows<KortexException> { proxyService.create(owner, ProxyUpsertCommand(proxyA, at(5), at(15), null)) }
+        assertEquals(42201, errorCode(overlap))
+        // 代理人非在职（LEAVE 不合格）
+        val leaver =
+            personService.changeStatus(
+                proxyB,
+                PersonStatusChangeCommand(dev.yidafu.kortex.workforce.org.domain.table.PersonStatus.LEAVE, personRead(proxyB)!!.versionNo),
+            )
+        assertEquals("LEAVE", leaver.status.name)
+        val inactive = assertThrows<KortexException> { proxyService.create(owner, ProxyUpsertCommand(proxyB, at(21), at(25), null)) }
+        assertEquals(42201, errorCode(inactive))
+        // 起止倒序
+        val reversed = assertThrows<KortexException> { proxyService.create(owner, ProxyUpsertCommand(proxyA, at(30), at(25), null)) }
+        assertEquals(42201, errorCode(reversed))
+        // 404（被代理人不存在）
+        assertEquals(40401, errorCode(assertThrows { proxyService.create(999_999, ProxyUpsertCommand(proxyA, at(1), at(2), null)) }))
+        // 列表面
+        assertEquals(2, proxyService.listByPerson(owner).size)
+        // 更新（排除自身后重叠校验 + 整行覆盖）
+        val row = proxyService.listByPerson(owner).first()
+        val updated = proxyService.update(row.id, ProxyUpsertCommand(proxyA, at(2), at(9), "调整"))
+        assertEquals("调整", updated.reason)
+    }
+
+    @Test
+    fun `代理排他约束并发——双事务重叠插入恰一成功 + 败方 23P01 收 42201`() {
+        val owner = newPerson("px-race-owner")
+        val proxy = newPerson("px-race-proxy")
+        val utc = java.time.ZoneOffset.UTC
+
+        fun at(day: Int) = OffsetDateTime.of(2026, 12, day, 0, 0, 0, 0, utc)
+        val barrier = java.util.concurrent.CountDownLatch(1)
+
+        // A 事务：直插仓（未提交）→ 放行 B 前置校验（READ COMMITTED 读不见未提交行）→ 挂 400ms 再提交
+        val commitDelayMs = 400L
+        val writer =
+            Thread {
+                tx.executeWithoutResult {
+                    org.springframework.transaction.support.TransactionSynchronizationManager
+                        .registerSynchronization(
+                            object : org.springframework.transaction.support.TransactionSynchronization {
+                                override fun beforeCommit(readOnly: Boolean) {
+                                    barrier.countDown()
+                                    Thread.sleep(commitDelayMs) // 挂住提交，让 B 的插入先撞上未提交区间
+                                }
+                            },
+                        )
+                    proxyRepo.insert(owner, proxy, at(1), at(10), null, "race-a")
+                }
+            }
+        writer.start()
+        barrier.await()
+        val loser =
+            assertThrows<KortexException> {
+                proxyService.create(owner, ProxyUpsertCommand(proxy, at(5), at(15), null))
+            }
+        assertEquals(42201, errorCode(loser))
+        writer.join()
+        // 恰一行（A 的行），B 败方未落行
+        assertEquals(1, proxyService.listByPerson(owner).size)
+    }
+
+    // ------------------------------------------------------------ W3：负载
+
+    @Test
+    fun `负载原子自增——并发精确计数 + in_flight 派生重算 + 负增量钳 0 + 首签落行`() {
+        val personId = newPerson("wl-inc")
+        val shortTx = tx
+
+        // 首签单线程落行（并发首签 UQ 兜底由仓 upsert 语义承载——本测先备行再并发）
+        counter.applyDeltas(
+            listOf(
+                dev.yidafu.kortex.workforce.api
+                    .PersonDelta("wl-inc", 1, 0, 0, 0),
+            ),
+        )
+
+        // N 线程 × M 次原子自增（signed +1）
+        val threads = 6
+        val perThread = 10
+        val pool =
+            java.util.concurrent.Executors
+                .newFixedThreadPool(threads)
+        val done = java.util.concurrent.CountDownLatch(threads)
+        repeat(threads) {
+            pool.submit {
+                repeat(perThread) {
+                    shortTx.executeWithoutResult {
+                        workloadRepo.adjust(
+                            personId,
+                            dev.yidafu.kortex.workforce.workload.domain.repository
+                                .WorkloadDeltas(1, 0, 0, 0),
+                            dev.yidafu.kortex.workforce.workload.domain.repository
+                                .WorkloadWeight(0.5),
+                            "it",
+                            OffsetDateTime.now(java.time.ZoneOffset.UTC),
+                        )
+                    }
+                }
+                done.countDown()
+            }
+        }
+        assertTrue(done.await(30, java.util.concurrent.TimeUnit.SECONDS))
+        pool.shutdown()
+
+        val snaps = workloadRead.snapshots(listOf(personId))
+        val row = snaps.getValue(personId)
+        assertEquals(1 + threads * perThread, row.signedCount)
+        // in_flight 派生重算（weight 0.5：candidate 0 → in_flight = signed）
+        assertEquals(row.signedCount, row.inFlightCount)
+        // 负增量钳 0（乱序吸收面）——构造负增量把 signed 拉到负值再断言钳位
+        val bigNeg =
+            dev.yidafu.kortex.workforce.workload.domain.repository
+                .WorkloadDeltas(-(row.signedCount + 100), 0, 0, 0)
+        shortTx.executeWithoutResult {
+            workloadRepo.adjust(
+                personId,
+                bigNeg,
+                dev.yidafu.kortex.workforce.workload.domain.repository
+                    .WorkloadWeight(0.5),
+                "it",
+                OffsetDateTime.now(java.time.ZoneOffset.UTC),
+            )
+        }
+        assertEquals(0, workloadRead.snapshots(listOf(personId)).getValue(personId).signedCount)
+
+        // in_flight = signed + ROUND(candidate × weight)：candidate 3 × 0.5 = 1.5 → ROUND = 2
+        shortTx.executeWithoutResult {
+            workloadRepo.adjust(
+                personId,
+                dev.yidafu.kortex.workforce.workload.domain.repository
+                    .WorkloadDeltas(3, 3, 0, 0),
+                dev.yidafu.kortex.workforce.workload.domain.repository
+                    .WorkloadWeight(0.5),
+                "it",
+                OffsetDateTime.now(java.time.ZoneOffset.UTC),
+            )
+        }
+        val after = workloadRead.snapshots(listOf(personId)).getValue(personId)
+        assertEquals(3 + (3 * 0.5).roundToInt(), after.inFlightCount)
+    }
+
+    @Test
+    fun `WorkloadCounterApi 尽力而为——空增量跳过、未知 username 静默、写入失败 warn 不抛、无快照不出现`() {
+        val real = newPerson("wl-real")
+        outbox.published.clear()
+
+        // 写入失败臂：算子缝换故障注入（IT 级真仓不动——纯 JVM ArmsTest 主覆盖，此处端到端防回归）
+        val boom = newPerson("wl-boom")
+        val originalAdjust = counter.adjustOp
+        counter.adjustOp = { personId, delta -> if (personId == boom) error("boom") else originalAdjust(personId, delta) }
+        counter.applyDeltas(
+            listOf(
+                dev.yidafu.kortex.workforce.api
+                    .PersonDelta("wl-boom", 1, 0, 0, 0),
+                dev.yidafu.kortex.workforce.api
+                    .PersonDelta("wl-real", 2, 4, 0, 0),
+                dev.yidafu.kortex.workforce.api
+                    .PersonDelta("wl-ghost", 1, 0, 0, 0),
+                dev.yidafu.kortex.workforce.api
+                    .PersonDelta("wl-zero", 0, 0, 0, 0),
+            ),
+        )
+        counter.adjustOp = originalAdjust
+
+        val snaps = workloadRead.snapshots(listOf(real, boom))
+        // boom 失败无快照（warn 自愈面）；ghost/zero 无快照不出现——不落假 0（D31）
+        assertEquals(null, snaps[boom])
+        val ghostPerson = newPerson("wl-ghost") // 计数后补建（计数时查无此人静默跳过——人存在而无快照行）
+        assertEquals(null, snaps[ghostPerson])
+        val realRow = snaps.getValue(real)
+        assertEquals(2, realRow.signedCount)
+        assertEquals(2 + (4 * 0.5).roundToInt(), realRow.inFlightCount)
+    }
+
+    // ------------------------------------------------------------ W4：端口供给面
+
+    @Test
+    fun `双标识解析——username 优先、纯数字防错人、NotFound、Resigned、快照回填 orgKey`() {
+        val company = newOrg("ar-co", "解析公司", OrgType.COMPANY)
+        val dept = newOrg("ar-dept", "解析部门", OrgType.DEPT, company)
+        val alice = newPerson("ar-alice", "甲")
+        attach(alice, dept)
+        // 纯数字 username 命中他人 id 同值场景：alice 的 id 做成 bob 的 username（id 优先即错人——U2-6）
+        val bob = newPerson(alice.toString(), "乙")
+        attach(bob, dept)
+
+        // username 优先
+        val byName = api.resolve("ar-alice") as dev.yidafu.kortex.workforce.api.ActorResolution.ResolvedActor
+        assertEquals("ar-alice", byName.snapshot.username)
+        assertEquals("ar-dept", byName.snapshot.orgId)
+
+        // 纯数字 username：恰有一人 username = alice.id（alice 自身 id 数字串被 bob 占名）→ username 面命中 bob
+        val numeric = api.resolve(alice.toString()) as dev.yidafu.kortex.workforce.api.ActorResolution.ResolvedActor
+        assertEquals(bob, numeric.snapshot.personId!!.toLong())
+
+        // person_id 回落：非任何 username 的纯数字串 → NotFound
+        val ghostId = newPerson("ar-ghost", "丙")
+        assertEquals(dev.yidafu.kortex.workforce.api.ActorResolution.NotFound, api.resolve((999_999).toString()))
+
+        // Resigned → 40103 语义面 + 非数字未知 username（miss → toLongOrNull null → NotFound 直落臂）
+        personService.changeStatus(
+            ghostId,
+            PersonStatusChangeCommand(dev.yidafu.kortex.workforce.org.domain.table.PersonStatus.RESIGNED, personRead(ghostId)!!.versionNo),
+        )
+        assertEquals(dev.yidafu.kortex.workforce.api.ActorResolution.Resigned, api.resolve("ar-ghost"))
+        assertEquals(dev.yidafu.kortex.workforce.api.ActorResolution.NotFound, api.resolve("ghost-non-numeric"))
+    }
+
+    @Test
+    fun `端口供给面——listByCrewTree 停用树空集、成员三查询 RESIGNED 排除、findActiveProxy 边界、searchByName`() {
+        crewTreeService.create(CreateCrewTreeCommand("w4-tree", "W4 树", null))
+        val company = newOrg("w4-co", "W4 公司", OrgType.COMPANY)
+        val dept = newOrg("w4-dept", "W4 部门", OrgType.DEPT, company)
+        val crew = newOrg("w4-crew", "W4 班组", OrgType.CREW, company, "w4-tree")
+        // 班组兼职面：主属挂部门（唯一主属规则）+ CONCURRENT 兼职入班组（§2.4.1 双轨）
+        val member = newPerson("w4-member")
+        personService.replaceOrgRelations(member, listOf(dept to PersonOrgRelType.PRIMARY, crew to PersonOrgRelType.CONCURRENT))
+        val leaver = newPerson("w4-leaver")
+        personService.replaceOrgRelations(leaver, listOf(dept to PersonOrgRelType.PRIMARY, crew to PersonOrgRelType.CONCURRENT))
+        personService.changeStatus(
+            leaver,
+            PersonStatusChangeCommand(dev.yidafu.kortex.workforce.org.domain.table.PersonStatus.RESIGNED, personRead(leaver)!!.versionNo),
+        )
+
+        // 成员面：CONCURRENT 在列、RESIGNED 排除
+        val members = api.listCrewMembers(crew)
+        assertEquals(listOf(member), members.map { it.personId })
+        assertTrue(api.listOrgMembers(company).none { it.personId == leaver })
+
+        // 停用树 = 整树退出候选（空集）；启用恢复
+        crewTreeService.changeStatus("w4-tree", OrgStatus.DISABLED, 0)
+        assertTrue(api.listByCrewTree("w4-tree").isEmpty())
+        crewTreeService.changeStatus("w4-tree", OrgStatus.ENABLED, 1)
+        assertEquals(listOf(crew), api.listByCrewTree("w4-tree").map { it.orgId })
+
+        // resolveCompany 上溯
+        assertEquals(company, api.resolveCompany(crew)?.orgId)
+
+        // findActiveProxy 边界（'[)'）：在职代理人区间命中 / end 开边界 / 代理人离任 → null 不二次替换
+        val utc = java.time.ZoneOffset.UTC
+        val at = { day: Int -> OffsetDateTime.of(2027, 1, day, 0, 0, 0, 0, utc) }
+        val instantOf = { t: OffsetDateTime -> kotlinx.datetime.Instant.fromEpochMilliseconds(t.toInstant().toEpochMilli()) }
+        val helper = newPerson("w4-helper")
+        personService.replaceOrgRelations(helper, listOf(dept to PersonOrgRelType.PRIMARY))
+        proxyService.create(member, ProxyUpsertCommand(helper, at(1), at(10), null))
+        assertEquals(helper, api.findActiveProxy(member, instantOf(at(5)))?.personId)
+        assertEquals(null, api.findActiveProxy(member, instantOf(at(10)))) // end 开
+        personService.changeStatus(
+            helper,
+            PersonStatusChangeCommand(dev.yidafu.kortex.workforce.org.domain.table.PersonStatus.RESIGNED, personRead(helper)!!.versionNo),
+        )
+        assertEquals(null, api.findActiveProxy(member, instantOf(at(5))))
+
+        // searchByName：RESIGNED 排除 + 分页（LIKE 大小写敏感——小写键面）
+        val search = api.searchByName("w4-member", 1, 10)
+        assertTrue(search.items.none { it.username == "w4-leaver" })
+        assertTrue(search.items.any { it.username == "w4-member" })
+        assertTrue(search.total >= 1)
+    }
+
+    @Test
+    fun `批量画像 moment 附负载——onDuty 缺位 null、无快照 null、in_flight 直出`() {
+        val personId = newPerson("w4-prof")
+        counter.applyDeltas(
+            listOf(
+                dev.yidafu.kortex.workforce.api
+                    .PersonDelta("w4-prof", 5, 2, 0, 0),
+            ),
+        )
+        val moment = kotlinx.datetime.Instant.fromEpochMilliseconds(System.currentTimeMillis())
+        val profiles = api.batchProfile(listOf(personId), moment)
+        val profile = profiles.single()
+        assertEquals(null, profile.onDuty)
+        val workload = profile.workload!!
+        assertEquals(5, workload.signedCount)
+        assertEquals(5 + 1, workload.inFlightCount)
+        // 无 moment 恒 null
+        val plain = api.batchProfile(listOf(personId)).single()
+        assertEquals(null, plain.workload)
+        assertEquals(null, plain.onDuty)
+    }
+
+    @Test
+    fun `resolveCompany 断链与越界——缺行 null、断链 null、64 层上界`() {
+        // COMPANY 命中臂：dept → company 上溯首个 COMPANY 即返
+        val company = newOrg("rc-co", "链公司", OrgType.COMPANY)
+        val dept = newOrg("rc-dept", "链部门", OrgType.DEPT, company)
+        assertEquals(company, api.resolveCompany(dept)?.orgId)
+
+        // 缺行臂：自体不存在 → null
+        assertEquals(null, api.resolveCompany(999_999))
+
+        // 断链臂：parent_id 指向不存在行（raw SQL 构造悬空——无 FK，合法 IT 手法）→ 链中段 null
+        dataSource.connection.use { conn ->
+            conn
+                .createStatement()
+                .use { it.execute("UPDATE kx_org_unit SET parent_id = 999999 WHERE id = $dept") }
+        }
+        assertEquals(null, api.resolveCompany(dept))
+
+        // 64 层上界臂：68 层 DEPT 链最深节点越界 → null（短键控 path 总长 ≤512；键前缀避让 W1 成环测 deep-* 族）
+        var parent: Long = newOrg("rz", "深根", OrgType.COMPANY)
+        val ids = mutableListOf(parent)
+        repeat(68) { i ->
+            parent = newOrg("d$i", "深$i", OrgType.DEPT, parent)
+            ids.add(parent)
+        }
+        assertEquals(null, api.resolveCompany(ids.last()))
     }
 }

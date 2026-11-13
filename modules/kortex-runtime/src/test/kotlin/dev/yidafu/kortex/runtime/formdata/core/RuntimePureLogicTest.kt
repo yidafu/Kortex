@@ -17,8 +17,13 @@ import dev.yidafu.kortex.runtime.api.SubmitFields
 import dev.yidafu.kortex.runtime.api.SubmitPackage
 import dev.yidafu.kortex.runtime.formdata.core.event.RuntimeEvents
 import dev.yidafu.kortex.runtime.formdata.core.takeover.ScriptContextProjector
+import dev.yidafu.kortex.runtime.formdata.core.validation.BusinessValidationRule
+import dev.yidafu.kortex.runtime.formdata.core.validation.ComputeRecalcRule
+import dev.yidafu.kortex.runtime.formdata.core.validation.DefaultValueFillRule
 import dev.yidafu.kortex.runtime.formdata.core.validation.GreenFieldPermissionProvider
+import dev.yidafu.kortex.runtime.formdata.core.validation.RequiredFieldRule
 import dev.yidafu.kortex.runtime.formdata.core.validation.RuntimeScriptKeys
+import dev.yidafu.kortex.runtime.formdata.core.validation.SubmitScriptSupport
 import dev.yidafu.kortex.runtime.formdata.core.validation.SubmitState
 import dev.yidafu.kortex.runtime.formdata.core.validation.SubmitValidator
 import dev.yidafu.kortex.runtime.formdata.core.validation.SubmitVerdict
@@ -30,6 +35,7 @@ import dev.yidafu.kortex.runtime.formdata.core.workorder.WoState
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderStateMachine
 import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptFunctionRegistry
+import java.math.BigDecimal
 import java.time.OffsetDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,7 +46,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /*
@@ -577,6 +585,350 @@ class SubmitValidatorTest {
             assertIs<SubmitVerdict.Reject>(r.validate(snapshot(), SubmitPackage(), state(view = SubmitView(canSubmit = false)))).code.code,
         )
         assertIs<SubmitVerdict.Pass>(r.validate(snapshot(), SubmitPackage(), state()))
+    }
+}
+
+/** P3.2 三键求值（60 默认值填充 / 65 计算重算——链序 defaultValue → compute → validateScript） */
+class ThreeKeyScriptRulesTest {
+    private val evaluator =
+        BoundScriptEvaluator(ScriptFunctionRegistry(SpiRegistry(PluginStateSource { true }), emptyList()))
+
+    private fun field(
+        key: String,
+        dataType: String = "string",
+        ext: JsonObject = JsonObject(emptyMap()),
+    ): SnapshotFieldView = SnapshotFieldView(key, key, dataType, "input", extJson = ext)
+
+    private fun snapshot(fields: List<SnapshotFieldView>): PublishedSnapshot =
+        PublishedSnapshot(formKey = "f", version = 1, fields = fields)
+
+    private fun stateOf(
+        main: Map<String, kotlinx.serialization.json.JsonElement> = emptyMap(),
+        trigger: FormDataWriteTrigger = FormDataWriteTrigger.CREATE,
+        current: JsonObject = JsonObject(emptyMap()),
+    ): SubmitState =
+        SubmitState(
+            view = SubmitView(),
+            trigger = trigger,
+            mainValues = main.toMutableMap(),
+            subtableRows = mutableMapOf(),
+            clearedKeys = mutableListOf(),
+            rowOperations = emptyList(),
+            droppedFields = mutableListOf(),
+            currentTree = current,
+        )
+
+    @Test
+    fun `链序（默认值 60 → 计算 65 → 校验 80）`() {
+        assertEquals(60, DefaultValueFillRule(evaluator).order)
+        assertEquals(65, ComputeRecalcRule(evaluator).order)
+        assertEquals(80, BusinessValidationRule(evaluator).order)
+    }
+
+    @Test
+    fun `默认值填充（空值填脚本值·显式值不覆盖·空串同填·更新面不填）`() {
+        val snap =
+            snapshot(
+                listOf(
+                    field(
+                        "region",
+                        ext = buildJsonObject { put(RuntimeScriptKeys.DEFAULT_VALUE, "function evaluate(ctx){ return '华东' }") },
+                    ),
+                    field("note", ext = buildJsonObject { put(RuntimeScriptKeys.DEFAULT_VALUE, "function evaluate(ctx){ return '默认' }") }),
+                    field("memo"),
+                ),
+            )
+        val r = DefaultValueFillRule(evaluator)
+        // 未提交（region）与空串（note）填充；显式值（memo 有脚本但提交了值）不覆盖
+        val st =
+            stateOf(
+                main =
+                    mapOf(
+                        "note" to JsonPrimitive("  "),
+                        "memo" to JsonPrimitive("手填"),
+                    ),
+            )
+        assertIs<SubmitVerdict.Pass>(r.validate(snap, SubmitPackage(), st))
+        assertEquals("华东", (st.mainValues["region"] as JsonPrimitive).content)
+        assertEquals("默认", (st.mainValues["note"] as JsonPrimitive).content)
+        assertEquals("手填", (st.mainValues["memo"] as JsonPrimitive).content)
+        // 更新面不填充（渲染回填分派语义归读面）
+        val upd = stateOf(trigger = FormDataWriteTrigger.UPDATE)
+        assertIs<SubmitVerdict.Pass>(r.validate(snap, SubmitPackage(), upd))
+        assertNull(upd.mainValues["region"])
+    }
+
+    @Test
+    fun `默认值降级两臂（拒绝与失败均保持空值不阻塞）与计算字段不填充`() {
+        val rejectSnap =
+            snapshot(
+                listOf(
+                    field(
+                        "a",
+                        ext =
+                            buildJsonObject {
+                                put(RuntimeScriptKeys.DEFAULT_VALUE, "function evaluate(ctx){ throw new KxError('x.y', '拒') }")
+                            },
+                    ),
+                ),
+            )
+        val failSnap =
+            snapshot(
+                listOf(
+                    field(
+                        "b",
+                        ext =
+                            buildJsonObject {
+                                put(RuntimeScriptKeys.DEFAULT_VALUE, "function evaluate(ctx){ return nope() }")
+                            },
+                    ),
+                ),
+            )
+        val computedSnap =
+            snapshot(
+                listOf(
+                    field(
+                        "c",
+                        ext =
+                            buildJsonObject {
+                                put(RuntimeScriptKeys.COMPUTE, "function evaluate(ctx){ return 1 }")
+                                put(RuntimeScriptKeys.DEFAULT_VALUE, "function evaluate(ctx){ return '不该填' }")
+                            },
+                    ),
+                    field(
+                        "d",
+                        ext =
+                            buildJsonObject {
+                                put(RuntimeScriptKeys.DEFAULT_VALUE, "function evaluate(ctx){ return '填' }")
+                            },
+                    ).copy(semanticRole = "computed"),
+                ),
+            )
+        val r = DefaultValueFillRule(evaluator)
+        val st1 = stateOf()
+        assertIs<SubmitVerdict.Pass>(r.validate(rejectSnap, SubmitPackage(), st1))
+        assertNull(st1.mainValues["a"])
+        val st2 = stateOf()
+        assertIs<SubmitVerdict.Pass>(r.validate(failSnap, SubmitPackage(), st2))
+        assertNull(st2.mainValues["b"])
+        // 携 computeScript 与 semanticRole=computed 两形态计算字段均不填默认值（归步 65 重算）
+        val st3 = stateOf()
+        assertIs<SubmitVerdict.Pass>(r.validate(computedSnap, SubmitPackage(), st3))
+        assertNull(st3.mainValues["c"])
+        assertNull(st3.mainValues["d"])
+    }
+
+    @Test
+    fun `默认值级联与 dataType 归一（后序脚本引用先序填充值）`() {
+        val snap =
+            snapshot(
+                listOf(
+                    field(
+                        "base",
+                        "integer",
+                        ext = buildJsonObject { put(RuntimeScriptKeys.DEFAULT_VALUE, "function evaluate(ctx){ return 6 }") },
+                    ),
+                    field(
+                        "derived",
+                        "integer",
+                        ext = buildJsonObject { put(RuntimeScriptKeys.DEFAULT_VALUE, "function evaluate(ctx){ return ctx.base * 7 }") },
+                    ),
+                    field(
+                        "flag",
+                        "boolean",
+                        ext = buildJsonObject { put(RuntimeScriptKeys.DEFAULT_VALUE, "function evaluate(ctx){ return true }") },
+                    ),
+                ),
+            )
+        val st = stateOf()
+        assertIs<SubmitVerdict.Pass>(DefaultValueFillRule(evaluator).validate(snap, SubmitPackage(), st))
+        assertEquals(6L, (st.mainValues["base"] as JsonPrimitive).longOrNull)
+        assertEquals(42L, (st.mainValues["derived"] as JsonPrimitive).longOrNull)
+        assertEquals(true, (st.mainValues["flag"] as JsonPrimitive).booleanOrNull)
+    }
+
+    @Test
+    fun `计算重算覆写（客户端值丢弃·合并上下文·两触发面均重算·级联）`() {
+        val snap =
+            snapshot(
+                listOf(
+                    field("qty", "integer"),
+                    field(
+                        "total",
+                        "integer",
+                        ext = buildJsonObject { put(RuntimeScriptKeys.COMPUTE, "function evaluate(ctx){ return ctx.qty * 2 }") },
+                    ),
+                    field(
+                        "total_text",
+                        "string",
+                        ext = buildJsonObject { put(RuntimeScriptKeys.COMPUTE, "function evaluate(ctx){ return '合计' + ctx.total }") },
+                    ),
+                ),
+            )
+        val r = ComputeRecalcRule(evaluator)
+        // 创建面：total=999 被覆写为 14；后序计算字段级联引用前序结果
+        val st = stateOf(main = mapOf("qty" to JsonPrimitive(7), "total" to JsonPrimitive(999)))
+        assertIs<SubmitVerdict.Pass>(r.validate(snap, SubmitPackage(), st))
+        assertEquals(14L, (st.mainValues["total"] as JsonPrimitive).longOrNull)
+        assertEquals("合计14", (st.mainValues["total_text"] as JsonPrimitive).content)
+        // 更新面：当前树合并上下文（未提交 qty 时取当前值 5 → total=10）
+        val upd = stateOf(trigger = FormDataWriteTrigger.UPDATE, current = buildJsonObject { put("qty", 5) })
+        assertIs<SubmitVerdict.Pass>(r.validate(snap, SubmitPackage(), upd))
+        assertEquals(10L, (upd.mainValues["total"] as JsonPrimitive).longOrNull)
+    }
+
+    @Test
+    fun `计算降级两臂（无前缀异常与结构化拒绝均字段 null 不炸管线）`() {
+        val failSnap =
+            snapshot(
+                listOf(
+                    field(
+                        "broken",
+                        "integer",
+                        ext = buildJsonObject { put(RuntimeScriptKeys.COMPUTE, "function evaluate(ctx){ throw new Error('boom') }") },
+                    ),
+                ),
+            )
+        val rejectSnap =
+            snapshot(
+                listOf(
+                    field(
+                        "rejected",
+                        "integer",
+                        ext = buildJsonObject { put(RuntimeScriptKeys.COMPUTE, "function evaluate(ctx){ throw new KxError('x.y', '拒') }") },
+                    ),
+                ),
+            )
+        val r = ComputeRecalcRule(evaluator)
+        val st1 = stateOf(main = mapOf("broken" to JsonPrimitive(999)))
+        assertIs<SubmitVerdict.Pass>(r.validate(failSnap, SubmitPackage(), st1))
+        assertEquals(JsonNull, st1.mainValues["broken"])
+        val st2 = stateOf()
+        assertIs<SubmitVerdict.Pass>(r.validate(rejectSnap, SubmitPackage(), st2))
+        assertEquals(JsonNull, st2.mainValues["rejected"])
+    }
+
+    @Test
+    fun `脚本返回空值不填充（undefined 与 null 同语义）`() {
+        val snap =
+            snapshot(
+                listOf(
+                    field(
+                        "a",
+                        ext = buildJsonObject { put(RuntimeScriptKeys.DEFAULT_VALUE, "function evaluate(ctx){ return undefined }") },
+                    ),
+                    field(
+                        "b",
+                        ext = buildJsonObject { put(RuntimeScriptKeys.COMPUTE, "function evaluate(ctx){ return null }") },
+                    ),
+                ),
+            )
+        val st = stateOf()
+        assertIs<SubmitVerdict.Pass>(DefaultValueFillRule(evaluator).validate(snap, SubmitPackage(), st))
+        assertNull(st.mainValues["a"]) // 空返回 = 保持空值
+        assertIs<SubmitVerdict.Pass>(ComputeRecalcRule(evaluator).validate(snap, SubmitPackage(), st))
+        assertEquals(JsonNull, st.mainValues["b"]) // 计算面空返回 = 权威值缺席（null 非「不写」）
+    }
+
+    @Test
+    fun `结果归一全臂（integer·decimal·money·boolean·非法文本原样出串）`() {
+        assertEquals(42L, (SubmitScriptSupport.resultNode(42L, "integer") as JsonPrimitive).longOrNull)
+        assertEquals("42", (SubmitScriptSupport.resultNode("42", "integer") as JsonPrimitive).content) // 文本数值可归一
+        assertEquals("4x", (SubmitScriptSupport.resultNode("4x", "integer") as JsonPrimitive).content) // 非法文本原样出串
+        assertEquals("0.30", (SubmitScriptSupport.resultNode(BigDecimal("0.30"), "decimal") as JsonPrimitive).content)
+        assertEquals("1.5", (SubmitScriptSupport.resultNode(1.5, "money") as JsonPrimitive).content)
+        assertEquals("x", (SubmitScriptSupport.resultNode("x", "decimal") as JsonPrimitive).content)
+        assertEquals(true, (SubmitScriptSupport.resultNode(true, "boolean") as JsonPrimitive).booleanOrNull)
+        assertEquals(false, (SubmitScriptSupport.resultNode("false", "boolean") as JsonPrimitive).booleanOrNull)
+        assertEquals("yes", (SubmitScriptSupport.resultNode("yes", "boolean") as JsonPrimitive).content)
+        assertEquals("文本", (SubmitScriptSupport.resultNode("文本", "string") as JsonPrimitive).content)
+    }
+
+    @Test
+    fun `全链（填充与重算进归一化写集·校验脚本见终值）`() {
+        val snap =
+            snapshot(
+                listOf(
+                    field(
+                        "region",
+                        ext = buildJsonObject { put(RuntimeScriptKeys.DEFAULT_VALUE, "function evaluate(ctx){ return '华东' }") },
+                    ),
+                    field("qty", "integer"),
+                    field(
+                        "total",
+                        "integer",
+                        ext = buildJsonObject { put(RuntimeScriptKeys.COMPUTE, "function evaluate(ctx){ return ctx.qty * 2 }") },
+                    ),
+                    field(
+                        "amount",
+                        "decimal",
+                        ext =
+                            buildJsonObject {
+                                put(
+                                    RuntimeScriptKeys.VALIDATE,
+                                    "function evaluate(ctx){ if (ctx.amount > 100) throw new KxError('f.a', '超标'); return true }",
+                                )
+                            },
+                    ),
+                ),
+            ).copy(
+                bindings =
+                    listOf(
+                        BindingView("region", "t1", "region"),
+                        BindingView("qty", "t1", "qty"),
+                        BindingView("total", "t1", "total"),
+                        BindingView("amount", "t1", "amount"),
+                    ),
+            )
+        val validator =
+            SubmitValidator(
+                GreenFieldPermissionProvider,
+                listOf(
+                    DefaultValueFillRule(evaluator),
+                    ComputeRecalcRule(evaluator),
+                    RequiredFieldRule(),
+                    BusinessValidationRule(evaluator),
+                ),
+            )
+        // 通过路：默认值 + 计算覆写进写集；校验脚本读到覆写后终值
+        val outcome =
+            validator.validate(
+                snap,
+                SubmitPackage(
+                    SubmitFields(
+                        main =
+                            buildJsonObject {
+                                put("qty", 7)
+                                put("total", 999)
+                                put("amount", 50)
+                            },
+                    ),
+                ),
+                SubmitViewRequest(FormDataWriteTrigger.CREATE, null, "u"),
+            )
+        val writes = outcome.normalized.mainWrites.associate { it.column to it.value }
+        assertEquals("华东", (writes["region"] as JsonPrimitive).content)
+        assertEquals(14L, (writes["total"] as JsonPrimitive).longOrNull)
+        assertEquals(7L, (writes["qty"] as JsonPrimitive).longOrNull)
+        // 拒绝路：校验脚本见合并终值（amount=200）
+        val ex =
+            kotlin.test.assertFailsWith<dev.yidafu.kortex.common.api.KortexException> {
+                validator.validate(
+                    snap,
+                    SubmitPackage(
+                        SubmitFields(
+                            main =
+                                buildJsonObject {
+                                    put("qty", 1)
+                                    put("amount", 200.0)
+                                },
+                        ),
+                    ),
+                    SubmitViewRequest(FormDataWriteTrigger.CREATE, null, "u"),
+                )
+            }
+        assertEquals(42296, ex.errorCode.code)
+        assertTrue(ex.message!!.contains("f.a"))
     }
 }
 

@@ -10,6 +10,7 @@ import dev.yidafu.kortex.workforce.org.domain.table.PersonOrgRelType
 import dev.yidafu.kortex.workforce.org.domain.table.PersonRow
 import dev.yidafu.kortex.workforce.org.domain.table.PersonSkillRow
 import dev.yidafu.kortex.workforce.org.domain.table.PersonStatus
+import dev.yidafu.kortex.workforce.org.domain.table.ProxyConfigRow
 import kotlinx.serialization.json.JsonElement
 
 /*
@@ -68,14 +69,14 @@ data class PersonSkillView(
     val level: Int,
 )
 
-/** 人员详情聚合五面（角色/代理 W3/W4 落地前恒空集——§2.5.1 #20 注记） */
+/** 人员详情聚合五面（组织关系/组织/角色/技能/代理——§2.5.1 #20；角色/代理随 C3 W3 落地回填） */
 data class PersonDetail(
     val person: PersonRow,
     val orgRelations: List<OrgRelationView>,
     val orgs: List<OrgUnitRow>,
     val roleIds: List<Long>,
     val skills: List<PersonSkillRow>,
-    val proxies: List<ProxyConfigView>,
+    val proxies: List<ProxyConfigRow>,
 )
 
 data class OrgRelationView(
@@ -85,17 +86,7 @@ data class OrgRelationView(
     val relType: PersonOrgRelType,
 )
 
-/** 代理配置视图（W3 前缺位占位——详情聚合面契约位保留，恒空集） */
-data class ProxyConfigView(
-    val id: Long,
-    val personId: Long,
-    val proxyPersonId: Long,
-    val startAt: String,
-    val endAt: String?,
-    val reason: String?,
-)
-
-/** 批量画像视图（onDuty/workload 供给缺位期 null——RosterViewApi/WorkloadApi 随 W4/排班域接管） */
+/** 批量画像视图（onDuty/workload 供给缺位期 null——RosterViewApi 随排班域接管；workload 随 C3 W4 装配批回填位） */
 data class PersonProfileView(
     val personId: Long,
     val username: String,
@@ -106,6 +97,7 @@ data class PersonProfileView(
     val concurrentOrgIds: List<Long>,
     val roleIds: List<Long>,
     val roleKeys: List<String>,
+    val roleNames: List<String>,
     val skills: List<PersonSkillView>,
     val homeRegionKey: String?,
     val serviceRegionKeys: List<String>,

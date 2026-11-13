@@ -31,8 +31,7 @@ import org.springframework.web.multipart.MultipartFile
 
 /*
  * /persons + /skill-keys 12 path 14 op 控制器（§2.5.1 #19-29）：W2 面实现（含技能目录）；
- * 角色分配替换（#26）随 W3 角色批（kx_role/kx_person_role 未建——契约照落 50101 占位）；
- * Excel 族三端点（#27/28/29）契约照落、实现延后 §7-5。
+ * 角色分配替换（#26）随 C3 W3 角色批接线；Excel 族三端点（#27/28/29）契约照落、实现延后 §7-5。
  */
 
 @RestController
@@ -125,7 +124,10 @@ class PersonController(
     override fun replacePersonRoles(
         id: Long,
         replaceRolesRequest: ReplaceRolesRequest,
-    ): ResponseEntity<Unit> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "人员角色分配随 W3 角色批实现")
+    ): ResponseEntity<Unit> {
+        personService.replaceRoles(id, replaceRolesRequest.roleIds)
+        return ResponseEntity.ok().build()
+    }
 
     // ------------------------------------------------------------ Excel 族（§7-5 延后面——显式可辨占位）
 

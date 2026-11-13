@@ -22,18 +22,28 @@ import dev.yidafu.kortex.workforce.api.model.PersonProfileList
 import dev.yidafu.kortex.workforce.api.model.PersonSkill
 import dev.yidafu.kortex.workforce.api.model.PersonStatus
 import dev.yidafu.kortex.workforce.api.model.PersonUpsert
+import dev.yidafu.kortex.workforce.api.model.ProxyConfig
+import dev.yidafu.kortex.workforce.api.model.ProxyUpsert
+import dev.yidafu.kortex.workforce.api.model.Role
+import dev.yidafu.kortex.workforce.api.model.RoleReference
+import dev.yidafu.kortex.workforce.api.model.RoleReferences
+import dev.yidafu.kortex.workforce.api.model.RoleUpsert
 import dev.yidafu.kortex.workforce.api.model.SkillKeyCatalogItem
 import dev.yidafu.kortex.workforce.org.core.CreateCrewTreeCommand
 import dev.yidafu.kortex.workforce.org.core.CreateOrgCommand
 import dev.yidafu.kortex.workforce.org.core.CreatePersonCommand
+import dev.yidafu.kortex.workforce.org.core.CreateRoleCommand as DomainCreateRoleCommand
 import dev.yidafu.kortex.workforce.org.core.CrewOrgUnitView
 import dev.yidafu.kortex.workforce.org.core.CrewTreeWithCount as DomainCrewTreeWithCount
 import dev.yidafu.kortex.workforce.org.core.OrgBlockingItems as DomainOrgBlockingItems
 import dev.yidafu.kortex.workforce.org.core.PersonDetail as DomainPersonDetail
 import dev.yidafu.kortex.workforce.org.core.PersonProfileView
+import dev.yidafu.kortex.workforce.org.core.ProxyUpsertCommand
+import dev.yidafu.kortex.workforce.org.core.RoleReferencesView as DomainRoleReferencesView
 import dev.yidafu.kortex.workforce.org.core.UpdateCrewTreeCommand
 import dev.yidafu.kortex.workforce.org.core.UpdateOrgCommand
 import dev.yidafu.kortex.workforce.org.core.UpdatePersonCommand
+import dev.yidafu.kortex.workforce.org.core.UpdateRoleCommand as DomainUpdateRoleCommand
 import dev.yidafu.kortex.workforce.org.domain.table.CrewTreeRow
 import dev.yidafu.kortex.workforce.org.domain.table.OrgStatus as DomainOrgStatus
 import dev.yidafu.kortex.workforce.org.domain.table.OrgType as DomainOrgType
@@ -41,7 +51,12 @@ import dev.yidafu.kortex.workforce.org.domain.table.OrgUnitRow
 import dev.yidafu.kortex.workforce.org.domain.table.PersonOrgRelType as DomainPersonOrgRelType
 import dev.yidafu.kortex.workforce.org.domain.table.PersonRow
 import dev.yidafu.kortex.workforce.org.domain.table.PersonStatus as DomainPersonStatus
+import dev.yidafu.kortex.workforce.org.domain.table.ProxyConfigRow
+import dev.yidafu.kortex.workforce.org.domain.table.RoleRow
 import dev.yidafu.kortex.workforce.org.domain.table.SkillKeyUsageRow
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import kotlinx.datetime.Instant
 import kotlinx.serialization.json.JsonElement
 
 /*
@@ -240,7 +255,7 @@ internal fun DomainPersonDetail.toWire(): PersonDetail =
         orgs = orgs.map { it.toWire() },
         roleIds = roleIds,
         skills = skills.map { PersonSkill(skillKey = it.skillKey, level = it.level) },
-        proxies = emptyList(),
+        proxies = proxies.map { it.toWire() },
     )
 
 internal fun PersonProfileView.toWire(): PersonProfile =
@@ -254,7 +269,7 @@ internal fun PersonProfileView.toWire(): PersonProfile =
         concurrentOrgIds = concurrentOrgIds,
         roleIds = roleIds,
         roleKeys = roleKeys,
-        roleNames = emptyList(),
+        roleNames = roleNames,
         skills = skills.map { PersonSkill(skillKey = it.skillKey, level = it.level) },
         homeRegionKey = homeRegionKey,
         serviceRegionKeys = serviceRegionKeys,
@@ -265,3 +280,48 @@ internal fun PersonProfileView.toWire(): PersonProfile =
 internal fun List<PersonProfileView>.toProfileList(): PersonProfileList = PersonProfileList(profiles = map { it.toWire() })
 
 internal fun SkillKeyUsageRow.toWire(): SkillKeyCatalogItem = SkillKeyCatalogItem(skillKey = skillKey, personCount = personCount)
+
+// ---------- 角色 / 代理（W3 面 mapper 收口——org 子域单文件收口既定；负载投影在 workload/web/mapper） ----------
+
+/** kotlinx.datetime.Instant → java.time OffsetDateTime（UTC 轴；契约时间载体换轨换算单点） */
+internal fun Instant.toOffsetDateTime(): OffsetDateTime =
+    OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(toEpochMilliseconds()), ZoneOffset.UTC)
+
+/** java.time OffsetDateTime → kotlinx.datetime.Instant（UTC 轴；同上反向） */
+internal fun OffsetDateTime.toKotlinInstant(): Instant = Instant.fromEpochMilliseconds(toInstant().toEpochMilli())
+
+internal fun RoleRow.toWire(): Role =
+    Role(
+        id = id,
+        roleKey = roleKey,
+        name = name,
+        description = description,
+        status = status.toWire(),
+    )
+
+internal fun DomainRoleReferencesView.toWire(): RoleReferences =
+    RoleReferences(references = references.map { RoleReference(domain = it.domain, type = it.type, key = it.key, name = it.name) })
+
+internal fun RoleUpsert.toCreateCommand(): DomainCreateRoleCommand =
+    DomainCreateRoleCommand(roleKey = roleKey, name = name, description = description)
+
+internal fun RoleUpsert.toUpdateCommand(): DomainUpdateRoleCommand =
+    DomainUpdateRoleCommand(name = name, description = description, status = status?.toDomain())
+
+internal fun ProxyUpsert.toCommand(): ProxyUpsertCommand =
+    ProxyUpsertCommand(
+        proxyPersonId = proxyPersonId,
+        startAt = startAt.toOffsetDateTime(),
+        endAt = endAt?.toOffsetDateTime(),
+        reason = reason,
+    )
+
+internal fun ProxyConfigRow.toWire(): ProxyConfig =
+    ProxyConfig(
+        id = id,
+        personId = personId,
+        proxyPersonId = proxyPersonId,
+        startAt = startAt.toKotlinInstant(),
+        endAt = endAt?.toKotlinInstant(),
+        reason = reason,
+    )

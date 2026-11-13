@@ -5,6 +5,8 @@ import dev.yidafu.kortex.common.db.stampUpdated
 import dev.yidafu.kortex.workforce.org.domain.table.PersonOrgRelType
 import dev.yidafu.kortex.workforce.org.domain.table.PersonOrgRow
 import dev.yidafu.kortex.workforce.org.domain.table.PersonOrgTable
+import dev.yidafu.kortex.workforce.org.domain.table.PersonRoleLink
+import dev.yidafu.kortex.workforce.org.domain.table.PersonRoleTable
 import dev.yidafu.kortex.workforce.org.domain.table.PersonRow
 import dev.yidafu.kortex.workforce.org.domain.table.PersonSkillRow
 import dev.yidafu.kortex.workforce.org.domain.table.PersonSkillTable
@@ -63,6 +65,14 @@ class PersonRepository {
             .limit(1)
             .firstOrNull()
             ?.let(PersonRow::of)
+
+    /** username 集合批查（CounterApi/分派管道批转消费——同名单值命中即收，无去重语义面） */
+    fun findByUsernames(usernames: Collection<String>): List<PersonRow> =
+        if (usernames.isEmpty()) {
+            emptyList()
+        } else {
+            PersonTable.selectAll().where { PersonTable.username inList usernames }.map(PersonRow::of)
+        }
 
     fun existsByUsername(username: String): Boolean =
         PersonTable
@@ -320,6 +330,38 @@ class PersonRepository {
         PersonOrgTable.deleteWhere { PersonOrgTable.personId eq personId }
         for ((orgId, relType) in relations) {
             insertOrgRelation(personId, orgId, relType, actor)
+        }
+    }
+
+    // ------------------------------------------------------------ kx_person_role
+
+    fun listRoleLinks(personId: Long): List<PersonRoleLink> =
+        PersonRoleTable.selectAll().where { PersonRoleTable.personId eq personId }.map(PersonRoleLink::of)
+
+    fun listRoleLinksByPersonIds(ids: Collection<Long>): List<PersonRoleLink> =
+        if (ids.isEmpty()) {
+            emptyList()
+        } else {
+            PersonRoleTable.selectAll().where { PersonRoleTable.personId inList ids }.map(PersonRoleLink::of)
+        }
+
+    /** 角色面圈人链（listByRoleKey——角色 id → 链行；RESIGNED 排除在 core 收口） */
+    fun listRoleLinksByRole(roleId: Long): List<PersonRoleLink> =
+        PersonRoleTable.selectAll().where { PersonRoleTable.roleId eq roleId }.map(PersonRoleLink::of)
+
+    /** 角色分配集合替换（PUT 语义整组删全重插，无行级 CAS——§2.4.6 集合替换定式） */
+    fun replaceRoles(
+        personId: Long,
+        roleIds: List<Long>,
+        actor: String,
+    ) {
+        PersonRoleTable.deleteWhere { PersonRoleTable.personId eq personId }
+        for (roleId in roleIds) {
+            PersonRoleTable.insert {
+                it[PersonRoleTable.personId] = personId
+                it[PersonRoleTable.roleId] = roleId
+                it.stampCreated(PersonRoleTable, actor)
+            }
         }
     }
 

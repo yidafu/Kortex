@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.runtime.formdata.core.validation
 
 import dev.yidafu.kortex.common.api.ErrorCode
+import dev.yidafu.kortex.runtime.api.FormScriptContract
 import dev.yidafu.kortex.runtime.api.PublishedSnapshot
 import dev.yidafu.kortex.runtime.api.RowOpType
 import dev.yidafu.kortex.runtime.api.SubmitPackage
@@ -8,8 +9,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /*
- * 提交校验管线（§4.3-25 Chain——M05 §4.2 九规则链的 K2 换轨：HANDLER_CHECK → 视图权限装载
- * （PermissionSetProvider 端口）；VARIABLE_TARGET_GUARD 裁掉（无流程域）；余八步原样）。
+ * 提交校验管线（§4.3-25 Chain——M05 §4.2 规则链的 K2 换轨：HANDLER_CHECK → 视图权限装载
+ * （PermissionSetProvider 端口）；VARIABLE_TARGET_GUARD 裁掉（无流程域）；P3.2 增三键求值两步
+ * 〔60 默认值填充 / 65 计算重算——defaultValue → compute → validateScript 链序〕）。
  * 三态裁决：Pass / Strip[paths 渐进收窄] / Reject[code]；产出 = NormalizedSubmitSet。
  */
 
@@ -240,9 +242,9 @@ object GreenFieldPermissionProvider : PermissionSetProvider {
     override fun resolve(request: SubmitViewRequest): SubmitView = SubmitView()
 }
 
-/** 脚本三键（extJson 键名——与设计态 FormScriptKeys 同源约定，跨模块不引设计域） */
+/** 脚本三键（extJson 键名——契约单源 kortex-api FormScriptContract〔E6〕，跨模块不引设计域） */
 object RuntimeScriptKeys {
-    const val VALIDATE = "validateScript"
-    const val COMPUTE = "computeScript"
-    const val DEFAULT_VALUE = "defaultValueScript"
+    const val VALIDATE = FormScriptContract.VALIDATE
+    const val COMPUTE = FormScriptContract.COMPUTE
+    const val DEFAULT_VALUE = FormScriptContract.DEFAULT_VALUE
 }

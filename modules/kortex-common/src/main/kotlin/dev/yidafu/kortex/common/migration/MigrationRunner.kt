@@ -18,6 +18,12 @@ data class MigrationProperties(
     var enabled: Boolean = true,
     /** SQL 脚本资源目录；文件名 = 版本号（V{n}__{desc}.sql 升序应用） */
     var locations: String = "classpath:migrations",
+    /**
+     * dev 演示种子门控（W4 落位，人员组织域核心设计 §5 尾段）：缺省 false——文件名描述段以
+     * `dev_seed_` 起头的种子脚本被跳过（不应用、不记历史表，后开不欠账）；true 时随正常序应用。
+     * 生产/IT 恒关（不配置即缺省）。
+     */
+    var devSeed: Boolean = false,
 )
 
 /**
@@ -51,6 +57,8 @@ class MigrationRunner(
         val resources =
             PathMatchingResourcePatternResolver()
                 .getResources("${properties.locations}/*.sql")
+                // dev 种子门控（W4）：缺省关——dev_seed_ 段脚本跳过（不应用不记历史，后开不欠账）
+                .filter { properties.devSeed || !isDevSeedScript(it.filename.orEmpty()) }
                 // 版本号数值序（V2 < V10）——字典序在双位数版本号下会把 V10/V11 排到 V2 前
                 // （2026-11-13 C2 批 V10 起实测踩中）；无版本段文件保底按文件名字典序
                 .sortedWith(compareBy({ versionNumberOf(it.filename.orEmpty()) }, { it.filename.orEmpty() }))
@@ -133,7 +141,13 @@ class MigrationRunner(
         /** 日志里只露校验和前缀（可辨识即可） */
         const val CHECKSUM_LOG_LEN = 12
     }
+}
 
 /** 文件名版本号提取（V12__x.sql → 12；无 V 前缀版本段 → Long.MAX 保底字典序殿后） */
-    internal fun versionNumberOf(filename: String): Long = filename.substringBefore("__").removePrefix("V").toLongOrNull() ?: Long.MAX_VALUE
-}
+internal fun versionNumberOf(filename: String): Long = filename.substringBefore("__").removePrefix("V").toLongOrNull() ?: Long.MAX_VALUE
+
+/** dev 种子脚本判定：描述段以 `dev_seed_` 起头（V13__dev_seed_demo.sql；§5 尾段文件名约定） */
+internal fun isDevSeedScript(filename: String): Boolean = filename.substringAfter("__", "").startsWith(DEV_SEED_MARKER)
+
+/** dev 种子文件名描述段标记（门控跳过判定，MigrationProperties.devSeed 注记） */
+private const val DEV_SEED_MARKER = "dev_seed_"
