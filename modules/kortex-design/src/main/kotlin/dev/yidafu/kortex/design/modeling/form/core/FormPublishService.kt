@@ -4,7 +4,6 @@ import dev.yidafu.kortex.common.actor.ActorContext
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
-import dev.yidafu.kortex.common.outbox.OutboxPublisher
 import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
 import dev.yidafu.kortex.design.modeling.form.core.event.FormDomainEvent
 import dev.yidafu.kortex.design.modeling.form.core.port.TableRegistryReadPort
@@ -26,6 +25,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepos
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
+import dev.yidafu.kortex.message.api.OutboxPublisher
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.Objects

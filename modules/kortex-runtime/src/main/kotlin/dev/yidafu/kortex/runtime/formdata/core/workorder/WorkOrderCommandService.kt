@@ -1,15 +1,18 @@
 package dev.yidafu.kortex.runtime.formdata.core.workorder
 
+import dev.yidafu.kortex.common.actor.ActorSnapshot
 import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
-import dev.yidafu.kortex.common.idempotency.IdempotencyOutcome
-import dev.yidafu.kortex.common.idempotency.IdempotencyPort
 import dev.yidafu.kortex.common.json.KJson
-import dev.yidafu.kortex.common.outbox.KEvent
-import dev.yidafu.kortex.common.outbox.OutboxPublisher
 import dev.yidafu.kortex.dispatch.api.DispatchTriggerType
+import dev.yidafu.kortex.intake.api.IdempotencyBegin
+import dev.yidafu.kortex.intake.api.IdempotencyPort
+import dev.yidafu.kortex.intake.api.IdempotencyScope
+import dev.yidafu.kortex.message.api.KEvent
+import dev.yidafu.kortex.message.api.KEventScope
+import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.ActorInfo
 import dev.yidafu.kortex.runtime.api.OrgMembershipPort
 import dev.yidafu.kortex.runtime.api.SlaDocumentClockPort
@@ -24,12 +27,15 @@ import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderTransitionR
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
 import java.security.MessageDigest
 import java.time.OffsetDateTime
+import kotlinx.datetime.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /*
  * 工单状态命令服务（§4.12.3 命令管线执行面）：同事务四件套 = 状态 CAS UPDATE + 迁移日志 INSERT
@@ -91,14 +97,20 @@ class WorkOrderCommandService(
     fun dispatchForWorkOrder(cmd: WorkOrderCommand): WorkOrderCommandResult = doExecute(cmd)
 
     private fun doExecute(cmd: WorkOrderCommand): WorkOrderCommandResult {
-        // 幂等层①（API Idempotency-Key；begin 判定先于一切写）
+        // 幂等层①（API Idempotency-Key；begin 判定先于一切写）。intake.api 契约三结果型——旧
+        // InFlight 独立码 40902 随 Conflict 合并退役（并发重入经 impl 5s 轮询后同 40903 拒绝）
+        var idemRecordId: String? = null
         if (cmd.idemKey != null) {
-            when (val outcome = idempotency.begin(cmd.idemKey, cmd.actor.username, "WO_ACTION", digestOf(cmd))) {
-                is IdempotencyOutcome.Replay -> return replayOf(outcome.responseSnapshot)
+            when (val outcome = idempotency.begin(cmd.idemKey, cmd.actor.username, IdempotencyScope.DOCUMENT_UPDATE, digestOf(cmd))) {
+                is IdempotencyBegin.Replay -> return replayOf(outcome.responseSnapshot)
 
-                IdempotencyOutcome.DigestMismatch -> throw KortexException(ErrorCodes.IDEMPOTENCY_DIGEST_MISMATCH, "同幂等键异摘要")
-                IdempotencyOutcome.InFlight -> throw KortexException(ErrorCodes.VERSION_CONFLICT, "并发重入（幂等键处理中）")
-                IdempotencyOutcome.Proceed -> Unit
+                IdempotencyBegin.Conflict ->
+                    throw KortexException(ErrorCodes.IDEMPOTENCY_DIGEST_MISMATCH, "幂等键冲突（同键异摘要或处理中超时）")
+
+                is IdempotencyBegin.FirstTime -> {
+                    idemRecordId = outcome.recordId
+                    registerRollbackAbandon(idemRecordId)
+                }
             }
         }
         val order = orderRepo.requireByBusinessKey(cmd.businessKey)
@@ -158,13 +170,12 @@ class WorkOrderCommandService(
         )
         clockHookOf(cmd.action, cmd.businessKey)
         outbox.publish(
-            KEvent.now(
+            KEvent(
                 eventId = eventId,
                 eventType = RuntimeEvents.ofAction(cmd.action.name),
-                businessKey = cmd.businessKey,
-                formKey = updated.formKey,
-                docVersion = updated.docVersion,
-                actor = cmd.actor.username,
+                occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
+                actor = ActorSnapshot(username = cmd.actor.username),
+                scope = KEventScope(businessKey = cmd.businessKey, formKey = updated.formKey),
                 payload = transitionDetail(updated, holder),
             ),
         )
@@ -186,9 +197,7 @@ class WorkOrderCommandService(
                 assigneeKey = holder?.handlerActor,
                 poolKey = holder?.poolKey ?: updated.poolKey,
             )
-        if (cmd.idemKey != null) {
-            idempotency.complete(cmd.idemKey, cmd.actor.username, WorkOrderCommandResult.json(result))
-        }
+        idemRecordId?.let { idempotency.complete(it, WorkOrderCommandResult.json(result).toString(), 200) }
         return result
     }
 
@@ -205,13 +214,12 @@ class WorkOrderCommandService(
         }
         orderRepo.updatePriority(businessKey, priority, actor.username, OffsetDateTime.now())
         outbox.publish(
-            KEvent.now(
+            KEvent(
                 eventId = ulid(),
                 eventType = RuntimeEvents.WO_PRIORITY_CHANGED,
-                businessKey = businessKey,
-                formKey = order.formKey,
-                docVersion = order.docVersion,
-                actor = actor.username,
+                occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
+                actor = ActorSnapshot(username = actor.username),
+                scope = KEventScope(businessKey = businessKey, formKey = order.formKey),
                 payload = buildJsonObject { put("priority", priority) },
             ),
         )
@@ -338,13 +346,12 @@ class WorkOrderCommandService(
                 put("fallbackLevel", "EMPTY_RESULT")
             }
         outbox.publish(
-            KEvent.now(
+            KEvent(
                 eventId = eventId,
                 eventType = RuntimeEvents.WO_DISPATCHED,
-                businessKey = cmd.businessKey,
-                formKey = order.formKey,
-                docVersion = order.docVersion,
-                actor = cmd.actor.username,
+                occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
+                actor = ActorSnapshot(username = cmd.actor.username),
+                scope = KEventScope(businessKey = cmd.businessKey, formKey = order.formKey),
                 payload = detail,
             ),
         )
@@ -410,6 +417,21 @@ class WorkOrderCommandService(
         }
     }
 
+    /** 业务回滚放行同键重试（消费侧形态 B——abandon 经 afterCompletion 绑定；自身失败仅吞，清理 Job 兜底） */
+    private fun registerRollbackAbandon(recordId: String) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                object : TransactionSynchronization {
+                    override fun afterCompletion(status: Int) {
+                        if (status == TransactionSynchronization.STATUS_ROLLED_BACK) {
+                            runCatching { idempotency.abandon(recordId) }
+                        }
+                    }
+                },
+            )
+        }
+    }
+
     private fun digestOf(cmd: WorkOrderCommand): String =
         sha256("${cmd.action}|${cmd.targetHandlerActor}|${cmd.targetPoolKey}|${cmd.closeReason}|${cmd.reason}")
 
@@ -438,7 +460,9 @@ internal fun conflictOf(
     }
 
 /** 幂等回放快照还原（快照缺失 = 平台数据完整性破坏——INTERNAL_ERROR 显式可辨；hoist 直测） */
-internal fun replayOf(snapshot: kotlinx.serialization.json.JsonElement?): WorkOrderCommandResult =
+internal fun replayOf(snapshot: String): WorkOrderCommandResult =
     WorkOrderCommandResult.ofJson(
-        snapshot ?: throw KortexException(ErrorCodes.INTERNAL_ERROR, "幂等回放快照缺失"),
+        runCatching { KJson.default.parseToJsonElement(snapshot) }.getOrElse {
+            throw KortexException(ErrorCodes.INTERNAL_ERROR, "幂等回放快照损坏")
+        },
     )

@@ -3,10 +3,12 @@ package dev.yidafu.kortex.runtime.formdata
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
-import dev.yidafu.kortex.common.idempotency.IdempotencyService
-import dev.yidafu.kortex.common.outbox.OutboxPublisher
 import dev.yidafu.kortex.common.spi.PluginStateSource
 import dev.yidafu.kortex.common.spi.SpiRegistry
+import dev.yidafu.kortex.intake.api.IdempotencyScope
+import dev.yidafu.kortex.intake.core.idempotency.IdempotencyPortImpl
+import dev.yidafu.kortex.intake.domain.repository.IntakeIdempotencyRepository
+import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.ActorInfo
 import dev.yidafu.kortex.runtime.api.BindingView
 import dev.yidafu.kortex.runtime.api.DeptRef
@@ -101,7 +103,8 @@ class RuntimeCoverageIT {
         WorkOrderPoolRepository::class,
         ExtensionRepository::class,
         FormDataVersionRepository::class,
-        IdempotencyService::class,
+        IdempotencyPortImpl::class,
+        IntakeIdempotencyRepository::class,
         BoundScriptEvaluator::class,
         ScriptFunctionRegistry::class,
         ValidationCfg::class,
@@ -170,7 +173,7 @@ class RuntimeCoverageIT {
     class ValidationCfg : dev.yidafu.kortex.runtime.formdata.core.validation.RuntimeValidationConfiguration()
 
     class NoopOutbox : OutboxPublisher {
-        override fun publish(event: dev.yidafu.kortex.common.outbox.KEvent) = Unit
+        override fun publish(event: dev.yidafu.kortex.message.api.KEvent) = Unit
     }
 
     class MutableWoTypeApi : WoTypeApi {
@@ -427,7 +430,7 @@ class RuntimeCoverageIT {
 
     @Autowired private lateinit var covOrg: CovOrgPort
 
-    @Autowired private lateinit var idempotency: dev.yidafu.kortex.common.idempotency.IdempotencyPort
+    @Autowired private lateinit var idempotency: dev.yidafu.kortex.intake.api.IdempotencyPort
 
     @Autowired private lateinit var portFactory: GatewayBusinessDataWritePort
 
@@ -794,9 +797,10 @@ class RuntimeCoverageIT {
         val created = submitService.create(cmd())
         // 缺 businessKey 直调服务面 → 42201
         assertCode(42201) { submitService.update(cmd(businessKey = null)) }
-        // 幂等在途（PROCESSING 未超时重入）→ 40902
-        idempotency.begin("inflight-key", "boss", "WO_ACTION", "digest-1") // 与命令 actor 同键（同键异 actor 不构成在途）
-        assertCode(40902) {
+        // 幂等在途（PROCESSING 重入）——intake.api 契约下并发重入经 impl 5s 轮询等待后 Conflict（40903）；
+        // 旧 40902 独立码随三结果型收窄退役
+        idempotency.begin("inflight-key", "boss", IdempotencyScope.DOCUMENT_UPDATE, "digest-1") // 与命令 actor 同键
+        assertCode(40903) {
             commandService.execute(
                 WorkOrderCommand(
                     created.businessKey,

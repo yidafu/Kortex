@@ -51,7 +51,9 @@ class MigrationRunner(
         val resources =
             PathMatchingResourcePatternResolver()
                 .getResources("${properties.locations}/*.sql")
-                .sortedBy { it.filename }
+                // 版本号数值序（V2 < V10）——字典序在双位数版本号下会把 V10/V11 排到 V2 前
+                // （2026-11-13 C2 批 V10 起实测踩中）；无版本段文件保底按文件名字典序
+                .sortedWith(compareBy({ versionNumberOf(it.filename.orEmpty()) }, { it.filename.orEmpty() }))
 
         dataSource.connection.use { connection ->
             ensureHistoryTable(connection)
@@ -131,4 +133,7 @@ class MigrationRunner(
         /** 日志里只露校验和前缀（可辨识即可） */
         const val CHECKSUM_LOG_LEN = 12
     }
+
+/** 文件名版本号提取（V12__x.sql → 12；无 V 前缀版本段 → Long.MAX 保底字典序殿后） */
+    internal fun versionNumberOf(filename: String): Long = filename.substringBefore("__").removePrefix("V").toLongOrNull() ?: Long.MAX_VALUE
 }

@@ -6,7 +6,6 @@ import dev.yidafu.kortex.common.api.FieldIssue
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
-import dev.yidafu.kortex.common.outbox.OutboxPublisher
 import dev.yidafu.kortex.design.modeling.form.core.event.FormDomainEvent
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotAssembler
 import dev.yidafu.kortex.design.modeling.form.core.spec.FieldKeySpecs
@@ -19,6 +18,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FormFieldReposit
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow
+import dev.yidafu.kortex.message.api.OutboxPublisher
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import kotlinx.serialization.json.buildJsonObject

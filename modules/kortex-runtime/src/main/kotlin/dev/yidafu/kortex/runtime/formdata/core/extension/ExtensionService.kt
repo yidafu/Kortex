@@ -1,11 +1,13 @@
 package dev.yidafu.kortex.runtime.formdata.core.extension
 
+import dev.yidafu.kortex.common.actor.ActorSnapshot
 import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
-import dev.yidafu.kortex.common.outbox.KEvent
-import dev.yidafu.kortex.common.outbox.OutboxPublisher
+import dev.yidafu.kortex.message.api.KEvent
+import dev.yidafu.kortex.message.api.KEventScope
+import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.ActorInfo
 import dev.yidafu.kortex.runtime.api.ExtensionApproverApi
 import dev.yidafu.kortex.runtime.api.SlaDocumentClockPort
@@ -16,6 +18,7 @@ import dev.yidafu.kortex.runtime.formdata.domain.repository.ExtensionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.table.ExtensionRow
 import java.time.OffsetDateTime
+import kotlinx.datetime.Instant
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.stereotype.Service
@@ -87,11 +90,12 @@ class ExtensionService(
                 now = now2,
             )
         outbox.publish(
-            KEvent.now(
+            KEvent(
                 eventId = "ext-$businessKey-$id",
                 eventType = RuntimeEvents.EXTENSION_REQUEST,
-                businessKey = businessKey,
-                actor = actor.username,
+                occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
+                actor = ActorSnapshot(username = actor.username),
+                scope = KEventScope(businessKey = businessKey),
                 payload =
                     buildJsonObject {
                         put("extensionId", id)
@@ -169,11 +173,12 @@ class ExtensionService(
             slaClock.onDeadlineExtended(businessKey, extension.requestedDeadlineAt.toString())
         }
         outbox.publish(
-            KEvent.now(
+            KEvent(
                 eventId = "ext-$businessKey-$extensionId-$toStatus",
                 eventType = RuntimeEvents.EXTENSION_RESULT,
-                businessKey = businessKey,
-                actor = actor.username,
+                occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
+                actor = ActorSnapshot(username = actor.username),
+                scope = KEventScope(businessKey = businessKey),
                 payload =
                     buildJsonObject {
                         put("extensionId", extensionId)

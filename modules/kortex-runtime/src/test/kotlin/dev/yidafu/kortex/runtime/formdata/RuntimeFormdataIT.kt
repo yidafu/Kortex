@@ -3,12 +3,13 @@ package dev.yidafu.kortex.runtime.formdata
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
-import dev.yidafu.kortex.common.idempotency.IdempotencyService
-import dev.yidafu.kortex.common.outbox.KEvent
-import dev.yidafu.kortex.common.outbox.OutboxPublisher
 import dev.yidafu.kortex.common.spi.PluginStateSource
 import dev.yidafu.kortex.common.spi.SpiRegistry
 import dev.yidafu.kortex.dispatch.api.WorkOrderDispatchOutcome
+import dev.yidafu.kortex.intake.core.idempotency.IdempotencyPortImpl
+import dev.yidafu.kortex.intake.domain.repository.IntakeIdempotencyRepository
+import dev.yidafu.kortex.message.api.KEvent
+import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.ActorInfo
 import dev.yidafu.kortex.runtime.api.BindingView
 import dev.yidafu.kortex.runtime.api.DeptRef
@@ -102,7 +103,8 @@ class RuntimeFormdataIT {
         WorkOrderPoolRepository::class,
         ExtensionRepository::class,
         FormDataVersionRepository::class,
-        IdempotencyService::class,
+        IdempotencyPortImpl::class,
+        IntakeIdempotencyRepository::class,
         BoundScriptEvaluator::class,
         ScriptFunctionRegistry::class,
         RuntimeValidationConfigurationBean::class,
@@ -549,7 +551,7 @@ class RuntimeFormdataIT {
         val approved = commandService.execute(WorkOrderCommand("IT-AP-3", WoAction.APPROVE, ActorInfo("approver")))
         assertEquals("PENDING_DISPATCH", approved.toStatus)
         assertEquals(slaBefore + 1, slaClock.calls.count { it == "onApproved" })
-        assertTrue(outbox.events.any { it.eventType == "wo.approved" && it.businessKey == "IT-AP-3" })
+        assertTrue(outbox.events.any { it.eventType == "wo.approved" && it.scope.businessKey == "IT-AP-3" })
         // 未用键防歧义引用
         assertTrue(bk.isNotEmpty())
     }

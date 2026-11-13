@@ -23,3 +23,7 @@ kortex:
     # 启动时按历史表顺序应用 classpath:migrations 目录全部 .sql 脚本，只增不改
     enabled: ${KORTEX_MIGRATION_ENABLED:true}
     locations: classpath:migrations
+  crypto:
+    # CryptoBox AES-GCM 密钥（接入集成域凭证 secret 密文落库——kx_intake_credential enc:v1: 前缀）；
+    # 空值/公开占位串构造即拒（fail-fast）；轮换语义随 I3 开放面联裁
+    key: ${KORTEX_CRYPTO_KEY:}

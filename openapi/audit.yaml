@@ -1,0 +1,351 @@
+# Kortex2 契约（spec-first，前后端唯一接口来源）。
+# 审计域 A1 起步三读端点（审计域核心设计 §2-8）：op-logs 清单/详情 + trace-logs 链路串联。
+# A3 查询端点实现一期顺延（契约先行，web 控制器不落码）；后续批次端点：A4 data-changes ×2、
+# A5 timeline、A6 export-tasks ×2。OperationLog 投影 = §2-8 十九字段——流程五列
+# （processDefKey/processVersion/processInstanceId/taskId/nodeKey）不携带（R1 列裁 §2-2-1）。
+# 改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。
+openapi: 3.1.0
+info:
+  title: Kortex2 审计域 API（A1 三读端点）
+  version: 0.1.0
+tags:
+  - name: OperationLogs
+    description: 操作日志读面（只追加；数据视角双档 §2-7——审计员全量 / 参与关系自证）
+paths:
+  /audit/op-logs:
+    get:
+      tags:
+        - OperationLogs
+      operationId: listOperationLogs
+      summary: 操作日志分页查询（过滤参数族 9 承接项 + 数据视角双档；排序 DESC(create_time, id)）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+        - "$ref": "#/components/parameters/ActorId"
+        - name: keyword
+          in: query
+          description: 模糊匹配（business_key ∨ trace_id，两列收敛——§2-7 #2）
+          schema:
+            type: string
+        - name: businessKey
+          in: query
+          schema:
+            type: string
+        - name: actorId
+          in: query
+          description: 操作人透传标识（参数名 actorId，匹配列 actor_key——§2-7 #6）
+          schema:
+            type: string
+        - name: logType
+          in: query
+          schema:
+            "$ref": "#/components/schemas/AuditLogType"
+        - name: opType
+          in: query
+          description: 操作类型（按 log_type 分组字典：WO_CREATE/WO_TRANSITION/FORM_DATA_UPDATE…）
+          schema:
+            type: string
+        - name: traceId
+          in: query
+          schema:
+            type: string
+        - name: createdFrom
+          in: query
+          description: create_time ≥（UTC 对齐）
+          schema:
+            type: string
+            format: date-time
+        - name: createdTo
+          in: query
+          description: create_time ≤（UTC 对齐）
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: 日志分页（dataScope 回显本次生效视角）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/OperationLogPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /audit/op-logs/{id}:
+    get:
+      tags:
+        - OperationLogs
+      operationId: getOperationLog
+      summary: 日志详情（主日志 + 操作明细 + 表单数据变更；视角内方可读，越权/不存在同 40400 防枚举）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 日志详情（主日志 + 明细 + 表单数据变更）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/OperationLogDetail"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /audit/trace-logs/{traceId}:
+    get:
+      tags:
+        - OperationLogs
+      operationId: listTraceLogs
+      summary: 按链路标识串联查询（F-M09-03；时间正序不截断）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: traceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 链路日志列表（时间正序）
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/OperationLog"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+components:
+  parameters:
+    ActorId:
+      name: X-Actor-Id
+      in: header
+      required: true
+      schema:
+        type: string
+      description: 平台统一身份头（viewer 数据视角判定——§2-7 数据面纪律入参显传；缺失/未知 40101/40102）
+  schemas:
+    AuditLogType:
+      type: string
+      enum:
+        - DOCUMENT_OP
+        - FORM_DATA
+        - CONFIG
+        - AUDIT_ACCESS
+      description: 日志类型四值（§2-1-6：DOCUMENT_OP 承接任务动作去任务化 / FORM_DATA / CONFIG / AUDIT_ACCESS）
+    OpResult:
+      type: string
+      enum:
+        - SUCCESS
+        - FAILURE
+    DataScope:
+      type: string
+      enum:
+        - AUDITOR_FULL
+        - PARTICIPANT
+      description: 数据视角（F-M09-05：审计员全量 / 参与关系自证——服务端权威过滤，缺省降级 PARTICIPANT）
+    OperationLog:
+      type: object
+      description: 操作日志行投影（kx_op_log 只追加；update_* 恒等 create_*；流程五列不携带——§2-8）
+      required:
+        - id
+        - logType
+        - opType
+        - opResult
+        - actorKey
+        - actorName
+        - actorSource
+        - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        traceId:
+          type: string
+          nullable: true
+          description: 链路标识（F-M09-03 全链串联）
+        logType:
+          "$ref": "#/components/schemas/AuditLogType"
+        opType:
+          type: string
+          description: 操作类型字典（按 log_type 分组：WO_CREATE/WO_TRANSITION/FORM_DATA_UPDATE…）
+        opResult:
+          "$ref": "#/components/schemas/OpResult"
+        errorCode:
+          type: string
+          nullable: true
+        errorMessage:
+          type: string
+          nullable: true
+        actorKey:
+          type: string
+          description: 操作人 actor key（快照）
+        actorName:
+          type: string
+        actorSource:
+          type: string
+          enum:
+            - USER
+            - SYSTEM
+            - API
+          description: USER / SYSTEM / API（契约枚举承原仓；写入侧按 sys:* 机器主体判定）
+        sourceSystem:
+          type: string
+          nullable: true
+          description: X-Source-System 透传
+        ip:
+          type: string
+          nullable: true
+        userAgent:
+          type: string
+          nullable: true
+        durationMs:
+          type: integer
+          format: int32
+          nullable: true
+        businessKey:
+          type: string
+          nullable: true
+        bizType:
+          type: string
+          nullable: true
+        formKey:
+          type: string
+          nullable: true
+        formVersion:
+          type: integer
+          format: int32
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    OperationLogPage:
+      type: object
+      required:
+        - items
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/OperationLog"
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalPages:
+          type: integer
+          format: int32
+        dataScope:
+          "$ref": "#/components/schemas/DataScope"
+    OpDetailRow:
+      type: object
+      description: 操作语义明细（kx_op_detail；脱敏后落库——before/after 均掩码后值）
+      required:
+        - fieldPath
+        - changeType
+        - valueType
+      properties:
+        id:
+          type: integer
+          format: int64
+        fieldPath:
+          type: string
+        fieldLabel:
+          type: string
+          nullable: true
+        valueType:
+          type: string
+          description: STRING/NUMBER/BOOLEAN/JSON/FILE…（调用方声明）
+        changeType:
+          type: string
+          enum:
+            - ADD
+            - UPDATE
+            - REMOVE
+            - SWITCH
+        beforeValue:
+          type: string
+          nullable: true
+        afterValue:
+          type: string
+          nullable: true
+        masked:
+          type: boolean
+    FormDataChangeRow:
+      type: object
+      description: 表单数据列级变更（kx_form_data_change；业务动态表视角，主记录切换记 __main_row__）
+      required:
+        - tableName
+        - rowKey
+        - columnName
+        - changeType
+      properties:
+        id:
+          type: integer
+          format: int64
+        tableName:
+          type: string
+        rowKey:
+          type: string
+        parentRowKey:
+          type: string
+          nullable: true
+        columnName:
+          type: string
+        fieldPath:
+          type: string
+          nullable: true
+        fieldLabel:
+          type: string
+          nullable: true
+        changeType:
+          type: string
+          enum:
+            - ROW_INSERT
+            - ROW_DELETE
+            - COLUMN_UPDATE
+            - MAIN_ROW_SWITCH
+        beforeValue:
+          type: string
+          nullable: true
+        afterValue:
+          type: string
+          nullable: true
+        masked:
+          type: boolean
+    OperationLogDetail:
+      type: object
+      description: 日志详情（主日志 + 操作明细 + 表单数据变更）
+      required:
+        - log
+        - details
+        - dataChanges
+      properties:
+        log:
+          "$ref": "#/components/schemas/OperationLog"
+        details:
+          type: array
+          items:
+            "$ref": "#/components/schemas/OpDetailRow"
+        dataChanges:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FormDataChangeRow"

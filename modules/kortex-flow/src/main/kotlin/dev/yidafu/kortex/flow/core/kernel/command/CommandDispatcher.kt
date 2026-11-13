@@ -2,8 +2,6 @@ package dev.yidafu.kortex.flow.core.kernel.command
 
 import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
-import dev.yidafu.kortex.common.idempotency.IdempotencyOutcome
-import dev.yidafu.kortex.common.idempotency.IdempotencyPort
 import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
 import dev.yidafu.kortex.flow.core.kernel.command.handlers.AddSignHandler
@@ -32,6 +30,9 @@ import dev.yidafu.kortex.flow.core.kernel.ports.EventPublisherPort
 import dev.yidafu.kortex.flow.core.kernel.ports.FlowClock
 import dev.yidafu.kortex.flow.core.kernel.ports.RowIdSequence
 import dev.yidafu.kortex.flow.core.kernel.ports.SnapshotProjectionPort
+import dev.yidafu.kortex.intake.api.IdempotencyBegin
+import dev.yidafu.kortex.intake.api.IdempotencyPort
+import dev.yidafu.kortex.intake.api.IdempotencyScope
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
@@ -69,14 +70,17 @@ class CommandDispatcher(
 ) {
     fun dispatch(command: FlowCommand): CommandReceipt {
         val idemKey = command.idemKey
+        var idemRecordId: String? = null
         if (idemKey != null) {
-            when (val outcome = deps.idempotency.begin(idemKey, command.actor, scopeOf(command), digestOf(command))) {
-                is IdempotencyOutcome.Replay -> return decodeReplay(outcome.responseSnapshot)
-                IdempotencyOutcome.Proceed -> Unit
-                IdempotencyOutcome.DigestMismatch ->
-                    throw KortexException(ErrorCodes.IDEMPOTENCY_DIGEST_MISMATCH, "幂等键同键异摘要：$idemKey")
-                IdempotencyOutcome.InFlight ->
-                    throw KortexException(ErrorCodes.VERSION_CONFLICT, "幂等键并发重入（PROCESSING 未超时）：$idemKey")
+            // intake.api 三结果型（C2 收编）：旧 InFlight 40902 独立码随 Conflict 合并退役；flow 命令
+            // 幂等 scope 归 GENERIC（旧 "flow:XXX" 操作类别标记随值域收窄三值退役，§2-4-1）
+            when (val outcome = deps.idempotency.begin(idemKey, command.actor, IdempotencyScope.GENERIC, digestOf(command))) {
+                is IdempotencyBegin.Replay -> return decodeReplay(outcome.responseSnapshot)
+
+                IdempotencyBegin.Conflict ->
+                    throw KortexException(ErrorCodes.IDEMPOTENCY_DIGEST_MISMATCH, "幂等键冲突（同键异摘要或处理中超时）：$idemKey")
+
+                is IdempotencyBegin.FirstTime -> idemRecordId = outcome.recordId
             }
         }
         val businessKey = resolveBusinessKey(command)
@@ -96,7 +100,7 @@ class CommandDispatcher(
                         ctx.events.flush()
                         receipt
                     }
-                completeIdempotency(command, receipt)
+                completeIdempotency(receipt, idemRecordId)
                 return receipt
             } catch (e: OptimisticConflictException) {
                 // 三出口之重试臂：重载受影响子树 → 前置校验自然消化竞态（§2.5.1 重试语义；无 sleep）
@@ -181,26 +185,27 @@ class CommandDispatcher(
     // ---- 幂等 ----
 
     private fun completeIdempotency(
-        command: FlowCommand,
         receipt: CommandReceipt,
+        recordId: String?,
     ) {
-        val key = command.idemKey ?: return
-        deps.idempotency.complete(key, command.actor, encodeReceipt(receipt))
+        // recordId 为空 = 命令未携幂等键（begin 未发生——FirstTime 与键共生，无键即无 recordId）；
+        // abandon 不经内核绑定（纯 JVM 纪律）——业务回滚场景由 impl PROCESSING 回收 + 5s 轮询兜底
+        val id = recordId ?: return
+        deps.idempotency.complete(id, encodeReceipt(receipt).toString(), 200)
     }
 
     private fun encodeReceipt(receipt: CommandReceipt): JsonElement =
         KJson.default.encodeToJsonElement(CommandReceipt.serializer(), receipt)
 
-    private fun decodeReplay(snapshot: JsonElement?): CommandReceipt {
-        if (snapshot == null) {
-            throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "幂等回放快照缺失（DONE 无 response_snapshot）")
-        }
-        return KJson.default.decodeFromJsonElement(CommandReceipt.serializer(), snapshot)
+    private fun decodeReplay(snapshot: String): CommandReceipt {
+        val parsed =
+            runCatching { KJson.default.parseToJsonElement(snapshot) }.getOrElse {
+                throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "幂等回放快照损坏（DONE 快照非法 JSON）")
+            }
+        return KJson.default.decodeFromJsonElement(CommandReceipt.serializer(), parsed)
     }
 
     private fun digestOf(command: FlowCommand): String = command.toString()
-
-    private fun scopeOf(command: FlowCommand): String = "flow:${command::class.simpleName}"
 
     private fun goneReceiptOf(command: FlowCommand): CommandReceipt =
         when (command) {

@@ -1,10 +1,11 @@
 package dev.yidafu.kortex.flow.core.kernel.event
 
-import dev.yidafu.kortex.common.outbox.KEvent
 import dev.yidafu.kortex.flow.core.kernel.Trigger
 import dev.yidafu.kortex.flow.core.kernel.engine.TransitionLogRow
 import dev.yidafu.kortex.flow.core.kernel.ports.EventPublisherPort
 import dev.yidafu.kortex.flow.core.kernel.ports.FlowClock
+import dev.yidafu.kortex.message.api.KEvent
+import dev.yidafu.kortex.message.api.KEventScope
 import java.util.UUID
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -54,9 +55,9 @@ class KernelEventCollector(
             KEvent(
                 eventId = UUID.randomUUID().toString(),
                 eventType = eventType,
-                occurredAt = clock.now().toString(),
-                businessKey = businessKey,
+                occurredAt = clock.now(),
                 actor = null,
+                scope = KEventScope(businessKey = businessKey),
                 payload =
                     buildJsonObject {
                         put("defKey", defKey)

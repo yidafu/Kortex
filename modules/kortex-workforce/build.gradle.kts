@@ -1,17 +1,20 @@
-// 人员组织域模块（组织/人员主数据子域：组织单元、班组树、人员、角色、技能、代理、负载快照——
-// 人员组织域核心设计 §2；分派域五端口的真实供给方）：
-// 包基 dev.yidafu.kortex.workforce，子域 org/crews/person/role/skill/workload 按该文 §2.4.5 文件树。
+// 人员组织域模块（组织/人员主数据子域：组织单元、班组树、人员、技能——W1/W2 面；角色/代理/负载随 W3/W4）：
+// 包基 dev.yidafu.kortex.workforce，子域 org/{core,domain,web} 按人员组织域核心设计 §2.4.5 文件树。
 // 依赖方向 workforce → {kortex-api, kortex-common} 单向；排班/外部同步/平台角色守卫不在本域（拆分裁定）。
+import kotlinx.kover.gradle.plugin.dsl.AggregationType
+import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.spring)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kover)
 }
 
 dependencies {
     implementation(platform(project(":kortex-bom")))
     implementation(platform(libs.spring.boot.dependencies))
-    // 契约统一在 kortex-api：本域控制器实现生成接口；五端口（分派域消费）收口 kortex-api 手写契约包
+    // 契约统一在 kortex-api：本域控制器实现生成接口（OrgUnits/CrewTrees/Persons/PersonProfiles 四面 W1/W2 落地）
     implementation(project(":kortex-api"))
     implementation(project(":kortex-common"))
     // D21：Exposed 仅运行时映射/查询 DSL（禁运行期 SchemaUtils）；starter 桥接 Spring @Transactional
@@ -25,5 +28,72 @@ dependencies {
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    // IT：Testcontainers 真 PG（podman 口径见 AGENTS.md 环境坑；建表 = 执行迁移 SQL 真身）
+    testImplementation("org.springframework.boot:spring-boot-testcontainers")
+    testImplementation("org.springframework.boot:spring-boot-starter-jdbc")
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.postgresql:postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+// IT 建表直接执行 kortex-app 迁移 SQL 真身（V10 同源引用——零双源；design/dispatch 批同款口径）
+kotlin {
+    sourceSets {
+        getByName("test") {
+            resources.srcDir(rootProject.file("kortex-app/src/main/resources/migrations"))
+        }
+    }
+}
+
+// 覆盖门禁（目标双 100%；排除口径承 design/dispatch/runtime 先例——domain/web 协议层与数据载体、
+// 纯常量声明对象不入单测口径，由 Testcontainers IT 实证）。W1/W2 落地面无技术债残差时维持 100/100。
+kover {
+    useJacoco()
+
+    reports {
+        filters {
+            excludes {
+                packages(
+                    "dev.yidafu.kortex.workforce.org.domain",
+                    "dev.yidafu.kortex.workforce.org.web",
+                )
+                classes(
+                    // 纯常量声明（零手写逻辑；错误码行为面 = 服务/控制器抛点已全测）
+                    "dev.yidafu.kortex.workforce.org.core.WorkforceErrorCodes",
+                    "dev.yidafu.kortex.workforce.org.core.WorkforceEvents",
+                    // 数据载体与投影 DTO（序列化合成物 getter/构造——值域行为由消费面测试覆盖；
+                    // A2/A3/design 批数据载体排除同款口径；PersonDetail/PersonProfileView 唯一消费面 =
+                    // web mapper〔web 包整体排除〕，ProxyConfigView 为 W3 缺位占位声明）
+                    "dev.yidafu.kortex.workforce.org.core.WorkforceDomainEvent",
+                    "dev.yidafu.kortex.workforce.org.core.PersonBrief",
+                    "dev.yidafu.kortex.workforce.org.core.OrgBrief",
+                    "dev.yidafu.kortex.workforce.org.core.OrgRelationView",
+                    "dev.yidafu.kortex.workforce.org.core.CrewOrgUnitView",
+                    "dev.yidafu.kortex.workforce.org.core.ProxyConfigView",
+                    "dev.yidafu.kortex.workforce.org.core.PersonDetail",
+                    "dev.yidafu.kortex.workforce.org.core.PersonProfileView",
+                )
+            }
+        }
+
+        verify {
+            rule {
+                bound {
+                    coverageUnits = CoverageUnit.INSTRUCTION
+                    aggregationForGroup = AggregationType.COVERED_PERCENTAGE
+                    minValue = 100
+                }
+                bound {
+                    coverageUnits = CoverageUnit.BRANCH
+                    aggregationForGroup = AggregationType.COVERED_PERCENTAGE
+                    minValue = 100
+                }
+            }
+        }
+    }
+}
+
+tasks.named("check") {
+    dependsOn(tasks.koverVerify)
 }

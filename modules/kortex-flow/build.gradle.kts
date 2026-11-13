@@ -16,6 +16,8 @@ dependencies {
     // 平台底座复用：IdempotencyPort（I2 幂等键命令）、KEvent/OutboxPublisher（事件载荷）、
     // KortexException/ErrorCode（五位错误码信封语义）
     implementation(project(":kortex-common"))
+    // 幂等/发件箱契约自 C2 收编起物理落 kortex-api 手写契约包（intake.api / message.api）
+    implementation(project(":kortex-api"))
     implementation(libs.kotlinx.datetime)
     implementation(libs.kotlinx.serialization.json)
 

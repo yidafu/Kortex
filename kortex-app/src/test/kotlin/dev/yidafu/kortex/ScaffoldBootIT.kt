@@ -1,11 +1,18 @@
 package dev.yidafu.kortex
 
+import dev.yidafu.kortex.common.json.KJson
 import javax.sql.DataSource
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.web.client.RestClient
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -15,9 +22,13 @@ import org.testcontainers.junit.jupiter.Testcontainers
  * 全链走通。域端点 IT 随首个域落码补齐。
  *
  * 注：actuator health 探针已移除——Jackson 全排除后 HealthComponent 非 @Serializable 无 converter
- * 可写（500，IT 实证），actuator 暂缓引入待观测面落码裁定。
+ * 可写（500，IT 实证）；切片 C2 起以自研 /api/health 承载（HealthController，待裁定⑩前移项）。
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    // CryptoBox 密钥 fail-fast（空值拒启——接入域 IntakeAuthConfiguration 构造校验），IT 供测试值
+    properties = ["kortex.crypto.key=it-crypto-key-0123456789abcdef"],
+)
 @Testcontainers
 class ScaffoldBootIT {
     companion object {
@@ -30,6 +41,13 @@ class ScaffoldBootIT {
     @Autowired
     lateinit var dataSource: DataSource
 
+    @LocalServerPort
+    var port: Int = 0
+
+    private val restClient: RestClient by lazy {
+        RestClient.builder().baseUrl("http://localhost:$port").build()
+    }
+
     @Test
     fun `应用装配且数据源连通`() {
         dataSource.connection.use { connection ->
@@ -39,5 +57,20 @@ class ScaffoldBootIT {
                     ps.executeQuery().use { rs -> assertTrue(rs.next()) }
                 }
         }
+    }
+
+    @Test
+    fun `自研 health 端点起服全链 UP（信封包装 + db 组件探测）`() {
+        val body =
+            restClient
+                .get()
+                .uri("/api/health")
+                .retrieve()
+                .body(String::class.java)
+        val envelope = KJson.default.parseToJsonElement(body!!).jsonObject
+        assertEquals(0, envelope["code"]!!.jsonPrimitive.int)
+        val data = envelope["data"]!!.jsonObject
+        assertEquals("UP", data["status"]!!.jsonPrimitive.content)
+        assertEquals("UP", data["db"]!!.jsonPrimitive.content)
     }
 }

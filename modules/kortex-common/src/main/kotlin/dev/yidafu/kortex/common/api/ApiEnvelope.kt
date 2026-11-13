@@ -63,7 +63,7 @@ object ErrorCodes {
     /** 幂等键摘要不一致（同 idem_key 异请求体；接入集成域 I2 段位，幂等底座暂收平台段） */
     val IDEMPOTENCY_DIGEST_MISMATCH = ErrorCode(40903, "IDEMPOTENCY_DIGEST_MISMATCH")
 
-    /** 幂等键缺失（写操作必填面 42202；I3 开放面接线时经 [dev.yidafu.kortex.common.idempotency.IdempotencyPort] 缺键判定缝消费） */
+    /** 幂等键缺失（写操作必填面 42202；I3 开放面接线时经 [dev.yidafu.kortex.intake.api.IdempotencyPort] 缺键判定缝消费（C2 收编后契约位）） */
     val IDEMPOTENCY_KEY_MISSING = ErrorCode(42202, "IDEMPOTENCY_KEY_MISSING")
 
     /** 访问拒绝（角色/可见域越权） */
@@ -72,21 +72,6 @@ object ErrorCodes {
     /** 工单不存在（SLA 域段声明；工单工作台/表单域同码同义——businessKey 权威查无此行） */
     val WO_NOT_FOUND = ErrorCode(40490, "WO_NOT_FOUND")
 
-    // —— 4014x / 413x AK 验签段（接入集成域 §2-2-1 判定序；AK 验签底座随 C2 暂收平台段，
-    //    接入集成域 I3 落码时收编——与 40903 幂等底座同款承载偏离注记；码名承原仓 messageKey）——
-
-    /** AK 鉴权头缺失（X-Kortex-Access-Key / X-Kortex-Timestamp / X-Kortex-Signature 任一缺或 blank） */
-    val AK_HEADER_MISSING = ErrorCode(40140, "OPEN_AUTH_HEADER_MISSING")
-
-    /** AK 无效或已失效（不存在 / DISABLED / REVOKED 三态同码——不给探测面喂信息） */
-    val AK_KEY_INVALID = ErrorCode(40141, "OPEN_AUTH_KEY_INVALID")
-
-    /** AK 签名不匹配（HMAC-SHA256 重算常数时间比对失败；客户端大写签名同判——不归一大小写） */
-    val AK_SIGNATURE_INVALID = ErrorCode(40142, "OPEN_AUTH_SIGNATURE_INVALID")
-
-    /** AK 时间戳非数值或超防重放漂移窗（缺省 ±300s 双侧对称） */
-    val AK_TIMESTAMP_DRIFT = ErrorCode(40143, "OPEN_AUTH_TIMESTAMP_EXPIRED")
-
-    /** 请求体超大小上限（验签前读体双闸：Content-Length 头预检 + 累计字节截断；缺省 2MB） */
-    val AK_PAYLOAD_TOO_LARGE = ErrorCode(41302, "OPEN_AUTH_PAYLOAD_TOO_LARGE")
+    // —— 4014x / 413x AK 验签段已随 C2 收编迁出（2026-11-13）——权威面 =
+    // kortex-api intake.api.IntakeErrorCodes（40140-40143/41302/40445/40944 原值承接，零新增码值）——
 }

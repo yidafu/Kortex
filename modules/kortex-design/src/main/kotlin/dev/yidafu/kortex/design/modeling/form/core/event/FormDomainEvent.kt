@@ -1,7 +1,10 @@
 package dev.yidafu.kortex.design.modeling.form.core.event
 
-import dev.yidafu.kortex.common.outbox.KEvent
+import dev.yidafu.kortex.common.actor.ActorSnapshot
+import dev.yidafu.kortex.message.api.KEvent
+import dev.yidafu.kortex.message.api.KEventScope
 import java.util.UUID
+import kotlinx.datetime.Instant
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -10,6 +13,8 @@ import kotlinx.serialization.json.put
  * A2 落 = design.form.published（Outbox 持久化档 MANDATORY）+ design.form.field.finalized（同档）；
  * 变更族（disable/enable/copy/import）与组件族走 afterCommit 尽力而为档——KEventBus 随消息域批，
  * 未装配前不发射（不降级、不静默入箱）。
+ * 载体随 N1 收编切 message.api KEvent（2026-11-13）：occurredAt Instant + scope 三键 + actor 快照；
+ * 旧 docVersion 平铺字段退役——payload version 键即该值（表列 doc_version 留 nullable 遗留位）。
  */
 
 sealed interface FormDomainEvent {
@@ -24,13 +29,12 @@ sealed interface FormDomainEvent {
         val actor: String,
     ) : FormDomainEvent {
         override fun toKEvent(): KEvent =
-            KEvent.now(
+            KEvent(
                 eventId = UUID.randomUUID().toString(),
                 eventType = "design.form.published",
-                businessKey = formKey,
-                formKey = formKey,
-                docVersion = version,
-                actor = actor,
+                occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
+                actor = ActorSnapshot(username = actor),
+                scope = KEventScope(businessKey = formKey, formKey = formKey),
                 payload =
                     buildJsonObject {
                         put("formKey", formKey)
@@ -48,12 +52,12 @@ sealed interface FormDomainEvent {
         val actor: String,
     ) : FormDomainEvent {
         override fun toKEvent(): KEvent =
-            KEvent.now(
+            KEvent(
                 eventId = UUID.randomUUID().toString(),
                 eventType = "design.form.field.finalized",
-                businessKey = formKey,
-                formKey = formKey,
-                actor = actor,
+                occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
+                actor = ActorSnapshot(username = actor),
+                scope = KEventScope(businessKey = formKey, formKey = formKey),
                 payload =
                     buildJsonObject {
                         put("formKey", formKey)

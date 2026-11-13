@@ -352,14 +352,16 @@ class HoistedHelpersTest {
         val result = WorkOrderRowFixture.commandResult()
         val restored =
             dev.yidafu.kortex.runtime.formdata.core.workorder.replayOf(
+                // intake.api 契约快照载体 = String（快照原文 + httpStatus，§2-4-3）
                 dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandResult
-                    .json(result),
+                    .json(result)
+                    .toString(),
             )
         assertEquals(result, restored)
         val ex =
             kotlin.test.assertFailsWith<dev.yidafu.kortex.common.api.KortexException> {
                 dev.yidafu.kortex.runtime.formdata.core.workorder
-                    .replayOf(null)
+                    .replayOf("not-json{")
             }
         assertEquals(50001, ex.errorCode.code)
     }

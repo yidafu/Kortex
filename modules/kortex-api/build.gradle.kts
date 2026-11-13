@@ -15,6 +15,11 @@ val domainApiBasePackages =
         "design" to "dev.yidafu.kortex.design.api",
         "runtime" to "dev.yidafu.kortex.runtime.api",
         "dispatch" to "dev.yidafu.kortex.dispatch.api",
+        // 切片 C2 三域（2026-11-13 注册）：audit.yaml 三读端点（A1 契约）/ intake.yaml 凭证管理面（I1）/
+        // workforce.yaml W0 携带面（36 path）；骨架先行、域批落码时补全契约内容
+        "audit" to "dev.yidafu.kortex.audit.api",
+        "intake" to "dev.yidafu.kortex.intake.api",
+        "workforce" to "dev.yidafu.kortex.workforce.api",
     )
 
 // oneOf + discriminator 形态的 schema：生成器跳过建模（schemaMappings 短名），指向本模块手写强类型类
@@ -151,6 +156,9 @@ dependencies {
     // 本模块 kotlin-serialization 插件完成，消费侧只需运行时/类型面）；时间载体 kotlinx-datetime 同理
     api(libs.kotlinx.serialization.json)
     api(libs.kotlinx.datetime)
+    // 手写契约包的横切类型引用（C2 批：message.api 的 KEvent 载体引用 common.actor.ActorSnapshot；
+    // 方向 = api → common，不违反「common 不反向依赖 api」裁定，以 api 传递因消费方经 KEvent 透见类型）
+    api(project(":kortex-common"))
     // 生成接口/模型的 jakarta 校验注解（版本随 boot BOM platform 传递约束）
     implementation(platform(libs.spring.boot.dependencies))
     compileOnly("jakarta.validation:jakarta.validation-api")

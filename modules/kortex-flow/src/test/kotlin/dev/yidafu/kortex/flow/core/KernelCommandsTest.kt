@@ -1,7 +1,6 @@
 package dev.yidafu.kortex.flow.core
 
 import dev.yidafu.kortex.common.api.KortexException
-import dev.yidafu.kortex.common.idempotency.IdempotencyOutcome
 import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.flow.core.definition.ir.ApprovalIr
 import dev.yidafu.kortex.flow.core.definition.ir.ApprovalPolicyIr
@@ -22,6 +21,7 @@ import dev.yidafu.kortex.flow.core.kernel.command.CommandReceipt
 import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
 import dev.yidafu.kortex.flow.core.kernel.engine.ExecutionAggregate
 import dev.yidafu.kortex.flow.core.kernel.engine.MiRole
+import dev.yidafu.kortex.intake.api.IdempotencyBegin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -734,14 +734,12 @@ class KernelCommandsTest {
                     ),
                 ),
             )
-        h.idempotency.nextOutcome = { IdempotencyOutcome.Replay(snapshot, 200) }
+        h.idempotency.nextOutcome = { IdempotencyBegin.Replay(snapshot.toString(), 200) }
         assertEquals("BK-1", h.start(idemKey = "idem-1").businessKey)
-        h.idempotency.nextOutcome = { IdempotencyOutcome.Replay(null, 200) }
+        h.idempotency.nextOutcome = { IdempotencyBegin.Replay("not-json{", 200) }
         assertCode(50001) { h.start(idemKey = "idem-1") }
-        h.idempotency.nextOutcome = { IdempotencyOutcome.DigestMismatch }
+        h.idempotency.nextOutcome = { IdempotencyBegin.Conflict }
         assertCode(40903) { h.start(idemKey = "idem-1") }
-        h.idempotency.nextOutcome = { IdempotencyOutcome.InFlight }
-        assertCode(40902) { h.start(idemKey = "idem-1") }
     }
 
     @Test

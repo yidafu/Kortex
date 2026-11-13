@@ -38,6 +38,10 @@ val moduleDirs =
         "kortex-script",
         "kortex-workforce",
         "kortex-sla",
+        // 切片 C2 平台底座三域（2026-11-13 注册）：审计（A1+A2）/ 接入集成（I1+I2）/ 消息（N1 出箱升全）
+        "kortex-audit",
+        "kortex-intake",
+        "kortex-message",
     )
 for (name in moduleDirs) {
     include(":$name")

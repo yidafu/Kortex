@@ -15,6 +15,6 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 OUT=packages/api-client/src/gen
 mkdir -p "$OUT"
-for domain in design runtime dispatch; do
+for domain in design runtime dispatch audit intake workforce; do
   pnpm exec openapi-typescript "openapi/${domain}.yaml" --output "${OUT}/${domain}.d.ts" --empty-objects-unknown
 done

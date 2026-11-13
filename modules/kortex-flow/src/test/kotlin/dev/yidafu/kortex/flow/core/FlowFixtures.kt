@@ -1,8 +1,5 @@
 package dev.yidafu.kortex.flow.core
 
-import dev.yidafu.kortex.common.idempotency.IdempotencyOutcome
-import dev.yidafu.kortex.common.idempotency.IdempotencyPort
-import dev.yidafu.kortex.common.outbox.KEvent
 import dev.yidafu.kortex.flow.core.definition.ir.ConditionIr
 import dev.yidafu.kortex.flow.core.definition.ir.IrEdge
 import dev.yidafu.kortex.flow.core.definition.ir.IrNode
@@ -36,8 +33,11 @@ import dev.yidafu.kortex.flow.core.kernel.ports.FlowClock
 import dev.yidafu.kortex.flow.core.kernel.ports.PublishedDefinition
 import dev.yidafu.kortex.flow.core.kernel.ports.RowIdSequence
 import dev.yidafu.kortex.flow.core.kernel.ports.SnapshotProjectionPort
+import dev.yidafu.kortex.intake.api.IdempotencyBegin
+import dev.yidafu.kortex.intake.api.IdempotencyPort
+import dev.yidafu.kortex.intake.api.IdempotencyScope
+import dev.yidafu.kortex.message.api.KEvent
 import kotlinx.datetime.Instant
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -385,25 +385,29 @@ class RecordingPublisher : EventPublisherPort {
     fun types(): List<String> = events.map { it.eventType }
 }
 
-/** 幂等替身（begin 结果可编程；complete 记录） */
+/** 幂等替身（begin 结果可编程；complete/abandon 记录——intake.api 三结果型契约） */
 class FakeIdempotency : IdempotencyPort {
-    var nextOutcome: (String) -> IdempotencyOutcome = { IdempotencyOutcome.Proceed }
-    val completed = mutableListOf<Pair<String, JsonElement>>()
+    var nextOutcome: (String) -> IdempotencyBegin = { IdempotencyBegin.FirstTime("fake-record-${it.hashCode()}") }
+    val completed = mutableListOf<Pair<String, String>>()
+    val abandoned = mutableListOf<String>()
 
     override fun begin(
         idemKey: String,
         actorId: String,
-        scope: String,
-        requestDigest: String,
-    ): IdempotencyOutcome = nextOutcome(idemKey)
+        scope: IdempotencyScope,
+        requestHash: String,
+    ): IdempotencyBegin = nextOutcome(idemKey)
 
     override fun complete(
-        idemKey: String,
-        actorId: String,
-        result: JsonElement,
+        recordId: String,
+        responseSnapshot: String,
         httpStatus: Int,
     ) {
-        completed.add(idemKey to result)
+        completed.add(recordId to responseSnapshot)
+    }
+
+    override fun abandon(recordId: String) {
+        abandoned.add(recordId)
     }
 }
 

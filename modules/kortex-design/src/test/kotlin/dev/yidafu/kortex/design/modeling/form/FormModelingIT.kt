@@ -5,8 +5,6 @@ import dev.yidafu.kortex.common.actor.ActorSnapshot
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
-import dev.yidafu.kortex.common.outbox.KEvent
-import dev.yidafu.kortex.common.outbox.OutboxPublisher
 import dev.yidafu.kortex.design.api.model.PgColumnType
 import dev.yidafu.kortex.design.api.model.TableRole
 import dev.yidafu.kortex.design.modeling.form.core.FormDefService
@@ -50,6 +48,8 @@ import dev.yidafu.kortex.design.wotype.core.WoTypeQueryService
 import dev.yidafu.kortex.design.wotype.domain.repository.WoTypeRepository
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeStatus
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeTable
+import dev.yidafu.kortex.message.api.KEvent
+import dev.yidafu.kortex.message.api.OutboxPublisher
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import javax.sql.DataSource
@@ -566,7 +566,7 @@ class FormModelingIT {
         assertEquals(1, result.version)
         assertContains(outbox.events.map { it.eventType }, "design.form.published")
         val published = outbox.events.last { it.eventType == "design.form.published" }
-        assertEquals("GJ01", (published.payload["bizPrefix"] as JsonPrimitive).content)
+        assertEquals("GJ01", (published.payload!!["bizPrefix"] as JsonPrimitive).content)
 
         // 快照断言：绑定 + 表结构版本集 + 布局（R6 二元锁定）
         val snapshotJson = versionQueryService.getVersionSnapshot("it-pub", "1") as JsonObject

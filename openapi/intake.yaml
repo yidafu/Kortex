@@ -1,0 +1,688 @@
+# Kortex2 契约（spec-first，前后端唯一接口来源）。
+# 接入集成域（接入集成域核心设计 §2-3-1）：管理面 /intake/credentials 族六操作（I1 本批落码——
+# 签发/分页/disable/enable/revoke/rotate，secret 永不回显）+ 开放面三端点（I3 一期不做——
+# 契约先行，实现随 I3 批补全，注释逐端点标注延后）。
+# 改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。
+openapi: 3.1.0
+info:
+  title: Kortex2 接入集成域 API（凭证管理面 + 开放面）
+  version: 0.1.0
+paths:
+  /intake/credentials:
+    get:
+      tags:
+        - IntakeCredentials
+      operationId: listIntakeCredentials
+      summary: 接入凭证分页（I1 管理面；secret 永不回显）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+      responses:
+        "200":
+          description: 凭证分页
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/IntakeCredentialPage"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    post:
+      tags:
+        - IntakeCredentials
+      operationId: issueIntakeCredential
+      summary: 签发凭证（生成 app_key/secret + 渠道列；明文 secret 仅本次响应返回一次，平台不留明文不回显）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/IntakeCredentialIssueRequest"
+      responses:
+        "200":
+          description: 签发结果（含一次性明文 secret）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/IntakeCredentialIssued"
+        "422":
+          description: 签发校验失败（42201——channel 白名单外/form_key 必填/开窗缺 fingerprint_fields/POLL_PULL 缺 pull_config 或他通道携带）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /intake/credentials/{id}/disable:
+    post:
+      tags:
+        - IntakeCredentials
+      operationId: disableIntakeCredential
+      summary: 停用凭证（ACTIVE → DISABLED，临时断开可恢复）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: 停用后凭证
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/IntakeCredentialView"
+        "404":
+          description: 凭证不存在（40445）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "409":
+          description: 状态机不允许该迁移（40944，非 ACTIVE / CAS 竞态）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /intake/credentials/{id}/enable:
+    post:
+      tags:
+        - IntakeCredentials
+      operationId: enableIntakeCredential
+      summary: 启用凭证（DISABLED → ACTIVE；REVOKED 终态不可恢复）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: 启用后凭证
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/IntakeCredentialView"
+        "404":
+          description: 凭证不存在（40445）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "409":
+          description: 状态机不允许该迁移（40944，非 DISABLED / CAS 竞态）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /intake/credentials/{id}/revoke:
+    post:
+      tags:
+        - IntakeCredentials
+      operationId: revokeIntakeCredential
+      summary: 吊销凭证（任意非终态 → REVOKED 终态，永久作废不可恢复；疑似泄露/接入下线）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: 吊销后凭证
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/IntakeCredentialView"
+        "404":
+          description: 凭证不存在（40445）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "409":
+          description: 状态机不允许该迁移（40944，已 REVOKED / CAS 竞态）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /intake/credentials/{id}/rotate:
+    post:
+      tags:
+        - IntakeCredentials
+      operationId: rotateIntakeCredential
+      summary: 轮换凭证（旧吊销 + 同应用名新签发一事务原子；响应带新明文 secret 仅此一次；无双活宽限期——旧 secret 吊销即时生效）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: 新签发凭证（含一次性明文 secret；旧行 status=REVOKED）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/IntakeCredentialIssued"
+        "404":
+          description: 凭证不存在（40445）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "409":
+          description: 状态机不允许该迁移（40944，旧凭证已 REVOKED / CAS 竞态）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  # —— 开放面（API 通道；AK 三头 HMAC 验签挂 /api/open/*）——
+  # I3 一期不做（2026-11-13 切片 C2 裁定）：契约先行锚定，控制器实现随 I3 批落码；
+  # 线上先由 OpenApiAuthFilter 拦 /api/open/*（40140 族）——无实现端点验签后 404。
+  /open/form-data:
+    post:
+      tags:
+        - OpenFace
+      operationId: createOpenFormData
+      summary: API 通道建单（标准表单提交集；sys:* 盖戳后进程内调表单域创建步序——I3 落码）
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: 幂等键（开放创建面必填——42202；客户端事件级标识，重试吸收）
+          schema:
+            type: string
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/OpenFormDataCreateRequest"
+      responses:
+        "200":
+          description: 建单结果（幂等命中回放首响应）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/OpenFormDataCreated"
+        "401":
+          description: AK 验签失败（40140 缺头 / 40141 AK 无效 / 40142 错签 / 40143 超窗）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "409":
+          description: 幂等键冲突（40903 同键异摘要 / PROCESSING 超时）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "413":
+          description: 请求体超大小上限（41302，验签前读体双闸缺省 2MB）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /open/form-data/{businessKey}:
+    get:
+      tags:
+        - OpenFace
+      operationId: getOpenFormData
+      summary: 详情对账读（投影单源 = 工单工作台读面聚合投影，掩码管线生效；operations 段恒空——I3 落码）
+      parameters:
+        - name: businessKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 详情投影（结构随工作台读面 §2-4 定稿——I3 落码时细化为强类型 schema）
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          description: AK 验签失败（40140-40143）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "413":
+          description: 请求体超大小上限（41302）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /open/work-orders:
+    get:
+      tags:
+        - OpenFace
+      operationId: listOpenWorkOrders
+      summary: 列表对账读（防爬——过滤参全缺 42201；投影 = 工作台列表投影 + sourceChannel 增列——I3 落码）
+      parameters:
+        - name: formKey
+          in: query
+          schema:
+            type: string
+        - name: woTypeCode
+          in: query
+          schema:
+            type: string
+        - name: woTypeSubCode
+          in: query
+          schema:
+            type: string
+        - name: startedFrom
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: startedTo
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: docStatus
+          in: query
+          schema:
+            type: string
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+      responses:
+        "200":
+          description: 摘要分页（跨操作人对账读无视角裁剪；items 结构随工作台读面投影定稿——I3 落码时细化为强类型 schema）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/OpenWorkOrderPage"
+        "401":
+          description: AK 验签失败（40140-40143）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "422":
+          description: 防爬过滤参全缺（42201——formKey/woTypeCode/woTypeSubCode/startedFrom/startedTo 至少其一）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+components:
+  schemas:
+    IntakeCredentialStatus:
+      type: string
+      description: 凭证状态（ACTIVE/DISABLED/REVOKED；REVOKED 终态零出边）
+      enum:
+        - ACTIVE
+        - DISABLED
+        - REVOKED
+    IntakeChannel:
+      type: string
+      description: 接入通道（机器四值——人工二值 PHONE/APP 无凭证形态，声明即 42201）
+      enum:
+        - API
+        - IOT_ALARM
+        - HOTLINE_PUSH
+        - POLL_PULL
+    FieldMapping:
+      type: object
+      description: 提交集字段映射单项（from = 载荷 JSONPath 或 value = 固定值，二选一）
+      required:
+        - path
+      properties:
+        path:
+          type: string
+          description: 表单字段路径（提交集写入位）
+        from:
+          type: string
+          nullable: true
+          description: 载荷取值 JSONPath（$. 前缀；与 value 二选一）
+        value:
+          type: string
+          nullable: true
+          description: 固定注入值（与 from 二选一）
+    PayloadMapping:
+      type: object
+      description: 推/开通道声明式映射配置（§2-1-3；零脚本）
+      required:
+        - formKey
+        - fieldMap
+      properties:
+        formKey:
+          type: string
+          description: 建单目标表单键（提交时表单域校验存在性 + 已发布快照）
+        fieldMap:
+          type: array
+          description: 提交集字段映射（可空数组 = 零映射直通校验）
+          items:
+            "$ref": "#/components/schemas/FieldMapping"
+        woTypeCode:
+          type: string
+          nullable: true
+          description: 主表工单类型初值（JSONPath 或固定值）
+        deptCode:
+          type: string
+          nullable: true
+          description: 主表部门初值（JSONPath 或固定值）
+        title:
+          type: string
+          nullable: true
+          description: 主表标题初值（JSONPath 或固定值）
+        businessKeyPath:
+          type: string
+          nullable: true
+          description: 源侧业务键 JSONPath（拉模式 externalId 缺省取连接器 id-path；推模式幂等键缺省源）
+        idemKeyPath:
+          type: string
+          nullable: true
+          description: 事件级幂等键源 JSONPath（缺省回退 businessKeyPath）
+        fingerprintFields:
+          type: array
+          nullable: true
+          description: 去重指纹字段声明（开窗凭证必填——§2-6-1）
+          items:
+            type: string
+    PullConfig:
+      type: object
+      description: 拉模式源参数（仅 POLL_PULL 凭证可携——签发校验；结构与连接器配置面同构 §2-1-3）
+      required:
+        - endpoint
+        - cron
+        - listPath
+        - idPath
+        - cursorParam
+        - pageSizeParam
+      properties:
+        endpoint:
+          type: string
+          description: 源列表端点（base-url + path）
+        method:
+          type: string
+          description: 请求方法（缺省 GET）
+          default: GET
+        cron:
+          type: string
+          description: 调度表达式（per 源）
+        pagination:
+          type: string
+          description: 分页形态（page-cursor 游标 / watermark 水位）
+          enum:
+            - PAGE_CURSOR
+            - WATERMARK
+          default: PAGE_CURSOR
+        pageSize:
+          type: integer
+          format: int32
+          nullable: true
+          description: 页大小（声明优先，平台缺省 500）
+        maxPagesPerRun:
+          type: integer
+          format: int32
+          nullable: true
+          description: 单轮页数上限（收束防拖死调度线程，平台缺省 100）
+        listPath:
+          type: string
+          description: 记录列表 JSONPath
+        idPath:
+          type: string
+          description: 记录主键 JSONPath（记录级幂等键 externalId 源——缺主键即 error）
+        cursorPath:
+          type: string
+          nullable: true
+          description: 下一页游标 JSONPath
+        cursorParam:
+          type: string
+          description: 游标请求参数名
+        pageSizeParam:
+          type: string
+          description: 页大小请求参数名
+        headerName:
+          type: string
+          nullable: true
+          description: 源侧静态鉴权头名
+        headerValue:
+          type: string
+          nullable: true
+          description: 源侧静态鉴权头值（CryptoBox 密文，明文仅调用瞬间）
+    IntakeCredentialView:
+      type: object
+      description: 凭证视图（secret 永不回显——落库即 AES-GCM 密文，明文仅签发/轮换响应一次）
+      required:
+        - id
+        - appName
+        - appKey
+        - status
+        - systemKey
+        - displayName
+        - channel
+        - versionNo
+        - createTime
+        - updateTime
+      properties:
+        id:
+          type: integer
+          format: int64
+        appName:
+          type: string
+          description: 应用名（轮换 = 同名新签发）
+        appKey:
+          type: string
+          description: 接入标识（请求头 X-Kortex-Access-Key 消费；ak- + 20 位 hex）
+        status:
+          "$ref": "#/components/schemas/IntakeCredentialStatus"
+        systemKey:
+          type: string
+          description: 对接系统业务标识（= R5 source_system 列值权威源；非唯一——一系统多通道 = 多凭证）
+        displayName:
+          type: string
+          description: 通道显示名（started_by_name 快照源）
+        channel:
+          "$ref": "#/components/schemas/IntakeChannel"
+        payloadMapping:
+          allOf:
+            - "$ref": "#/components/schemas/PayloadMapping"
+          nullable: true
+          description: 映射配置（推/开通道；POLL_PULL 凭证可空）
+        pullConfig:
+          allOf:
+            - "$ref": "#/components/schemas/PullConfig"
+          nullable: true
+          description: 拉模式源参数（仅 POLL_PULL 凭证非空）
+        dedupWindowSeconds:
+          type: integer
+          format: int32
+          nullable: true
+          description: 凭证粒度去重窗覆盖（null = 平台缺省；0 = 显式关窗；开窗凭证 fingerprintFields 必填）
+        remark:
+          type: string
+          nullable: true
+          description: 备注（轮换自动回填 rotated from 旧 appKey）
+        versionNo:
+          type: integer
+          format: int64
+        createTime:
+          type: string
+          format: date-time
+        updateTime:
+          type: string
+          format: date-time
+    IntakeCredentialIssueRequest:
+      type: object
+      description: 签发入参（渠道四列 + 映射/拉取配置；校验 fail-fast 42201——§2-3-1）
+      required:
+        - appName
+        - systemKey
+        - displayName
+        - channel
+      properties:
+        appName:
+          type: string
+          minLength: 1
+          maxLength: 128
+        systemKey:
+          type: string
+          minLength: 1
+          maxLength: 64
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 128
+        channel:
+          "$ref": "#/components/schemas/IntakeChannel"
+        payloadMapping:
+          allOf:
+            - "$ref": "#/components/schemas/PayloadMapping"
+          nullable: true
+        pullConfig:
+          allOf:
+            - "$ref": "#/components/schemas/PullConfig"
+          nullable: true
+        dedupWindowSeconds:
+          type: integer
+          format: int32
+          nullable: true
+          minimum: 0
+        remark:
+          type: string
+          maxLength: 512
+          nullable: true
+    IntakeCredentialIssued:
+      type: object
+      description: 签发/轮换结果（appSecret 明文仅本次响应出现一次，平台不留明文——丢失即轮换）
+      required:
+        - credential
+        - appSecret
+      properties:
+        credential:
+          "$ref": "#/components/schemas/IntakeCredentialView"
+        appSecret:
+          type: string
+          description: 明文 secret（Base64url 43 字符；仅此一次）
+    IntakeCredentialPage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/IntakeCredentialView"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    OpenFormDataCreateRequest:
+      type: object
+      description: API 通道建单载荷（标准表单提交集——对齐 runtime.yaml FormDataSubmitRequest；draftId 无开放形态恒空）
+      required:
+        - formKey
+        - payload
+      properties:
+        formKey:
+          type: string
+        payload:
+          type: object
+          description: 表单字段值集（结构随发布快照字段集；服务端按快照归一化与校验）
+        title:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        priority:
+          type: string
+          nullable: true
+          description: 工单优先级（表单域基础字段值域）
+        deadlineAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 截止时间显式入口（R4 权威上移主表）
+        longitude:
+          type: number
+          format: double
+          nullable: true
+        latitude:
+          type: number
+          format: double
+          nullable: true
+        coordSystem:
+          type: string
+          nullable: true
+          description: 坐标系（缺省 GCJ02）
+    OpenFormDataCreated:
+      type: object
+      description: 建单结果（幂等命中回放首响应）
+      required:
+        - businessKey
+      properties:
+        businessKey:
+          type: string
+    OpenWorkOrderPage:
+      type: object
+      description: 开放列表分页（items = 摘要投影自由对象——强类型 schema 随 I3 工作台读面投影定稿）
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32

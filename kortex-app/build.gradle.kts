@@ -26,6 +26,12 @@ dependencies {
     implementation(project(":kortex-design"))
     implementation(project(":kortex-script"))
     implementation(project(":kortex-runtime"))
+    // 切片 C2 平台底座三域装配（2026-11-13）：审计写入管线 / 接入凭证验签与幂等底座 / 消息出箱——
+    // OutboxPublisher/IdempotencyPort 实现供给自本批起由装配层绑定（common 暂收面已收编迁出）
+    implementation(project(":kortex-audit"))
+    implementation(project(":kortex-intake"))
+    implementation(project(":kortex-message"))
+    implementation(project(":kortex-workforce"))
     // D21：Exposed 仅运行时映射/查询 DSL；starter 桥接 Spring @Transactional
     implementation(libs.exposed.spring.boot4.starter)
     implementation(libs.exposed.json)

@@ -45,7 +45,7 @@ fun interface AssignmentPort {
 
 /** 事件发布端口（供给方 = 消息域平台 kx_outbox_event；事务内收集、事务尾写入，§2.5.5） */
 fun interface EventPublisherPort {
-    fun publish(event: dev.yidafu.kortex.common.outbox.KEvent)
+    fun publish(event: dev.yidafu.kortex.message.api.KEvent)
 }
 
 /** 发布定义装载端口（START 钉定 IR + 定义态守卫；供给方 = core/definition 发布面，F1 批） */
