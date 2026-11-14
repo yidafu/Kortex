@@ -170,6 +170,26 @@ class PipelinePureTest {
     }
 
     @Test
+    fun `ActiveSafetyNet 异常降级保留全量`() {
+        val workforce =
+            object : dev.yidafu.kortex.dispatch.api.PersonProfileApi {
+                override fun byUsername(username: String) = error("画像面异常注入")
+
+                override fun batchByUsername(usernames: Collection<String>) = error("画像面异常注入")
+
+                override fun listByRoleKey(roleKey: String) = emptyList<dev.yidafu.kortex.dispatch.api.PersonSummaryView>()
+            }
+        val net = ActiveSafetyNet(workforce, emptyProvider())
+        val keys = listOf(ScoredTarget("alice"), ScoredTarget("bob"))
+        val degraded = net.apply(keys)
+        assertEquals(keys, degraded.keys) // U4-8：不 fail-closed，异常降级保留全量
+        assertEquals("active", degraded.trace.dimension)
+        assertEquals(keys.size, degraded.trace.keptCount)
+        assertTrue(degraded.trace.removed.isEmpty())
+        assertTrue(degraded.trace.note!!.contains("降级"))
+    }
+
+    @Test
     fun `OutcomeWriter 任务写回通道与 claimedSkip`() {
         val recorded = mutableListOf<String>()
         val task =

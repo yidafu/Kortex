@@ -55,9 +55,8 @@ class DispatchRuleService(
         if (ruleRepository.findActiveDraft(ruleKey) != null) {
             throw KortexException(DispatchErrorCodes.DISPATCH_RULE_DRAFT_EXISTS, "同 rule_key 已有活动草稿：$ruleKey")
         }
-        var maxVersion = 0
-        ruleRepository.listVersions(ruleKey).forEach { existing -> if (existing.version > maxVersion) maxVersion = existing.version }
-        val nextVersion = maxVersion + 1
+        // 版本取号含逻辑删除行（§7-15）——删后重建不复用版本号（逻辑删行仍占 uk_dispatch_rule_key_version）
+        val nextVersion = ruleRepository.maxVersionIncludingDeleted(ruleKey) + 1
         val now = OffsetDateTime.now(ZoneOffset.UTC)
         val id =
             ruleRepository.insert(
@@ -204,12 +203,14 @@ class DispatchRuleService(
             throw KortexException(DispatchErrorCodes.DISPATCH_RULE_DRAFT_EXISTS, "同 rule_key 已有活动草稿：$newRuleKey")
         }
         val now = OffsetDateTime.now(ZoneOffset.UTC)
+        // 版本 1 起步（D34）——目标键若仅有逻辑删历史行则顺延取号（同 §7-15 口径防撞 uk）
+        val copyVersion = ruleRepository.maxVersionIncludingDeleted(newRuleKey) + 1
         val newId =
             ruleRepository.insert(
                 DispatchRuleRow(
                     id = 0,
                     ruleKey = newRuleKey,
-                    version = 1,
+                    version = copyVersion,
                     name = source.name,
                     status = DispatchRuleStatus.DRAFT,
                     source = DispatchRuleSource.CUSTOM,

@@ -23,7 +23,22 @@ class ActiveSafetyNet(
     private val proxyProvider: ObjectProvider<ProxyApi>,
 ) {
     /** 安全网收口：kept 保留集 + removed 留痕（供决策行 filter_trace 累积） */
-    fun apply(keys: List<ScoredTarget>): SafetyNetResult {
+    fun apply(keys: List<ScoredTarget>): SafetyNetResult =
+        try {
+            applyInternal(keys)
+        } catch (exception: Exception) {
+            // U4-8：安全网执行异常降级保留全量（不 fail-closed）+ trace 注记
+            SafetyNetResult(
+                keys,
+                FilterStepTrace(
+                    dimension = DIMENSION,
+                    keptCount = keys.size,
+                    note = "安全网异常降级保留全量：${exception.message}",
+                ),
+            )
+        }
+
+    private fun applyInternal(keys: List<ScoredTarget>): SafetyNetResult {
         val profiles = personProfileApi.batchByUsername(keys.map { it.username }).associateBy { it.username }
         val proxyApi = proxyProvider.ifAvailable
         val kept = mutableListOf<ScoredTarget>()

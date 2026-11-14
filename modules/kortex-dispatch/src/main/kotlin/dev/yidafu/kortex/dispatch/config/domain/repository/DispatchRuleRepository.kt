@@ -74,6 +74,13 @@ class DispatchRuleRepository {
             .orderBy(DispatchRuleTable.version to SortOrder.DESC)
             .map(DispatchRuleRow::of)
 
+    /** 全版本最大号（含逻辑删除行——§7-15：取号统计含 deleted，删后重建不复用版本号） */
+    fun maxVersionIncludingDeleted(ruleKey: String): Int =
+        DispatchRuleTable
+            .selectAll()
+            .where { DispatchRuleTable.ruleKey eq ruleKey }
+            .maxOfOrNull { it[DispatchRuleTable.version] } ?: 0
+
     /** 活动草稿（同 rule_key 至多一个——服务层 40934 校验源） */
     fun findActiveDraft(ruleKey: String): DispatchRuleRow? =
         DispatchRuleTable

@@ -54,8 +54,18 @@ class OutcomeWriter(
         }
         val failures = mutableListOf<String>()
         val usernames = result.finalKeys.map { it.username }
-        val claimed = !taskAssignment.addCandidatesIfUnclaimed(taskId, usernames, groupKeyOf(ctx))
-        if (claimed) {
+        // 候选写回 = 原子「未签收校验 + 候选人/候选组」单命令（双通道同体）——异常按写回失败记账
+        // （不重试不阻塞，§2.4.1 步 9）：候选双通道进 failures + WRITE_BACK_FAILED 注记，事件照发
+        val unclaimed =
+            try {
+                taskAssignment.addCandidatesIfUnclaimed(taskId, usernames, groupKeyOf(ctx))
+            } catch (exception: Exception) {
+                failures += WriteBackChannels.TASK_CANDIDATE
+                failures += WriteBackChannels.CANDIDATE_GROUP
+                ctx.note("${FallbackReason.WRITE_BACK_FAILED.name}：${exception.message}") // 异常面进留痕不丢
+                null
+            }
+        if (unclaimed == false) {
             // 已签收 → claimedSkip=true 整体跳过 + TASK_CLAIMED 注记（不自动改派）
             ctx.note(FallbackReason.TASK_CLAIMED.name)
             return planOf(claimedSkip = true, failures = emptyList())

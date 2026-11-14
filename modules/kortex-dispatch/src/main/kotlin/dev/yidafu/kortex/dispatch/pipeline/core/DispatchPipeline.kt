@@ -4,6 +4,7 @@ import dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys
 import dev.yidafu.kortex.dispatch.api.DispatchOutcome
 import dev.yidafu.kortex.dispatch.api.isWorkOrderFamily
 import dev.yidafu.kortex.dispatch.decision.core.DecisionLogger
+import dev.yidafu.kortex.dispatch.decision.domain.table.FallbackReason
 import dev.yidafu.kortex.dispatch.geo.core.GeoMatcher
 import org.springframework.stereotype.Component
 
@@ -115,7 +116,17 @@ class OutcomeApplier(
             } else {
                 outcomeWriter.writeBack(ctx, result)
             }
-        val withWriteBack = result.copy(writeBack = writeBack)
+        val withWriteBack =
+            result.copy(
+                writeBack = writeBack,
+                // 写回失败注记上浮决策行 fallback_reason（任务空候选进「未分配」——⑥a 不阻塞主链）
+                fallback =
+                    if (!writeBack?.failures.isNullOrEmpty()) {
+                        result.fallback.copy(reason = FallbackReason.WRITE_BACK_FAILED.name)
+                    } else {
+                        result.fallback
+                    },
+            )
         val decisionId = decisionLogger.append(ctx, withWriteBack) // ⑥b：REQUIRES_NEW 独立短事务
         return withWriteBack.toOutcome(decisionId, ctx)
     }

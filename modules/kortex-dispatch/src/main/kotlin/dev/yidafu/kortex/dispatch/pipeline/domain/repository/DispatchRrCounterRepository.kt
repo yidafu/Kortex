@@ -17,14 +17,15 @@ import org.springframework.stereotype.Repository
 
 @Repository
 class DispatchRrCounterRepository {
-    /** 批查计数（缺行视 0——调用面兜底语义） */
-    fun findCounters(targetKeys: List<String>): Map<String, Long> =
+    /** 批查计数 + 行锁（FOR UPDATE——M3：并发取人经行锁串行化，读即持锁；缺行视 0——调用面兜底语义） */
+    fun findCountersForUpdate(targetKeys: List<String>): Map<String, Long> =
         if (targetKeys.isEmpty()) {
             emptyMap()
         } else {
             DispatchRrCounterTable
                 .selectAll()
                 .where { DispatchRrCounterTable.targetKey inList targetKeys.distinct() }
+                .forUpdate()
                 .associate { it[DispatchRrCounterTable.targetKey] to it[DispatchRrCounterTable.counter] }
         }
 

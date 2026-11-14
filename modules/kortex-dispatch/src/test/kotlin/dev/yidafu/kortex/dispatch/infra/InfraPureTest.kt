@@ -2,7 +2,9 @@ package dev.yidafu.kortex.dispatch.infra
 
 import dev.yidafu.kortex.common.spi.PluginStateSource
 import dev.yidafu.kortex.common.spi.SpiRegistry
+import dev.yidafu.kortex.dispatch.api.ConditionNode
 import dev.yidafu.kortex.dispatch.api.GeoPoint
+import dev.yidafu.kortex.dispatch.config.domain.table.ConditionNodeCarrier
 import dev.yidafu.kortex.dispatch.decision.domain.table.CandidateProfile
 import dev.yidafu.kortex.dispatch.decision.domain.table.FilterRemovedTarget
 import dev.yidafu.kortex.dispatch.decision.domain.table.FilterStepTrace
@@ -15,9 +17,13 @@ import dev.yidafu.kortex.dispatch.geo.domain.table.RegionType
 import dev.yidafu.kortex.script.ScriptFunctionRegistry
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 
 /*
  * infra/geo 匹配器/载体/注册表归一纯 JVM 单测。DB 面（仓/服务）由 IT 承载。
@@ -308,6 +314,32 @@ class InfraPureTest {
             dev.yidafu.kortex.dispatch.config.domain.table.StringListCarrier
                 .encode(null),
         )
+    }
+
+    @Test
+    fun `条件树载体嵌套往返与未知 op 拒`() {
+        val tree =
+            ConditionNode.And(
+                listOf(
+                    ConditionNode.Or(
+                        listOf(
+                            ConditionNode.Eq("region", JsonPrimitive("440307")),
+                            ConditionNode.Not(
+                                ConditionNode.In("type", JsonArray(listOf(JsonPrimitive("repair")))),
+                            ),
+                        ),
+                    ),
+                    ConditionNode.Ge("count", JsonPrimitive(3)),
+                ),
+            )
+        assertEquals(tree, ConditionNodeCarrier.decode(ConditionNodeCarrier.encode(tree))) // 嵌套树往返等价
+        // 值型保真：数组、数值、null 同形贯穿
+        val nullLeaf: ConditionNode = ConditionNode.Le("v", null)
+        assertEquals(nullLeaf, ConditionNodeCarrier.decode(ConditionNodeCarrier.encode(nullLeaf)))
+        // 未知 op 即拒（判别键封闭集——KJson strict）
+        assertFailsWith<SerializationException> {
+            ConditionNodeCarrier.decode("""{"op":"ghost","var":"a","value":1}""")
+        }
     }
 
     // ------------------------------------------------------------------ 注册表归一

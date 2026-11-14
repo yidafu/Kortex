@@ -7,9 +7,10 @@ import java.time.ZoneOffset
 import org.springframework.stereotype.Component
 
 /*
- * RR 计数器服务（§2.4.8③——裁决 M3）：取最小与自增同独立短事务（uk_dispatch_rr_target
- * 行锁串行化）；批查 inList、缺行仅对被选中者幂等 ensureRow（常态零 insert 往返，H 批 N+1
- * 收口）。短事务失败 → 调用面降级（公平性辅助语义——命令事务回滚致多进一格无害）。
+ * RR 计数器服务（§2.4.8③——裁决 M3）：取最小与自增同独立短事务；FOR UPDATE 锁定读 +
+ * 缺行全量补齐重读（并发首取经 uk 唯一等待 + 行锁串行化——无锁读并发下会重复选中）；
+ * 行齐后热路径零 insert 往返（H 批 N+1 收口保持）。短事务失败 → 调用面降级（公平性辅助
+ * 语义——命令事务回滚致多进一格无害）。
  */
 
 @Component
@@ -25,12 +26,17 @@ class RrCounterService(
         if (candidateKeys.isEmpty()) return null
         return transactions.shortTx {
             val keys = candidateKeys.distinct()
-            val counters = repository.findCounters(keys.map { composite(scope, it) })
+            val now = OffsetDateTime.now(ZoneOffset.UTC)
+            var counters = repository.findCountersForUpdate(keys.map { composite(scope, it) })
+            if (counters.size < keys.size) {
+                // 缺行补齐后锁定重读——并发首取经 uk 唯一等待 + FOR UPDATE 行锁串行化（M3 纪律：
+                // 取最小与自增同短事务；无锁读在并发下会重复选中或唯一冲突）
+                keys.forEach { repository.ensureRow(composite(scope, it), ACTOR_SYSTEM, now) }
+                counters = repository.findCountersForUpdate(keys.map { composite(scope, it) })
+            }
             val picked =
                 keys.minByOrNull { username -> counters[composite(scope, username)] ?: 0L } // 缺行视 0
             if (picked != null) {
-                val now = OffsetDateTime.now(ZoneOffset.UTC)
-                repository.ensureRow(composite(scope, picked), ACTOR_SYSTEM, now)
                 repository.increment(composite(scope, picked), ACTOR_SYSTEM, now)
             }
             picked

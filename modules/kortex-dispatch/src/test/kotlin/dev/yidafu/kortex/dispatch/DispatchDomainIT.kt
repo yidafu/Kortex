@@ -19,9 +19,15 @@ import dev.yidafu.kortex.dispatch.api.PersonProfileApi
 import dev.yidafu.kortex.dispatch.api.PersonProfileView
 import dev.yidafu.kortex.dispatch.api.PersonStatus
 import dev.yidafu.kortex.dispatch.api.PersonSummaryView
+import dev.yidafu.kortex.dispatch.api.RuleInputDataType
 import dev.yidafu.kortex.dispatch.api.TaskAssignmentPort
 import dev.yidafu.kortex.dispatch.api.TaskSnapshot
+import dev.yidafu.kortex.dispatch.api.VarDecl
 import dev.yidafu.kortex.dispatch.api.WorkOrderDispatchPort
+import dev.yidafu.kortex.dispatch.api.model.DispatchBindingCheckRequest
+import dev.yidafu.kortex.dispatch.api.model.DispatchBindingCheckRequestEntriesInner
+import dev.yidafu.kortex.dispatch.api.model.DispatchBindingCheckRequestEntriesInnerInputMappingsValue
+import dev.yidafu.kortex.dispatch.api.model.DispatchRole as WireDispatchRole
 import dev.yidafu.kortex.dispatch.config.core.DispatchRuleService
 import dev.yidafu.kortex.dispatch.config.core.RuleDraftPayload
 import dev.yidafu.kortex.dispatch.config.domain.repository.DispatchRuleRepository
@@ -47,6 +53,8 @@ import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionListRepository
 import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionOrgMappingRepository
 import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptFunctionRegistry
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import javax.sql.DataSource
 import kotlin.test.fail
 import kotlinx.serialization.json.JsonPrimitive
@@ -136,6 +144,7 @@ class DispatchDomainIT {
         dev.yidafu.kortex.dispatch.config.core.DispatchSandboxService::class,
         dev.yidafu.kortex.dispatch.config.core.DispatchAdminService::class,
         dev.yidafu.kortex.dispatch.config.core.DispatcherStateService::class,
+        dev.yidafu.kortex.dispatch.config.web.DispatchRuleController::class,
         dev.yidafu.kortex.dispatch.core.DispatchFacade::class,
         dev.yidafu.kortex.dispatch.infra.DispatchRegistrar::class,
         dev.yidafu.kortex.dispatch.infra.DispatchExecutor::class,
@@ -319,6 +328,10 @@ class DispatchDomainIT {
         val variables = mutableMapOf<String, Map<String, Any?>>()
         var claimedTask: String? = null
 
+        /** 候选写回异常注入面（写回失败不阻塞臂——§2.4.1 步 9 / B-G03） */
+        @Volatile
+        var failCandidatesFor: String? = null
+
         override fun setVariables(
             instanceId: String,
             variables: Map<String, Any?>,
@@ -331,11 +344,13 @@ class DispatchDomainIT {
             users: List<String>,
             groupKey: String?,
         ): Boolean =
-            if (claimedTask == taskId) {
-                false
-            } else {
-                candidates.getOrPut(taskId) { mutableListOf() }.addAll(users)
-                true
+            when {
+                taskId == failCandidatesFor -> error("候选写回异常注入：$taskId")
+                claimedTask == taskId -> false
+                else -> {
+                    candidates.getOrPut(taskId) { mutableListOf() }.addAll(users)
+                    true
+                }
             }
 
         override fun addCandidateUser(
@@ -492,6 +507,9 @@ class DispatchDomainIT {
 
     @org.springframework.beans.factory.annotation.Autowired
     lateinit var rosterView: ItRosterView
+
+    @org.springframework.beans.factory.annotation.Autowired
+    lateinit var ruleController: dev.yidafu.kortex.dispatch.config.web.DispatchRuleController
 
     // ---------------------------------------------------------------- 规则生命周期
 
@@ -3182,5 +3200,200 @@ class DispatchDomainIT {
                 ),
             )
         assertEquals("crew-grid", pooled.poolKey) // 网格键作用域取首个组织型映射
+    }
+
+    // ---------------------------------------------------------------- 覆盖批5：B-G 缺口用例落位（测试用例文档 §12.2）
+
+    @Test
+    fun `删除草稿后重建版本续号含逻辑删行`() {
+        // §7-15：取号统计含逻辑删除行——删后重建不复用版本号（逻辑删行仍占 uk_dispatch_rule_key_version）
+        val first = ruleService.create("it-ver-continue", personPayload("alice"), "t")
+        assertEquals(1, first.version)
+        ruleService.delete(first.id, first.versionNo, "t")
+        val rebuilt = ruleService.create("it-ver-continue", personPayload("alice"), "t")
+        assertEquals(2, rebuilt.version)
+        ruleService.delete(rebuilt.id, rebuilt.versionNo, "t")
+        assertEquals(3, ruleService.create("it-ver-continue", personPayload("alice"), "t").version)
+    }
+
+    @Test
+    fun `写回失败不阻塞 WRITE_BACK_FAILED 注记决策行照落`() {
+        val draft = ruleService.create("it-wb-fail", personPayload("alice"), "t")
+        ruleService.publish(draft.id, draft.versionNo, "t")
+        val before = transactions.readOnly { decisionRepository.count(org.jetbrains.exposed.v1.core.Op.TRUE) }
+        taskPort.failCandidatesFor = "task-wb-fail"
+        try {
+            publisher.events.clear()
+            val outcome =
+                facade.resolve(
+                    DispatchTrigger(
+                        triggerType = DispatchTriggerType.TASK_CREATED,
+                        defKey = "d",
+                        instanceId = "inst-wb-fail",
+                        taskId = "task-wb-fail",
+                        nodeKey = "n",
+                        initiator = ActorSnapshot(username = "alice"),
+                        ruleKeys = listOf("it-wb-fail"),
+                    ),
+                )
+            // 不阻塞：人员结果照常返回；候选写回未发生（任务空候选进「未分配」）
+            assertEquals(listOf("alice"), outcome.candidates.map { it.username })
+            assertTrue(taskPort.candidates["task-wb-fail"].orEmpty().isEmpty())
+            val failures = outcome.writeBack?.failures.orEmpty()
+            assertTrue(failures.containsAll(listOf("TASK_CANDIDATE", "CANDIDATE_GROUP")))
+            assertEquals("WRITE_BACK_FAILED", outcome.fallbackReason)
+            // ③④通道独立：变量写回仍执行 + completed 事件照发；决策行照落且注记上浮
+            assertNotNull(taskPort.variables["inst-wb-fail"])
+            assertTrue(publisher.events.any { it.type == "dispatch.completed" })
+            assertEquals("WRITE_BACK_FAILED", queryService.detail(outcome.decisionId!!).fallbackReason)
+        } finally {
+            taskPort.failCandidatesFor = null
+        }
+        assertEquals(before + 1, transactions.readOnly { decisionRepository.count(org.jetbrains.exposed.v1.core.Op.TRUE) })
+    }
+
+    @Test
+    fun `binding-check 必填入参缺失与发布态判定`() {
+        val payload =
+            RuleDraftPayload(
+                name = "绑定校验",
+                steps = listOf(DispatchStep(dispatcher = "person", config = buildJsonObject { put("usernames", "alice") })),
+                inputVars =
+                    listOf(
+                        VarDecl("regionCode", "区划码", RuleInputDataType.REGION, required = true, description = "区划码"),
+                        VarDecl("extra", "附加", RuleInputDataType.TEXT),
+                    ),
+                condition = null,
+                conditionScript = null,
+                geoListKeys = null,
+            )
+        val rule = ruleService.create("it-binding-rule", payload, "t")
+        ruleService.publish(rule.id, rule.versionNo, "t")
+
+        // 缺必填（仅提供 extra）→ missingRequiredVars=[regionCode] + rulePublished=true
+        val missing =
+            ruleController
+                .checkDispatchRuleBinding(
+                    DispatchBindingCheckRequest(
+                        listOf(
+                            DispatchBindingCheckRequestEntriesInner(
+                                ruleKey = "it-binding-rule",
+                                role = WireDispatchRole.HANDLER,
+                                inputMappings =
+                                    mapOf(
+                                        "extra" to DispatchBindingCheckRequestEntriesInnerInputMappingsValue(),
+                                    ),
+                            ),
+                        ),
+                    ),
+                ).body!!
+        assertTrue(missing.single().rulePublished)
+        assertEquals(listOf("regionCode"), missing.single().missingRequiredVars)
+        assertTrue(missing.single().roleSupported)
+
+        // 全提供 → 无缺失
+        val complete =
+            ruleController
+                .checkDispatchRuleBinding(
+                    DispatchBindingCheckRequest(
+                        listOf(
+                            DispatchBindingCheckRequestEntriesInner(
+                                ruleKey = "it-binding-rule",
+                                role = WireDispatchRole.HANDLER,
+                                inputMappings =
+                                    mapOf(
+                                        "regionCode" to
+                                            DispatchBindingCheckRequestEntriesInnerInputMappingsValue(
+                                                sourceType = "FORM_FIELD",
+                                                sourceRef = "addr",
+                                            ),
+                                        "extra" to
+                                            DispatchBindingCheckRequestEntriesInnerInputMappingsValue(
+                                                sourceType = "VARIABLE",
+                                                sourceRef = "v",
+                                            ),
+                                    ),
+                            ),
+                        ),
+                    ),
+                ).body!!
+        assertTrue(complete.single().missingRequiredVars.isEmpty())
+
+        // 规则不存在 → 哨兵串 + rulePublished=false
+        val ghost =
+            ruleController
+                .checkDispatchRuleBinding(
+                    DispatchBindingCheckRequest(
+                        listOf(
+                            DispatchBindingCheckRequestEntriesInner(
+                                ruleKey = "ghost-binding-key",
+                                role = WireDispatchRole.HANDLER,
+                            ),
+                        ),
+                    ),
+                ).body!!
+        assertTrue(!ghost.single().rulePublished)
+        assertEquals(listOf("规则不存在"), ghost.single().missingRequiredVars)
+    }
+
+    @Test
+    fun `RR 计数器真并发无重选`() {
+        val scope = "it-rr-parallel"
+        val candidates = listOf("p1", "p2", "p3", "p4")
+        val picks = Collections.synchronizedList(mutableListOf<String?>())
+        val start = CountDownLatch(1)
+        val threads =
+            (1..8).map {
+                Thread {
+                    start.await()
+                    picks += rrService.pickAndIncrement(scope, candidates)
+                }
+            }
+        threads.forEach { it.start() }
+        start.countDown()
+        threads.forEach { it.join() }
+        val assigned = picks.filterNotNull()
+        assertEquals(8, assigned.size) // 8 线程全部命中（短事务失败降级 null = 缺陷）
+        assertEquals(4, assigned.toSet().size) // 无重选：4 候选各被取中
+        val counts = assigned.groupingBy { it }.eachCount()
+        assertEquals(listOf(2, 2, 2, 2), counts.values.sorted()) // 每人恰 2 次
+    }
+
+    @Test
+    fun `绑定集 CASCADE 短路端到端与决策行六要素`() {
+        val first = ruleService.create("it-cascade-a", personPayload("alice"), "t")
+        ruleService.publish(first.id, first.versionNo, "t")
+        val second = ruleService.create("it-cascade-b", personPayload("boss"), "t")
+        ruleService.publish(second.id, second.versionNo, "t")
+        taskPort.claimedTask = null
+        publisher.events.clear()
+        val outcome =
+            facade.resolve(
+                DispatchTrigger(
+                    triggerType = DispatchTriggerType.TASK_CREATED,
+                    defKey = "d",
+                    instanceId = "inst-cas",
+                    taskId = "task-cas",
+                    nodeKey = "n",
+                    initiator = ActorSnapshot(username = "alice"),
+                    ruleKeys = listOf("it-cascade-a", "it-cascade-b"),
+                ),
+            )
+        // CASCADE 首非空短路：候选仅首条规则产物；第二条规则留痕但不入候选
+        assertEquals(listOf("alice"), outcome.candidates.map { it.username })
+        assertEquals(setOf("alice"), taskPort.candidates["task-cas"]?.toSet())
+        // 决策行六要素逐项可还原（B-G06）
+        val row = queryService.detail(outcome.decisionId!!)
+        assertEquals("CASCADE", row.combineMode)
+        assertEquals(2, row.ruleHitChain.size) // 两条规则均两层留痕（步骤级 steps[] 非空）
+        assertTrue(row.ruleHitChain.all { it.steps.isNotEmpty() })
+        assertEquals("it-cascade-a", row.primaryRuleKey)
+        assertNotNull(row.inputSnapshot)
+        assertEquals("active", row.filterTrace.single().dimension)
+        assertTrue(row.candidates.isNotEmpty())
+        assertNotNull(row.writeBack)
+        assertTrue(row.writeBack!!.plan.containsAll(listOf("TASK_CANDIDATE", "CANDIDATE_GROUP", "VARIABLE", "OUTBOX_PUSH")))
+        assertTrue(row.finalAssigneeKeys!!.contains("alice"))
+        assertTrue(publisher.events.any { it.type == "dispatch.decision.created" })
     }
 }
