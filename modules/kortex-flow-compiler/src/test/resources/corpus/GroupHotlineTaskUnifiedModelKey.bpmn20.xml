@@ -1,0 +1,345 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  热线工单统一大流程（唯一事实源，部署以本文件内容为准，SOURCE_SHA256 防漂移）。
+
+  结构（docs/热线工单单流程模型合并方案-v1.md §2）：
+  - 主线 5 个业务节点与现行集团热线模型 20260515 版逐字一致：接单→开始处理→(到场)→处理→审批，
+    节点 key / name / 办理人变量 / gw1 条件全部沿用；
+  - 新增 gwA/gwB/gwC 三个申请分流网关：按申请时 operate 携带的 applyType 变量
+    （REASSIGN=转派 / CHARGEBACK=退单 / 其他=继续主线）分流进共享审批区；
+  - 转派审批 / 退单审批各只有一个（多实例或签），办理人集合变量由申请 operate 写入；
+  - 审批区出口：转派通过 → 回「接单」（updateTaskAssignee 换接手人，接手人重新接单 = 同一实例回边，
+    不再新开实例）；退单通过 → end_terminated 终止；驳回 → gwRet 按 applyFrom（GO/ARRIVAL/HANDLE）回原节点；
+  - 延期不在此模型内（公共「工单延期流程」独立实例，token 原地停留）。
+
+  变量约定：
+  - applyType：REASSIGN / CHARGEBACK；由申请 operate 携带，主线每次 operate 由后端归一化重置，
+    保证回边后再走主线时网关取默认分支；
+  - applyFrom：GO / ARRIVAL / HANDLE；申请 operate 携带，仅供 gwRet 驳回回退路由，全程不归一化；
+  - outcome：引擎按 operateType（AGREE/REJECT）写入，网关条件与现行模型一致。
+-->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:flowable="http://flowable.org/bpmn" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:omgdc="http://www.omg.org/spec/DD/20100524/DC" xmlns:omgdi="http://www.omg.org/spec/DD/20100524/DI" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" targetNamespace="http://www.flowable.org/processdef">
+  <process id="GroupHotlineTaskUnifiedModelKey" name="热线工单统一流程" isExecutable="true">
+    <startEvent id="start_received" name="建单启动" flowable:formFieldValidation="true"></startEvent>
+    <userTask id="hotline-receive" name="接单" flowable:assignee="${receiverId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <userTask id="hotline-go" name="开始处理" flowable:assignee="${carDriverId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <userTask id="hotline-arrive" name="到场" flowable:assignee="${arrivalId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <userTask id="hotline-handle" name="处理" flowable:assignee="${handlersId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <userTask id="hotline-review" name="审批" flowable:assignee="${reviewerId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+      <multiInstanceLoopCharacteristics isSequential="false" flowable:collection="${reviewerIdList}" flowable:elementVariable="reviewerId">
+        <completionCondition xsi:type="tFormalExpression"><![CDATA[${nrOfCompletedInstances>=1}]]></completionCondition>
+      </multiInstanceLoopCharacteristics>
+    </userTask>
+    <userTask id="hotline-reassign-review" name="转派审批" flowable:assignee="${reassignReviewerId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+      <multiInstanceLoopCharacteristics isSequential="false" flowable:collection="${reassignReviewerIdList}" flowable:elementVariable="reassignReviewerId">
+        <completionCondition xsi:type="tFormalExpression"><![CDATA[${nrOfCompletedInstances>=1}]]></completionCondition>
+      </multiInstanceLoopCharacteristics>
+    </userTask>
+    <userTask id="hotline-chargeback-review" name="退单审批" flowable:assignee="${chargebackReviewerId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+      <multiInstanceLoopCharacteristics isSequential="false" flowable:collection="${chargebackReviewerIdList}" flowable:elementVariable="chargebackReviewerId">
+        <completionCondition xsi:type="tFormalExpression"><![CDATA[${nrOfCompletedInstances>=1}]]></completionCondition>
+      </multiInstanceLoopCharacteristics>
+    </userTask>
+    <exclusiveGateway id="gwA" name="申请分流(开始处理后)" default="flow_gwA_default"></exclusiveGateway>
+    <exclusiveGateway id="gwB" name="申请分流(到场后)" default="flow_gwB_default"></exclusiveGateway>
+    <exclusiveGateway id="gwC" name="申请分流(处理后)" default="flow_gwC_default"></exclusiveGateway>
+    <exclusiveGateway id="gw1" name="需要到场?"></exclusiveGateway>
+    <exclusiveGateway id="gw2" name="审批结论"></exclusiveGateway>
+    <exclusiveGateway id="gwTR" name="转派结论"></exclusiveGateway>
+    <exclusiveGateway id="gwTC" name="退单结论"></exclusiveGateway>
+    <exclusiveGateway id="gwRet" name="驳回归还"></exclusiveGateway>
+    <endEvent id="end_completed" name="办结"></endEvent>
+    <endEvent id="end_terminated" name="退单终止"></endEvent>
+    <sequenceFlow id="flow_start_to_receive" sourceRef="start_received" targetRef="hotline-receive"></sequenceFlow>
+    <sequenceFlow id="flow_receive_to_go" sourceRef="hotline-receive" targetRef="hotline-go"></sequenceFlow>
+    <sequenceFlow id="flow_go_to_gwA" sourceRef="hotline-go" targetRef="gwA"></sequenceFlow>
+    <sequenceFlow id="flow_gwA_reassign" name="转派" sourceRef="gwA" targetRef="hotline-reassign-review">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${applyType=='REASSIGN'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_gwA_chargeback" name="退单" sourceRef="gwA" targetRef="hotline-chargeback-review">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${applyType=='CHARGEBACK'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_gwA_default" sourceRef="gwA" targetRef="gw1"></sequenceFlow>
+    <sequenceFlow id="flow_gw1_arrive" name="需要到场" sourceRef="gw1" targetRef="hotline-arrive">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_gw1_handle" name="无需到场" sourceRef="gw1" targetRef="hotline-handle">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_arrive_to_gwB" sourceRef="hotline-arrive" targetRef="gwB"></sequenceFlow>
+    <sequenceFlow id="flow_gwB_reassign" name="转派" sourceRef="gwB" targetRef="hotline-reassign-review">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${applyType=='REASSIGN'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_gwB_chargeback" name="退单" sourceRef="gwB" targetRef="hotline-chargeback-review">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${applyType=='CHARGEBACK'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_gwB_default" sourceRef="gwB" targetRef="hotline-handle"></sequenceFlow>
+    <sequenceFlow id="flow_handle_to_gwC" sourceRef="hotline-handle" targetRef="gwC"></sequenceFlow>
+    <sequenceFlow id="flow_gwC_reassign" name="转派" sourceRef="gwC" targetRef="hotline-reassign-review">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${applyType=='REASSIGN'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_gwC_chargeback" name="退单" sourceRef="gwC" targetRef="hotline-chargeback-review">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${applyType=='CHARGEBACK'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_gwC_default" name="处置提交" sourceRef="gwC" targetRef="hotline-review"></sequenceFlow>
+    <sequenceFlow id="flow_review_to_gw2" sourceRef="hotline-review" targetRef="gw2"></sequenceFlow>
+    <sequenceFlow id="flow_gw2_agree" name="通过" sourceRef="gw2" targetRef="end_completed">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_gw2_reject" name="驳回" sourceRef="gw2" targetRef="hotline-handle">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_reassign_to_gwTR" sourceRef="hotline-reassign-review" targetRef="gwTR"></sequenceFlow>
+    <sequenceFlow id="flow_gwTR_agree" name="通过回接单" sourceRef="gwTR" targetRef="hotline-receive">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_gwTR_reject" name="驳回" sourceRef="gwTR" targetRef="gwRet">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_chargeback_to_gwTC" sourceRef="hotline-chargeback-review" targetRef="gwTC"></sequenceFlow>
+    <sequenceFlow id="flow_gwTC_agree" name="通过终止" sourceRef="gwTC" targetRef="end_terminated">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_gwTC_reject" name="驳回" sourceRef="gwTC" targetRef="gwRet">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_gwRet_go" name="归还待出发" sourceRef="gwRet" targetRef="hotline-go">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${applyFrom=='GO'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_gwRet_arrival" name="归还待到场" sourceRef="gwRet" targetRef="hotline-arrive">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${applyFrom=='ARRIVAL'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flow_gwRet_handle" name="归还待处理" sourceRef="gwRet" targetRef="hotline-handle">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${applyFrom=='HANDLE'}]]></conditionExpression>
+    </sequenceFlow>
+  </process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_GroupHotlineTaskUnifiedModelKey">
+    <bpmndi:BPMNPlane bpmnElement="GroupHotlineTaskUnifiedModelKey" id="BPMNPlane_GroupHotlineTaskUnifiedModelKey">
+      <bpmndi:BPMNShape bpmnElement="start_received" id="BPMNShape_start_received">
+        <omgdc:Bounds height="36.0" width="36.0" x="40.0" y="102.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="hotline-receive" id="BPMNShape_hotline-receive">
+        <omgdc:Bounds height="80.0" width="100.0" x="120.0" y="80.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="hotline-go" id="BPMNShape_hotline-go">
+        <omgdc:Bounds height="80.0" width="100.0" x="280.0" y="80.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gwA" id="BPMNShape_gwA" isMarkerVisible="true">
+        <omgdc:Bounds height="40.0" width="40.0" x="440.0" y="100.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gw1" id="BPMNShape_gw1" isMarkerVisible="true">
+        <omgdc:Bounds height="40.0" width="40.0" x="540.0" y="100.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="hotline-arrive" id="BPMNShape_hotline-arrive">
+        <omgdc:Bounds height="80.0" width="100.0" x="640.0" y="80.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gwB" id="BPMNShape_gwB" isMarkerVisible="true">
+        <omgdc:Bounds height="40.0" width="40.0" x="800.0" y="100.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="hotline-handle" id="BPMNShape_hotline-handle">
+        <omgdc:Bounds height="80.0" width="100.0" x="900.0" y="80.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gwC" id="BPMNShape_gwC" isMarkerVisible="true">
+        <omgdc:Bounds height="40.0" width="40.0" x="1060.0" y="100.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="hotline-review" id="BPMNShape_hotline-review">
+        <omgdc:Bounds height="80.0" width="100.0" x="1160.0" y="80.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gw2" id="BPMNShape_gw2" isMarkerVisible="true">
+        <omgdc:Bounds height="40.0" width="40.0" x="1320.0" y="100.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="end_completed" id="BPMNShape_end_completed">
+        <omgdc:Bounds height="36.0" width="36.0" x="1420.0" y="102.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="hotline-reassign-review" id="BPMNShape_hotline-reassign-review">
+        <omgdc:Bounds height="80.0" width="100.0" x="400.0" y="280.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gwTR" id="BPMNShape_gwTR" isMarkerVisible="true">
+        <omgdc:Bounds height="40.0" width="40.0" x="540.0" y="300.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="hotline-chargeback-review" id="BPMNShape_hotline-chargeback-review">
+        <omgdc:Bounds height="80.0" width="100.0" x="640.0" y="280.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gwTC" id="BPMNShape_gwTC" isMarkerVisible="true">
+        <omgdc:Bounds height="40.0" width="40.0" x="790.0" y="300.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gwRet" id="BPMNShape_gwRet" isMarkerVisible="true">
+        <omgdc:Bounds height="40.0" width="40.0" x="890.0" y="300.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="end_terminated" id="BPMNShape_end_terminated">
+        <omgdc:Bounds height="36.0" width="36.0" x="980.0" y="302.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge bpmnElement="flow_start_to_receive" id="BPMNEdge_flow_start_to_receive">
+        <omgdi:waypoint x="76.0" y="120.0"></omgdi:waypoint>
+        <omgdi:waypoint x="120.0" y="120.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_receive_to_go" id="BPMNEdge_flow_receive_to_go">
+        <omgdi:waypoint x="220.0" y="120.0"></omgdi:waypoint>
+        <omgdi:waypoint x="280.0" y="120.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_go_to_gwA" id="BPMNEdge_flow_go_to_gwA">
+        <omgdi:waypoint x="380.0" y="120.0"></omgdi:waypoint>
+        <omgdi:waypoint x="440.0" y="120.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwA_reassign" id="BPMNEdge_flow_gwA_reassign">
+        <omgdi:waypoint x="460.0" y="140.0"></omgdi:waypoint>
+        <omgdi:waypoint x="460.0" y="240.0"></omgdi:waypoint>
+        <omgdi:waypoint x="450.0" y="240.0"></omgdi:waypoint>
+        <omgdi:waypoint x="450.0" y="280.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwA_chargeback" id="BPMNEdge_flow_gwA_chargeback">
+        <omgdi:waypoint x="480.0" y="120.0"></omgdi:waypoint>
+        <omgdi:waypoint x="520.0" y="120.0"></omgdi:waypoint>
+        <omgdi:waypoint x="520.0" y="260.0"></omgdi:waypoint>
+        <omgdi:waypoint x="660.0" y="260.0"></omgdi:waypoint>
+        <omgdi:waypoint x="660.0" y="280.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwA_default" id="BPMNEdge_flow_gwA_default">
+        <omgdi:waypoint x="480.0" y="120.0"></omgdi:waypoint>
+        <omgdi:waypoint x="540.0" y="120.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gw1_arrive" id="BPMNEdge_flow_gw1_arrive">
+        <omgdi:waypoint x="580.0" y="120.0"></omgdi:waypoint>
+        <omgdi:waypoint x="640.0" y="120.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gw1_handle" id="BPMNEdge_flow_gw1_handle">
+        <omgdi:waypoint x="560.0" y="140.0"></omgdi:waypoint>
+        <omgdi:waypoint x="560.0" y="460.0"></omgdi:waypoint>
+        <omgdi:waypoint x="950.0" y="460.0"></omgdi:waypoint>
+        <omgdi:waypoint x="950.0" y="160.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_arrive_to_gwB" id="BPMNEdge_flow_arrive_to_gwB">
+        <omgdi:waypoint x="740.0" y="120.0"></omgdi:waypoint>
+        <omgdi:waypoint x="800.0" y="120.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwB_reassign" id="BPMNEdge_flow_gwB_reassign">
+        <omgdi:waypoint x="820.0" y="140.0"></omgdi:waypoint>
+        <omgdi:waypoint x="820.0" y="180.0"></omgdi:waypoint>
+        <omgdi:waypoint x="470.0" y="180.0"></omgdi:waypoint>
+        <omgdi:waypoint x="470.0" y="280.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwB_chargeback" id="BPMNEdge_flow_gwB_chargeback">
+        <omgdi:waypoint x="820.0" y="140.0"></omgdi:waypoint>
+        <omgdi:waypoint x="820.0" y="240.0"></omgdi:waypoint>
+        <omgdi:waypoint x="680.0" y="240.0"></omgdi:waypoint>
+        <omgdi:waypoint x="680.0" y="280.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwB_default" id="BPMNEdge_flow_gwB_default">
+        <omgdi:waypoint x="840.0" y="120.0"></omgdi:waypoint>
+        <omgdi:waypoint x="900.0" y="120.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_handle_to_gwC" id="BPMNEdge_flow_handle_to_gwC">
+        <omgdi:waypoint x="1000.0" y="120.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1060.0" y="120.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwC_reassign" id="BPMNEdge_flow_gwC_reassign">
+        <omgdi:waypoint x="1080.0" y="140.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1080.0" y="200.0"></omgdi:waypoint>
+        <omgdi:waypoint x="490.0" y="200.0"></omgdi:waypoint>
+        <omgdi:waypoint x="490.0" y="280.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwC_chargeback" id="BPMNEdge_flow_gwC_chargeback">
+        <omgdi:waypoint x="1080.0" y="140.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1080.0" y="220.0"></omgdi:waypoint>
+        <omgdi:waypoint x="700.0" y="220.0"></omgdi:waypoint>
+        <omgdi:waypoint x="700.0" y="280.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwC_default" id="BPMNEdge_flow_gwC_default">
+        <omgdi:waypoint x="1100.0" y="120.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1160.0" y="120.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_review_to_gw2" id="BPMNEdge_flow_review_to_gw2">
+        <omgdi:waypoint x="1260.0" y="120.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1320.0" y="120.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gw2_agree" id="BPMNEdge_flow_gw2_agree">
+        <omgdi:waypoint x="1360.0" y="120.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1420.0" y="120.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gw2_reject" id="BPMNEdge_flow_gw2_reject">
+        <omgdi:waypoint x="1340.0" y="140.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1340.0" y="480.0"></omgdi:waypoint>
+        <omgdi:waypoint x="950.0" y="480.0"></omgdi:waypoint>
+        <omgdi:waypoint x="950.0" y="160.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_reassign_to_gwTR" id="BPMNEdge_flow_reassign_to_gwTR">
+        <omgdi:waypoint x="450.0" y="360.0"></omgdi:waypoint>
+        <omgdi:waypoint x="450.0" y="380.0"></omgdi:waypoint>
+        <omgdi:waypoint x="520.0" y="380.0"></omgdi:waypoint>
+        <omgdi:waypoint x="520.0" y="320.0"></omgdi:waypoint>
+        <omgdi:waypoint x="540.0" y="320.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwTR_agree" id="BPMNEdge_flow_gwTR_agree">
+        <omgdi:waypoint x="560.0" y="300.0"></omgdi:waypoint>
+        <omgdi:waypoint x="560.0" y="40.0"></omgdi:waypoint>
+        <omgdi:waypoint x="170.0" y="40.0"></omgdi:waypoint>
+        <omgdi:waypoint x="170.0" y="80.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwTR_reject" id="BPMNEdge_flow_gwTR_reject">
+        <omgdi:waypoint x="560.0" y="340.0"></omgdi:waypoint>
+        <omgdi:waypoint x="560.0" y="400.0"></omgdi:waypoint>
+        <omgdi:waypoint x="900.0" y="400.0"></omgdi:waypoint>
+        <omgdi:waypoint x="900.0" y="340.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_chargeback_to_gwTC" id="BPMNEdge_flow_chargeback_to_gwTC">
+        <omgdi:waypoint x="690.0" y="360.0"></omgdi:waypoint>
+        <omgdi:waypoint x="690.0" y="380.0"></omgdi:waypoint>
+        <omgdi:waypoint x="810.0" y="380.0"></omgdi:waypoint>
+        <omgdi:waypoint x="810.0" y="340.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwTC_agree" id="BPMNEdge_flow_gwTC_agree">
+        <omgdi:waypoint x="830.0" y="320.0"></omgdi:waypoint>
+        <omgdi:waypoint x="980.0" y="320.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwTC_reject" id="BPMNEdge_flow_gwTC_reject">
+        <omgdi:waypoint x="810.0" y="340.0"></omgdi:waypoint>
+        <omgdi:waypoint x="810.0" y="420.0"></omgdi:waypoint>
+        <omgdi:waypoint x="910.0" y="420.0"></omgdi:waypoint>
+        <omgdi:waypoint x="910.0" y="340.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwRet_go" id="BPMNEdge_flow_gwRet_go">
+        <omgdi:waypoint x="910.0" y="340.0"></omgdi:waypoint>
+        <omgdi:waypoint x="910.0" y="440.0"></omgdi:waypoint>
+        <omgdi:waypoint x="330.0" y="440.0"></omgdi:waypoint>
+        <omgdi:waypoint x="330.0" y="160.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwRet_arrival" id="BPMNEdge_flow_gwRet_arrival">
+        <omgdi:waypoint x="890.0" y="320.0"></omgdi:waypoint>
+        <omgdi:waypoint x="870.0" y="320.0"></omgdi:waypoint>
+        <omgdi:waypoint x="870.0" y="250.0"></omgdi:waypoint>
+        <omgdi:waypoint x="710.0" y="250.0"></omgdi:waypoint>
+        <omgdi:waypoint x="710.0" y="160.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flow_gwRet_handle" id="BPMNEdge_flow_gwRet_handle">
+        <omgdi:waypoint x="930.0" y="320.0"></omgdi:waypoint>
+        <omgdi:waypoint x="950.0" y="320.0"></omgdi:waypoint>
+        <omgdi:waypoint x="950.0" y="160.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

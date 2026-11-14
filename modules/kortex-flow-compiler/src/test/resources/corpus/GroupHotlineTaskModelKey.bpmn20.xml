@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:flowable="http://flowable.org/bpmn" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:omgdc="http://www.omg.org/spec/DD/20100524/DC" xmlns:omgdi="http://www.omg.org/spec/DD/20100524/DI" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" targetNamespace="http://www.flowable.org/processdef" exporter="Flowable Open Source Modeler" exporterVersion="6.8.1">
+  <process id="GroupHotlineTaskModelKey" name="GroupHotlineTaskModel" isExecutable="true">
+    <documentation>集团热线模型20260515版</documentation>
+    <startEvent id="hotline-start" flowable:formFieldValidation="true"></startEvent>
+    <userTask id="hotline-receive" name="接单" flowable:assignee="${receiverId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <userTask id="hotline-handle" name="处理" flowable:assignee="${handlersId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <endEvent id="hotline-end"></endEvent>
+    <userTask id="hotline-review" name="审批" flowable:assignee="${reviewerId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+      <multiInstanceLoopCharacteristics isSequential="false" flowable:collection="reviewerIdList" flowable:elementVariable="reviewerId">
+        <extensionElements></extensionElements>
+        <completionCondition>${nrOfCompletedInstances&gt;=1}</completionCondition>
+      </multiInstanceLoopCharacteristics>
+    </userTask>
+    <userTask id="hotline-go" name="开始处理" flowable:assignee="${carDriverId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <userTask id="hotline-arrive" name="到场" flowable:assignee="${arrivalId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="gw1"></exclusiveGateway>
+    <exclusiveGateway id="gw2"></exclusiveGateway>
+    <sequenceFlow id="gw1-reject" name="无需到场" sourceRef="gw1" targetRef="hotline-handle">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="gw1-agree" name="需要到场" sourceRef="gw1" targetRef="hotline-arrive">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="hotline-arrive-out" sourceRef="hotline-arrive" targetRef="hotline-handle"></sequenceFlow>
+    <sequenceFlow id="hotline-start-out" sourceRef="hotline-start" targetRef="hotline-receive"></sequenceFlow>
+    <sequenceFlow id="hotline-receive-out" sourceRef="hotline-receive" targetRef="hotline-go"></sequenceFlow>
+    <sequenceFlow id="hotline-go-out" sourceRef="hotline-go" targetRef="gw1"></sequenceFlow>
+    <sequenceFlow id="hotline-handle-out" sourceRef="hotline-handle" targetRef="hotline-review"></sequenceFlow>
+    <sequenceFlow id="hotline-review-out" sourceRef="hotline-review" targetRef="gw2"></sequenceFlow>
+    <sequenceFlow id="gw2-reject" name="驳回" sourceRef="gw2" targetRef="hotline-handle">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="gw2-agree" name="通过" sourceRef="gw2" targetRef="hotline-end">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+  </process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_GroupHotlineTaskModelKey">
+    <bpmndi:BPMNPlane bpmnElement="GroupHotlineTaskModelKey" id="BPMNPlane_GroupHotlineTaskModelKey">
+      <bpmndi:BPMNShape bpmnElement="hotline-start" id="BPMNShape_hotline-start">
+        <omgdc:Bounds height="30.0" width="30.0" x="60.0" y="70.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="hotline-receive" id="BPMNShape_hotline-receive">
+        <omgdc:Bounds height="80.0" width="100.0" x="180.0" y="45.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="hotline-handle" id="BPMNShape_hotline-handle">
+        <omgdc:Bounds height="80.0" width="100.0" x="855.0" y="45.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="hotline-end" id="BPMNShape_hotline-end">
+        <omgdc:Bounds height="28.0" width="28.0" x="1410.0" y="71.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="hotline-review" id="BPMNShape_hotline-review">
+        <omgdc:Bounds height="80.0" width="100.0" x="1080.0" y="45.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="hotline-go" id="BPMNShape_hotline-go">
+        <omgdc:Bounds height="80.0" width="100.0" x="360.0" y="45.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="hotline-arrive" id="BPMNShape_hotline-arrive">
+        <omgdc:Bounds height="80.0" width="100.0" x="675.0" y="45.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gw1" id="BPMNShape_gw1">
+        <omgdc:Bounds height="40.0" width="40.0" x="540.0" y="65.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gw2" id="BPMNShape_gw2">
+        <omgdc:Bounds height="40.0" width="40.0" x="1275.0" y="65.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge bpmnElement="hotline-arrive-out" id="BPMNEdge_hotline-arrive-out" flowable:sourceDockerX="50.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="1.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="774.9499999999999" y="85.0"></omgdi:waypoint>
+        <omgdi:waypoint x="854.9999999999699" y="85.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="hotline-handle-out" id="BPMNEdge_hotline-handle-out" flowable:sourceDockerX="99.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="50.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="954.9499999999862" y="85.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1080.0" y="85.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="gw2-reject" id="BPMNEdge_gw2-reject" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="75.0" flowable:targetDockerY="79.0">
+        <omgdi:waypoint x="1295.5" y="104.43954194260485"></omgdi:waypoint>
+        <omgdi:waypoint x="1295.5" y="176.0"></omgdi:waypoint>
+        <omgdi:waypoint x="930.0" y="176.0"></omgdi:waypoint>
+        <omgdi:waypoint x="930.0" y="124.95"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="gw1-agree" id="BPMNEdge_gw1-agree" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="50.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="579.5019652650793" y="85.44207317073172"></omgdi:waypoint>
+        <omgdi:waypoint x="674.9999999999981" y="85.15182370820668"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="hotline-receive-out" id="BPMNEdge_hotline-receive-out" flowable:sourceDockerX="50.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="1.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="279.95000000000005" y="85.0"></omgdi:waypoint>
+        <omgdi:waypoint x="360.0" y="85.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="hotline-review-out" id="BPMNEdge_hotline-review-out" flowable:sourceDockerX="99.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="20.5" flowable:targetDockerY="20.5">
+        <omgdi:waypoint x="1179.9499999999982" y="85.00407725321888"></omgdi:waypoint>
+        <omgdi:waypoint x="1275.413793103447" y="85.41379310344827"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="hotline-go-out" id="BPMNEdge_hotline-go-out" flowable:sourceDockerX="50.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="20.0" flowable:targetDockerY="20.0">
+        <omgdi:waypoint x="459.95000000000005" y="85.0"></omgdi:waypoint>
+        <omgdi:waypoint x="540.0" y="85.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="gw1-reject" id="BPMNEdge_gw1-reject" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="50.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="560.5" y="104.43965611353711"></omgdi:waypoint>
+        <omgdi:waypoint x="560.5" y="177.0"></omgdi:waypoint>
+        <omgdi:waypoint x="905.0" y="177.0"></omgdi:waypoint>
+        <omgdi:waypoint x="905.0" y="124.95"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="gw2-agree" id="BPMNEdge_gw2-agree" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="4.5000292604613605" flowable:targetDockerY="14.5">
+        <omgdi:waypoint x="1314.4420445023743" y="85.5"></omgdi:waypoint>
+        <omgdi:waypoint x="1410.0" y="85.5"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="hotline-start-out" id="BPMNEdge_hotline-start-out" flowable:sourceDockerX="15.0" flowable:sourceDockerY="15.0" flowable:targetDockerX="1.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="89.94999837389872" y="85.0"></omgdi:waypoint>
+        <omgdi:waypoint x="180.0" y="85.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

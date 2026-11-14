@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:flowable="http://flowable.org/bpmn" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:omgdc="http://www.omg.org/spec/DD/20100524/DC" xmlns:omgdi="http://www.omg.org/spec/DD/20100524/DI" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" targetNamespace="http://www.flowable.org/processdef" exporter="Flowable Open Source Modeler" exporterVersion="6.8.1">
+  <process id="WaterSupplyRinseUnifiedApprovedModelKey" name="WaterSupplyRinseUnifiedApprovedModel" isExecutable="true">
+    <documentation>供水综管集中冲洗审批模型</documentation>
+    <startEvent id="start" name="开始" flowable:formFieldValidation="true"></startEvent>
+    <userTask id="applicant" name="发起申请" flowable:assignee="${applicantId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <userTask id="level1Approver" name="中心负责人" flowable:assignee="${level1ApproverId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="sid-3F3443A3-8E94-4BE8-8F26-CE0C95B93A8E"></exclusiveGateway>
+    <userTask id="level2Approver" name="运营服务部业务分管员" flowable:assignee="${level2ApproverId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="sid-17425845-3FB6-45D4-9976-7989406941C1"></exclusiveGateway>
+    <sequenceFlow id="sid-2B988D70-12A6-4FE8-91E6-B8254C280247" sourceRef="level2Approver" targetRef="sid-17425845-3FB6-45D4-9976-7989406941C1"></sequenceFlow>
+    <userTask id="level3Approver" name="运营服务部部门领导" flowable:assignee="${level3ApproverId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="sid-63F61FE3-4E60-435D-A005-D04F503B9490"></exclusiveGateway>
+    <sequenceFlow id="sid-F176BF92-C1F4-4264-94A3-D5339346FD1B" sourceRef="level3Approver" targetRef="sid-63F61FE3-4E60-435D-A005-D04F503B9490"></sequenceFlow>
+    <inclusiveGateway id="sid-C3617921-3E55-4612-A455-4FAC349432FD" default="sid-1B6F9932-914C-4D26-94B6-E34DB45CB1AE"></inclusiveGateway>
+    <sequenceFlow id="sid-5AD6F950-631D-488D-AC34-267F81C4374A" sourceRef="level1Approver" targetRef="sid-3F3443A3-8E94-4BE8-8F26-CE0C95B93A8E"></sequenceFlow>
+    <userTask id="level4Approver" name="业务部门分管领导" flowable:assignee="${level3ApproverId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="sid-B12892EB-9353-4423-8543-F39A7DF8CED9"></exclusiveGateway>
+    <sequenceFlow id="sid-D5B2EEFC-6567-42D8-9240-1F32C7760E2C" sourceRef="start" targetRef="applicant"></sequenceFlow>
+    <sequenceFlow id="sid-12E75D4D-28C8-47E8-A21A-96664EF670A4" name="驳回" sourceRef="sid-17425845-3FB6-45D4-9976-7989406941C1" targetRef="applicant">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="sid-0EB90F1A-581E-4048-968C-97958452D3FD" sourceRef="level4Approver" targetRef="sid-B12892EB-9353-4423-8543-F39A7DF8CED9"></sequenceFlow>
+    <userTask id="level5Approver" name="运营保障部" flowable:assignee="${level3ApproverId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="sid-E99690CE-D7C8-4411-AC33-9BEA5214DC2D" name="驳回" sourceRef="sid-3F3443A3-8E94-4BE8-8F26-CE0C95B93A8E" targetRef="applicant">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="sid-81761749-8B7D-470B-8ABD-B97A6108941A" name="驳回" sourceRef="sid-63F61FE3-4E60-435D-A005-D04F503B9490" targetRef="applicant">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <exclusiveGateway id="sid-A555D3F7-4197-44AF-9AF3-046237431452"></exclusiveGateway>
+    <sequenceFlow id="sid-4D127A36-16BB-4B9C-AD56-78CC3620F210" sourceRef="level5Approver" targetRef="sid-A555D3F7-4197-44AF-9AF3-046237431452"></sequenceFlow>
+    <endEvent id="sid-824CFDBD-E4D9-45A8-B4E7-BD8F54986CC8" name="结束"></endEvent>
+    <sequenceFlow id="sid-AF6860F3-3851-4953-B2D8-781037DCF78A" name="驳回" sourceRef="sid-B12892EB-9353-4423-8543-F39A7DF8CED9" targetRef="applicant">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="sid-A981A025-651E-41AA-9F9A-A469146F267E" name="通过" sourceRef="sid-3F3443A3-8E94-4BE8-8F26-CE0C95B93A8E" targetRef="level2Approver">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="sid-393EBD5D-FF64-4016-A4C8-7AAD6CB05ED7" name="通过" sourceRef="sid-17425845-3FB6-45D4-9976-7989406941C1" targetRef="level3Approver">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="sid-EC799BD2-33BD-4F80-87C5-71021BA0A312" name="通过" sourceRef="sid-63F61FE3-4E60-435D-A005-D04F503B9490" targetRef="level4Approver">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="sid-B8F06F4D-1CD3-493D-858F-A02BD6BBD07D" sourceRef="applicant" targetRef="sid-C3617921-3E55-4612-A455-4FAC349432FD"></sequenceFlow>
+    <sequenceFlow id="sid-1B6F9932-914C-4D26-94B6-E34DB45CB1AE" name="第一次提交或由一级审批驳回" sourceRef="sid-C3617921-3E55-4612-A455-4FAC349432FD" targetRef="level1Approver">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='level1Approver' || outcome == 'start'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="sid-B7EE8F35-94E7-40F5-998B-A3AADB5C1C1A" name="由二级审批驳回" sourceRef="sid-C3617921-3E55-4612-A455-4FAC349432FD" targetRef="level2Approver">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='level2Approver'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="sid-2B087AA4-CF17-45E1-92B7-D1F32AFB34FF" name="由三级审批驳回" sourceRef="sid-C3617921-3E55-4612-A455-4FAC349432FD" targetRef="level3Approver">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='level3Approver'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="sid-F749D55F-C391-45C8-B0A1-D2C0AA309AB6" name="由四级审批驳回" sourceRef="sid-C3617921-3E55-4612-A455-4FAC349432FD" targetRef="level4Approver">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='level4Approver'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="sid-0F138AD8-DB07-4237-935E-915DEB3F6184" name="由五级审批驳回" sourceRef="sid-C3617921-3E55-4612-A455-4FAC349432FD" targetRef="level5Approver">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='level5Approver'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="sid-37D28B1A-5941-485D-9EA2-B22B368AED03" name="驳回" sourceRef="sid-A555D3F7-4197-44AF-9AF3-046237431452" targetRef="applicant">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="sid-81EB82D2-D0B3-4FC3-AA3B-936A29583313" name="通过" sourceRef="sid-B12892EB-9353-4423-8543-F39A7DF8CED9" targetRef="level5Approver">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="sid-9E2C98BE-DEBC-4480-8077-435512885122" name="通过" sourceRef="sid-A555D3F7-4197-44AF-9AF3-046237431452" targetRef="sid-824CFDBD-E4D9-45A8-B4E7-BD8F54986CC8">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+  </process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_WaterSupplyRinseUnifiedApprovedModelKey">
+    <bpmndi:BPMNPlane bpmnElement="WaterSupplyRinseUnifiedApprovedModelKey" id="BPMNPlane_WaterSupplyRinseUnifiedApprovedModelKey">
+      <bpmndi:BPMNShape bpmnElement="start" id="BPMNShape_start">
+        <omgdc:Bounds height="30.0" width="30.0" x="615.0" y="0.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="applicant" id="BPMNShape_applicant">
+        <omgdc:Bounds height="80.0" width="120.0" x="570.0" y="90.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="level1Approver" id="BPMNShape_level1Approver">
+        <omgdc:Bounds height="80.0" width="120.0" x="570.0" y="195.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="sid-3F3443A3-8E94-4BE8-8F26-CE0C95B93A8E" id="BPMNShape_sid-3F3443A3-8E94-4BE8-8F26-CE0C95B93A8E">
+        <omgdc:Bounds height="40.0" width="40.0" x="465.0" y="215.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="level2Approver" id="BPMNShape_level2Approver">
+        <omgdc:Bounds height="80.0" width="120.0" x="570.0" y="315.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="sid-17425845-3FB6-45D4-9976-7989406941C1" id="BPMNShape_sid-17425845-3FB6-45D4-9976-7989406941C1">
+        <omgdc:Bounds height="40.0" width="40.0" x="465.0" y="335.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="level3Approver" id="BPMNShape_level3Approver">
+        <omgdc:Bounds height="80.0" width="120.0" x="570.0" y="433.5"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="sid-63F61FE3-4E60-435D-A005-D04F503B9490" id="BPMNShape_sid-63F61FE3-4E60-435D-A005-D04F503B9490">
+        <omgdc:Bounds height="40.0" width="40.0" x="465.0" y="455.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="sid-C3617921-3E55-4612-A455-4FAC349432FD" id="BPMNShape_sid-C3617921-3E55-4612-A455-4FAC349432FD">
+        <omgdc:Bounds height="40.0" width="40.0" x="930.0" y="455.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="level4Approver" id="BPMNShape_level4Approver">
+        <omgdc:Bounds height="80.0" width="120.0" x="570.0" y="554.5"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="sid-B12892EB-9353-4423-8543-F39A7DF8CED9" id="BPMNShape_sid-B12892EB-9353-4423-8543-F39A7DF8CED9">
+        <omgdc:Bounds height="40.0" width="40.0" x="465.0" y="575.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="level5Approver" id="BPMNShape_level5Approver">
+        <omgdc:Bounds height="80.0" width="120.0" x="570.0" y="675.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="sid-A555D3F7-4197-44AF-9AF3-046237431452" id="BPMNShape_sid-A555D3F7-4197-44AF-9AF3-046237431452">
+        <omgdc:Bounds height="40.0" width="40.0" x="465.0" y="695.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="sid-824CFDBD-E4D9-45A8-B4E7-BD8F54986CC8" id="BPMNShape_sid-824CFDBD-E4D9-45A8-B4E7-BD8F54986CC8">
+        <omgdc:Bounds height="28.0" width="28.0" x="616.0" y="825.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge bpmnElement="sid-12E75D4D-28C8-47E8-A21A-96664EF670A4" id="BPMNEdge_sid-12E75D4D-28C8-47E8-A21A-96664EF670A4" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="1.2" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="465.5" y="355.5"></omgdi:waypoint>
+        <omgdi:waypoint x="339.75" y="355.5"></omgdi:waypoint>
+        <omgdi:waypoint x="339.75" y="130.0"></omgdi:waypoint>
+        <omgdi:waypoint x="569.9999999999136" y="130.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-4D127A36-16BB-4B9C-AD56-78CC3620F210" id="BPMNEdge_sid-4D127A36-16BB-4B9C-AD56-78CC3620F210" flowable:sourceDockerX="60.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="20.0" flowable:targetDockerY="20.0">
+        <omgdi:waypoint x="570.0" y="715.0"></omgdi:waypoint>
+        <omgdi:waypoint x="504.90684955141495" y="715.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-393EBD5D-FF64-4016-A4C8-7AAD6CB05ED7" id="BPMNEdge_sid-393EBD5D-FF64-4016-A4C8-7AAD6CB05ED7" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="1.2" flowable:targetDockerY="19.999999999999996">
+        <omgdi:waypoint x="485.49999999999994" y="374.4353328173375"></omgdi:waypoint>
+        <omgdi:waypoint x="485.5" y="420.0"></omgdi:waypoint>
+        <omgdi:waypoint x="570.0" y="453.0309218203034"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-0EB90F1A-581E-4048-968C-97958452D3FD" id="BPMNEdge_sid-0EB90F1A-581E-4048-968C-97958452D3FD" flowable:sourceDockerX="60.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="20.0" flowable:targetDockerY="20.0">
+        <omgdi:waypoint x="569.9999999999864" y="594.7067241379311"></omgdi:waypoint>
+        <omgdi:waypoint x="504.88144329894453" y="594.9312714776632"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-AF6860F3-3851-4953-B2D8-781037DCF78A" id="BPMNEdge_sid-AF6860F3-3851-4953-B2D8-781037DCF78A" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="1.2" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="465.5" y="595.5"></omgdi:waypoint>
+        <omgdi:waypoint x="339.75" y="595.5"></omgdi:waypoint>
+        <omgdi:waypoint x="339.75" y="130.0"></omgdi:waypoint>
+        <omgdi:waypoint x="569.9999999999136" y="130.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-B8F06F4D-1CD3-493D-858F-A02BD6BBD07D" id="BPMNEdge_sid-B8F06F4D-1CD3-493D-858F-A02BD6BBD07D" flowable:sourceDockerX="60.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="20.0" flowable:targetDockerY="20.0">
+        <omgdi:waypoint x="689.9499999999999" y="130.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1093.375" y="130.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1093.375" y="475.0"></omgdi:waypoint>
+        <omgdi:waypoint x="969.9069272376901" y="475.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-B7EE8F35-94E7-40F5-998B-A3AADB5C1C1A" id="BPMNEdge_sid-B7EE8F35-94E7-40F5-998B-A3AADB5C1C1A" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="60.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="937.9731597018674" y="467.0261615738803"></omgdi:waypoint>
+        <omgdi:waypoint x="772.375" y="355.0"></omgdi:waypoint>
+        <omgdi:waypoint x="689.9499999999999" y="355.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-F749D55F-C391-45C8-B0A1-D2C0AA309AB6" id="BPMNEdge_sid-F749D55F-C391-45C8-B0A1-D2C0AA309AB6" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="60.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="938.4565399080652" y="483.436648558295"></omgdi:waypoint>
+        <omgdi:waypoint x="770.375" y="594.5"></omgdi:waypoint>
+        <omgdi:waypoint x="689.9499999999999" y="594.5"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-0F138AD8-DB07-4237-935E-915DEB3F6184" id="BPMNEdge_sid-0F138AD8-DB07-4237-935E-915DEB3F6184" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="60.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="950.5" y="494.4460454924874"></omgdi:waypoint>
+        <omgdi:waypoint x="950.5" y="715.0"></omgdi:waypoint>
+        <omgdi:waypoint x="689.9499999999999" y="715.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-F176BF92-C1F4-4264-94A3-D5339346FD1B" id="BPMNEdge_sid-F176BF92-C1F4-4264-94A3-D5339346FD1B" flowable:sourceDockerX="60.0" flowable:sourceDockerY="39.99999999999999" flowable:targetDockerX="20.5" flowable:targetDockerY="20.5">
+        <omgdi:waypoint x="570.0" y="474.32975778546705"></omgdi:waypoint>
+        <omgdi:waypoint x="504.671365870777" y="475.2333333333333"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-2B988D70-12A6-4FE8-91E6-B8254C280247" id="BPMNEdge_sid-2B988D70-12A6-4FE8-91E6-B8254C280247" flowable:sourceDockerX="60.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="20.5" flowable:targetDockerY="20.5">
+        <omgdi:waypoint x="569.9999999999959" y="355.2074394463668"></omgdi:waypoint>
+        <omgdi:waypoint x="504.4720465601112" y="355.4340277777777"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-E99690CE-D7C8-4411-AC33-9BEA5214DC2D" id="BPMNEdge_sid-E99690CE-D7C8-4411-AC33-9BEA5214DC2D" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="1.2" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="465.5" y="235.5"></omgdi:waypoint>
+        <omgdi:waypoint x="339.75" y="235.5"></omgdi:waypoint>
+        <omgdi:waypoint x="339.75" y="130.0"></omgdi:waypoint>
+        <omgdi:waypoint x="569.9999999999136" y="130.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-D5B2EEFC-6567-42D8-9240-1F32C7760E2C" id="BPMNEdge_sid-D5B2EEFC-6567-42D8-9240-1F32C7760E2C" flowable:sourceDockerX="15.0" flowable:sourceDockerY="15.0" flowable:targetDockerX="60.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="630.0" y="29.949998618445473"></omgdi:waypoint>
+        <omgdi:waypoint x="630.0" y="90.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-1B6F9932-914C-4D26-94B6-E34DB45CB1AE" id="BPMNEdge_sid-1B6F9932-914C-4D26-94B6-E34DB45CB1AE" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="60.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="950.4999999999998" y="455.5"></omgdi:waypoint>
+        <omgdi:waypoint x="950.5" y="235.0"></omgdi:waypoint>
+        <omgdi:waypoint x="689.9499999999999" y="235.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-37D28B1A-5941-485D-9EA2-B22B368AED03" id="BPMNEdge_sid-37D28B1A-5941-485D-9EA2-B22B368AED03" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="1.2" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="465.5" y="715.5"></omgdi:waypoint>
+        <omgdi:waypoint x="338.75" y="715.5"></omgdi:waypoint>
+        <omgdi:waypoint x="338.75" y="130.0"></omgdi:waypoint>
+        <omgdi:waypoint x="570.0" y="130.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-5AD6F950-631D-488D-AC34-267F81C4374A" id="BPMNEdge_sid-5AD6F950-631D-488D-AC34-267F81C4374A" flowable:sourceDockerX="60.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="20.5" flowable:targetDockerY="20.5">
+        <omgdi:waypoint x="570.0" y="235.20743944636675"></omgdi:waypoint>
+        <omgdi:waypoint x="504.47204656010746" y="235.43402777777777"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-EC799BD2-33BD-4F80-87C5-71021BA0A312" id="BPMNEdge_sid-EC799BD2-33BD-4F80-87C5-71021BA0A312" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="60.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="485.49999999999994" y="494.43555640243903"></omgdi:waypoint>
+        <omgdi:waypoint x="485.5" y="541.0"></omgdi:waypoint>
+        <omgdi:waypoint x="569.9999999999997" y="572.2854671280277"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-81761749-8B7D-470B-8ABD-B97A6108941A" id="BPMNEdge_sid-81761749-8B7D-470B-8ABD-B97A6108941A" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="1.2" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="465.5" y="475.5"></omgdi:waypoint>
+        <omgdi:waypoint x="339.75" y="475.5"></omgdi:waypoint>
+        <omgdi:waypoint x="339.75" y="130.0"></omgdi:waypoint>
+        <omgdi:waypoint x="569.9999999999136" y="130.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-A981A025-651E-41AA-9F9A-A469146F267E" id="BPMNEdge_sid-A981A025-651E-41AA-9F9A-A469146F267E" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="1.2" flowable:targetDockerY="20.0">
+        <omgdi:waypoint x="485.5" y="254.43410234899332"></omgdi:waypoint>
+        <omgdi:waypoint x="485.5" y="295.0"></omgdi:waypoint>
+        <omgdi:waypoint x="569.9999999999999" y="334.4399066511085"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-2B087AA4-CF17-45E1-92B7-D1F32AFB34FF" id="BPMNEdge_sid-2B087AA4-CF17-45E1-92B7-D1F32AFB34FF" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="60.0" flowable:targetDockerY="39.99999999999999">
+        <omgdi:waypoint x="930.3744113029788" y="475.3744113029827"></omgdi:waypoint>
+        <omgdi:waypoint x="689.9499999999975" y="473.87410296411855"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-9E2C98BE-DEBC-4480-8077-435512885122" id="BPMNEdge_sid-9E2C98BE-DEBC-4480-8077-435512885122" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="14.0" flowable:targetDockerY="14.0">
+        <omgdi:waypoint x="485.5" y="734.4423341423949"></omgdi:waypoint>
+        <omgdi:waypoint x="485.5" y="839.0"></omgdi:waypoint>
+        <omgdi:waypoint x="616.0" y="839.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sid-81EB82D2-D0B3-4FC3-AA3B-936A29583313" id="BPMNEdge_sid-81EB82D2-D0B3-4FC3-AA3B-936A29583313" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="1.2" flowable:targetDockerY="20.0">
+        <omgdi:waypoint x="485.15765765765764" y="614.7737859712228"></omgdi:waypoint>
+        <omgdi:waypoint x="484.5" y="652.0"></omgdi:waypoint>
+        <omgdi:waypoint x="570.0" y="694.4048442906575"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

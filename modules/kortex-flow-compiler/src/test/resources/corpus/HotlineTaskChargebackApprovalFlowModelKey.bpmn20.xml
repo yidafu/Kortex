@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:flowable="http://flowable.org/bpmn" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:omgdc="http://www.omg.org/spec/DD/20100524/DC" xmlns:omgdi="http://www.omg.org/spec/DD/20100524/DI" typeLanguage="http://www.w3.org/2001/XMLSchema" expressionLanguage="http://www.w3.org/1999/XPath" targetNamespace="http://www.flowable.org/processdef" exporter="Flowable Open Source Modeler" exporterVersion="6.8.1">
+  <process id="HotlineTaskChargebackApprovalFlowModelKey" name="HotlineTaskChargebackApprovalFlowModel" isExecutable="true">
+    <documentation>集团热线退单审批流模型</documentation>
+    <startEvent id="htcaf-start" flowable:formFieldValidation="true"></startEvent>
+    <endEvent id="htcaf-end"></endEvent>
+    <userTask id="htcaf-review2" name="业务主管退单审批" flowable:assignee="${specialReviewerId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <userTask id="htcaf-review1" name="网格长退单审批" flowable:assignee="${reviewerId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <userTask id="htcaf-review3" name="区域分中心退单审批" flowable:assignee="${thirdReviewerId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <userTask id="htcaf-review4" name="服务中心退单审批" flowable:assignee="${fourthReviewerId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="gw3"></exclusiveGateway>
+    <exclusiveGateway id="gw4"></exclusiveGateway>
+    <exclusiveGateway id="gw5"></exclusiveGateway>
+    <exclusiveGateway id="gw2"></exclusiveGateway>
+    <userTask id="htcaf-commit" name="提交退单申请" flowable:assignee="${applicantId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="htcaf-start-out" sourceRef="htcaf-start" targetRef="htcaf-commit"></sequenceFlow>
+    <sequenceFlow id="htcaf-commit-out" sourceRef="htcaf-commit" targetRef="htcaf-review1"></sequenceFlow>
+    <sequenceFlow id="htcaf-review1-out" sourceRef="htcaf-review1" targetRef="gw2"></sequenceFlow>
+    <sequenceFlow id="gw2-agree" name="通过" sourceRef="gw2" targetRef="htcaf-review2">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="htcaf-review2-out" sourceRef="htcaf-review2" targetRef="gw3"></sequenceFlow>
+    <sequenceFlow id="gw3-agree" name="通过" sourceRef="gw3" targetRef="htcaf-review3">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="htcaf-review3-out" sourceRef="htcaf-review3" targetRef="gw4"></sequenceFlow>
+    <sequenceFlow id="gw4-agree" name="通过" sourceRef="gw4" targetRef="htcaf-review4">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+    <userTask id="htcaf-review5" name="客服中心退单审批" flowable:assignee="${fifthReviewerId}" flowable:formFieldValidation="true">
+      <extensionElements>
+        <modeler:initiator-can-complete xmlns:modeler="http://flowable.org/modeler"><![CDATA[false]]></modeler:initiator-can-complete>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="gw6"></exclusiveGateway>
+    <sequenceFlow id="gw2-reject" name="驳回" sourceRef="gw2" targetRef="htcaf-commit">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="gw3-reject" name="驳回" sourceRef="gw3" targetRef="htcaf-commit">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="gw4-reject" name="驳回" sourceRef="gw4" targetRef="htcaf-commit">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="gw5-reject" name="驳回" sourceRef="gw5" targetRef="htcaf-commit">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="gw6-agree" name="通过" sourceRef="gw6" targetRef="htcaf-end">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="gw6-reject" name="驳回" sourceRef="gw6" targetRef="htcaf-commit">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='REJECT'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="htcaf-review4-out" sourceRef="htcaf-review4" targetRef="gw5"></sequenceFlow>
+    <sequenceFlow id="gw5-agree" name="通过" sourceRef="gw5" targetRef="htcaf-review5">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${outcome=='AGREE'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="htcaf-review5-out" sourceRef="htcaf-review5" targetRef="gw6"></sequenceFlow>
+  </process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_HotlineTaskChargebackApprovalFlowModelKey">
+    <bpmndi:BPMNPlane bpmnElement="HotlineTaskChargebackApprovalFlowModelKey" id="BPMNPlane_HotlineTaskChargebackApprovalFlowModelKey">
+      <bpmndi:BPMNShape bpmnElement="htcaf-start" id="BPMNShape_htcaf-start">
+        <omgdc:Bounds height="30.0" width="30.0" x="60.0" y="70.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="htcaf-end" id="BPMNShape_htcaf-end">
+        <omgdc:Bounds height="28.0" width="28.0" x="1349.9999707395386" y="261.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="htcaf-review2" id="BPMNShape_htcaf-review2">
+        <omgdc:Bounds height="80.0" width="100.0" x="405.0" y="235.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="htcaf-review1" id="BPMNShape_htcaf-review1">
+        <omgdc:Bounds height="80.0" width="100.0" x="165.0" y="235.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="htcaf-review3" id="BPMNShape_htcaf-review3">
+        <omgdc:Bounds height="80.0" width="100.0" x="645.0" y="235.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="htcaf-review4" id="BPMNShape_htcaf-review4">
+        <omgdc:Bounds height="80.0" width="100.0" x="885.0" y="235.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gw3" id="BPMNShape_gw3">
+        <omgdc:Bounds height="40.0" width="40.0" x="540.0" y="255.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gw4" id="BPMNShape_gw4">
+        <omgdc:Bounds height="40.0" width="40.0" x="780.0" y="255.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gw5" id="BPMNShape_gw5">
+        <omgdc:Bounds height="40.0" width="40.0" x="1020.0" y="255.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gw2" id="BPMNShape_gw2">
+        <omgdc:Bounds height="40.0" width="40.0" x="315.0" y="255.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="htcaf-commit" id="BPMNShape_htcaf-commit">
+        <omgdc:Bounds height="80.0" width="100.0" x="165.0" y="45.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="htcaf-review5" id="BPMNShape_htcaf-review5">
+        <omgdc:Bounds height="80.0" width="100.0" x="1125.0" y="235.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="gw6" id="BPMNShape_gw6">
+        <omgdc:Bounds height="40.0" width="40.0" x="1260.0" y="255.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge bpmnElement="gw3-agree" id="BPMNEdge_gw3-agree" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="50.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="579.5135906040264" y="275.429104477612"></omgdi:waypoint>
+        <omgdi:waypoint x="644.9999999999889" y="275.185687732342"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="htcaf-review3-out" id="BPMNEdge_htcaf-review3-out" flowable:sourceDockerX="50.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="20.5" flowable:targetDockerY="20.5">
+        <omgdi:waypoint x="744.9499999999889" y="275.23672985781985"></omgdi:waypoint>
+        <omgdi:waypoint x="780.4047619047619" y="275.4047619047619"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="htcaf-review5-out" id="BPMNEdge_htcaf-review5-out" flowable:sourceDockerX="50.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="20.0" flowable:targetDockerY="20.0">
+        <omgdi:waypoint x="1224.9499999999114" y="275.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1260.0" y="275.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="gw4-agree" id="BPMNEdge_gw4-agree" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="50.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="819.5135906040264" y="275.429104477612"></omgdi:waypoint>
+        <omgdi:waypoint x="884.9999999999889" y="275.185687732342"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="htcaf-review2-out" id="BPMNEdge_htcaf-review2-out" flowable:sourceDockerX="50.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="20.0" flowable:targetDockerY="20.0">
+        <omgdi:waypoint x="504.9499999999113" y="275.0"></omgdi:waypoint>
+        <omgdi:waypoint x="540.0" y="275.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="gw3-reject" id="BPMNEdge_gw3-reject" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="50.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="560.5" y="255.5"></omgdi:waypoint>
+        <omgdi:waypoint x="560.5" y="85.0"></omgdi:waypoint>
+        <omgdi:waypoint x="264.94999999995264" y="85.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="htcaf-review4-out" id="BPMNEdge_htcaf-review4-out" flowable:sourceDockerX="50.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="20.5" flowable:targetDockerY="20.5">
+        <omgdi:waypoint x="984.9499999999889" y="275.23672985781985"></omgdi:waypoint>
+        <omgdi:waypoint x="1020.4047619047619" y="275.4047619047619"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="gw2-reject" id="BPMNEdge_gw2-reject" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="50.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="335.5" y="255.5"></omgdi:waypoint>
+        <omgdi:waypoint x="335.5" y="85.0"></omgdi:waypoint>
+        <omgdi:waypoint x="264.94999999999874" y="85.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="gw4-reject" id="BPMNEdge_gw4-reject" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="50.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="800.5" y="255.5"></omgdi:waypoint>
+        <omgdi:waypoint x="800.5" y="85.0"></omgdi:waypoint>
+        <omgdi:waypoint x="264.94999999998697" y="85.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="gw6-agree" id="BPMNEdge_gw6-agree" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="14.0" flowable:targetDockerY="14.0">
+        <omgdi:waypoint x="1299.55261736465" y="275.3855421283242"></omgdi:waypoint>
+        <omgdi:waypoint x="1350.0002139450519" y="275.0835316816283"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="gw5-agree" id="BPMNEdge_gw5-agree" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="41.48470022652896" flowable:targetDockerY="40.5">
+        <omgdi:waypoint x="1059.4424852103523" y="275.5"></omgdi:waypoint>
+        <omgdi:waypoint x="1124.9999999998984" y="275.5"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="htcaf-commit-out" id="BPMNEdge_htcaf-commit-out" flowable:sourceDockerX="50.0" flowable:sourceDockerY="79.0" flowable:targetDockerX="50.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="215.0" y="124.95"></omgdi:waypoint>
+        <omgdi:waypoint x="215.0" y="235.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="htcaf-review1-out" id="BPMNEdge_htcaf-review1-out" flowable:sourceDockerX="50.0" flowable:sourceDockerY="40.0" flowable:targetDockerX="20.5" flowable:targetDockerY="20.5">
+        <omgdi:waypoint x="264.95000000000005" y="275.2072614107884"></omgdi:waypoint>
+        <omgdi:waypoint x="315.4166666666667" y="275.4166666666667"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="htcaf-start-out" id="BPMNEdge_htcaf-start-out" flowable:sourceDockerX="15.0" flowable:sourceDockerY="15.0" flowable:targetDockerX="1.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="89.94999779398906" y="85.0"></omgdi:waypoint>
+        <omgdi:waypoint x="165.0" y="85.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="gw5-reject" id="BPMNEdge_gw5-reject" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="50.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="1040.5" y="255.5"></omgdi:waypoint>
+        <omgdi:waypoint x="1040.5" y="85.0"></omgdi:waypoint>
+        <omgdi:waypoint x="264.94999999968707" y="85.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="gw6-reject" id="BPMNEdge_gw6-reject" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="50.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="1280.5" y="255.5"></omgdi:waypoint>
+        <omgdi:waypoint x="1280.5" y="85.0"></omgdi:waypoint>
+        <omgdi:waypoint x="264.95000000000005" y="85.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="gw2-agree" id="BPMNEdge_gw2-agree" flowable:sourceDockerX="20.5" flowable:sourceDockerY="20.5" flowable:targetDockerX="50.0" flowable:targetDockerY="40.0">
+        <omgdi:waypoint x="354.52159949622165" y="275.42016806722694"></omgdi:waypoint>
+        <omgdi:waypoint x="404.99999999997846" y="275.2089958158996"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>
