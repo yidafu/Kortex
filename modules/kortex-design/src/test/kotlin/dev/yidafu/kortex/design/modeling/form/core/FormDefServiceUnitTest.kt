@@ -25,6 +25,8 @@ class FormDefServiceUnitTest {
     private val noTables =
         object : TableRegistryReadPort {
             override fun entriesOf(tableNames: Collection<String>): List<TableRegistryRow> = emptyList()
+
+            override fun countActiveTables(): Int = 0
         }
     private val noWotype =
         object : WoTypeQueryPort {

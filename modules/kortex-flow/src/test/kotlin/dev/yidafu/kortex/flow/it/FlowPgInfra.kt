@@ -38,25 +38,26 @@ object FlowPgInfra {
     @Volatile
     private var database: Database? = null
 
-    /** Exposed 连接（幂等——多 IT 共享容器单连接注册面；V17 应用后注册） */
+    /** Exposed 连接（幂等——多 IT 共享容器单连接注册面；V17+V18 应用后注册） */
     fun db(): Database =
         database
             ?: synchronized(this) {
                 database
                     ?: run {
-                        applyV17()
+                        applyScript("V17__flow_core_tables.sql")
+                        applyScript("V18__flow_form_release.sql")
                         Database.connect(dataSource).also { database = it }
                     }
             }
 
-    /** V17 迁移 SQL 真身执行（裸 JDBC；语句级拆分按分号边界、注释行剥除） */
-    private fun applyV17() {
+    /** 迁移 SQL 真身执行（裸 JDBC；语句级拆分按分号边界、注释行剥除） */
+    private fun applyScript(resource: String) {
         val sql =
             FlowPgInfra::class.java
-                .getResourceAsStream("/V17__flow_core_tables.sql")
+                .getResourceAsStream("/$resource")
                 ?.readBytes()
                 ?.decodeToString()
-                ?: error("V17 迁移资源缺失（test resources srcDir 引 kortex-app migrations）")
+                ?: error("$resource 迁移资源缺失（test resources srcDir 引 kortex-app migrations）")
         val statements =
             sql
                 .lineSequence()

@@ -4,8 +4,10 @@ import dev.yidafu.kortex.common.json.KJson
 import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
@@ -79,8 +81,9 @@ class DevSeedBootIT {
             assertEquals(2, count("kx_role"))
             // 门控开的上下文 V13 已入历史表（关时零记录——ScaffoldBootIT 面互补；V6 号位空缺；
             // V14 SLA 三表 + V15 工单草稿 + V16 首响钟随 C4/C8/C9 入链——实有 15 文件；
-            // V17 流程域核心 11 表随切片 D 入链——16 文件）
-            assertEquals(16, count("kx_migration_history"))
+            // V17 流程域核心 11 表随切片 D 入链——16 文件；
+            // V18 流程表单三表 + execution 增列随 R15-1 入链——17 文件）
+            assertEquals(17, count("kx_migration_history"))
         }
     }
 
@@ -161,5 +164,109 @@ class DevSeedBootIT {
                 .body(String::class.java)
         assertNotNull(created)
         assertTrue(created.contains("seed-new-user"))
+    }
+
+    @Test
+    fun `R15-1 V18 三表入链——新表在库 + execution release_id 列在场`() {
+        dataSource.connection.use { conn ->
+            fun count(table: String): Int =
+                conn
+                    .createStatement()
+                    .use { st ->
+                        st.executeQuery("SELECT count(*) FROM $table").use { rs ->
+                            rs.next()
+                            rs.getInt(1)
+                        }
+                    }
+            assertEquals(0, count("kx_form_table_group"))
+            assertEquals(0, count("kx_node_binding"))
+            assertEquals(0, count("kx_flow_form_release"))
+            val hasReleaseId =
+                conn
+                    .createStatement()
+                    .use { st ->
+                        st
+                            .executeQuery(
+                                "SELECT count(*) FROM information_schema.columns " +
+                                    "WHERE table_name = 'kx_flow_execution' AND column_name = 'release_id'",
+                            ).use { rs ->
+                                rs.next()
+                                rs.getInt(1)
+                            }
+                    }
+            assertEquals(1, hasReleaseId)
+        }
+    }
+
+    @Test
+    fun `R15-1 流程表单聚合读 HTTP——detail 投影 + 40439 + 50101 占位抽样`() {
+        // 前置：建表单（demo-alice 在册 actor——种子面）
+        val created =
+            restClient
+                .post()
+                .uri("/api/forms")
+                .header("X-Actor-Id", "demo-alice")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("""{"formKey":"ff-seed-demo","name":"种子流程表单"}""")
+                .retrieve()
+                .body(String::class.java)
+        assertNotNull(created)
+
+        // 聚合详情：readiness 七步逐项（① 种子 ACTIVE 表在场 = true；②③ 未配置 = false；④–⑦ 批次解锁）
+        val (detailStatus, detailBody) = get("/api/flow-forms/ff-seed-demo", actor = "demo-alice")
+        assertEquals(200, detailStatus)
+        val detail =
+            KJson.default
+                .parseToJsonElement(detailBody)
+                .jsonObject["data"]!!
+                .jsonObject
+        assertEquals("ff-seed-demo", detail["summary"]!!.jsonObject["formKey"]!!.jsonPrimitive.content)
+        assertEquals("DRAFT", detail["summary"]!!.jsonObject["status"]!!.jsonPrimitive.content)
+        assertEquals(7, detail["readiness"]!!.jsonArray.size)
+        assertEquals(0, detail["nodeBindings"]!!.jsonArray.size)
+        assertEquals(0, detail["nodeDispatchers"]!!.jsonArray.size)
+        // explicitNulls=false：processDraft null 零线格式扰动（键缺席即 null 语义）
+        assertNull(detail["processDraft"])
+
+        // 表组读：空数组（空表单）
+        val (groupStatus, groupBody) = get("/api/flow-forms/ff-seed-demo/table-group", actor = "demo-alice")
+        assertEquals(200, groupStatus)
+        assertEquals(
+            0,
+            KJson.default
+                .parseToJsonElement(groupBody)
+                .jsonObject["data"]!!
+                .jsonObject["tables"]!!
+                .jsonArray.size,
+        )
+
+        // 40439：权威查无此行
+        val (ghostStatus, ghostBody) = get("/api/flow-forms/ff_ghost", actor = "demo-alice")
+        assertEquals(404, ghostStatus)
+        assertEquals(
+            40439,
+            KJson.default
+                .parseToJsonElement(ghostBody)
+                .jsonObject["code"]!!
+                .jsonPrimitive.int,
+        )
+
+        // 50101 占位抽样：表组保存（R15-2 批落位）
+        val (stubStatus, stubBody) =
+            restClient
+                .put()
+                .uri("/api/flow-forms/ff-seed-demo/table-group")
+                .header("X-Actor-Id", "demo-alice")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("""{"tables":[],"versionNo":0}""")
+                .exchange { _, res -> Pair(res.statusCode.value(), String(res.body.readAllBytes())) }
+        assertEquals(501, stubStatus)
+        assertEquals(
+            50101,
+            KJson.default
+                .parseToJsonElement(stubBody)
+                .jsonObject["code"]!!
+                .jsonPrimitive.int,
+        )
     }
 }

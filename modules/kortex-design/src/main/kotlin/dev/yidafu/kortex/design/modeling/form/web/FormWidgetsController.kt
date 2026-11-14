@@ -61,17 +61,17 @@ class FormWidgetsController(
     override fun registerFormWidget(
         formWidgetRegister: FormWidgetRegister,
         idempotencyKey: String?,
-    ): ResponseEntity<FormWidgetDetail> = throw NotImplementedError("组件注册写面随 C1 批实现（WidgetRegistrationService）")
+    ): ResponseEntity<FormWidgetDetail> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "组件注册写面随 C1 批实现（WidgetRegistrationService）")
 
     override fun updateFormWidget(
         widgetKey: String,
         formWidgetUpdate: FormWidgetUpdate,
-    ): ResponseEntity<FormWidgetDetail> = throw NotImplementedError("组件更新写面随 C1 批实现（WidgetSourcePolicy）")
+    ): ResponseEntity<FormWidgetDetail> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "组件更新写面随 C1 批实现（WidgetSourcePolicy）")
 
     override fun changeFormWidgetStatus(
         widgetKey: String,
         statusChangeRequest: StatusChangeRequest,
-    ): ResponseEntity<FormWidgetDetail> = throw NotImplementedError("组件启停随 C1 批实现（DefaultDisableSpec 40921）")
+    ): ResponseEntity<FormWidgetDetail> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "组件启停随 C1 批实现（DefaultDisableSpec 40921）")
 
     private fun invalidFilter(
         field: String,

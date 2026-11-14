@@ -115,6 +115,15 @@ kover {
                     "dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService\$*",
                     "dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService\$*",
                     "dev.yidafu.kortex.design.modeling.form.core.event.FormDomainEvent\$*",
+                    // R15-1：流程表单聚合读数据载体（同上口径——纯投影载体 copy/serializer 合成物密集，
+                    // 行为面 = FlowFormReadService.readinessOf/statusOf/mainCountOf 纯函数全测 + IT 真库
+                    // 聚合走查；Companion 纯函数不排除、入双百门禁）
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormAggregate",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormAggregate\$*",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.GroupEntryProjection",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.GroupEntryProjection\$*",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.ReadinessStep",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.ReadinessStep\$*",
                 )
             }
         }

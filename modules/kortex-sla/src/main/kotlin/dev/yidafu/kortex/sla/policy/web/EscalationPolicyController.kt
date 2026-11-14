@@ -1,5 +1,7 @@
 package dev.yidafu.kortex.sla.policy.web
 
+import dev.yidafu.kortex.common.api.ErrorCodes
+import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.sla.api.model.EscalationExecutionPage
 import dev.yidafu.kortex.sla.api.model.EscalationPolicy
 import dev.yidafu.kortex.sla.api.model.EscalationPolicyUpsert
@@ -51,5 +53,5 @@ class EscalationPolicyController(
         escalationKey: String?,
         page: Int,
         size: Int,
-    ): ResponseEntity<EscalationExecutionPage> = throw NotImplementedError("escalation-executions 实现随 S4（升级链执行面整步）")
+    ): ResponseEntity<EscalationExecutionPage> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "escalation-executions 实现随 S4（升级链执行面整步）")
 }

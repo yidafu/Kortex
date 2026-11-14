@@ -72,6 +72,16 @@ object ErrorCodes {
     /** 工单不存在（SLA 域段声明；工单工作台/表单域同码同义——businessKey 权威查无此行） */
     val WO_NOT_FOUND = ErrorCode(40490, "WO_NOT_FOUND")
 
+    // —— R15 流程表单段（错误码占用表「流程域」行 2026-11-14 R15 方案落档预登记；流程表单设计核心设计 §12.3）——
+    // 跨域同码：聚合读归 kortex-design（readiness 聚合消费）、发布/快照面归 kortex-flow（R15-4），
+    // 同码同义故收平台段（WO_NOT_FOUND 先例口径），不落单一域包。
+
+    /** 流程表单/流程绑定不存在（40439——flow-form 端点族 formKey 权威查无此行） */
+    val FLOW_FORM_NOT_FOUND = ErrorCode(40439, "FLOW_FORM_NOT_FOUND")
+
+    /** 流程表单发布版本/快照不存在（40440——release 台账查无此行） */
+    val FLOW_FORM_RELEASE_NOT_FOUND = ErrorCode(40440, "FLOW_FORM_RELEASE_NOT_FOUND")
+
     // —— 4014x / 413x AK 验签段已随 C2 收编迁出（2026-11-13）——权威面 =
     // kortex-api intake.api.IntakeErrorCodes（40140-40143/41302/40445/40944 原值承接，零新增码值）——
 }

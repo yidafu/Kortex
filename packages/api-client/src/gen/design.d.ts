@@ -1273,6 +1273,217 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/flow-forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 流程表单清单（R15 §12.1#1——分页 + status/woType 筛选；实现随 R15-2 写面批） */
+        get: operations["listFlowForms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow-forms/{formKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        /** 工作台聚合详情（R15 §12.1#2——form + tableGroup + blocks + process + bindings + dispatch + readiness 七步就绪态；R15-1 只读聚合真实现） */
+        get: operations["getFlowForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow-forms/{formKey}/table-group": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        /** 读表组（R15 §12.1#3——草稿表组投影 + 注册中心现状富化；R15-1 只读真实现） */
+        get: operations["getFlowFormTableGroup"];
+        /** 保存表组（R15 §12.1#4——选表 + 关系全量替换 + CAS；实现随 R15-2） */
+        put: operations["saveFlowFormTableGroup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow-forms/{formKey}/process": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 创建/绑定流程定义（R15 §12.1#5——1:1 绑定 + createIfAbsent 建定义；实现随 R15-3） */
+        put: operations["linkFlowFormProcess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow-forms/{formKey}/node-bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        /** 读节点绑定（R15 §12.1#6——设计态草稿绑定集；实现随 R15-3） */
+        get: operations["listFlowFormNodeBindings"];
+        /** 批量保存节点绑定（R15 §12.1#7——块集合 × 两态全量替换；实现随 R15-3） */
+        put: operations["saveFlowFormNodeBindings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow-forms/{formKey}/node-dispatchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        /** 读节点分派（R15 §12.1#8——原子分派器步骤管道 + 组合规则草稿；实现随 R15-3） */
+        get: operations["listFlowFormNodeDispatchers"];
+        /** 批量保存节点分派（R15 §12.1#9——步骤管道 + 多人策略 + 兜底链 + 条件；实现随 R15-3） */
+        put: operations["saveFlowFormNodeDispatchers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow-forms/{formKey}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布前校验（R15 §12.1#10——#16–#20 全链只读跑一次，不落任何行；实现随 R15-3/4） */
+        post: operations["validateFlowForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow-forms/{formKey}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 联合发布（R15 §12.1#11——表单版本 + 表结构版本集 + 流程版本 + 节点绑定 + 分派规则版本单事务快照；实现随 R15-4） */
+        post: operations["publishFlowForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow-forms/{formKey}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        /** 发布历史（R15 §12.1#12——release_version 倒序分页；实现随 R15-4） */
+        get: operations["listFlowFormReleases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow-forms/{formKey}/releases/{releaseVersion}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+                releaseVersion: number;
+            };
+            cookie?: never;
+        };
+        /** 快照详情（R15 §12.1#13——manifest 全量只读投影；实现随 R15-4） */
+        get: operations["getFlowFormRelease"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow-forms/{formKey}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        /** 设计态按节点预览（R15 §12.1#14——结构段裁剪 + 样例数据；R15-j §10.4，不落库不走运行态权限；实现随 R15-3/5） */
+        get: operations["previewFlowForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2430,6 +2641,290 @@ export interface components {
             doneAt?: string | null;
             /** @description 作业载荷投影（JobPayload 自由形态面——timer/timeoutAction 目标等） */
             payload?: Record<string, unknown> | null;
+        };
+        /** @description 流程表单清单项（R15 §12.2；status = DRAFT/READY/PUBLISHED 裸字符串——READY 判据随 R15-3/4 校验链接入） */
+        FlowFormSummary: {
+            formKey: string;
+            name: string;
+            woTypeCode?: string | null;
+            /** @description 绑定流程定义键（publish_config.approvalKey 投影——R11-f 单值绑定面） */
+            processDefKey?: string | null;
+            /** @description DRAFT / READY / PUBLISHED（裸字符串；READY = 七步全就绪未发布，词表不封闭为 enum） */
+            status: string;
+            /**
+             * Format: int32
+             * @description 最新联合发布版本号（无发布 = null）
+             */
+            latestReleaseVersion?: number | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /** @description 流程表单分页（P6.2 批五字段页口径） */
+        FlowFormPage: {
+            items: components["schemas"]["FlowFormSummary"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        /** @description 七步就绪态单步（R15 §11.2 硬锁判据——step = "1".."7" 裸字符串对应 ①表结构..⑦校验与发布） */
+        FlowFormReadinessStep: {
+            /** @description 步骤序号（"1".."7"——①表结构 ②表组与关系 ③表单块 ④流程图 ⑤节点×块 ⑥节点分派 ⑦校验与发布） */
+            step: string;
+            ready: boolean;
+            /** @description 未就绪原因（就绪时为空串） */
+            reason: string;
+        };
+        /** @description 工作台聚合详情（R15 §12.2——summary + tableGroup + blocks + processDraft + bindings + dispatch + readiness 七步；R15-1 只读聚合——nodeBindings/nodeDispatchers 恒空数组随 R15-3 写面接入） */
+        FlowFormDetail: {
+            summary: components["schemas"]["FlowFormSummary"];
+            tableGroup: components["schemas"]["TableGroupView"];
+            /** @description 块目录（草稿 layout blocks 段投影——空表单为空数组） */
+            blocks: components["schemas"]["FlowFormBlock"][];
+            /** @description 流程图草稿 BPMN XML（未绑流程定义 / 定义无版本 = null；一期流程域无草稿轴——投影最新已发布版本 XML） */
+            processDraft?: string | null;
+            nodeBindings: components["schemas"]["NodeBindingView"][];
+            nodeDispatchers: components["schemas"]["NodeDispatchView"][];
+            /** @description 七步就绪态（①–⑦ 逐项） */
+            readiness: components["schemas"]["FlowFormReadinessStep"][];
+        };
+        /** @description 块目录投影成员（R13 块模型——layout blocks 段平铺） */
+        FlowFormBlock: {
+            blockKey: string;
+            title: string;
+            /** Format: int32 */
+            sortNo: number;
+        };
+        /** @description 表组成员（R15 §3.1 角色封闭集；role = MAIN/SUB/MANAGED/ASSOC 裸字符串） */
+        TableGroupEntry: {
+            tableName: string;
+            /** @description MAIN / SUB / MANAGED / ASSOC（裸字符串词表） */
+            role: string;
+            /** @description 父表名（SUB 必填；层级 ≤2） */
+            parentTableName?: string | null;
+            /** @description join 列（SUB 必填；类型须与父表 business_key 相容） */
+            joinColumn?: string | null;
+            displayName?: string | null;
+            /** Format: int32 */
+            sortNo: number;
+            /**
+             * Format: int32
+             * @description 注册中心当前结构版本（表不在注册中心 = null——悬空引用，发布
+             */
+            structureVersion?: number | null;
+            /** @description 注册中心状态（ACTIVE/DRAFT/ARCHIVED；不在注册中心 = MISSING——裸字符串） */
+            status: string;
+            /** @description owner 首绑锁定方（一表一次——MAIN/SUB 发布期锁定；MANAGED/ASSOC 恒 null） */
+            ownerFormKey?: string | null;
+        };
+        /** @description 表组视图（R15 §3.3——草稿投影 + 注册中心现状富化） */
+        TableGroupView: {
+            tables: components["schemas"]["TableGroupEntry"][];
+        };
+        /** @description 表组保存载荷（R15 §12.1#4——全量替换 + CAS） */
+        TableGroupSave: {
+            tables: {
+                tableName: string;
+                /** @description MAIN / SUB / MANAGED / ASSOC（裸字符串） */
+                role: string;
+                parentTableName?: string | null;
+                joinColumn?: string | null;
+                displayName?: string | null;
+                /** Format: int32 */
+                sortNo?: number;
+            }[];
+            /**
+             * Format: int64
+             * @description 表组草稿乐观锁版本（CAS 失配 40902）
+             */
+            versionNo: number;
+        };
+        /** @description 流程创建/绑定载荷（R15 §12.1#5） */
+        ProcessLinkRequest: {
+            processDefKey: string;
+            /** @description createIfAbsent 建定义时的名称 */
+            name?: string | null;
+            createIfAbsent: boolean;
+        };
+        /** @description 流程引用视图（R15 §12.1#5 出参） */
+        ProcessLinkView: {
+            formKey: string;
+            processDefKey: string;
+            name?: string | null;
+            /**
+             * Format: int32
+             * @description 最新流程版本（未发布 = null）
+             */
+            processVersion?: number | null;
+            /** @description 定义状态（EDITING/PUBLISHED/SUSPENDED——裸字符串；定义不存在 = null） */
+            status?: string | null;
+        };
+        /** @description 节点绑定块成员（R13/R15-f——块集合 × 模式；mode = VIEW/EDIT 裸字符串） */
+        NodeBindingBlock: {
+            blockKey: string;
+            /** @description VIEW（只读展示）/ EDIT（可编辑）——裸字符串词表 */
+            mode: string;
+        };
+        /** @description 节点绑定视图（R15 §12.2——设计态草稿集） */
+        NodeBindingView: {
+            nodeKey: string;
+            nodeName?: string | null;
+            /** @description BPMN 节点类型（userTask 等——裸字符串） */
+            nodeType: string;
+            blocks: components["schemas"]["NodeBindingBlock"][];
+        };
+        /** @description 节点绑定保存载荷（R15 §12.1#7——全量替换 + CAS） */
+        NodeBindingSave: {
+            bindings: components["schemas"]["NodeBindingView"][];
+            /** Format: int64 */
+            versionNo: number;
+        };
+        /** @description 原子分派器步骤（R15 §7.1 层①——dispatcher/op/runIf 裸字符串；config 自由 object 分派域 D48 边界） */
+        NodeDispatchStep: {
+            /** @description 原子分派器类型（12 类封闭集词表——ORG/ROLE/CREW/PERSON/... 裸字符串） */
+            dispatcher: string;
+            /** @description REPLACE / UNION / INTERSECT（分派域 §2.4.2 代数——裸字符串） */
+            op: string;
+            /** @description ALWAYS / ONLY_IF_EMPTY（裸字符串） */
+            runIf: string;
+            /** @description 分派器配置（schema 来自分派器 configSchema 词表——自由 object，D48 边界口径） */
+            config: Record<string, unknown>;
+        };
+        /** @description 节点分派视图（R15 §7.2 配置 DSL 投影；condition 自由 object） */
+        NodeDispatchView: {
+            nodeKey: string;
+            steps: components["schemas"]["NodeDispatchStep"][];
+            /** @description RR / ALL / LEAST_LOAD / RANDOM / SUPERVISOR_FIRST / DUTY_SEQUENCE（裸字符串） */
+            multiPersonStrategy?: string | null;
+            /** @description 兜底链（REGION/SUPERIOR/DISPATCH_CENTER 可配顺序——裸字符串） */
+            fallbackChain?: string[];
+            /** @description 触发条件（结构化条件树或脚本二选一——自由 object，D48 边界口径） */
+            condition?: Record<string, unknown> | null;
+            enabled: boolean;
+        };
+        /** @description 节点分派保存载荷（R15 §12.1#9——全量替换 + CAS） */
+        NodeDispatchSave: {
+            nodes: components["schemas"]["NodeDispatchView"][];
+            /** Format: int64 */
+            versionNo: number;
+        };
+        /** @description 发布前校验载荷（R15 §12.1#10——scope 缺省全链） */
+        FlowFormValidateRequest: {
+            /** @description 校验范围（缺省全链；预留分步校验——裸字符串） */
+            scope?: string | null;
+        };
+        /** @description 流程表单校验 issue（R15 §8.1——checkId */
+        FlowFormIssue: {
+            /** @description 检查项 ID（Check16TableGroup 等 + 表单侧 */
+            checkId: string;
+            /** @description ERROR（一票否决）/ WARN（放行进结果）——裸字符串 */
+            severity: string;
+            /** @description 定位步骤（"1".."7"——前端按步分组跳转） */
+            step: string;
+            nodeKey?: string | null;
+            blockKey?: string | null;
+            fieldKey?: string | null;
+            tableName?: string | null;
+            message: string;
+        };
+        /** @description 流程表单校验报告（R15 §12.2——独立 schema 不复用流程域 ValidationReport〔V1–V6 形态〕，避免破坏既有 /process-definitions validate 契约） */
+        FlowFormValidationReport: {
+            issues: components["schemas"]["FlowFormIssue"][];
+            /** @description 人读摘要（如 "2 errors, 1 warning"） */
+            summary: string;
+        };
+        /** @description 节点分派规则引用（R15 §7.3 release dispatchRefs 成员） */
+        DispatchRef: {
+            nodeKey: string;
+            /** @description 分派规则键（"ff:" + sha256 截断——确定性稳定） */
+            ruleKey: string;
+            /** Format: int32 */
+            ruleVersion: number;
+            multiPersonStrategy?: string | null;
+            fallbackChain?: string[];
+        };
+        /** @description 联合发布结果（R15 §8.4） */
+        ReleaseResult: {
+            /** Format: int32 */
+            releaseVersion: number;
+            /** Format: int32 */
+            formVersion: number;
+            /** Format: int32 */
+            processVersion: number;
+            irHash: string;
+            /** @description 全 manifest 规范化 JSON SHA-256（不可变性锚） */
+            manifestHash: string;
+            firstPublish: boolean;
+            warnings: string[];
+        };
+        /** @description 发布历史条目（R15 §12.1#12 出参） */
+        ReleaseSummary: {
+            /** Format: int32 */
+            releaseVersion: number;
+            /** Format: int32 */
+            formVersion: number;
+            /** Format: int32 */
+            processVersion: number;
+            irHash: string;
+            manifestHash: string;
+            publishedBy: string;
+            /** Format: date-time */
+            publishedAt: string;
+        };
+        /** @description 发布历史分页（P6.2 批五字段页口径） */
+        ReleasePage: {
+            items: components["schemas"]["ReleaseSummary"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        /** @description 发布快照详情（R15 §12.1#13——manifest 全量只读投影；快照不可变 R15-i） */
+        ReleaseDetail: {
+            /** @description 发布快照 ID（ULID/UUID） */
+            releaseId?: string;
+            /** Format: int32 */
+            releaseVersion: number;
+            formKey: string;
+            processDefKey: string;
+            /** Format: int32 */
+            formVersion: number;
+            /** Format: int32 */
+            processVersion: number;
+            /** @description 表结构版本集（tableName → structureVersion 映射对象） */
+            tableVersions: {
+                [key: string]: number;
+            };
+            tableGroup: components["schemas"]["TableGroupView"];
+            blocks: components["schemas"]["FlowFormBlock"][];
+            nodeBindings: components["schemas"]["NodeBindingView"][];
+            dispatchRefs: components["schemas"]["DispatchRef"][];
+            irHash: string;
+            manifestHash: string;
+            publishedBy: string;
+            /** Format: date-time */
+            publishedAt: string;
+        };
+        /** @description 设计态按节点预览（R15 §10.4——结构段裁剪 + 样例数据；不落库不走运行态权限） */
+        PreviewView: {
+            formKey: string;
+            nodeKey?: string | null;
+            /** @description START / TASK / HISTORY（裸字符串） */
+            viewMode?: string | null;
+            visibleBlocks: components["schemas"]["FlowFormBlock"][];
+            editableBlockKeys: string[];
+            /** @description 裁剪后的结构段（FormDesignSchema 投影——未绑定块不下发） */
+            schema?: Record<string, unknown> | null;
+            /** @description 样例数据（当前草稿值投影，未填则空态） */
+            sampleData?: Record<string, unknown> | null;
         };
         /** @description 校验失败字段级明细单项（kortex-common FieldError 同构） */
         FieldIssue: {
@@ -4859,6 +5354,428 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFlowForms: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+                /** @description 生命周期过滤（DRAFT/READY/PUBLISHED——裸字符串词表） */
+                status?: string;
+                /** @description 工单类型码过滤 */
+                woType?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 流程表单分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowFormPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getFlowForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 聚合详情（含 readiness 七步逐项 ready/reason） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowFormDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单不存在（40439 FLOW_FORM_NOT_FOUND） */
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getFlowFormTableGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 表组视图（空表单 = 空数组） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableGroupView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单不存在（40439） */
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    saveFlowFormTableGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableGroupSave"];
+            };
+        };
+        responses: {
+            /** @description 保存后的表组视图 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableGroupView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单不存在（40439） */
+            404: components["responses"]["NotFound"];
+            /** @description 乐观锁 CAS 失配（40902） */
+            409: components["responses"]["Conflict"];
+            /** @description 形态校验失败（42201 重复/角色非法/join 缺失；42249 一表一次跨族占用） */
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    linkFlowFormProcess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProcessLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description 绑定后的流程引用视图 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessLinkView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单/流程定义不存在（40439/40412） */
+            404: components["responses"]["NotFound"];
+            /** @description 已绑定其他流程（42201 1:1 冲突归校验族；乐观锁 40902） */
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFlowFormNodeBindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 节点绑定清单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeBindingView"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单不存在（40439） */
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    saveFlowFormNodeBindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeBindingSave"];
+            };
+        };
+        responses: {
+            /** @description 保存后的节点绑定清单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeBindingView"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单不存在（40439） */
+            404: components["responses"]["NotFound"];
+            /** @description 乐观锁 CAS 失配（40902） */
+            409: components["responses"]["Conflict"];
+            /** @description 形态校验失败（42201——mode 词表/块 key 形态） */
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFlowFormNodeDispatchers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 节点分派清单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeDispatchView"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单不存在（40439） */
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    saveFlowFormNodeDispatchers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeDispatchSave"];
+            };
+        };
+        responses: {
+            /** @description 保存后的节点分派清单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeDispatchView"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单不存在（40439） */
+            404: components["responses"]["NotFound"];
+            /** @description 乐观锁 CAS 失配（40902） */
+            409: components["responses"]["Conflict"];
+            /** @description 形态校验失败（42201——op/runIf 词表/步骤形态） */
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    validateFlowForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowFormValidateRequest"];
+            };
+        };
+        responses: {
+            /** @description 校验报告（issues 按 step 分组定位；报告本身恒 200） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowFormValidationReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单不存在（40439） */
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    publishFlowForm: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 幂等键（联合发布必选——同键回放首结果不重复发版；R15-h §8.2） */
+                "Idempotency-Key": string;
+            };
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 发布结果（版本三元 + 双 hash + firstPublish + warnings） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单不存在（40439） */
+            404: components["responses"]["NotFound"];
+            /** @description 重复发布（40981）/ 乐观锁（40902）/ 幂等键缺失对齐冲突族 */
+            409: components["responses"]["Conflict"];
+            /** @description 发布校验 ERROR（42271——#1–#20 issues 随 data 按 step 定位；42249 一表一次） */
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFlowFormReleases: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+            };
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 发布分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleasePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单不存在（40439） */
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getFlowFormRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+                releaseVersion: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 发布快照详情（版本三元 + manifest 拷贝段 + 双 hash） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单（40439）/ 发布版本不存在（40440 FLOW_FORM_RELEASE_NOT_FOUND） */
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    previewFlowForm: {
+        parameters: {
+            query?: {
+                /** @description 节点键（缺省 = START 视图） */
+                nodeKey?: string;
+                /** @description 视图词表（START/TASK/HISTORY——裸字符串） */
+                viewMode?: string;
+            };
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 预览视图（可见块 + 可编辑块键 + 结构段 + 样例数据） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单/节点不存在（40439） */
+            404: components["responses"]["NotFound"];
             500: components["responses"]["ServerError"];
         };
     };

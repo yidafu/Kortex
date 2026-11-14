@@ -33,12 +33,12 @@ class DeadlineController(
 
     /** 任务级 TTO 时钟记录——实现随 S6（TaskClockService + TaskLifecycleEventPort 消费整步） */
     override fun listTaskDeadlines(businessKey: String): ResponseEntity<List<TaskDeadlineRecord>> =
-        throw NotImplementedError("task-deadlines 实现随 S6（TTO 任务时钟批）")
+        throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "task-deadlines 实现随 S6（TTO 任务时钟批）")
 
     /** 人工催办——实现随 S3（频控 + UrgeRecipientPort 整步） */
     override fun urgeDocument(
         businessKey: String,
         idempotencyKey: String?,
         urgeDocumentRequest: dev.yidafu.kortex.sla.api.model.UrgeDocumentRequest?,
-    ): ResponseEntity<UrgeResult> = throw NotImplementedError("urge 实现随 S3（人工催办批）")
+    ): ResponseEntity<UrgeResult> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "urge 实现随 S3（人工催办批）")
 }

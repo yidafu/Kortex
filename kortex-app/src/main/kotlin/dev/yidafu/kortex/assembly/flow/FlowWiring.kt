@@ -137,6 +137,13 @@ class FlowWiring {
         versionRepo: FormVersionRepository,
     ): FlowFormDirectoryPort = FlowFormDirectoryBridge(defRepo, versionRepo)
 
+    /** R15-1 流程表单设计态读桥（design 聚合端点消费 flow 侧资产——release 台账 latest + 流程 XML 投影） */
+    @Bean
+    fun flowFormAssetReadBridge(
+        repo: ProcessDefinitionRepository,
+        releaseRepo: dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository,
+    ): dev.yidafu.kortex.flow.api.FlowFormAssetReadPort = FlowFormAssetReadBridge(repo, releaseRepo)
+
     @Bean
     fun flowSnapshotProjectionBridge(dataVersionRepo: FormDataVersionRepository): SnapshotProjectionPort =
         FlowSnapshotProjectionBridge(dataVersionRepo)
@@ -365,6 +372,21 @@ class FlowSnapshotProjectionBridge(
             .listByBusinessKey(businessKey)
             .maxByOrNull { it.docVersion }
             ?.payload as? JsonObject
+}
+
+/**
+ * 流程表单设计态读桥（R15-1——FlowFormAssetReadPort 生产实现；事务上下文随调用方 design 聚合服务
+ * readOnly 事务进入，桥本体零事务注解——FlowFormDirectoryBridge 同款口径）。
+ */
+class FlowFormAssetReadBridge(
+    private val repo: ProcessDefinitionRepository,
+    private val releaseRepo: dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository,
+) : dev.yidafu.kortex.flow.api.FlowFormAssetReadPort {
+    /** kx_flow_form_release max(release_version)——INSERT-only 台账 latest 语义 */
+    override fun latestReleaseVersion(formKey: String): Int? = releaseRepo.latestReleaseVersion(formKey)
+
+    /** 一期流程域无草稿轴——投影最新已发布版本 bpmn_xml（R15-3/4 草稿轴落地后切真草稿源） */
+    override fun processDraftXml(processDefKey: String): String? = repo.latestPublishedVersion(processDefKey)?.bpmnXml
 }
 
 /** 条件求值适配（FL2 单栈——UEL 翻译后的 JS 表达式进 QuickJS 沙箱；异常/超时按假 + 告警 §2.4） */

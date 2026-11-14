@@ -12,13 +12,16 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * 流程域自有表全集（切片 D / F1+F2——流程引擎核心设计 §2.6 列集的一期 11 表落位）。
- * 与 V17__flow_core_tables.sql 逐列人工对照一致（Exposed Migrations diff 工具挂账基建批，
+ * 流程域自有表全集（切片 D / F1+F2——流程引擎核心设计 §2.6 列集的一期 11 表落位；
+ * R15-1 批增 2 表——kx_node_binding / kx_flow_form_release〔流程表单设计核心设计 §13.1，
+ * V18__flow_form_release.sql 同批〕）。
+ * 与 V17/V18 迁移 SQL 逐列人工对照一致（Exposed Migrations diff 工具挂账基建批，
  * 手写 SQL 人工审核即权威——规则 7 Table 对象 = schema 唯一权威源，迁移 SQL 为其投影）。
  *
  * 定式差异（SQL 头注同源注记）：
  * - def / version 持审计四件套 + version_no CAS；执行态四表 = 引擎内核态表（rev 乐观锁即 CAS 载体，
  *   不持审计列——内核 store 写面无 actor 上下文）；快照 / 历史三表 / 转移日志 = INSERT-only 豁免；
+ * - R15 两表同为 INSERT-only 发布态（§9.1 不可变——改 = 新 release），无 CAS 无审计列；
  * - 执行态四表行 id = 内核 RowIdSequence 分配（DB 序号源 kx_flow_row_seq）；其余表 BIGSERIAL。
  */
 
@@ -108,6 +111,9 @@ object FlowExecutionTable : Table("kx_flow_execution") {
     val startedBy = varchar("started_by", 64).nullable()
     val defKey = varchar("def_key", 128).nullable()
     val processVersion = integer("process_version").nullable()
+
+    /** 在途钉版（R15 §9.2——发起时写联合发布快照 ID；存量实例 null 兼容，回落既有语义） */
+    val releaseId = varchar("release_id", 64).nullable()
     val irJson = jsonb("ir_json", JsonElementCarrier::serialize, JsonElementCarrier::deserialize).nullable()
 
     override val primaryKey = PrimaryKey(id)
@@ -299,6 +305,63 @@ object FlowTransitionLogTable : Table("kx_flow_transition_log") {
     }
 }
 
+/** kx_node_binding 节点×块绑定（R15 §6.3 发布态——kortex:formBinding 草稿 XML 的落库投影；发布后不可变） */
+object NodeBindingTable : Table("kx_node_binding") {
+    val id = long("id").autoIncrement()
+    val processDefKey = varchar("process_def_key", 64)
+    val processVersion = integer("process_version")
+    val nodeKey = varchar("node_key", 64)
+    val formKey = varchar("form_key", 64)
+    val formVersion = integer("form_version")
+
+    /** 块集合 × 模式（`[{blockKey, mode}]`——R15-f 块集合单粒度；JSONB 自由载体随 moddle 词表演进） */
+    val blocks = jsonb("blocks", JsonElementCarrier::serialize, JsonElementCarrier::deserialize)
+    val createdAt = timestampWithTimeZone("created_at")
+
+    override val primaryKey = PrimaryKey(id)
+
+    init {
+        uniqueIndex(customIndexName = "uk_node_binding", processDefKey, processVersion, nodeKey)
+    }
+}
+
+/**
+ * kx_flow_form_release 联合发布快照台账（R15 §8.3 16 列——INSERT-only 不可变；release_version =
+ * 发布序号非版本轴，latest = max(release_version)，无 SUPERSEDED 状态更新）。
+ * 快照内容 = 指针（form_version/process_version 追溯）+ 拷贝（manifest jsonb 五段——运行时不受
+ * 资产后续演进影响）；与 kx_process_publish_snapshot 同事务双写不冲突（§8.3 各自独立语义）。
+ */
+object FlowFormReleaseTable : Table("kx_flow_form_release") {
+    val releaseId = varchar("release_id", 64)
+    val formKey = varchar("form_key", 64)
+    val processDefKey = varchar("process_def_key", 64)
+    val releaseVersion = integer("release_version")
+    val formVersion = integer("form_version")
+    val processVersion = integer("process_version")
+    val tableVersions = jsonb("table_versions", JsonElementCarrier::serialize, JsonElementCarrier::deserialize)
+    val tableGroup = jsonb("table_group", JsonElementCarrier::serialize, JsonElementCarrier::deserialize)
+    val blocks = jsonb("blocks", JsonElementCarrier::serialize, JsonElementCarrier::deserialize)
+    val nodeBindings = jsonb("node_bindings", JsonElementCarrier::serialize, JsonElementCarrier::deserialize)
+    val dispatchRefs = jsonb("dispatch_refs", JsonElementCarrier::serialize, JsonElementCarrier::deserialize)
+    val irHash = varchar("ir_hash", 64)
+    val manifestHash = varchar("manifest_hash", 64)
+
+    /** 幂等键（同键回放首结果；NULLS DISTINCT 放行多空行——无键发布合法形态） */
+    val idempotencyKey = varchar("idempotency_key", 128).nullable()
+    val publishedBy = varchar("published_by", 64)
+    val publishedAt = timestampWithTimeZone("published_at")
+
+    override val primaryKey = PrimaryKey(releaseId)
+
+    init {
+        uniqueIndex(customIndexName = "uk_flow_form_release_version", formKey, releaseVersion)
+        uniqueIndex(customIndexName = "uk_flow_form_release_idem", idempotencyKey)
+        // release_version DESC 降序仅 V18 SQL 侧表达（Exposed DSL 无降序索引登记）——读侧 orderBy DESC
+        // 消费，本索引登记为同列升序（仅扫描优化面，语义一致）
+        index(customIndexName = "idx_flow_form_release_form", isUnique = false, formKey, releaseVersion)
+    }
+}
+
 /** 全部流程域表清单（迁移记账 / 巡检共用） */
 val flowTables: List<Table> =
     listOf(
@@ -313,4 +376,6 @@ val flowTables: List<Table> =
         FlowHiTaskTable,
         FlowHiJobTable,
         FlowTransitionLogTable,
+        NodeBindingTable,
+        FlowFormReleaseTable,
     )

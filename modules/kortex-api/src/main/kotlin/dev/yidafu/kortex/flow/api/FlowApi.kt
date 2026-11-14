@@ -81,6 +81,26 @@ interface ApprovalDecisionPort {
     )
 }
 
+/**
+ * 流程表单设计态读端口（R15-1——流程表单设计核心设计 §14.1 模块落位：聚合读归 kortex-design，
+ * flow 侧数据经本窄端口取；实现 bean 在 kortex-flow 供给域（app 装配桥注册），消费方 design 注入
+ * 接口——compile 期依赖只允许 flow→design 方向经 kortex-api 接口，design 不反向依赖 flow 模块本体；
+ * 流程域模块缺位场景由消费方 @Autowired(required=false) 空防降级，不设 stub 缺省 bean）。
+ */
+interface FlowFormAssetReadPort {
+    /**
+     * 同 form_key 的最新联合发布版本号（kx_flow_form_release max(release_version)——INSERT-only
+     * 台账 latest 语义 §8.3；无发布 = null）。
+     */
+    fun latestReleaseVersion(formKey: String): Int?
+
+    /**
+     * 绑定流程定义的流程图 XML（一期流程域无草稿轴——投影最新已发布版本 bpmn_xml；
+     * 定义/版本不存在 = null。R15-3/4 草稿轴落地后切真草稿源，接口面不变）。
+     */
+    fun processDraftXml(processDefKey: String): String?
+}
+
 /** 可编辑行操作旗标（块展开产物——R12-a SubmitView 成员；值域 = 前端 rowOperation 词表） */
 @Serializable
 data class RowOperationFlag(
