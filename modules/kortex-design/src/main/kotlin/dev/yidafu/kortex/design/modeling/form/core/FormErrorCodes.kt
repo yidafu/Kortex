@@ -40,6 +40,9 @@ object FormErrorCodes {
 
     /** 交换面载荷非法（导入快照解码失败——C6 交换批新增；42279/42280 为原仓对照引用位避让，段内顺延取 42281） */
     val FORM_EXCHANGE_PAYLOAD_INVALID = ErrorCode(42281, "FORM_EXCHANGE_PAYLOAD_INVALID")
+
+    /** 表单未发布（占用表 42241「留给 requirePublished」预留位——C9 桥接适配器 publishedSnapshot 落码收编） */
+    val FORM_NOT_PUBLISHED = ErrorCode(42241, "FORM_NOT_PUBLISHED")
 }
 
 /**

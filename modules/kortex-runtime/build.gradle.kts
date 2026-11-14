@@ -103,6 +103,9 @@ kover {
                 bound {
                     coverageUnits = CoverageUnit.INSTRUCTION
                     aggregationForGroup = AggregationType.COVERED_PERCENTAGE
+                    // C9 增补残差族：DocumentSummaryService 构造器缺省参合成（snapshotApi = null 默认参的
+                    // $default 转发——Spring 走主构造直注，合成体运行期不可达；行为面 = slaKey 富化三臂
+                    // 〔在册投影/端口缺位/故障降级〕WorkbenchReadIT 已全测）
                     minValue = 95
                 }
                 bound {

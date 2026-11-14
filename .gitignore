@@ -14,6 +14,10 @@ dist/
 coverage/
 *.tsbuildinfo
 
+# Playwright E2E（P6.1；trace/截图失败留证不入库）
+e2e/out/
+playwright-report/
+
 # 文档站（website/，Docusaurus，npm 独立链；build 与 node_modules 已被上方全局模式覆盖）
 website/.docusaurus/
 

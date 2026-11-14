@@ -101,6 +101,45 @@ class DeadlineService(
         repository.updateDocStatus(businessKey, docStatus)
     }
 
+    /**
+     * 首响钟武装（R11-e，§4.11.5）：显式目标优先（调用方已备时刻）；null = 按绑定策略 TTO 自算——
+     * DURATION 沿业务日历自 now 前推 / AT 当日 HH:mm 自然时刻（不因日历漂移，§2.4.1 提案形态）/
+     * ABSOLUTE 防御位不落值（TTO 分侧值域已拦）。无行 / 无策略 / 无 TTO 可算口径 = no-op 不造值；
+     * 重 arm 覆盖前值（幂等）。
+     */
+    @Transactional(rollbackFor = [Exception::class])
+    fun armResponse(
+        businessKey: String,
+        expectedResponseAt: String?,
+    ): WoDeadlineRow? {
+        val target = expectedResponseAt?.let(::parseOffset) ?: computeTtoTarget(businessKey) ?: return null
+        repository.armResponse(businessKey, target)
+        return repository.findByBusinessKey(businessKey)?.copy(expectedResponseAt = target)
+    }
+
+    /** 首响钟解除（expected_response_at 清位——投影读取随之 null；行缺席 = 0 行 no-op 幂等） */
+    @Transactional(rollbackFor = [Exception::class])
+    fun disarmResponse(businessKey: String): WoDeadlineRow? {
+        repository.disarmResponse(businessKey)
+        return repository.findByBusinessKey(businessKey)
+    }
+
+    /** 首响投影读取（无行 / 未 arm / 已解除 = null 不造值——申请人可见预计响应时间投影点） */
+    @Transactional(readOnly = true)
+    fun expectedResponseAt(businessKey: String): String? = repository.findByBusinessKey(businessKey)?.expectedResponseAt?.toString()
+
+    /** 绑定策略 TTO 目标自算（SLA 域权威——执行器不计算策略，§4.11.5；无行/无策略/不可算 = null） */
+    private fun computeTtoTarget(businessKey: String): OffsetDateTime? {
+        val row = repository.findByBusinessKey(businessKey) ?: return null
+        val policy = row.slaKey?.let { policyService.resolveEnabled(it) } ?: return null
+        val tto = policy.ttoConfig
+        return when (tto.type) {
+            ClockType.DURATION -> calendar.advanceWorking(clock.instant(), tto.duration)?.let(::toOffset)
+            ClockType.AT -> tto.at?.let { calendar.atOnDate(it, clock.instant()) }?.let(::toOffset)
+            ClockType.ABSOLUTE -> null // 防御位：TTO 分侧值域校验已拒 ABSOLUTE，理论不可达——降级不造值
+        }
+    }
+
     /** DURATION 预滤上界重算（live startedAt 经单据维度读端口；缺位 = 保持原值降级——§7-15 端口缺位面） */
     private fun recomputeNextDue(
         businessKey: String,

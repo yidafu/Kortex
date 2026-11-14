@@ -15,6 +15,7 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
@@ -24,6 +25,7 @@ import org.jetbrains.exposed.v1.core.notInList
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.stringLiteral
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
@@ -67,6 +69,7 @@ class WoDeadlineRepository {
                     it[WoDeadlineTable.conclusion] = null
                     it[WoDeadlineTable.escalatedAt] = null
                     it[WoDeadlineTable.nextDueAt] = null
+                    it[WoDeadlineTable.expectedResponseAt] = null
                     it[WoDeadlineTable.status] = DeadlineStatus.ACTIVE.name
                     it.stampUpdated(WoDeadlineTable, actor)
                 }
@@ -92,6 +95,15 @@ class WoDeadlineRepository {
 
     fun requireByBusinessKey(businessKey: String): WoDeadlineRow =
         findByBusinessKey(businessKey) ?: error("kx_wo_deadline 行不存在：$businessKey")
+
+    /** 批量按 businessKey 集取行（SlaProjectionPort 页内批装 ≤50 同形；查无 = 不入结果） */
+    fun findByBusinessKeys(businessKeys: Collection<String>): List<WoDeadlineRow> {
+        if (businessKeys.isEmpty()) return emptyList()
+        return WoDeadlineTable
+            .selectAll()
+            .where { WoDeadlineTable.businessKey inList businessKeys }
+            .map(WoDeadlineRow.Companion::of)
+    }
 
     /** ① 段落标：urge_deadline_at 列间赋值原子占用（同截止值只催一次；0 行 = 已处理/出窗） */
     fun markUrged(
@@ -169,6 +181,25 @@ class WoDeadlineRepository {
             (WoDeadlineTable.businessKey eq businessKey) and (WoDeadlineTable.status eq DeadlineStatus.ACTIVE.name)
         }) {
             it[WoDeadlineTable.docStatus] = docStatus.name
+        }
+
+    /** 首响钟武装落标（R11-e——expected_response_at 写值即武装位；行缺席 / 非 ACTIVE = 0 行 no-op） */
+    fun armResponse(
+        businessKey: String,
+        expectedResponseAt: OffsetDateTime,
+    ): Int =
+        WoDeadlineTable.update({
+            (WoDeadlineTable.businessKey eq businessKey) and (WoDeadlineTable.status eq DeadlineStatus.ACTIVE.name)
+        }) {
+            it[WoDeadlineTable.expectedResponseAt] = expectedResponseAt
+            it.stampUpdated(WoDeadlineTable, ScannerActor.SYSTEM)
+        }
+
+    /** 首响钟解除（expected_response_at 清位——投影读取随之 null；行缺席 = 0 行 no-op） */
+    fun disarmResponse(businessKey: String): Int =
+        WoDeadlineTable.update({ WoDeadlineTable.businessKey eq businessKey }) {
+            it[WoDeadlineTable.expectedResponseAt] = null
+            it.stampUpdated(WoDeadlineTable, ScannerActor.SYSTEM)
         }
 
     /** 终态止表：结论 CASE 单语句 + status → INVALID（onClosed 与 ② 段扫描兜底双保险；0 行 = 终态幂等吸收重放） */
@@ -298,6 +329,40 @@ class WoDeadlineRepository {
     object ScannerActor {
         const val SYSTEM = "sys:sla-scanner"
     }
+
+    // ============ 投影过滤键集族（SlaProjectionPort——标记位口径与 projectionsOf 同源；ACTIVE ∧ 在途） ============
+
+    /** BREACHED 键集 = escalated_at 在场（TTR 越限「已升级」标记——基数有界不产生无界 IN） */
+    fun businessKeysBreached(): Set<String> = filterKeys { projectionBase() and WoDeadlineTable.escalatedAt.isNotNull() }
+
+    /** OVERDUE 键集 = overdue_at 在场（超期标记位——与 projectionsOf mark 同源，扫描落标后可见） */
+    fun businessKeysOverdue(): Set<String> = filterKeys { projectionBase() and WoDeadlineTable.overdueAt.isNotNull() }
+
+    /** UPCOMING 键集 = deadline_at ∈ [now, until) 未越限未超期（UPCOMING 24h 窗口谓词单源——SLA域 §2.5.4） */
+    fun businessKeysUpcoming(
+        now: OffsetDateTime,
+        until: OffsetDateTime,
+    ): Set<String> =
+        filterKeys {
+            projectionBase() and
+                WoDeadlineTable.deadlineAt.isNotNull() and
+                (WoDeadlineTable.deadlineAt greaterEq now) and
+                (WoDeadlineTable.deadlineAt less until) and
+                WoDeadlineTable.escalatedAt.isNull() and
+                WoDeadlineTable.overdueAt.isNull()
+        }
+
+    /** 投影过滤基座：ACTIVE ∧ 非终态 doc_status（无 suspended 过滤——标记位对挂起单据保持可见） */
+    private fun projectionBase(): org.jetbrains.exposed.v1.core.Op<Boolean> =
+        (WoDeadlineTable.status eq DeadlineStatus.ACTIVE.name) and
+            (WoDeadlineTable.docStatus notInList terminalStatuses())
+
+    private fun filterKeys(predicate: () -> org.jetbrains.exposed.v1.core.Op<Boolean>): Set<String> =
+        WoDeadlineTable
+            .select(WoDeadlineTable.businessKey)
+            .where { predicate() }
+            .map { it[WoDeadlineTable.businessKey] }
+            .toSet()
 }
 
 /**

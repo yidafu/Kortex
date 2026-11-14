@@ -1,14 +1,19 @@
 package dev.yidafu.kortex.design.modeling.form.domain.table
 
 import dev.yidafu.kortex.common.db.AuditColumns
+import dev.yidafu.kortex.common.json.KJson
+import dev.yidafu.kortex.runtime.api.PublishConfigView
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
+import org.jetbrains.exposed.v1.json.jsonb
 
 /*
  * kx_form_def 表单定义主表（行为对齐原仓 FormChangelog 0030-form-030；K2 裁剪：tenant_id 预留不建列）。
  * wo_type_code UQ = 一类型至多被一表单绑定兜底（PG NULLS DISTINCT 放行多 NULL，R10 单值绑定）；
  * 主锁 CAS = version_no（裁决 M3），状态持久化 = status 列 + status+version_no 双条件 CAS。
+ * publish_config 列（V4 增列，C9 起映射）= 表单组级发布配置声明（接管/SLA/延期键——随发布锁定进
+ * 快照消费面）；编辑器写面随元数据管理批，映射先行供桥接适配器与发布校验 Check14 消费。
  */
 
 enum class FormStatus { DRAFT, PUBLISHED, DISABLED }
@@ -28,6 +33,12 @@ object FormDefTable : LongIdTable("kx_form_def"), AuditColumns {
     val deleted = bool("deleted").default(false)
     val assetSource = varchar("source", 16).default(FormSource.CUSTOM.name)
     val versionNo = long("version_no").default(0)
+    val publishConfig =
+        jsonb(
+            "publish_config",
+            { KJson.default.encodeToString(PublishConfigView.serializer(), it) },
+            { KJson.default.decodeFromString(PublishConfigView.serializer(), it) },
+        ).nullable()
     override val createBy = varchar("create_by", 64)
     override val createTime = timestampWithTimeZone("create_time")
     override val updateBy = varchar("update_by", 64)
@@ -59,6 +70,8 @@ data class FormDefRow(
     val createTime: java.time.OffsetDateTime,
     val updateBy: String,
     val updateTime: java.time.OffsetDateTime,
+    /** 表单组级发布配置声明（列缺省/解析失败降级空配置——键全空 = 默认通道；编辑器写面随元数据管理批） */
+    val publishConfig: PublishConfigView = PublishConfigView(),
 ) {
     companion object {
         fun of(r: ResultRow): FormDefRow =
@@ -75,6 +88,7 @@ data class FormDefRow(
                 deleted = r[FormDefTable.deleted],
                 source = FormSource.valueOf(r[FormDefTable.assetSource]),
                 versionNo = r[FormDefTable.versionNo],
+                publishConfig = r[FormDefTable.publishConfig] ?: PublishConfigView(),
                 createBy = r[FormDefTable.createBy],
                 createTime = r[FormDefTable.createTime],
                 updateBy = r[FormDefTable.updateBy],

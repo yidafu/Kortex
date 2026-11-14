@@ -285,6 +285,17 @@ class RuntimeFormdataIT {
             calls += "onDeadlineExtended"
         }
 
+        override fun arm(
+            businessKey: String,
+            expectedResponseAt: String?,
+        ) {
+            calls += "arm"
+        }
+
+        override fun disarm(businessKey: String) {
+            calls += "disarm"
+        }
+
         override fun expectedResponseAt(businessKey: String): String? = null
     }
 
@@ -501,22 +512,29 @@ class RuntimeFormdataIT {
     fun `六态迁移矩阵（dispatch→accept→transfer→close + 终态不可变）`() {
         seedOrg()
         snapshots.register("it-form")
+        // R11-e 首响钟基线（calls 跨测试累积——用差值断言）：创建（无审批）arm 恰一次
+        val armsBefore = slaClock.calls.count { it == "arm" }
+        val disarmsBefore = slaClock.calls.count { it == "disarm" }
         val created = createDefault()
         val bk = created.businessKey
         val actor = ActorInfo("boss")
+        assertEquals(armsBefore + 1, slaClock.calls.count { it == "arm" })
 
         // DISPATCH（手工目标）
         val dispatched = commandService.execute(WorkOrderCommand(bk, WoAction.DISPATCH, actor, targetHandlerActor = "bob"))
         assertEquals("PENDING_ACCEPT", dispatched.toStatus)
         assertEquals("bob", dispatched.assigneeKey)
         assertEquals("bob", inTx { orderRepo.requireByBusinessKey(bk) }.handlerActor)
+        // 派单不重 arm（首响钟已在创建时点武装——§4.11.5）
+        assertEquals(armsBefore + 1, slaClock.calls.count { it == "arm" })
 
-        // ACCEPT（actor = handler）
+        // ACCEPT（actor = handler）→ disarm（首响时点 = processing_started_at 随 CAS 落主表）
         val accepted = commandService.execute(WorkOrderCommand(bk, WoAction.ACCEPT, ActorInfo("bob")))
         assertEquals("PROCESSING", accepted.toStatus)
         assertNotNull(inTx { orderRepo.requireByBusinessKey(bk) }.processingStartedAt)
+        assertEquals(disarmsBefore + 1, slaClock.calls.count { it == "disarm" })
 
-        // TRANSFER（handler → 新目标；首响不重置）
+        // TRANSFER（handler → 新目标；首响不重置——不重 arm 不重 disarm）
         val transferred =
             commandService.execute(
                 WorkOrderCommand(bk, WoAction.TRANSFER, ActorInfo("bob"), reason = "转派", targetHandlerActor = "carol"),
@@ -524,6 +542,8 @@ class RuntimeFormdataIT {
         assertEquals("PENDING_ACCEPT", transferred.toStatus)
         assertEquals("carol", inTx { orderRepo.requireByBusinessKey(bk) }.handlerActor)
         assertNotNull(inTx { orderRepo.requireByBusinessKey(bk) }.processingStartedAt)
+        assertEquals(armsBefore + 1, slaClock.calls.count { it == "arm" })
+        assertEquals(disarmsBefore + 1, slaClock.calls.count { it == "disarm" })
 
         // RETURN_TO_POOL 不合法（carol 非 handler? carol 是 handler ✓ 但状态是 PENDING_ACCEPT → RETURN_TO_POOL 合法）
         val returned = commandService.execute(WorkOrderCommand(bk, WoAction.RETURN_TO_POOL, ActorInfo("carol"), reason = "退回"))
@@ -574,12 +594,14 @@ class RuntimeFormdataIT {
         assertEquals("CANCELLED", rejected.toStatus)
         assertEquals("APPROVAL_REJECTED", inTx { orderRepo.requireByBusinessKey("IT-AP-2") }.closeReason)
 
-        // APPROVE → PENDING_DISPATCH + SLA onApproved
+        // APPROVE → PENDING_DISPATCH + SLA onApproved + 首响 arm（R11-e——审批路径进待受理面）
         insertOrder("IT-AP-3", "PENDING_APPROVAL")
         val slaBefore = slaClock.calls.count { it == "onApproved" }
+        val armsBeforeApprove = slaClock.calls.count { it == "arm" }
         val approved = commandService.execute(WorkOrderCommand("IT-AP-3", WoAction.APPROVE, ActorInfo("approver")))
         assertEquals("PENDING_DISPATCH", approved.toStatus)
         assertEquals(slaBefore + 1, slaClock.calls.count { it == "onApproved" })
+        assertEquals(armsBeforeApprove + 1, slaClock.calls.count { it == "arm" })
         assertTrue(outbox.events.any { it.eventType == "wo.approved" && it.scope.businessKey == "IT-AP-3" })
         // 未用键防歧义引用
         assertTrue(bk.isNotEmpty())

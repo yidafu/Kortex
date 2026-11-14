@@ -1,0 +1,226 @@
+// P6.1 Playwright 主链路（2026-11-05 裁定最小 E2E，一期验收门禁组件）：
+// 设计器搭表单 → 发布 → 渲染器回填提交。终断点 = preview 提交试算 toast 回显
+// （不落库——FD6 预览口径；真建单属 WB3 向导链 = 主链路运行态延伸段候选，P6.4 批）。
+//
+// 前置资产经 API 供给（E2E 惯例——前置不走 UI，主链路只走被测面）：
+// - 工单类型二级节点（Check03：恰 1 绑定 + 限二三级 + 前缀启用）；
+// - ACTIVE 注册表 + 两列（Check12：强制全绑定 + 类型相容）——建→审→执走真审核通道
+//   （POST /tables → generate → approve → execute，DDL 真执行）。
+// 表单↔类型绑定无 UI 入口（可测性缺口，见 e2e/README.md）→ 建单后经
+// PUT /forms/{key}/binding 补位；发布校验链 Check01–13 全真。
+import { expect, test, type APIRequestContext } from "@playwright/test";
+
+const API = "http://127.0.0.1:8080/api";
+
+/** 主链路运行窗口键（10..99 两数字段）：wo_type 段值语法 + 前缀 4 位 UQ + 分钟级滚动——
+ * 90 个窗口循环复用；同窗重跑 / 跨窗残留数据冲突时清 kortex2 库重启后端即可（见 README） */
+const windowKey = String(10 + (Math.floor(Date.now() / 60_000) % 90));
+const woRootCode = `${windowKey}0000`;
+const woChildCode = `${windowKey}0100`;
+const woPrefix = `E${windowKey}`;
+const tableName = `k2_e2e_main_${windowKey}`;
+const formKey = `e2e-main-${Date.now()}`;
+const formName = "E2E 主链路表单";
+
+/** 信封解包 API 助手（平台信封 {code,message,data}；code≠0 且不在容忍集即抛——前置 fail-fast） */
+async function api<T>(
+  request: APIRequestContext,
+  method: "GET" | "POST" | "PUT",
+  path: string,
+  data?: unknown,
+  tolerate: readonly number[] = [],
+): Promise<T> {
+  const response = await request.fetch(`${API}${path}`, {
+    method,
+    data,
+    headers: { "X-Actor-Id": "SYSTEM" },
+  });
+  const body = (await response.json()) as { code: number; message: string; data: T };
+  if (body.code !== 0 && !tolerate.includes(body.code)) {
+    throw new Error(`前置 API 失败 ${method} ${path} → ${body.code} ${body.message}`);
+  }
+  return body.data;
+}
+
+/** 只读探测（信封 code≠0 → null——存在性检查用） */
+async function tryGet<T>(request: APIRequestContext, path: string): Promise<T | null> {
+  const response = await request.fetch(`${API}${path}`, {
+    headers: { "X-Actor-Id": "SYSTEM" },
+  });
+  const body = (await response.json()) as { code: number; data: T };
+  return body.code === 0 ? body.data : null;
+}
+
+test.beforeAll(async ({ request }) => {
+  // 工单类型：一级容器 + 二级业务节点（Check03 全满足：level 2 + ENABLED〔创建缺省〕+ prefix）；
+  // 真幂等 = 存在性探测先行（tryGet 命中即复用）——窗口键 90 分钟周期内重跑同键，容忍表
+  // [42236] 作 belt-and-braces 双保险（42236 = type_code / prefix 已存在）
+  if ((await tryGet(request, `/wo-types/${woRootCode}`)) === null) {
+    await api(
+      request,
+      "POST",
+      "/wo-types",
+      {
+        typeCode: woRootCode,
+        name: `E2E 根类型 ${windowKey}`,
+        parentCode: null,
+        prefix: null,
+        sortNo: 0,
+      },
+      undefined,
+      [42236],
+    );
+  }
+  if ((await tryGet(request, `/wo-types/${woChildCode}`)) === null) {
+    await api(
+      request,
+      "POST",
+      "/wo-types",
+      {
+        typeCode: woChildCode,
+        name: `E2E 表单类型 ${windowKey}`,
+        parentCode: woRootCode,
+        prefix: woPrefix,
+        sortNo: 1,
+      },
+      undefined,
+      [42236],
+    );
+  }
+
+  // 数据表：草稿注册 → 方案生成 → 人工审核通过 → 执行（真 DDL 建表 + 结构版本登记 → ACTIVE）；
+  // 已 ACTIVE 则整段跳过（同窗口重跑幂等）
+  const existing = await tryGet<{ status: string }>(request, `/tables/${tableName}`);
+  if (existing === null || existing.status !== "ACTIVE") {
+    await api(
+      request,
+      "POST",
+      "/tables",
+      {
+        tableName,
+        displayName: "E2E 主链路表",
+        role: "MAIN",
+        columns: [
+          { columnName: "issue_title", columnType: "VARCHAR", length: 128, nullable: true },
+          { columnName: "issue_count", columnType: "INT", nullable: true },
+        ],
+      },
+      undefined,
+      [40926],
+    );
+    const plan = await api<{ planId: number }>(request, "POST", "/schema-plans/generate", {
+      tableName,
+    });
+    await api(request, "POST", `/schema-plans/${plan.planId}/approve`);
+    const executed = await api<{ status: string }>(
+      request,
+      "POST",
+      `/schema-plans/${plan.planId}/execute`,
+    );
+    if (executed.status !== "SUCCESS") {
+      throw new Error(`DDL 执行未成功：${executed.status}`);
+    }
+  }
+});
+
+test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", async ({ page, request }) => {
+  // ---------- ① 表单清单页：创建表单（POST /forms + Idempotency-Key 走真后端） ----------
+  await test.step("创建表单", async () => {
+    await page.goto("/design/forms");
+    await page.getByRole("button", { name: "新建表单" }).first().click();
+    const createDialog = page.getByRole("dialog");
+    await createDialog.getByLabel("formKey").fill(formKey);
+    await createDialog.getByLabel("名称").fill(formName);
+    await createDialog.getByRole("button", { name: "新建表单" }).click();
+    const row = page.getByRole("row").filter({ hasText: formKey });
+    await expect(row).toBeVisible();
+    await expect(row.getByText("草稿")).toBeVisible();
+  });
+
+  // ---------- ② 工单类型绑定补位（无 UI 入口——Check03 前置；缺口登记见 README） ----------
+  await test.step("绑定工单类型（API 补位）", async () => {
+    await api(request, "PUT", `/forms/${formKey}/binding`, { woTypeCode: woChildCode });
+  });
+
+  // ---------- ③ 进设计器：块目录 + 两个字段（string 主类型 + integer） ----------
+  await test.step("进入设计器并建内容块", async () => {
+    await page
+      .getByRole("row")
+      .filter({ hasText: formKey })
+      .getByRole("button", { name: "设计" })
+      .click();
+    await expect(page.getByRole("button", { name: "保存" })).toBeVisible();
+    // 建块（Check13 前置）：未分组节头「+ 内容块」→ 内联小表单
+    await page.getByRole("button", { name: "+ 内容块" }).click();
+    await page.getByLabel("新块名称").fill("基本信息");
+    await page.getByRole("button", { name: "确定" }).click();
+    await expect(page.getByText("基本信息", { exact: true })).toBeVisible();
+  });
+
+  await test.step("添加字段：问题描述（string）与 处理数量（integer）", async () => {
+    // 块分节渲染在未分组之前（blockGroups 序）——first() = 块节头添加入口（携带默认归属块）
+    const addFromBlock = page.getByRole("button", { name: "添加字段" }).first();
+    await addFromBlock.click();
+    let dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("添加字段");
+    // 数据类型缺省 string；归属内容块经节头入口预选「基本信息」
+    await dialog.getByLabel("字段标识").fill("issue_title");
+    await dialog.getByLabel("字段名称").fill("问题描述");
+    await dialog.getByRole("button", { name: "添加", exact: true }).click();
+    await expect(page.getByRole("button", { name: "字段 问题描述" })).toBeVisible();
+
+    await addFromBlock.click();
+    dialog = page.getByRole("dialog");
+    await dialog.getByLabel("数据类型").selectOption("integer");
+    await dialog.getByLabel("字段标识").fill("issue_count");
+    await dialog.getByLabel("字段名称").fill("处理数量");
+    await dialog.getByRole("button", { name: "添加", exact: true }).click();
+    await expect(page.getByRole("button", { name: "字段 处理数量" })).toBeVisible();
+  });
+
+  // ---------- ④ storage 卡绑定编辑器：主表声明 + 逐字段列绑定（Check12 强制全绑定前置） ----------
+  await test.step("绑定数据表与列", async () => {
+    await page.getByRole("button", { name: "字段 问题描述" }).click();
+    await page.getByLabel("主表").selectOption(tableName);
+    await page.getByLabel("列绑定 issue_title").selectOption("issue_title");
+    await page.getByLabel("列绑定 issue_count").selectOption("issue_count");
+  });
+
+  // ---------- ⑤ 保存（fields → layout〔块目录〕→ bindings 顺序三写，真后端落库） ----------
+  await test.step("保存", async () => {
+    await page.getByRole("button", { name: "保存" }).click();
+    // 脏横幅消退 + 无失败横幅；表结构就绪标 = 服务端绑定完备性投影回读
+    await expect(page.getByText("有未保存修改")).toBeHidden();
+    await expect(page.getByText("保存失败")).toBeHidden();
+    await expect(page.getByText("表结构就绪").first()).toBeVisible(); // meta-bar 徽标 + 就绪卡双呈现——strict mode 取首
+  });
+
+  // ---------- ⑥ 发布（200 载荷 {published, version} → PublishResultDialog） ----------
+  await test.step("发布", async () => {
+    await page.getByRole("button", { name: "发布" }).click();
+    const resultDialog = page.getByRole("dialog");
+    // 校验不过时标题为「发布校验未过」+ issues 分组——直接断言成功标题使失败可辨
+    await expect(resultDialog.getByRole("heading", { name: "发布成功" })).toBeVisible();
+    await expect(resultDialog.getByText("已占用")).toContainText("v1");
+    await resultDialog.getByRole("button", { name: "关闭" }).click();
+  });
+
+  // ---------- ⑦ 预览填报页：DynamicForm 渲染断言（块分节 + 字段呈现） ----------
+  await test.step("预览页渲染", async () => {
+    await page.goto(`/design/forms/${formKey}/preview`);
+    await expect(page.getByRole("heading", { name: formName })).toBeVisible();
+    await expect(page.locator('[data-kx-field="issue_title"]')).toBeVisible();
+    await expect(page.locator('[data-kx-field="issue_title"]')).toContainText("问题描述");
+    await expect(page.locator('[data-kx-field="issue_count"]')).toBeVisible();
+  });
+
+  // ---------- ⑧ 回填提交：提交试算 toast 回显（FD6 不落库——本期终断点） ----------
+  await test.step("回填提交（试算回显）", async () => {
+    await page.getByLabel("问题描述").fill("E2E 告警确认");
+    await page.getByLabel("处理数量").fill("3");
+    await page.getByRole("button", { name: "提交试算" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "试算回显：2 字段（预览不落库）" }),
+    ).toBeVisible();
+  });
+});

@@ -22,7 +22,11 @@ export type DefaultWidgetMap = Partial<Record<DataType, string>>;
 export function defaultWidgetMapOf(meta: FormMetaAggregate): DefaultWidgetMap {
   const map: DefaultWidgetMap = {};
   for (const entry of meta.dataTypes) {
-    if (entry.defaultWidget) map[entry.dataType] = entry.defaultWidget;
+    if (entry.defaultWidget) {
+      // 契约词表 = 小写字面值直发（C9 修正——生成枚举条目名与词表大小写漂移改裸字符串承载），
+      // 运行时同集；string → DataType 词表键窄化（后端 FieldKeySpecs 词表权威）
+      map[entry.dataType as keyof DefaultWidgetMap] = entry.defaultWidget;
+    }
   }
   return map;
 }

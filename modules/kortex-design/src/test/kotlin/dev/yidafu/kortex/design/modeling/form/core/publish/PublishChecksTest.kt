@@ -1,5 +1,8 @@
 package dev.yidafu.kortex.design.modeling.form.core.publish
 
+import dev.yidafu.kortex.common.spi.PluginStateSource
+import dev.yidafu.kortex.common.spi.SpiRegistry
+import dev.yidafu.kortex.common.spi.SpiTypeKeys
 import dev.yidafu.kortex.design.api.model.DriftStatus
 import dev.yidafu.kortex.design.api.model.PgColumnType
 import dev.yidafu.kortex.design.api.model.TableRole
@@ -20,6 +23,11 @@ import dev.yidafu.kortex.design.modeling.table.domain.table.TableStructure
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeSource
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeStatus
+import dev.yidafu.kortex.runtime.api.FormDataReadContext
+import dev.yidafu.kortex.runtime.api.FormDataReadHandler
+import dev.yidafu.kortex.runtime.api.FormDataWriteContext
+import dev.yidafu.kortex.runtime.api.FormDataWriteHandler
+import dev.yidafu.kortex.runtime.api.PublishConfigView
 import java.time.OffsetDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,7 +35,6 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** 发布校验链九条全分支（#6 字典随 C1、#9 脚本随 A3、#13 块归属随 C7 P6.3） */
 class PublishChecksTest {
     private val now = OffsetDateTime.now()
 
@@ -368,5 +375,69 @@ class PublishChecksTest {
         val issue = Check01Keys().check(ctx(rows = listOf(field("Bad")))).first()
         assertEquals("Bad", issue.fieldKey)
         assertEquals("ERROR", issue.level)
+    }
+
+    // ── #14 接管键备案（§4.5 ①发布期备案闸；C9）──
+
+    private fun spiRegistry(vararg entries: Pair<String, Any>): SpiRegistry {
+        val registry = SpiRegistry(PluginStateSource { true })
+        for ((key, impl) in entries) {
+            registry.register(key.substringBefore('@'), key.substringAfter('@'), impl)
+        }
+        return registry
+    }
+
+    private fun writeHandler(key: String): FormDataWriteHandler =
+        object : FormDataWriteHandler {
+            override val writeKey: String = key
+
+            override fun write(ctx: FormDataWriteContext) = Unit
+        }
+
+    private fun readHandler(key: String): FormDataReadHandler =
+        object : FormDataReadHandler {
+            override val readKey: String = key
+
+            override fun read(ctx: FormDataReadContext) = kotlinx.serialization.json.JsonObject(emptyMap())
+        }
+
+    @Test
+    fun `#14 备案通过臂——声明键在 SpiRegistry 即通过`() {
+        val check = Check14TakeoverKeys(spiRegistry())
+        assertEquals(14, check.order)
+        val registered =
+            spiRegistry(
+                "${SpiTypeKeys.FORM_DATA_WRITE}@demo-order-write" to writeHandler("demo-order-write"),
+                "${SpiTypeKeys.FORM_DATA_READ}@demo-order-read" to readHandler("demo-order-read"),
+            )
+        val configured =
+            ctx(def = def().copy(publishConfig = PublishConfigView(dataWriteKey = "demo.order_write", dataReadKey = "demo.order-read")))
+        assertTrue(Check14TakeoverKeys(registered).check(configured).isEmpty())
+    }
+
+    @Test
+    fun `#14 未备案臂——写读两侧未备案各产 ERROR（键归一同规约）`() {
+        val check = Check14TakeoverKeys(spiRegistry())
+        val issues =
+            check.check(
+                ctx(def = def().copy(publishConfig = PublishConfigView(dataWriteKey = "demo.order_write", dataReadKey = "nope.read"))),
+            )
+        assertEquals(2, issues.size)
+        assertTrue(issues.all { it.checkId == "14" })
+        assertTrue(issues.all { it.level == "ERROR" })
+        assertTrue(issues.any { it.message.contains("写接管键未备案") && it.message.contains("demo-order-write") })
+        assertTrue(issues.any { it.message.contains("读接管键未备案") && it.message.contains("nope-read") })
+    }
+
+    @Test
+    fun `#14 无接管键跳过臂——声明全空默认通道零 issue`() {
+        val check = Check14TakeoverKeys(spiRegistry())
+        assertTrue(check.check(ctx(def = def())).isEmpty())
+        // 仅 slaKey/escalationKey 策略声明（非 SPI 接管键）同臂跳过
+        assertTrue(
+            check
+                .check(ctx(def = def().copy(publishConfig = PublishConfigView(slaKey = "p1", escalationKey = "e1"))))
+                .isEmpty(),
+        )
     }
 }

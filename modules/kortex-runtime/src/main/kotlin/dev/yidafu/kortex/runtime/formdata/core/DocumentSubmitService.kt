@@ -148,6 +148,9 @@ class DocumentSubmitService(
         )
         val order = orderRepo.requireByBusinessKey(businessKey)
         slaClock.onCreated(businessKey, deadlineAt?.toString(), now.toString(), snapshot.publishConfig.slaKey, status)
+        // R11-e 首响钟武装（§4.11.5——创建（无审批）时点 arm；审批路径 arm 随 APPROVE 钩点；null =
+        // SLA 域按绑定策略 TTO 自算，执行器不计算策略）
+        if (!approvalBound) slaClock.arm(businessKey, null)
 
         // 表单数据行（Port 读写域不含 ORDER 根——§4.3-22）
         val port = portFactory.forSnapshot(snapshot, businessKey, now)

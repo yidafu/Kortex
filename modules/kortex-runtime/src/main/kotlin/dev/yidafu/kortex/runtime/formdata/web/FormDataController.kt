@@ -291,7 +291,7 @@ class FormDataController(
     ): ResponseEntity<List<dev.yidafu.kortex.runtime.api.model.DocumentSummary>> {
         val result = summaryService.summaries(businessKeys)
         return ResponseEntity.ok(
-            result.rows.map { row -> toDocumentSummary(row, result.marks) },
+            result.rows.map { row -> toDocumentSummary(row, result.marks, result.slaKeys[row.businessKey]) },
         )
     }
 
@@ -526,6 +526,7 @@ class FormDataController(
     private fun toDocumentSummary(
         row: WorkOrderRow,
         marks: DeadlineMarkEnricher.Marks,
+        slaKey: String?,
     ): dev.yidafu.kortex.runtime.api.model.DocumentSummary =
         dev.yidafu.kortex.runtime.api.model.DocumentSummary(
             businessKey = row.businessKey,
@@ -547,7 +548,7 @@ class FormDataController(
             priority = priorityOf(row.priority),
             deadlineAt = odtToInstant(row.deadlineAt),
             escalated = row.businessKey in marks.escalatedKeys,
-            slaKey = null, // 批量 slaKey 富化挂账 FormSnapshotApi 批读端口（§2-3-4 投影列）
+            slaKey = slaKey, // 批量 slaKey 富化（FormSnapshotApi.snapshotsOf 批读——C9 接通 §2-3-4 投影列）
             slaDegraded = marks.degraded,
         )
 

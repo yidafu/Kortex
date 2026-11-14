@@ -26,6 +26,9 @@ object WoDeadlineTable : LongIdTable("kx_wo_deadline"), AuditColumns {
     val slaKey = varchar("sla_key", 64).nullable()
     val escalatedAt = timestampWithTimeZone("escalated_at").nullable()
     val nextDueAt = timestampWithTimeZone("next_due_at").nullable()
+
+    /** 首响钟武装位兼预期响应时刻（R11-e——arm 落值 / disarm 清位 / INVALID 复活清位；V16 增列） */
+    val expectedResponseAt = timestampWithTimeZone("expected_response_at").nullable()
     val versionNo = long("version_no").default(0)
     override val createBy = varchar("create_by", 64)
     override val createTime = timestampWithTimeZone("create_time")
@@ -95,6 +98,7 @@ data class WoDeadlineRow(
     val slaKey: String?,
     val escalatedAt: OffsetDateTime?,
     val nextDueAt: OffsetDateTime?,
+    val expectedResponseAt: OffsetDateTime?,
     val versionNo: Long,
     val updateBy: String,
     val updateTime: OffsetDateTime,
@@ -119,6 +123,7 @@ data class WoDeadlineRow(
                 slaKey = r[WoDeadlineTable.slaKey],
                 escalatedAt = r[WoDeadlineTable.escalatedAt],
                 nextDueAt = r[WoDeadlineTable.nextDueAt],
+                expectedResponseAt = r[WoDeadlineTable.expectedResponseAt],
                 versionNo = r[WoDeadlineTable.versionNo],
                 updateBy = r[WoDeadlineTable.updateBy],
                 updateTime = r[WoDeadlineTable.updateTime],

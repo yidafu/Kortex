@@ -21,7 +21,9 @@ import dev.yidafu.kortex.runtime.api.FlowExecutionApi
 import dev.yidafu.kortex.runtime.api.FlowProgressView
 import dev.yidafu.kortex.runtime.api.FormDataReadContext
 import dev.yidafu.kortex.runtime.api.FormDataReadHandler
+import dev.yidafu.kortex.runtime.api.FormSnapshotApi
 import dev.yidafu.kortex.runtime.api.PublishConfigView
+import dev.yidafu.kortex.runtime.api.PublishedSnapshot
 import dev.yidafu.kortex.runtime.api.SlaDocumentProjection
 import dev.yidafu.kortex.runtime.api.SlaProjectionPort
 import dev.yidafu.kortex.runtime.api.SnapshotFieldView
@@ -61,6 +63,7 @@ import dev.yidafu.kortex.runtime.formdata.infra.gateway.DynamicTableGateway
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.FormDataChangeRecorder
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.GatewayBusinessDataWritePort
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.TableGroupSchemaLoader
+import dev.yidafu.kortex.runtime.formdata.infra.port.DocumentRelAdapter
 import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptFunctionRegistry
 import java.time.OffsetDateTime
@@ -130,6 +133,7 @@ class WorkbenchReadIT {
         DraftService::class,
         DocumentListService::class,
         DocumentSummaryService::class,
+        DocumentRelAdapter::class,
         DocumentDetailAggregator::class,
         RenderDataSegmentBuilder::class,
         DeadlineMarkEnricher::class,
@@ -398,11 +402,15 @@ class WorkbenchReadIT {
 
     @Autowired private lateinit var summaryService: DocumentSummaryService
 
+    @Autowired private lateinit var relAdapter: dev.yidafu.kortex.runtime.formdata.infra.port.DocumentRelAdapter
+
     @Autowired private lateinit var aggregator: DocumentDetailAggregator
 
     @Autowired private lateinit var draftService: DraftService
 
     @Autowired private lateinit var orderRepo: WorkOrderRepository
+
+    @Autowired private lateinit var enricher: dev.yidafu.kortex.runtime.formdata.core.query.DeadlineMarkEnricher
 
     @Autowired private lateinit var extensionRepo: ExtensionRepository
 
@@ -681,6 +689,53 @@ class WorkbenchReadIT {
         assertEquals(DeadlineMarkComposer.NONE, result.marks.marks["BK-S2"])
         assertFalse2(result.marks.degraded)
         assertEquals(setOf("BK-S1", "BK-S2"), result.rows.map { it.businessKey }.toSet()) // 不在册键不出结果集
+    }
+
+    @Test
+    fun `WB1 slaKey 批量富化（C9 接通）与 DocumentRelAdapter rel 反查`() {
+        seedOrg()
+        snapshots.defaultConfig = PublishConfigView(slaKey = "sla-it")
+        snapshots.register("it-form")
+        seedOrder("BK-SL1", deadlineAt = NOW.plusHours(3), handlerActor = "alice")
+        seedOrder("BK-SL2", deadlineAt = NOW.plusHours(4), handlerActor = "alice")
+        // 快照批读 → publishConfig.slaKey 投影列；单据缺席键不入富化集
+        val result = inTx { summaryService.summaries(listOf("BK-SL1", "BK-SL2")) }
+        assertEquals("sla-it", result.slaKeys["BK-SL1"])
+        assertEquals("sla-it", result.slaKeys["BK-SL2"])
+
+        // slaKey 空（缺省发布配置）= 不入富化集（wire 恒 null 语义）
+        snapshots.defaultConfig = PublishConfigView()
+        snapshots.register("it-form")
+        val noSla = inTx { summaryService.summaries(listOf("BK-SL1")) }
+        assertTrue(noSla.slaKeys.isEmpty())
+
+        // rel 反查（§12.2 链接——design 侧快照桥的反查锚）：在册单映射 + 幽灵键 null + 批量缺键不入
+        val rel = inTx { relAdapter.relOf("BK-SL1") }
+        assertEquals("it-form", rel?.formKey)
+        assertEquals(1, rel?.formVersion) // seedOrder 走 v1
+        assertNull(inTx { relAdapter.relOf("BK-GHOST-REL") })
+        val rels = inTx { relAdapter.relsOf(listOf("BK-SL1", "BK-SL2", "BK-GHOST-REL")) }
+        assertEquals(setOf("BK-SL1", "BK-SL2"), rels.keys)
+
+        // 端口缺位（直构 null）：slaKeys 空映射不造值——slaDegraded 语义归投影标记臂
+        val orphanSummaries = DocumentSummaryService(orderRepo, enricher, null)
+        val orphanResult = inTx { orphanSummaries.summaries(listOf("BK-SL1")) }
+        assertEquals(1, orphanResult.rows.size)
+        assertTrue(orphanResult.slaKeys.isEmpty())
+
+        // 端口故障（直构抛出）：runCatching 降级空映射不造值
+        val brokenApi =
+            object : FormSnapshotApi {
+                override fun publishedSnapshot(formKey: String): PublishedSnapshot = error("测试故障注入")
+
+                override fun snapshotOf(businessKey: String): PublishedSnapshot = error("测试故障注入")
+
+                override fun snapshotsOf(businessKeys: Collection<String>): Map<String, PublishedSnapshot> = error("测试故障注入")
+            }
+        val brokenSummaries = DocumentSummaryService(orderRepo, enricher, brokenApi)
+        val brokenResult = inTx { brokenSummaries.summaries(listOf("BK-SL1")) }
+        assertEquals(1, brokenResult.rows.size)
+        assertTrue(brokenResult.slaKeys.isEmpty())
     }
 
     private fun assertFalse2(b: Boolean) =

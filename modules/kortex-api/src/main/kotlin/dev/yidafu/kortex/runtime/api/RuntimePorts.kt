@@ -74,6 +74,43 @@ interface FormSnapshotApi {
      * 缺省 null = 桥接实现未覆写（数据查询列集在装配层适配前不可用——挂账 app 桥接批）。
      */
     fun snapshotForTable(tableName: String): PublishedSnapshot? = null
+
+    /**
+     * 批量钉版快照（工单工作台读面 §2-3-4 批量富化——slaKey 投影列供给源；查无/解析失败键 = 不入 map）。
+     * 缺省回落逐单查询（桥接实现可批化覆写——rel 批查 + 版本行按 formKey 去重装载）。
+     */
+    fun snapshotsOf(businessKeys: Collection<String>): Map<String, PublishedSnapshot> {
+        val result = mutableMapOf<String, PublishedSnapshot>()
+        for (key in businessKeys) {
+            val snapshot = runCatching { snapshotOf(key) }.getOrNull() ?: continue
+            result[key] = snapshot
+        }
+        return result
+    }
+}
+
+/** 单据 rel 链接（§12.2 实例-表单-版本链接——businessKey 反查发布快照锚；运行态主表权威列投影） */
+data class DocumentRelRef(
+    val formKey: String,
+    val formVersion: Int,
+)
+
+/**
+ * 单据版本链接读端口（runtime 实现——design 侧 FormSnapshotApi 桥接适配器反查锚：snapshotOf/snapshotsOf
+ * 的 businessKey→(formKey, formVersion) 解析源，域间零编译依赖经本接口）。查无单据 = null（调用方按
+ * 40490 语义收口）。
+ */
+interface DocumentRelApi {
+    fun relOf(businessKey: String): DocumentRelRef?
+
+    /** 批量 rel（页内批装 ≤50 同形；缺省回落逐单查询） */
+    fun relsOf(businessKeys: Collection<String>): Map<String, DocumentRelRef> {
+        val result = mutableMapOf<String, DocumentRelRef>()
+        for (key in businessKeys) {
+            result[key] = relOf(key) ?: continue
+        }
+        return result
+    }
 }
 
 /** 工单元数据读端口（wotype 前缀解析——发号前置校验：未绑定前缀拒绝发起） */
@@ -135,10 +172,10 @@ interface SlaDocumentClockPort {
         docStatus: String,
     )
 
-    /** 审批通过（arm TTO 首响钟随 C9 P6.6 接线——当前仅 doc_status 投影同步） */
+    /** 审批通过（doc_status 投影同步；首响 arm 由执行器随本钩点直调 [arm]——R11-e §4.11.5） */
     fun onApproved(businessKey: String)
 
-    /** 接单（停 TTO 随 C9——processing_started_at 首写时点；当前仅 doc_status 投影同步） */
+    /** 接单（doc_status 投影同步；首响停表由执行器随本钩点直调 [disarm]——首响时点 = processing_started_at） */
     fun onProcessingStarted(businessKey: String)
 
     /** 转派 / 退回池（默认不重置已发生首响——防「转派洗时效」；幂等 no-op） */
@@ -157,7 +194,22 @@ interface SlaDocumentClockPort {
         newDeadlineAt: String,
     )
 
-    /** 申请人可见的预计响应时间（无 TTO 策略 = null 不造值；首响 arm 随 C9 P6.6 接线——当前恒 null） */
+    /**
+     * 首响钟武装（R11-e，§4.11.5——单据进待受理面两时点同事务直调：创建（无审批）/ 审批通过）。
+     * [expectedResponseAt] = 预期响应时刻（ISO-8601 OffsetDateTime.toString 形）——执行器是武装者
+     * 非策略计算者（§4.11.5「禁止双算」），调用方无策略口径传 null 由 SLA 域按绑定策略 TTO 自算
+     * （DURATION 沿业务日历前推 / AT 当日 HH:mm 自然时刻；无 SLA / 无 TTO / ABSOLUTE 防御位 =
+     * 不落值不造值）；幂等重 arm 覆盖前值。
+     */
+    fun arm(
+        businessKey: String,
+        expectedResponseAt: String?,
+    )
+
+    /** 首响钟解除（接单 ACCEPT——首响实际时点 = 主表 processing_started_at；投影清位，幂等 no-op 容缺行） */
+    fun disarm(businessKey: String)
+
+    /** 申请人可见的预计响应时间（读投影列；无行 / 未 arm / 已解除 = null 不造值） */
     fun expectedResponseAt(businessKey: String): String?
 }
 

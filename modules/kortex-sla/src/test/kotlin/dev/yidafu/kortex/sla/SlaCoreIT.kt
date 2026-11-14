@@ -91,6 +91,7 @@ class SlaCoreIT {
         WoDeadlineRepository::class,
         dev.yidafu.kortex.sla.infra.SlaInfraConfiguration::class,
         dev.yidafu.kortex.sla.infra.SlaProperties::class,
+        dev.yidafu.kortex.sla.infra.SlaProjectionAdapter::class,
         dev.yidafu.kortex.sla.core.SlaEventPublisherAdapter::class,
     )
     class Cfg {
@@ -146,13 +147,13 @@ class SlaCoreIT {
             dims.filterKeys { it in businessKeys }
     }
 
-    /** 建表 = V14 迁移真身（三表 + 六索引——SchemaBoot workforce 批同款口径） */
+    /** 建表 = V14+V16 迁移真身（三表 + 六索引 + 首响列——SchemaBoot workforce 批同款口径） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
-                listOf("V14__sla_policy_clock.sql")
+                listOf("V14__sla_policy_clock.sql", "V16__sla_wo_first_response.sql")
                     .joinToString("\n") { file ->
                         SchemaBoot::class.java.classLoader
                             .getResource(file)!!
@@ -210,6 +211,9 @@ class SlaCoreIT {
 
     @Autowired
     private lateinit var dataSource: DataSource
+
+    @Autowired
+    private lateinit var projectionAdapter: dev.yidafu.kortex.sla.infra.SlaProjectionAdapter
 
     // ============ 数据工厂 ============
 
@@ -706,7 +710,7 @@ class SlaCoreIT {
     }
 
     @org.junit.jupiter.api.Test
-    fun `doc_status 投影同步与 transferred 幂等与 expectedResponseAt 恒 null`() {
+    fun `doc_status 投影同步与 transferred 幂等与行缺席 no-op`() {
         newDoc("d1", deadlineAt = inMinutes(30))
         facade.onApproved("d1")
         assertEquals("PENDING_DISPATCH", inTx { deadlineRepo.requireByBusinessKey("d1") }.docStatus.name)
@@ -714,9 +718,178 @@ class SlaCoreIT {
         assertEquals("PROCESSING", inTx { deadlineRepo.requireByBusinessKey("d1") }.docStatus.name)
         facade.onTransferred("d1")
         assertEquals("PROCESSING", inTx { deadlineRepo.requireByBusinessKey("d1") }.docStatus.name)
-        assertNull(facade.expectedResponseAt("d1"))
         // 行缺席钩点 = 0 行 no-op（遗留无投影单据不炸）
         facade.onApproved("ghost-doc")
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `首响 arm disarm——无策略不造值、AT 当日时刻、显式目标优先、解除清位`() {
+        // 无 SLA：arm null 入参 = 无策略可算 → 不落值（不造值语义）
+        newDoc("fa1", deadlineAt = inMinutes(30))
+        facade.arm("fa1", null)
+        assertNull(inTx { deadlineRepo.requireByBusinessKey("fa1") }.expectedResponseAt)
+        assertNull(facade.expectedResponseAt("fa1"))
+
+        // TTO-AT 策略：null 入参 = 本域自算（当日 11:30 自然时刻，固定钟周五）
+        policyService.create(
+            policyCmd("p-ttoAt", tto = SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.AT, at = "11:30")),
+        )
+        newDoc("fa2", deadlineAt = inMinutes(30), slaKey = "p-ttoAt")
+        facade.arm("fa2", null)
+        assertEquals("2026-11-13T11:30Z", facade.expectedResponseAt("fa2"))
+
+        // TTO-DURATION 策略：null 入参 = 沿日历自 now 前推（10:00 + PT1H → 11:00）
+        policyService.create(
+            policyCmd(
+                "p-ttoDur",
+                tto = SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.DURATION, duration = "PT1H"),
+            ),
+        )
+        newDoc("fa3", deadlineAt = inMinutes(30), slaKey = "p-ttoDur")
+        facade.arm("fa3", null)
+        assertEquals("2026-11-13T11:00Z", facade.expectedResponseAt("fa3"))
+
+        // 显式目标优先：入参时刻直落（覆盖前值——幂等重 arm）
+        facade.arm("fa3", inMinutes(90))
+        assertEquals(inMinutes(90), facade.expectedResponseAt("fa3"))
+
+        // 防御位（直插绕过服务层校验——校验本拦，运行期降级不造值）：TTO ABSOLUTE 理论不可达
+        inTx {
+            policyRepo.insert(
+                "p-ttoAbs",
+                "防御-绝对",
+                true,
+                SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.ABSOLUTE),
+                SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.ABSOLUTE),
+                null,
+                SlaPauseSpec(),
+                "REMIND",
+                null,
+                null,
+                "test",
+            )
+        }
+        newDoc("fa4", deadlineAt = inMinutes(30), slaKey = "p-ttoAbs")
+        facade.arm("fa4", null)
+        assertNull(facade.expectedResponseAt("fa4"))
+
+        // 口径不可算降级：TTO-DURATION 超 3660 自然日饱和（advanceWorking null）→ 不落值
+        policyService.create(
+            policyCmd(
+                "p-ttoSat",
+                tto = SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.DURATION, duration = "PT900000H"),
+            ),
+        )
+        newDoc("fa5", deadlineAt = inMinutes(30), slaKey = "p-ttoSat")
+        facade.arm("fa5", null)
+        assertNull(facade.expectedResponseAt("fa5"))
+
+        // AT 缺时刻 / 时刻不可解析（直插绕过校验）→ atOnDate null 降级不落值
+        inTx {
+            policyRepo.insert(
+                "p-ttoAtNull",
+                "防御-AT缺时刻",
+                true,
+                SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.AT, at = null),
+                SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.ABSOLUTE),
+                null,
+                SlaPauseSpec(),
+                "REMIND",
+                null,
+                null,
+                "test",
+            )
+            policyRepo.insert(
+                "p-ttoAtBad",
+                "防御-AT坏时刻",
+                true,
+                SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.AT, at = "bad"),
+                SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.ABSOLUTE),
+                null,
+                SlaPauseSpec(),
+                "REMIND",
+                null,
+                null,
+                "test",
+            )
+        }
+        newDoc("fa6", deadlineAt = inMinutes(30), slaKey = "p-ttoAtNull")
+        newDoc("fa7", deadlineAt = inMinutes(30), slaKey = "p-ttoAtBad")
+        facade.arm("fa6", null)
+        facade.arm("fa7", null)
+        assertNull(facade.expectedResponseAt("fa6"))
+        assertNull(facade.expectedResponseAt("fa7"))
+
+        // 解除（接单 disarm）：expected_response_at 清位 → 投影读取 null
+        facade.disarm("fa3")
+        assertNull(facade.expectedResponseAt("fa3"))
+        // 解除幂等容缺行：幽灵键 no-op 不炸
+        facade.disarm("ghost-arm")
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `投影批装三态——行在场标记位、缺位不入 map、INVALID 携结论、批装 50`() {
+        // ① 行在场（无标记）：mark null / conclusion null / escalated false（截止 5h 后——出催办窗免被同轮扫描标记）
+        newDoc("pj1", deadlineAt = inMinutes(300))
+        // ② 行在场（催办占用位）：催办窗口内扫描 → urged_at 在场 → URGED
+        newDoc("pj2", deadlineAt = inMinutes(30))
+        scheduler().scanOnce()
+        // ③ 行在场（超期标记位）：过期 + 扫描 → overdue_at 在场 → OVERDUE（两标记并存强语义胜出）
+        newDoc("pj3", deadlineAt = inMinutes(30))
+        setDeadlinePast("pj3")
+        scheduler().scanOnce()
+
+        val projections = projectionAdapter.projectionsOf(listOf("pj1", "pj2", "pj3", "ghost-key"))
+        assertEquals(3, projections.size) // 缺位键不入 map
+        assertNull(projections.getValue("pj1").mark)
+        assertNull(projections.getValue("pj1").conclusion)
+        assertEquals(false, projections.getValue("pj1").escalated)
+        assertEquals("URGED", projections.getValue("pj2").mark)
+        assertEquals("OVERDUE", projections.getValue("pj3").mark)
+
+        // INVALID 终态行：结论列随止表落值仍在 map（详情 deadline 段消费）
+        facade.onClosed("pj1", "CLOSED")
+        val closed = projectionAdapter.projectionsOf(listOf("pj1")).getValue("pj1")
+        assertEquals("ON_TIME", closed.conclusion)
+        assertEquals(false, closed.escalated)
+
+        // 批装 ≤50：50 键一次往返（消费侧 DocumentSummaryService.SUMMARY_LIMIT 同值闸）
+        repeat(50) { i -> newDoc("pj-b$i", deadlineAt = inMinutes(30)) }
+        val batch = projectionAdapter.projectionsOf((0..49).map { i -> "pj-b$i" })
+        assertEquals(50, batch.size)
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `投影过滤键集三档——BREACHED 升级位、OVERDUE 标记位、UPCOMING 24h 窗口、未知词空集`() {
+        // 断言口径 = 目标键成员资格（同库跨测试残留行不干扰）
+        // UPCOMING：截止在 [now, now+24h) 未越限未超期
+        newDoc("pf1", deadlineAt = inMinutes(30))
+        assertTrue("pf1" in projectionAdapter.businessKeysByFilter("UPCOMING"))
+        // 非 UPCOMING 窗（25h 后）：不入集
+        newDoc("pf2", deadlineAt = inMinutes(60 * 25))
+        assertTrue("pf2" !in projectionAdapter.businessKeysByFilter("UPCOMING"))
+
+        // OVERDUE：扫描落标 overdue_at 在场（落标前不可见——标记位口径）
+        newDoc("pf3", deadlineAt = inMinutes(5))
+        setDeadlinePast("pf3")
+        assertTrue("pf3" !in projectionAdapter.businessKeysByFilter("OVERDUE"))
+        scheduler().scanOnce()
+        assertTrue("pf3" in projectionAdapter.businessKeysByFilter("OVERDUE"))
+
+        // BREACHED：TTR 越限升级位（escalated_at 在场）
+        createPolicy("p-pfB")
+        newDoc("pf4", deadlineAt = inMinutes(5), slaKey = "p-pfB")
+        setDeadlinePast("pf4")
+        scheduler().scanOnce()
+        assertTrue("pf4" in projectionAdapter.businessKeysByFilter("BREACHED"))
+
+        // 终态行出窗（ACTIVE 谓词）：结论仍在批装、键集三档均不可见
+        facade.onClosed("pf4", "CLOSED")
+        assertTrue("pf4" !in projectionAdapter.businessKeysByFilter("BREACHED"))
+        assertEquals("OVERDUE", projectionAdapter.projectionsOf(listOf("pf4")).getValue("pf4").conclusion)
+
+        // 未知词 = 空集不猜
+        assertEquals(emptySet(), projectionAdapter.businessKeysByFilter("WHATEVER"))
     }
 
     @org.junit.jupiter.api.Test

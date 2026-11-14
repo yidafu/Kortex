@@ -228,6 +228,13 @@ class RuntimeCoverageIT {
             newDeadlineAt: String,
         ) = Unit
 
+        override fun arm(
+            businessKey: String,
+            expectedResponseAt: String?,
+        ) = Unit
+
+        override fun disarm(businessKey: String) = Unit
+
         override fun expectedResponseAt(businessKey: String): String? = null
     }
 

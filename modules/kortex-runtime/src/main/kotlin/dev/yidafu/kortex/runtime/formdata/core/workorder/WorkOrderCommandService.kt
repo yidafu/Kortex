@@ -403,15 +403,29 @@ class WorkOrderCommandService(
         if (updated.closeReason != null) put("closeReason", updated.closeReason)
     }
 
-    /** SLA 时钟接线（恰一次——重放路径已在幂等层①/③ 提前返回，§4.12.4；终态携 updated.status——conclusion 判定权威在 SLA 域） */
+    /**
+     * SLA 时钟接线（恰一次——重放路径已在幂等层①/③ 提前返回，§4.12.4；终态携 updated.status——
+     * conclusion 判定权威在 SLA 域）。R11-e 首响钟：APPROVE arm（审批路径进入待受理面）/ ACCEPT
+     * disarm（首响时点 = processing_started_at 随 CAS 落主表）；TRANSFER/RETURN_TO_POOL 不重 arm
+     * （§4.11.5 默认不重置已发生首响——防「转派洗时效」）；arm 传 null = SLA 域按绑定策略 TTO 自算
+     * （执行器不计算策略，§4.11.5 禁止双算）。
+     */
     private fun clockHookOf(
         action: WoAction,
         businessKey: String,
         updatedStatus: String,
     ) {
         when (action) {
-            WoAction.APPROVE -> slaClock.onApproved(businessKey)
-            WoAction.ACCEPT -> slaClock.onProcessingStarted(businessKey)
+            WoAction.APPROVE -> {
+                slaClock.onApproved(businessKey)
+                slaClock.arm(businessKey, null)
+            }
+
+            WoAction.ACCEPT -> {
+                slaClock.onProcessingStarted(businessKey)
+                slaClock.disarm(businessKey)
+            }
+
             WoAction.TRANSFER, WoAction.RETURN_TO_POOL -> slaClock.onTransferred(businessKey)
             WoAction.CLOSE, WoAction.CANCEL, WoAction.REJECT, WoAction.WITHDRAW -> slaClock.onClosed(businessKey, updatedStatus)
             WoAction.DISPATCH -> Unit

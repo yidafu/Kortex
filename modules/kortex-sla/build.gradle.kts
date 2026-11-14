@@ -82,7 +82,8 @@ kover {
                     // raw-SQL 23505 实证兜底）；② SlaSpecValidator.validatePause false 臂（SlaPauseSpec
                     // 载体 init require 构造期先拒——毒化载荷进不到服务层）；③ advanceWorking >3660 饱和 /
                     // 口径解析 micro 臂（Pure 测已证其功能本体）；④ rowOf/actorKey 归因 micro。S3/S4/S6
-                    // 批（催办频控/升级链执行/TTO 段）扩域时复核收窄
+                    // 批（催办频控/升级链执行/TTO 段）扩域时复核收窄。C9 首响族（arm/disarm/
+                    // expectedResponseAt + SlaProjectionPort 投影面）新增全测零残差，钉位不变
                     minValue = 97
                 }
                 bound {

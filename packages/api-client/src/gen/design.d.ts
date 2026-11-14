@@ -1405,7 +1405,8 @@ export interface components {
             maxDepth: number;
         };
         FormDataTypeMeta: {
-            dataType: components["schemas"]["DataType"];
+            /** @description 数据类型词表（小写字面值 string/text/integer/decimal/money/boolean/date/datetime/enum/enum_multi/attachment/richtext/person/person_multi/org/org_multi/geo_point/address/region/subtable——C9 修正：生成枚举 kotlinx 发射条目名与词表大小写漂移，改裸字符串承载） */
+            dataType: string;
             /** @description 兼容组件键集合（ENABLED） */
             widgetKeys: string[];
             /** @description 默认组件键（同 dataType × 字典形态全表唯一声明；通用作用域兜底） */
@@ -1428,8 +1429,10 @@ export interface components {
             category?: string | null;
             /** Format: int32 */
             sortNo?: number;
-            dataTypes: components["schemas"]["DataType"][];
-            defaultFor?: components["schemas"]["DataType"][] | null;
+            /** @description 兼容数据类型词表（小写字面值——C9 修正同 FormDataTypeMeta.dataType） */
+            dataTypes: string[];
+            /** @description 默认组件适用数据类型词表（小写字面值） */
+            defaultFor?: string[] | null;
             /** @enum {string|null} */
             dictStructure?: "FLAT" | "TREE" | null;
             configSchema?: Record<string, unknown> | null;

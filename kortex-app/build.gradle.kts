@@ -35,6 +35,10 @@ dependencies {
     // 切片 C4 SLA 域装配（2026-11-13）：SlaDocumentClockPort 真实现经 RuntimePortDefaults
     // @ConditionalOnMissingBean 让位替换 no-op stub；V14 三表入迁移链
     implementation(project(":kortex-sla"))
+    // 切片 C9 dispatch 装配换真（R11-c 收尾）：WorkOrderDispatchAdapter 扫描生效替换 stub 落池
+    // （RuntimePortDefaults @ConditionalOnMissingBean 让位——kortex-runtime 依赖 dispatch.api 已入，
+    //  app 汇入本模块即适配器 bean 供给）
+    implementation(project(":kortex-dispatch"))
     // D21：Exposed 仅运行时映射/查询 DSL；starter 桥接 Spring @Transactional
     implementation(libs.exposed.spring.boot4.starter)
     implementation(libs.exposed.json)

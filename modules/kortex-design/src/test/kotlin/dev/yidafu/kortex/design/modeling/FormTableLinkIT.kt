@@ -201,7 +201,7 @@ class FormTableLinkIT {
     ) {
         fun createAll() {
             val sql =
-                listOf("V1__design_modeling_table.sql", "V2__design_modeling_form.sql")
+                listOf("V1__design_modeling_table.sql", "V2__design_modeling_form.sql", "V4__runtime_work_order.sql")
                     .joinToString("\n") {
                         SchemaBoot::class.java.classLoader
                             .getResource(it)!!

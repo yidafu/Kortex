@@ -2856,7 +2856,8 @@ components:
         - widgetKeys
       properties:
         dataType:
-          "$ref": "./design.yaml#/components/schemas/DataType"
+          type: string
+          description: 数据类型词表（小写字面值 string/text/integer/decimal/money/boolean/date/datetime/enum/enum_multi/attachment/richtext/person/person_multi/org/org_multi/geo_point/address/region/subtable——C9 修正：生成枚举 kotlinx 发射条目名与词表大小写漂移，改裸字符串承载）
         widgetKeys:
           type: array
           items:
@@ -2919,12 +2920,14 @@ components:
         dataTypes:
           type: array
           items:
-            "$ref": "./design.yaml#/components/schemas/DataType"
+            type: string
+          description: 兼容数据类型词表（小写字面值——C9 修正同 FormDataTypeMeta.dataType）
         defaultFor:
           type: array
           items:
-            "$ref": "./design.yaml#/components/schemas/DataType"
+            type: string
           nullable: true
+          description: 默认组件适用数据类型词表（小写字面值）
         dictStructure:
           type: string
           enum:

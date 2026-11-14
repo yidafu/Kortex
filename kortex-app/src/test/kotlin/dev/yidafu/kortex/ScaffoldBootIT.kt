@@ -48,6 +48,14 @@ class ScaffoldBootIT {
         RestClient.builder().baseUrl("http://localhost:$port").build()
     }
 
+    @Autowired
+    lateinit var workOrderDispatchPort: dev.yidafu.kortex.runtime.api.WorkOrderDispatchPort
+
+    @Test
+    fun `dispatch 装配换真——runtime 派单端口由 app 桥供给（stub 让位 R11-c）`() {
+        assertTrue(workOrderDispatchPort is dev.yidafu.kortex.assembly.WorkOrderDispatchBridge)
+    }
+
     @Test
     fun `应用装配且数据源连通`() {
         dataSource.connection.use { connection ->
