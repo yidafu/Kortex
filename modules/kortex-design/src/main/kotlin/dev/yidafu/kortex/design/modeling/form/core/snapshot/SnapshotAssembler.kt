@@ -55,6 +55,18 @@ data class SnapshotBlock(
     val sortNo: Int = 0,
 )
 
+/** 表组快照成员（R15 §3.4——表组定义拷贝随 form_version 不可变；structureVersion = 发布时注册中心现状） */
+@Serializable
+data class SnapshotTableGroupEntry(
+    val tableName: String,
+    val role: String,
+    val parentTableName: String? = null,
+    val joinColumn: String? = null,
+    val displayName: String? = null,
+    val sortNo: Int = 0,
+    val structureVersion: Int? = null,
+)
+
 /** 发布快照本体（json 载体） */
 @Serializable
 data class FormSnapshot(
@@ -68,6 +80,8 @@ data class FormSnapshot(
     val layout: JsonElement? = null,
     /** 块目录（R13：layout blocks 段投影，块随快照冻结——流程侧块绑定词表的解析权威） */
     val blocks: List<SnapshotBlock> = emptyList(),
+    /** 表组定义拷贝（R15 §3.4：结构+版本集随快照冻结——空表组 = 独立表单，encodeDefaults=false 零线格式扰动） */
+    val tableGroup: List<SnapshotTableGroupEntry> = emptyList(),
     val bindings: List<BindingEntry> = emptyList(),
     val tableVersions: Map<String, Int> = emptyMap(),
 )
@@ -83,7 +97,7 @@ data class SnapshotPayload(
 object SnapshotAssembler {
     private val payloadSerializer = SnapshotPayload.serializer()
 
-    /** ① 行重组树 + R6 二元成员装配（bizPrefix 由发布编排经 WoTypeQueryPort 解析一次传入，§2.7.4①；blocks 同源发布 ctx 预载） */
+    /** ① 行重组树 + R6 二元成员装配（bizPrefix 由发布编排经 WoTypeQueryPort 解析一次传入，§2.7.4①；blocks 同源发布 ctx 预载；tableGroup R15 表组拷贝） */
     @Suppress("LongParameterList") // 装配输入 = §2.7.4① 算法签名（收参数对象只加解包噪音——表建模批同款口径）
     fun assemble(
         def: FormDefRow,
@@ -94,6 +108,7 @@ object SnapshotAssembler {
         bindings: List<BindingEntry>,
         tableVersions: Map<String, Int>,
         blocks: List<SnapshotBlock>,
+        tableGroup: List<SnapshotTableGroupEntry> = emptyList(),
     ): FormSnapshot =
         FormSnapshot(
             formKey = def.formKey,
@@ -103,6 +118,7 @@ object SnapshotAssembler {
             fields = FieldNode.build(rows),
             layout = layout,
             blocks = blocks,
+            tableGroup = tableGroup,
             bindings = bindings,
             tableVersions = tableVersions,
         )

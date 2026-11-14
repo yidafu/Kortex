@@ -5,6 +5,7 @@ import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
 import dev.yidafu.kortex.design.modeling.form.domain.table.FieldBindingRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormTableGroupRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormWidgetRow
 import dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryRow
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
@@ -16,12 +17,15 @@ import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
  * A2 落 #1/#2/#3·4/#5/#7/#8/#10/#11/#12；#6 字典引用随 C1（dict 子域）、#9 脚本试算随 A3（P3.1）。
  */
 
-/** 发布校验 issue（与线格式 PublishIssue 同构；checkId = M03 §4.6 编号字符串） */
+/** 发布校验 issue（与线格式 PublishIssue 同构；checkId = M03 §4.6 编号字符串；step/tableName/blockKey = R15 §8.1 issue 定位扩展——线格式契约面零变更，定位面随 R15-5 前端消费） */
 data class PublishIssueValue(
     val checkId: String,
     val level: String,
     val fieldKey: String?,
     val message: String,
+    val step: String? = null,
+    val tableName: String? = null,
+    val blockKey: String? = null,
 ) {
     companion object {
         fun error(
@@ -46,6 +50,8 @@ class PublishContext(
     val previousFields: List<SnapshotField>?,
     /** 块目录（layout blocks 段预载投影——#13 块归属 + 快照 blocks 成员同源，R13） */
     val blocks: List<SnapshotBlock>,
+    /** 表组草稿行（R15-2——#16/#17 消费；空 = 独立表单零回归口径，两检查同跳过） */
+    val tableGroup: List<FormTableGroupRow> = emptyList(),
 )
 
 interface FormPublishCheck {

@@ -124,6 +124,20 @@ kover {
                     "dev.yidafu.kortex.design.modeling.form.core.flowform.GroupEntryProjection\$*",
                     "dev.yidafu.kortex.design.modeling.form.core.flowform.ReadinessStep",
                     "dev.yidafu.kortex.design.modeling.form.core.flowform.ReadinessStep\$*",
+                    // R15-2：表组/块生成数据载体（同上口径——纯数据 + copy/serializer 合成物；
+                    // 行为面 = BlockPlanner 纯函数全测 + TableGroupService 单测 + IT 真库走查）
+                    "dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotTableGroupEntry",
+                    "dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotTableGroupEntry\$*",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.PlannedField",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.PlannedField\$*",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.PlannedBinding",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.PlannedBinding\$*",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.BlockGenerationPlan",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.BlockGenerationPlan\$*",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.BlockPlanInput",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.BlockPlanInput\$*",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.PlatformFieldDef",
+                    "dev.yidafu.kortex.design.modeling.form.core.flowform.PlatformFieldDef\$*",
                 )
             }
         }

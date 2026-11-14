@@ -20,6 +20,7 @@ import dev.yidafu.kortex.design.api.model.TableGroupSave
 import dev.yidafu.kortex.design.api.model.TableGroupView
 import dev.yidafu.kortex.design.api.rest.FlowFormsApi
 import dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormReadService
+import dev.yidafu.kortex.design.modeling.form.core.flowform.TableGroupService
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toDetail
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toTableGroupView
 import org.springframework.http.ResponseEntity
@@ -27,34 +28,34 @@ import org.springframework.web.bind.annotation.RestController
 
 /*
  * /flow-forms 族协议适配（R15 §12.1 14 端点；架构规则 1/5：薄控制器委托 core + mapper 收口）。
- * R15-1 批真实现 = 只读聚合两端点（#2 工作台聚合详情 / #3 读表组）；其余 12 端点 50101 占位
- * （写面随 R15-2/3/4 批落位——表组保存 R15-2、绑定/分派/校验 R15-3、联合发布 R15-4，
- * 清单/历史/预览随对应批收口）。
+ * R15-1 批真实现 = 只读聚合两端点（#2 工作台聚合详情 / #3 读表组）；R15-2 增 #4 表组保存
+ * （全量替换 + CAS + 一表一次 + 块生成）；其余 11 端点 50101 占位（写面随 R15-3/4 批落位——
+ * 绑定/分派/校验 R15-3、联合发布 R15-4，清单/历史/预览随对应批收口）。
  */
 
 @RestController
 class FlowFormsController(
     private val readService: FlowFormReadService,
+    private val tableGroupService: TableGroupService,
 ) : FlowFormsApi {
     override fun getFlowForm(formKey: String): ResponseEntity<FlowFormDetail> = ResponseEntity.ok(readService.getDetail(formKey).toDetail())
 
     override fun getFlowFormTableGroup(formKey: String): ResponseEntity<TableGroupView> =
         ResponseEntity.ok(readService.getTableGroup(formKey).toTableGroupView())
 
-    // ------------------------------------------------------------ R15-2/3/4 批落位占位（50101 显式可辨）
+    override fun saveFlowFormTableGroup(
+        formKey: String,
+        tableGroupSave: TableGroupSave,
+    ): ResponseEntity<TableGroupView> = ResponseEntity.ok(tableGroupService.save(formKey, tableGroupSave).toTableGroupView())
+
+    // ------------------------------------------------------------ R15-3/4 批落位占位（50101 显式可辨）
 
     override fun listFlowForms(
         page: Int,
         size: Int,
         status: String?,
         woType: String?,
-    ): ResponseEntity<FlowFormPage> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "流程表单清单随 R15-2 批实现（FlowFormListService）")
-
-    override fun saveFlowFormTableGroup(
-        formKey: String,
-        tableGroupSave: TableGroupSave,
-    ): ResponseEntity<TableGroupView> =
-        throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "表组保存随 R15-2 批实现（TableGroupService——全量替换 + CAS + 一表一次）")
+    ): ResponseEntity<FlowFormPage> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "流程表单清单随 R15-3 批实现（FlowFormListService）")
 
     override fun linkFlowFormProcess(
         formKey: String,

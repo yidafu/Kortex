@@ -38,6 +38,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FieldBindingRepo
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormFieldRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormLayoutRepository
+import dev.yidafu.kortex.design.modeling.form.domain.repository.FormTableGroupRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormWidgetRepository
 import dev.yidafu.kortex.design.modeling.form.infra.seed.DesignWidgetSeeder
@@ -144,6 +145,7 @@ class FormTableLinkIT {
         FormDefRepository::class,
         FormFieldRepository::class,
         FormLayoutRepository::class,
+        FormTableGroupRepository::class,
         FormVersionRepository::class,
         FormWidgetRepository::class,
         FieldBindingRepository::class,
@@ -201,12 +203,17 @@ class FormTableLinkIT {
     ) {
         fun createAll() {
             val sql =
-                listOf("V1__design_modeling_table.sql", "V2__design_modeling_form.sql", "V4__runtime_work_order.sql")
-                    .joinToString("\n") {
-                        SchemaBoot::class.java.classLoader
-                            .getResource(it)!!
-                            .readText()
-                    }
+                listOf(
+                    "V1__design_modeling_table.sql",
+                    "V2__design_modeling_form.sql",
+                    "V4__runtime_work_order.sql",
+                    "V17__flow_core_tables.sql",
+                    "V18__flow_form_release.sql",
+                ).joinToString("\n") {
+                    SchemaBoot::class.java.classLoader
+                        .getResource(it)!!
+                        .readText()
+                }
             val statements =
                 sql
                     .lineSequence()

@@ -70,6 +70,24 @@ interface FlowFormAssetSource {
     fun tableGroupRows(formKey: String): List<FormTableGroupRow>
 }
 
+/** formKey 权威校验（40439 = 查无此行 / 已删行——读面与表组写面共用，R15-2 抽公共） */
+fun requireFlowForm(
+    assets: FlowFormAssetSource,
+    formKey: String,
+): FormDefRow =
+    assets.findDef(formKey)
+        ?: throw KortexException(ErrorCodes.FLOW_FORM_NOT_FOUND, "流程表单不存在：$formKey")
+
+/** 表组投影装配（registry 富化 + 悬空 null 投影——读面与表组写保存返回共用，R15-2 抽公共） */
+fun projectGroupEntries(
+    rows: List<FormTableGroupRow>,
+    registry: TableRegistryReadPort,
+): List<GroupEntryProjection> {
+    if (rows.isEmpty()) return emptyList()
+    val byName = registry.entriesOf(rows.map { it.tableName }.distinct()).associateBy { it.tableName }
+    return rows.map { GroupEntryProjection(it, byName[it.tableName]) }
+}
+
 @Component
 class FlowFormAssetSourceAdapter(
     private val defRepo: FormDefRepository,
@@ -124,17 +142,10 @@ class FlowFormReadService(
 
     // ------------------------------------------------------------ 内部装配
 
-    private fun requireFlowForm(formKey: String): FormDefRow =
-        assets.findDef(formKey)
-            ?: throw KortexException(ErrorCodes.FLOW_FORM_NOT_FOUND, "流程表单不存在：$formKey")
+    /** 同名委派：双参形态解析到本包顶层函数（成员胜出规则不适用于签名不匹配） */
+    private fun requireFlowForm(formKey: String): FormDefRow = requireFlowForm(assets, formKey)
 
-    private fun loadGroup(formKey: String): List<GroupEntryProjection> {
-        val rows = assets.tableGroupRows(formKey)
-        if (rows.isEmpty()) return emptyList()
-        val registryByName =
-            tableRegistry.entriesOf(rows.map { it.tableName }.distinct()).associateBy { it.tableName }
-        return rows.map { GroupEntryProjection(it, registryByName[it.tableName]) }
-    }
+    private fun loadGroup(formKey: String): List<GroupEntryProjection> = projectGroupEntries(assets.tableGroupRows(formKey), tableRegistry)
 
     companion object {
         /** 就绪原因词（R15-1 诚实推导——④–⑦ 资产面随 R15-3/4 批解锁） */

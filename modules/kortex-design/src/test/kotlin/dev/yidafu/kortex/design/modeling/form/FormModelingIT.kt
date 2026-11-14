@@ -23,12 +23,14 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FieldBindingRepo
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormFieldRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormLayoutRepository
+import dev.yidafu.kortex.design.modeling.form.domain.repository.FormTableGroupRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormWidgetRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefTable
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormVersionTable
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormWidgetTable
+import dev.yidafu.kortex.design.modeling.form.domain.table.TableGroupRole
 import dev.yidafu.kortex.design.modeling.form.domain.table.WidgetSource
 import dev.yidafu.kortex.design.modeling.form.domain.table.WidgetStatus
 import dev.yidafu.kortex.design.modeling.form.infra.seed.DesignWidgetSeeder
@@ -135,6 +137,7 @@ class FormModelingIT {
         FormDefRepository::class,
         FormFieldRepository::class,
         FormLayoutRepository::class,
+        FormTableGroupRepository::class,
         FormVersionRepository::class,
         FormWidgetRepository::class,
         FieldBindingRepository::class,
@@ -192,12 +195,17 @@ class FormModelingIT {
     ) {
         fun createAll() {
             val sql =
-                listOf("V1__design_modeling_table.sql", "V2__design_modeling_form.sql", "V4__runtime_work_order.sql")
-                    .joinToString("\n") {
-                        SchemaBoot::class.java.classLoader
-                            .getResource(it)!!
-                            .readText()
-                    }
+                listOf(
+                    "V1__design_modeling_table.sql",
+                    "V2__design_modeling_form.sql",
+                    "V4__runtime_work_order.sql",
+                    "V17__flow_core_tables.sql",
+                    "V18__flow_form_release.sql",
+                ).joinToString("\n") {
+                    SchemaBoot::class.java.classLoader
+                        .getResource(it)!!
+                        .readText()
+                }
             val statements =
                 sql
                     .lineSequence()
@@ -289,6 +297,8 @@ class FormModelingIT {
     @Autowired lateinit var widgetRepo: FormWidgetRepository
 
     @Autowired lateinit var woTypeRepo: WoTypeRepository
+
+    @Autowired lateinit var groupRepo: FormTableGroupRepository
 
     @Autowired lateinit var outbox: RecordingOutbox
 
@@ -811,6 +821,46 @@ class FormModelingIT {
         assertEquals("std-approval", saved.approvalKey, "审批声明已落库")
         // 沿用库现值分支（publishConfig null——幂等防呆 40927 先于分支，声明值不改写）
         assertFormError(40927) { publishService.publish("it-pubcfg") }
+    }
+
+    @Test
+    fun `流程表单发布——表组段随快照冻结（R15 §3-4 三元锁定扩员）`() {
+        woType("051000", "流程表单", 1, "", null)
+        woType("051100", "流程表单子", 2, "051000", "FF01")
+        activeTable(
+            "wo_it_ffgrp",
+            ColumnDef("col_str", PgColumnType.VARCHAR, length = 64),
+        )
+        defService.create(FormDefService.CreateCmd("it-ffgrp", "表组快照", null, null, "051100"))
+        fieldService.saveFields("it-ffgrp", listOf(cmd("f_str", groupName = "basic")))
+        bindingService.saveBindings("it-ffgrp", listOf(FieldBindingService.BindingCmd("f_str", "wo_it_ffgrp", "col_str")))
+        layoutService.saveLayout("it-ffgrp", blocksLayout("basic"))
+        tx {
+            groupRepo.insert(
+                "it-ffgrp",
+                "wo_it_ffgrp",
+                TableGroupRole.MAIN,
+                null,
+                null,
+                "主表",
+                0,
+                0,
+                "it",
+                OffsetDateTime.now(ZoneOffset.UTC),
+            )
+        }
+        val result = publishService.publish("it-ffgrp")
+        assertTrue(result.published, "issues=${result.issues}")
+        val snapshotJson = versionQueryService.getVersionSnapshot("it-ffgrp", "1") as JsonObject
+        // 表组段：结构拷贝 + 发布时结构版本冻结（tableVersions 优先表组取——R15-2 版本集口径）
+        val group = snapshotJson["tableGroup"] as kotlinx.serialization.json.JsonArray
+        assertEquals(1, group.size)
+        val entry = group.first() as JsonObject
+        assertEquals("wo_it_ffgrp", (entry["tableName"] as JsonPrimitive).content)
+        assertEquals("MAIN", (entry["role"] as JsonPrimitive).content)
+        assertEquals("主表", (entry["displayName"] as JsonPrimitive).content)
+        assertEquals("1", (entry["structureVersion"] as JsonPrimitive).content)
+        assertEquals(1, (snapshotJson["tableVersions"] as JsonObject).size)
     }
 
     @Test

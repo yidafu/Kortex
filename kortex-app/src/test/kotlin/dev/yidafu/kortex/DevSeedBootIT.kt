@@ -251,14 +251,12 @@ class DevSeedBootIT {
                 .jsonPrimitive.int,
         )
 
-        // 50101 占位抽样：表组保存（R15-2 批落位）
+        // 50101 占位抽样：发布历史（R15-4 批落位——表组保存已随 R15-2 换真，占位探针改抽仍占位端点）
         val (stubStatus, stubBody) =
             restClient
-                .put()
-                .uri("/api/flow-forms/ff-seed-demo/table-group")
+                .get()
+                .uri("/api/flow-forms/ff-seed-demo/releases?page=1&size=20")
                 .header("X-Actor-Id", "demo-alice")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body("""{"tables":[],"versionNo":0}""")
                 .exchange { _, res -> Pair(res.statusCode.value(), String(res.body.readAllBytes())) }
         assertEquals(501, stubStatus)
         assertEquals(

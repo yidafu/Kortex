@@ -14,6 +14,7 @@ import dev.yidafu.kortex.design.modeling.form.core.publish.PublishIssueValue
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.BindingEntry
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotAssembler
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
+import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotTableGroupEntry
 import dev.yidafu.kortex.design.modeling.form.core.spec.FieldKeySpecs
 import dev.yidafu.kortex.design.modeling.form.core.state.FormEvent
 import dev.yidafu.kortex.design.modeling.form.core.state.FormStateMachine
@@ -21,9 +22,13 @@ import dev.yidafu.kortex.design.modeling.form.core.widget.WidgetRegistryService
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormFieldRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormLayoutRepository
+import dev.yidafu.kortex.design.modeling.form.domain.repository.FormTableGroupRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepository
+import dev.yidafu.kortex.design.modeling.form.domain.table.FieldBindingRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormTableGroupRow
+import dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryRow
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
 import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.PublishConfigView
@@ -49,6 +54,7 @@ class FormPublishService(
     private val fieldRepo: FormFieldRepository,
     private val layoutRepo: FormLayoutRepository,
     private val versionRepo: FormVersionRepository,
+    private val groupRepo: FormTableGroupRepository,
     private val bindingService: FieldBindingService,
     private val tableRegistry: TableRegistryReadPort,
     private val woTypePort: WoTypeQueryPort,
@@ -93,7 +99,8 @@ class FormPublishService(
 
         val rows = fieldRepo.listByFormKey(formKey, includeDeprecated = false)
         val bindings = bindingService.getBindings(formKey)
-        val tableEntries = tableRegistry.entriesOf(bindings.map { it.tableName }.distinct())
+        val tableGroup = groupRepo.listByFormKey(formKey)
+        val tableEntries = tableEntriesOf(bindings, tableGroup)
         val woType = def.woTypeCode?.let { woTypePort.get(it) } // 缺失 → null → #4 报节点不存在
         val launchable = def.woTypeCode?.let { woTypePort.ancestryEnabled(it) } ?: false // #4 语义：节点及祖先启用（prefix 属 #3）
         val previousFields = previousFieldsOf(def)
@@ -113,6 +120,7 @@ class FormPublishService(
                         enabledWidget = { key -> widgetRegistry.findEnabled(key) },
                         previousFields = previousFields,
                         blocks = blocks,
+                        tableGroup = tableGroup,
                     ),
                 )
             }
@@ -133,6 +141,7 @@ class FormPublishService(
                 bindings.map { BindingEntry(it.fieldKey, it.tableName, it.columnName) },
                 tableVersions,
                 blocks,
+                tableGroupSnapshotOf(tableGroup, tableEntries),
             )
         val actor = ActorContext.require().username
         val now = OffsetDateTime.now(ZoneOffset.UTC)
@@ -222,6 +231,38 @@ class FormPublishService(
             SnapshotAssembler.fieldsOf(SnapshotAssembler.parse(row.snapshot))
         } catch (ignored: Exception) {
             null
+        }
+    }
+
+    /**
+     * 结构版本集来源表（R15-2）：
+     * 表组在场 = 流程表单优先表组取（MANAGED/ASSOC 无绑定行也进版本集——§3.4）；无表组走旧口径
+     * （绑定反查——独立表单零回归）。
+     */
+    private fun tableEntriesOf(
+        bindings: List<FieldBindingRow>,
+        tableGroup: List<FormTableGroupRow>,
+    ): List<TableRegistryRow> =
+        tableRegistry.entriesOf(
+            if (tableGroup.isNotEmpty()) tableGroup.map { it.tableName }.distinct() else bindings.map { it.tableName }.distinct(),
+        )
+
+    /** 表组快照投影（结构版本随发布时注册中心现状冻结——§3.4；#16 悬空闸上游已拦，getValue fail-fast） */
+    private fun tableGroupSnapshotOf(
+        tableGroup: List<FormTableGroupRow>,
+        tableEntries: List<TableRegistryRow>,
+    ): List<SnapshotTableGroupEntry> {
+        val versionByName = tableEntries.associateBy { it.tableName }
+        return tableGroup.map {
+            SnapshotTableGroupEntry(
+                tableName = it.tableName,
+                role = it.role.name,
+                parentTableName = it.parentTableName,
+                joinColumn = it.joinColumn,
+                displayName = it.displayName,
+                sortNo = it.sortNo,
+                structureVersion = versionByName.getValue(it.tableName).currentStructureVersion,
+            )
         }
     }
 }
