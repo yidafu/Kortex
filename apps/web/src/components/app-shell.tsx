@@ -3,7 +3,7 @@ import { APP_TITLE } from "@kortex/i18n";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 
 const styles = stylex.create({
   shell: {
@@ -70,25 +70,30 @@ const styles = stylex.create({
 
 /**
  * 应用骨架（AppShell 顶栏 48px 三分区——UI 规范 §3；壳级导航件 = @kortex/ui TopNav）。
- * 一期启用：设计区 = 业务建模工作台（R14 主入口 · C6）+ 表单清单/画布深链 + 数据表建模器；管理区随二期。
+ * 一期启用：执行区 = WB3 发起向导 + WB4 数据查询（切片 C8；工单列表/详情随 WB5）；
+ * 设计区 = 业务建模工作台（R14 主入口 · C6）+ 表单清单/画布深链 + 数据表建模器；管理区随二期。
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const inWorkbench = location.pathname.startsWith("/workbench");
   const sections: TopNavSection[] = [
     {
       key: "exec",
       label: t("nav.exec"),
+      current: inWorkbench,
       items: [
         { label: t("nav.exec.woList"), disabled: true },
-        { label: t("nav.exec.woCreate"), disabled: true },
+        { label: t("nav.exec.woCreate"), to: "/workbench/launch" },
+        { label: t("nav.exec.dataQuery"), to: "/workbench/data-query" },
         { label: t("nav.exec.todo"), disabled: true },
       ],
     },
     {
       key: "design",
       label: t("nav.design"),
-      current: true,
+      current: !inWorkbench,
       groupTitle: t("nav.design.group"),
       items: [
         { label: t("nav.design.workbench"), to: "/design/modeling" },

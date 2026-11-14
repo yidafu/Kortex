@@ -625,9 +625,9 @@ class RuntimeCoverageIT {
         commandService.changePriority(bk, "URGENT", ActorInfo("alice"))
         commandService.execute(WorkOrderCommand(bk, WoAction.CANCEL, ActorInfo("boss"), reason = "r", closeReason = "OTHER"))
         assertCode(40901) { commandService.changePriority(bk, "LOW", ActorInfo("alice")) }
-        // detail：40490 与版本缺 40401
+        // detail：40490 双语义（单据缺/版本缺同码——工作台读面 §2-2-3，C8 收口）
         assertCode(40490) { queryService.detail("COV-NONE-1", null, "alice") }
-        assertCode(40401) { queryService.detail(bk, 99, "alice") }
+        assertCode(40490) { queryService.detail(bk, 99, "alice") }
     }
 
     @Test

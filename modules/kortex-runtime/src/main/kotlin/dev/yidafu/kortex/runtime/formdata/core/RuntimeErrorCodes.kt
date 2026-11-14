@@ -21,6 +21,9 @@ object RuntimeErrorCodes {
     /** 读接管键未备案 */
     val READ_KEY_UNKNOWN = ErrorCode(40959, "FORM_DATA_READ_KEY_UNKNOWN")
 
+    /** 草稿不存在或不属于当前操作人（deleted ∨ actor 不符同码——防枚举；工作台读面 §2-2-3） */
+    val WO_DRAFT_NOT_FOUND = ErrorCode(40491, "WO_DRAFT_NOT_FOUND")
+
     /** 篡改检测（仅严格模式按 dataType 规范化比对——提交管线步 90） */
     val TAMPER_DETECT = ErrorCode(40311, "TAMPER_DETECT")
 

@@ -44,6 +44,7 @@ class WorkOrderRepository {
         formKey: String,
         formVersion: Int,
         woTypeCode: String,
+        woTypeSubCode: String? = null,
         deptCode: String,
         deptName: String,
         title: String?,
@@ -66,6 +67,7 @@ class WorkOrderRepository {
                 it[WorkOrderTable.formKey] = formKey
                 it[WorkOrderTable.formVersion] = formVersion
                 it[WorkOrderTable.woTypeCode] = woTypeCode
+                it[WorkOrderTable.woTypeSubCode] = woTypeSubCode
                 it[WorkOrderTable.deptCode] = deptCode
                 it[WorkOrderTable.deptName] = deptName
                 it[WorkOrderTable.title] = title
@@ -89,6 +91,17 @@ class WorkOrderRepository {
             .where { WorkOrderTable.businessKey eq businessKey }
             .singleOrNull()
             ?.let(WorkOrderRow::of)
+
+    /** 批量主表读（WB1 摘要富化 IN ①——D40 单表读承接；查无 = 不入列表） */
+    fun findByBusinessKeys(businessKeys: Collection<String>): List<WorkOrderRow> =
+        if (businessKeys.isEmpty()) {
+            emptyList()
+        } else {
+            WorkOrderTable
+                .selectAll()
+                .where { WorkOrderTable.businessKey inList businessKeys.toList() }
+                .map(WorkOrderRow::of)
+        }
 
     fun requireByBusinessKey(businessKey: String): WorkOrderRow =
         findByBusinessKey(businessKey) ?: throw KortexException(ErrorCodes.WO_NOT_FOUND, "单据不存在：$businessKey")
@@ -197,13 +210,22 @@ class WorkOrderRepository {
         predicate: Op<Boolean>,
         page: Int,
         size: Int,
+    ): Pair<List<WorkOrderRow>, Long> = pageByPredicate(predicate, listOf(WorkOrderTable.startedAt to SortOrder.DESC), page, size)
+
+    /** 排序面显式入参版（WB1——sort 枚举恒追加 id tiebreaker 由 core 传入；分页稳定性纪律） */
+    @Suppress("SpreadOperator") // 排序列个位数量级（DEFAULT/DEADLINE 两值 + tiebreaker）一次性构建
+    fun pageByPredicate(
+        predicate: Op<Boolean>,
+        order: List<Pair<Column<*>, SortOrder>>,
+        page: Int,
+        size: Int,
     ): Pair<List<WorkOrderRow>, Long> {
         val total = WorkOrderTable.selectAll().where { predicate }.count()
         val items =
             WorkOrderTable
                 .selectAll()
                 .where { predicate }
-                .orderBy(WorkOrderTable.startedAt to SortOrder.DESC)
+                .orderBy(*order.toTypedArray())
                 .limit(size)
                 .offset(((page - 1) * size).toLong())
                 .map(WorkOrderRow::of)

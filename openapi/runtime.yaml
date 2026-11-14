@@ -60,6 +60,59 @@ paths:
           in: query
           schema:
             type: string
+        - name: formKey
+          in: query
+          schema:
+            type: string
+        - name: woTypeCode
+          in: query
+          schema:
+            type: string
+          description: 一级/二级码等值路由（XX0000/XXYY00 直判）
+        - name: woTypeSubCode
+          in: query
+          schema:
+            type: string
+          description: 三级码——与 woTypeCode 双列形态路由（前缀闭区间）
+        - name: deptCode
+          in: query
+          schema:
+            type: string
+          description: 部门子树过滤（子树 IN ≤2000）
+        - name: docStatus
+          in: query
+          schema:
+            "$ref": "#/components/schemas/WorkOrderStatus"
+        - name: deadlineFilter
+          in: query
+          schema:
+            "$ref": "#/components/schemas/DeadlineFilter"
+        - name: startedBy
+          in: query
+          schema:
+            type: string
+            enum:
+              - mine
+          description: 发起人=当前操作人（我发起的速览复用列表端点）
+        - name: startedFrom
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: startedTo
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: keyword
+          in: query
+          schema:
+            type: string
+          description: 标题等值/前缀两路
+        - name: sort
+          in: query
+          schema:
+            "$ref": "#/components/schemas/ListSort"
         - "$ref": "./common.yaml#/components/parameters/PageParam"
         - "$ref": "./common.yaml#/components/parameters/SizeParam"
       responses:
@@ -115,7 +168,7 @@ paths:
       tags:
         - FormData
       operationId: getFormData
-      summary: 单据详情读（声明 dataReadKey 走读接管，否则默认 readTree；docVersion 参数 → 版本快照读，不走接管）
+      summary: 单据详情聚合（order/formData/renderPackage/deadline/operations/flow 六段；docVersion 参数 → HISTORY 快照读不走接管）
       parameters:
         - "$ref": "#/components/parameters/ActorId"
         - name: businessKey
@@ -131,11 +184,11 @@ paths:
           description: 版本快照读入口（缺省读当前；快照读不走读接管）
       responses:
         "200":
-          description: 单据文档（主表投影 + 表单数据树）
+          description: 详情聚合（order/formData/renderPackage/deadline/operations/flow 六段——§2-4-1 装配表）
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/FormDataDocument"
+                "$ref": "#/components/schemas/FormDataDetail"
         "401":
           "$ref": "./common.yaml#/components/responses/Unauthorized"
         "404":
@@ -352,6 +405,296 @@ paths:
           "$ref": "./common.yaml#/components/responses/ValidationError"
         "500":
           "$ref": "./common.yaml#/components/responses/ServerError"
+  /form-data/summaries:
+    get:
+      tags:
+        - FormData
+      operationId: getFormDataSummaries
+      summary: 批量摘要 ≤50（超限 42201 FieldError businessKeys；空入参恒空数组不查库）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: businessKeys
+          in: query
+          required: true
+          schema:
+            type: array
+            maxItems: 50
+            items:
+              type: string
+      responses:
+        "200":
+          description: Summary 投影列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/DocumentSummary"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /form-data/drafts:
+    get:
+      tags:
+        - FormData
+      operationId: listFormDataDrafts
+      summary: 草稿清单（发起人本人视角分页；formKey 反查恢复=单条命中自动回填）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: formKey
+          in: query
+          schema:
+            type: string
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+      responses:
+        "200":
+          description: 草稿分页
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DraftPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    post:
+      tags:
+        - FormData
+      operationId: createFormDataDraft
+      summary: 创建草稿（30s 自动暂存——脏态才落；发起人本人）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DraftSaveRequest"
+      responses:
+        "200":
+          description: 草稿行
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DraftRow"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /form-data/drafts/{draftId}:
+    get:
+      tags:
+        - FormData
+      operationId: getFormDataDraft
+      summary: 草稿读（本人可见性——不存在与越权同码 40491 防枚举）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 草稿树
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DraftDocument"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    put:
+      tags:
+        - FormData
+      operationId: updateFormDataDraft
+      summary: 草稿更新（versionNo CAS——失配 40902）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DraftSaveRequest"
+      responses:
+        "200":
+          description: 草稿行（CAS 后新版本号）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DraftRow"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+    delete:
+      tags:
+        - FormData
+      operationId: deleteFormDataDraft
+      summary: 草稿删除（提交成功清理；仅本人）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: 已删除
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /form-data/{businessKey}/versions:
+    get:
+      tags:
+        - FormData
+      operationId: listFormDataVersions
+      summary: 版本列表（docVersion 升序；未知单据空数组不 404）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: businessKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 版本元数据列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/VersionMeta"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /form-data/{businessKey}/versions/{version}:
+    get:
+      tags:
+        - FormData
+      operationId: getFormDataVersionSnapshot
+      summary: 版本快照详情（40490 双语义——单据缺/快照缺同码；快照不可变）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: businessKey
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 整数字符串（非整数 42201）
+      responses:
+        "200":
+          description: 快照原文（主/子/孙全量树，与当前树同构）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormDataDocument"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /form-data/tables/{tableName}/schema:
+    get:
+      tags:
+        - FormData
+      operationId: getFormDataTableSchema
+      summary: 动态列元数据（列集 = 发布快照绑定清单 ∩ 字段现态 + JOIN 维度列 + ASSOC 快照列）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: tableName
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 列元数据
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DataSchema"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  /form-data/tables/{tableName}/rows/query:
+    post:
+      tags:
+        - FormData
+      operationId: queryFormDataTableRows
+      summary: 动态行查询（conditions 全 AND ≤10 / 熔断阈值族 42201 / 行级参与视角下推）
+      parameters:
+        - "$ref": "#/components/parameters/ActorId"
+        - name: tableName
+          in: path
+          required: true
+          schema:
+            type: string
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DataRowsQueryRequest"
+      responses:
+        "200":
+          description: 行分页（size ≤0 = totalPages null）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DataRowsPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          "$ref": "./common.yaml#/components/responses/Forbidden"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
 components:
   parameters:
     ActorId:
@@ -547,6 +890,10 @@ components:
         overdue:
           type: boolean
           description: SLA 超期投影（deadline_at 已过且非终态）
+        deadlineMark:
+          "$ref": "#/components/schemas/DeadlineMark"
+        slaDegraded:
+          type: boolean
     WorkOrderStatus:
       type: string
       enum:
@@ -773,3 +1120,559 @@ components:
         createdAt:
           type: string
           format: date-time
+    DeadlineFilter:
+      type: string
+      enum:
+        - UPCOMING
+        - BREACHED
+        - OVERDUE
+      description: UPCOMING=[now,now+24h) 含等端 / OVERDUE=主表直判 / BREACHED=SLA 投影交集（投影缺位退化三态+slaDegraded）
+    ListSort:
+      type: string
+      enum:
+        - DEFAULT
+        - DEADLINE
+      description: DEFAULT=started_at DESC / DEADLINE=deadline_at ASC NULLS LAST（无截止单据沉底——§2-3-1 权威口径）
+    DeadlineMark:
+      type: string
+      enum:
+        - EXTENSION_PENDING
+        - URGED
+        - OVERDUE
+        - NONE
+      description: 合成 = 延期 PENDING 存在性（本域，优先级最高）∨ SLA 投影标记；投影缺位退化 {EXTENSION_PENDING,OVERDUE,NONE}
+    DocumentSummary:
+      type: object
+      required:
+        - businessKey
+        - title
+        - woTypeCode
+        - docStatus
+        - deadlineMark
+      properties:
+        businessKey:
+          type: string
+        title:
+          type: string
+        woTypeCode:
+          type: string
+        woTypeSubCode:
+          type: string
+        deptCode:
+          type: string
+        deptName:
+          type: string
+        startedBy:
+          type: string
+        startedByName:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        docStatus:
+          "$ref": "#/components/schemas/WorkOrderStatus"
+        handlerActor:
+          type: string
+        handlerName:
+          type: string
+        poolKey:
+          type: string
+        poolName:
+          type: string
+        assignedAt:
+          type: string
+          format: date-time
+        priority:
+          "$ref": "#/components/schemas/WoPriority"
+        deadlineAt:
+          type: string
+          format: date-time
+        deadlineMark:
+          "$ref": "#/components/schemas/DeadlineMark"
+        escalated:
+          type: boolean
+        slaKey:
+          type: string
+        slaDegraded:
+          type: boolean
+          description: SLA 投影端口缺位/异常退化标记（runCatching 语义）
+    DraftSaveRequest:
+      type: object
+      required:
+        - formKey
+        - schemaVersion
+        - payload
+      properties:
+        formKey:
+          type: string
+        schemaVersion:
+          type: integer
+          format: int32
+        title:
+          type: string
+        payload:
+          type: object
+          description: 表单数据树（DocumentTree——主/子表同构载荷）
+        versionNo:
+          type: integer
+          format: int64
+          description: PUT CAS 必携（失配 40902）；POST 忽略
+    DraftRow:
+      type: object
+      required:
+        - draftId
+        - formKey
+        - versionNo
+      properties:
+        draftId:
+          type: string
+        formKey:
+          type: string
+        title:
+          type: string
+        schemaVersion:
+          type: integer
+          format: int32
+        versionNo:
+          type: integer
+          format: int64
+        updatedAt:
+          type: string
+          format: date-time
+    DraftPage:
+      type: object
+      required:
+        - items
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DraftRow"
+        total:
+          type: integer
+          format: int64
+    DraftDocument:
+      type: object
+      required:
+        - draftId
+        - formKey
+        - schemaVersion
+        - payload
+        - versionNo
+      properties:
+        draftId:
+          type: string
+        formKey:
+          type: string
+        schemaVersion:
+          type: integer
+          format: int32
+        title:
+          type: string
+        payload:
+          type: object
+        versionNo:
+          type: integer
+          format: int64
+        updatedAt:
+          type: string
+          format: date-time
+    VersionMeta:
+      type: object
+      required:
+        - docVersion
+        - createdBy
+        - createdAt
+      properties:
+        docVersion:
+          type: integer
+          format: int32
+        reason:
+          type: string
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    DataSchemaColumn:
+      type: object
+      required:
+        - columnName
+        - dataType
+      properties:
+        columnName:
+          type: string
+        fieldKey:
+          type: string
+          description: 绑定字段键（JOIN 维度列/ASSOC 快照列可缺）
+        label:
+          type: string
+        dataType:
+          type: string
+        pgType:
+          type: string
+        queryable:
+          type: boolean
+          description: ext_json 复合列 false（仅展示可排序域外）
+        sortable:
+          type: boolean
+        dictKey:
+          type: string
+    DataSchema:
+      type: object
+      required:
+        - tableName
+        - tableType
+        - columns
+      properties:
+        tableName:
+          type: string
+        tableType:
+          type: string
+          enum:
+            - MAIN
+            - SUB
+            - ASSOC
+            - MANAGED
+            - ORDER
+        level:
+          type: integer
+          format: int32
+        parentTable:
+          type: string
+        formKey:
+          type: string
+        schemaVersion:
+          type: integer
+          format: int32
+        columns:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DataSchemaColumn"
+    DataRowCondition:
+      type: object
+      required:
+        - field
+        - op
+        - values
+      properties:
+        field:
+          type: string
+          description: 物理列名（白名单外 42201）
+        op:
+          type: string
+          enum:
+            - EQ
+            - NE
+            - CONTAINS
+            - GT
+            - GE
+            - LT
+            - LE
+            - BETWEEN
+            - IN
+            - HAS_ANY
+        values:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          maxItems: 100
+          description: BETWEEN 恰二 / IN 1..100 / 其余恰一；空值拒
+    DataRowSort:
+      type: object
+      required:
+        - field
+        - dir
+      properties:
+        field:
+          type: string
+        dir:
+          type: string
+          enum:
+            - ASC
+            - DESC
+    DataRowsQueryRequest:
+      type: object
+      properties:
+        conditions:
+          type: array
+          maxItems: 10
+          items:
+            "$ref": "#/components/schemas/DataRowCondition"
+        sorts:
+          type: array
+          maxItems: 3
+          items:
+            "$ref": "#/components/schemas/DataRowSort"
+        deptCode:
+          type: string
+    DataRow:
+      type: object
+      required:
+        - rowId
+        - cells
+      properties:
+        rowId:
+          type: string
+        cells:
+          type: object
+          description: 键 = 物理列名；值 = 字符串化线格式（dataType 渲染解释归前端）
+        businessKey:
+          type: string
+        mainRowId:
+          type: string
+          description: 仅子/孙行
+        rowNo:
+          type: integer
+          format: int32
+        primary:
+          type: boolean
+        docStatus:
+          "$ref": "#/components/schemas/WorkOrderStatus"
+    DataRowsPage:
+      type: object
+      required:
+        - items
+        - total
+        - page
+        - size
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DataRow"
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalPages:
+          type: integer
+          format: int32
+          nullable: true
+          description: size ≤0 恒 null（深翻页熔断口径）
+    OrderSegment:
+      type: object
+      required:
+        - businessKey
+        - formKey
+        - docStatus
+        - docVersion
+      properties:
+        businessKey:
+          type: string
+        formKey:
+          type: string
+        woTypeCode:
+          type: string
+        woTypeSubCode:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        deptCode:
+          type: string
+        deptName:
+          type: string
+        startedBy:
+          type: string
+        startedByName:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        priority:
+          "$ref": "#/components/schemas/WoPriority"
+        docStatus:
+          "$ref": "#/components/schemas/WorkOrderStatus"
+        docVersion:
+          type: integer
+          format: int32
+        deadlineAt:
+          type: string
+          format: date-time
+        longitude:
+          type: number
+          format: double
+        latitude:
+          type: number
+          format: double
+        coordSystem:
+          type: string
+        sourceChannel:
+          "$ref": "#/components/schemas/SourceChannel"
+        sourceSystem:
+          type: string
+        processingStartedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        assignedAt:
+          type: string
+          format: date-time
+        closeReason:
+          "$ref": "#/components/schemas/CloseReason"
+        versionNo:
+          type: integer
+          format: int64
+    SlaProjectionSummary:
+      type: object
+      properties:
+        conclusion:
+          type: string
+          description: ON_TIME/OVERDUE/NONE（SLA 域 conclusion 词表）
+        escalated:
+          type: boolean
+    PendingExtensionSummary:
+      type: object
+      properties:
+        appliedBy:
+          type: string
+        appliedByName:
+          type: string
+        appliedAt:
+          type: string
+          format: date-time
+        proposedUntil:
+          type: string
+          format: date-time
+        reason:
+          type: string
+    DeadlineSegment:
+      type: object
+      properties:
+        deadlineAt:
+          type: string
+          format: date-time
+        sla:
+          "$ref": "#/components/schemas/SlaProjectionSummary"
+        pendingExtension:
+          "$ref": "#/components/schemas/PendingExtensionSummary"
+        degraded:
+          type: boolean
+          description: SLA 投影端口缺位降级（仅主表 deadline_at）
+    OperationFlags:
+      type: object
+      required:
+        - update
+        - extensionApply
+        - extensionDecide
+      properties:
+        update:
+          type: boolean
+        extensionApply:
+          type: boolean
+          description: 有 deadline_at ∧ 无 PENDING 延期
+        extensionDecide:
+          type: boolean
+          description: resolved_approvers 含当前操作人
+      description: 换轨后单据操作封闭三键——催办/挂起/撤回/终止等挂载动作键不进聚合，由前端组件按其他段自判、各域端点守卫终判
+    FlowActivity:
+      type: object
+      properties:
+        nodeName:
+          type: string
+        state:
+          type: string
+        assignee:
+          type: string
+    FlowSegment:
+      type: object
+      required:
+        - hasFlow
+      properties:
+        hasFlow:
+          type: boolean
+        instanceState:
+          type: string
+        defKey:
+          type: string
+        defName:
+          type: string
+        activities:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FlowActivity"
+        degraded:
+          type: boolean
+      description: 流程端口缺位/异常降级 null 不阻断；图形化 di/bpmnXml 不进聚合（流程域端点直调）
+    RenderPackageSegment:
+      type: object
+      properties:
+        viewMode:
+          type: string
+          enum:
+            - EDIT
+            - HISTORY
+        editablePaths:
+          type: array
+          items:
+            type: string
+        data:
+          type: object
+          properties:
+            main:
+              type: object
+            computed:
+              type: object
+              description: 服务端脚本求值段（字段级失败降级原值不阻断）
+        maskPolicy:
+          type: array
+          description: 中/高敏感非处置人掩码出口（掩码原值不下发）
+          items:
+            type: object
+        degraded:
+          type: boolean
+      description: 与 @kortex/form-runtime RenderPackage 的 nodeContext/data/maskPolicy 三段对齐——form 结构由前端快照三读组装（§2-5 联裁口径）
+    FormDataDetail:
+      type: object
+      required:
+        - businessKey
+        - formKey
+        - docVersion
+        - status
+        - order
+        - operations
+      properties:
+        businessKey:
+          type: string
+        formKey:
+          type: string
+        docVersion:
+          type: integer
+          format: int32
+        status:
+          "$ref": "#/components/schemas/WorkOrderStatus"
+        order:
+          "$ref": "#/components/schemas/OrderSegment"
+        formData:
+          type: object
+          nullable: true
+          description: 表单数据树（E3 读接管路由——声明透传/未声明 readTree BFS；40959 透出不回落；读失败段 null 可渲染）
+        renderPackage:
+          type: object
+          nullable: true
+          description: 渲染回填段（与 formData 两段解耦各自降级；HISTORY 可编辑集=∅）
+          allOf:
+            - "$ref": "#/components/schemas/RenderPackageSegment"
+        deadline:
+          "$ref": "#/components/schemas/DeadlineSegment"
+        operations:
+          "$ref": "#/components/schemas/OperationFlags"
+        flow:
+          type: object
+          nullable: true
+          allOf:
+            - "$ref": "#/components/schemas/FlowSegment"
+        slaDegraded:
+          type: boolean
+          description: 全聚合 SLA 投影降级标记（端口缺位 runCatching 语义）

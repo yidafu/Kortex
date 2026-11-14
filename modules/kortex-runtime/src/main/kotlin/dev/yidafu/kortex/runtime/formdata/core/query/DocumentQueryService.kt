@@ -11,6 +11,7 @@ import dev.yidafu.kortex.runtime.api.OrgMembershipPort
 import dev.yidafu.kortex.runtime.formdata.core.RuntimeErrorCodes
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
+import dev.yidafu.kortex.runtime.formdata.domain.table.FormDataVersionRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.DocumentTreeAssembler
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.DynamicTableGateway
@@ -56,15 +57,45 @@ class DocumentQueryService(
         val payload: JsonObject =
             if (docVersion != null) {
                 dataVersionRepo.findByBusinessKeyAndVersion(businessKey, docVersion)?.payload as? JsonObject
-                    ?: throw KortexException(ErrorCodes.NOT_FOUND, "版本快照不存在：$businessKey@$docVersion")
+                    ?: throw KortexException(ErrorCodes.WO_NOT_FOUND, "版本快照不存在：$businessKey@$docVersion")
             } else {
-                readTree(order, actor)
+                readTreeOf(order, actor)
             }
         return FormDataDocumentResult(order, payload)
     }
 
+    /** 版本链（WB2——docVersion 升序；未知单据返回空数组不 404） */
     @Transactional(readOnly = true)
-    private fun readTree(
+    fun versions(businessKey: String): List<FormDataVersionRow> = dataVersionRepo.listByBusinessKey(businessKey)
+
+    /** 版本快照详情（WB2——40490 双语义：单据缺/快照缺同码；非整数 version 42201） */
+    @Transactional(readOnly = true)
+    fun versionSnapshot(
+        businessKey: String,
+        versionRaw: String,
+    ): FormDataDocumentResult {
+        val version =
+            versionRaw.toIntOrNull()
+                ?: throw KortexException(
+                    ErrorCodes.VALIDATION_FAILED,
+                    "docVersion 非整数：$versionRaw",
+                    listOf(
+                        dev.yidafu.kortex.common.api
+                            .FieldIssue("version", "整数字符串"),
+                    ),
+                )
+        val order = orderRepo.requireByBusinessKey(businessKey)
+        val row =
+            dataVersionRepo.findByBusinessKeyAndVersion(businessKey, version)
+                ?: throw KortexException(ErrorCodes.WO_NOT_FOUND, "版本快照不存在：$businessKey@$version")
+        return FormDataDocumentResult(order, row.payload as? JsonObject ?: JsonObject(emptyMap()))
+    }
+
+    /**
+     * 表单数据树读（E3 路由——声明 dataReadKey → handler 透传，40959 未备案/异常原样透出不回落；
+     * 未声明 → readTree BFS 默认组装）。WB2 详情聚合复用入口（调用方持 readOnly 事务——单事务装配）。
+     */
+    fun readTreeOf(
         order: WorkOrderRow,
         actor: String,
     ): JsonObject {
@@ -156,6 +187,39 @@ class WorkOrderVisibilityService(
     private val orderRepo: WorkOrderRepository,
     private val orgPort: OrgMembershipPort,
 ) {
+    /**
+     * scope 可见域解析（WB1——可见域谓词单点：MINE = 申请人 ∪ 处理人 / POOL = 池成员 / DEPT = 主管子树；
+     * DEPT 非主管 40302 / 词表非法 42201——§2-11-①「scope 角色闸先行，终止不装配」）。
+     */
+    @Transactional(readOnly = true)
+    fun resolveScope(
+        scope: String,
+        actor: String,
+    ): org.jetbrains.exposed.v1.core.Op<Boolean> =
+        when (scope) {
+            "MINE" -> {
+                val t = dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable
+                (t.startedBy eq actor) or (t.handlerActor eq actor)
+            }
+
+            "POOL" -> {
+                val t = dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable
+                val pools = orgPort.poolsOf(actor)
+                if (pools.isEmpty()) t.poolKey eq "" else t.poolKey inList pools
+            }
+
+            "DEPT" -> {
+                val t = dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable
+                val subtree = orgPort.deptSubtreeOf(actor)
+                if (subtree.isEmpty()) {
+                    throw KortexException(ErrorCodes.FORBIDDEN, "DEPT 可见域仅主管角色（无部门子树权限）")
+                }
+                t.deptCode inList subtree
+            }
+
+            else -> throw KortexException(ErrorCodes.VALIDATION_FAILED, "未知 scope：$scope（MINE|POOL|DEPT）")
+        }
+
     @Suppress("LongParameterList") // 列表查询参数族 = runtime.yaml listFormData 线参数一一对应
     @Transactional(readOnly = true)
     fun pageByScope(
@@ -166,26 +230,8 @@ class WorkOrderVisibilityService(
         page: Int,
         size: Int,
     ): Pair<List<WorkOrderRow>, Long> {
+        val base = resolveScope(scope, actor)
         val t = dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable
-        val base: org.jetbrains.exposed.v1.core.Op<Boolean> =
-            when (scope) {
-                "MINE" -> (t.startedBy eq actor) or (t.handlerActor eq actor)
-
-                "POOL" -> {
-                    val pools = orgPort.poolsOf(actor)
-                    if (pools.isEmpty()) t.poolKey eq "" else t.poolKey inList pools
-                }
-
-                "DEPT" -> {
-                    val subtree = orgPort.deptSubtreeOf(actor)
-                    if (subtree.isEmpty()) {
-                        throw KortexException(ErrorCodes.FORBIDDEN, "DEPT 可见域仅主管角色（无部门子树权限）")
-                    }
-                    t.deptCode inList subtree
-                }
-
-                else -> throw KortexException(ErrorCodes.VALIDATION_FAILED, "未知 scope：$scope（MINE|POOL|DEPT）")
-            }
         val withHandler = if (handlerActor == null) base else base and (t.handlerActor eq handlerActor)
         val predicate = if (poolKey == null) withHandler else withHandler and (t.poolKey eq poolKey)
         return orderRepo.pageByPredicate(predicate, page.coerceAtLeast(1), size.coerceIn(1, 200))

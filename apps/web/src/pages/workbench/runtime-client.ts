@@ -1,0 +1,229 @@
+// runtime 域（/form-data 族）前端消费门面（WB3/WB4——工单工作台读面 §4-1 端点消费单点）。
+//
+// 边界注记（挂账）：@kortex/api-client 公共面 exports 仅 "."（createKortexClient 泛型钉
+// design paths），runtime 契约类型未进公共导出面——本批禁改 api-client，落 apps 侧薄门面：
+// 运行时行为（信封解包中间件 / ApiError / openapi-fetch）完全复用 createKortexClient（域无关），
+// 类型面经 type-only 相对路径直引 gen/runtime.d.ts（生成物入库走 diff 门禁，单一出处不重抄）。
+// 后续批 api-client 增 runtime 导出面（paths/components re-export 或 createRuntimeClient）
+// 后本文件相对导入收编。
+//
+// 422 字段级明细承载：api-client 信封中间件抛 ApiError 时只带 message/messageKey（data 段
+// issues 不可达，本批禁改）——故经 fetchImpl 注入位包一层 422 捕获（clone 读信封 data 数组），
+// 提交失败支路 takeFieldIssues() 取走回显（渲染器 setFieldErrors 形态）。
+// X-Actor-Id：runtime 域端点契约必携身份头（W4 ActorResolution 消费；auth 面落码前最小载体
+// = localStorage 开发档，缺省 dev-user——挂账：登录态接入后收编）。
+import { ApiError, createKortexClient } from "@kortex/api-client";
+import type { components } from "../../../../../packages/api-client/src/gen/runtime";
+
+export type RuntimeComponents = components;
+export type FormDataPage = components["schemas"]["FormDataPage"];
+export type FormDataListEntry = components["schemas"]["FormDataListEntry"];
+export type FormDataSubmitRequest = components["schemas"]["FormDataSubmitRequest"];
+export type FormDataMutationResult = components["schemas"]["FormDataMutationResult"];
+export type WoPriority = components["schemas"]["WoPriority"];
+export type DraftPage = components["schemas"]["DraftPage"];
+export type DraftRow = components["schemas"]["DraftRow"];
+export type DraftDocument = components["schemas"]["DraftDocument"];
+export type DraftSaveRequest = components["schemas"]["DraftSaveRequest"];
+export type DataSchema = components["schemas"]["DataSchema"];
+export type DataSchemaColumn = components["schemas"]["DataSchemaColumn"];
+export type DataRowCondition = components["schemas"]["DataRowCondition"];
+export type DataRowsQueryRequest = components["schemas"]["DataRowsQueryRequest"];
+export type DataRowsPage = components["schemas"]["DataRowsPage"];
+export type DataRow = components["schemas"]["DataRow"];
+export type WorkOrderStatus = components["schemas"]["WorkOrderStatus"];
+
+/** 校验失败字段级明细（信封 data 段形态——kortex-common FieldIssue 同构） */
+export interface FieldIssue {
+  field: string;
+  message: string;
+}
+
+let capturedIssues: FieldIssue[] = [];
+
+/** 422 字段明细取走（消费即清——提交失败支路一次性读取） */
+export function takeFieldIssues(): FieldIssue[] {
+  const out = capturedIssues;
+  capturedIssues = [];
+  return out;
+}
+
+/** 422 响应字段明细捕获（fetch 包装；委托调用时取 globalThis.fetch——测试桩替换后仍生效） */
+const issueCaptureFetch: typeof fetch = async (input, init) => {
+  const response = await globalThis.fetch(input, init);
+  if (response.status === 422) {
+    try {
+      const body = (await response.clone().json()) as { data?: unknown };
+      if (Array.isArray(body.data)) {
+        capturedIssues = (body.data as FieldIssue[]).filter(
+          (item) => typeof item?.field === "string" && typeof item?.message === "string",
+        );
+      }
+    } catch {
+      // 非信封体（裸 422）忽略——明细缺位只降级 message 直显
+    }
+  }
+  return response;
+};
+
+const ACTOR_STORAGE_KEY = "kortex.dev-actor-id";
+const DEFAULT_DEV_ACTOR = "dev-user";
+
+/** 当前操作人身份（auth 面落码前最小载体；登录态接入后收编） */
+export function currentActorId(): string {
+  try {
+    return globalThis.localStorage?.getItem(ACTOR_STORAGE_KEY) ?? DEFAULT_DEV_ACTOR;
+  } catch {
+    return DEFAULT_DEV_ACTOR;
+  }
+}
+
+/** 开发档身份写入（调试用；测试用例亦可经此钉固定 actor） */
+export function setDevActorId(actorId: string): void {
+  try {
+    globalThis.localStorage?.setItem(ACTOR_STORAGE_KEY, actorId);
+  } catch {
+    // 存储不可用（隐私模式等）——身份落缺省
+  }
+}
+
+/** openapi-fetch 客户端结构面（loose 边界只留本文件一处——§6-4 收窄纪律） */
+interface LooseClient {
+  /** 中间件注册（openapi-fetch use——测试请求捕获 / 宿主扩展位） */
+  use(middleware: unknown): void;
+  GET(
+    url: string,
+    init?: { params?: { query?: Record<string, unknown>; header?: Record<string, string> } },
+  ): Promise<{ data?: unknown; error?: unknown }>;
+  POST(
+    url: string,
+    init?: {
+      params?: { query?: Record<string, unknown>; header?: Record<string, string> };
+      body?: unknown;
+    },
+  ): Promise<{ data?: unknown; error?: unknown }>;
+  PUT(
+    url: string,
+    init?: {
+      params?: { query?: Record<string, unknown>; header?: Record<string, string> };
+      body?: unknown;
+    },
+  ): Promise<{ data?: unknown; error?: unknown }>;
+  DELETE(
+    url: string,
+    init?: { params?: { header?: Record<string, string> } },
+  ): Promise<{ data?: unknown; error?: unknown }>;
+}
+
+const client = createKortexClient("/api", issueCaptureFetch) as unknown as LooseClient;
+
+/**
+ * 客户端实例出口（openapi-fetch 中间件面——测试请求捕获 / 宿主级中间件扩展位；
+ * 不替代本文件端点包装，仅暴露既有实例）。
+ */
+export const runtimeClient = client;
+
+function actorHeaders(extra?: Record<string, string>): Record<string, string> {
+  return { "X-Actor-Id": currentActorId(), ...extra };
+}
+
+function of<T>(value: unknown): T {
+  return value as T;
+}
+
+/* ---------- 单据列表 / 创建（WB3 速览 + 提交） ---------- */
+
+export interface OrderListQuery {
+  scope?: "MINE" | "POOL" | "DEPT";
+  formKey?: string;
+  startedBy?: "mine";
+  page?: number;
+  size?: number;
+}
+
+export async function listOrders(query: OrderListQuery): Promise<FormDataPage> {
+  const { data } = await client.GET("/form-data", {
+    params: { query: { ...query }, header: actorHeaders() },
+  });
+  return of<FormDataPage>(data);
+}
+
+export async function createOrder(
+  body: FormDataSubmitRequest,
+  idempotencyKey: string,
+): Promise<FormDataMutationResult> {
+  const { data } = await client.POST("/form-data", {
+    body,
+    params: { header: actorHeaders({ "Idempotency-Key": idempotencyKey }) },
+  });
+  return of<FormDataMutationResult>(data);
+}
+
+/* ---------- 草稿（WB3 30s 暂存 / 反查恢复 / 草稿箱） ---------- */
+
+export async function listDrafts(query: {
+  formKey?: string;
+  page?: number;
+  size?: number;
+}): Promise<DraftPage> {
+  const { data } = await client.GET("/form-data/drafts", {
+    params: { query: { ...query }, header: actorHeaders() },
+  });
+  return of<DraftPage>(data);
+}
+
+export async function getDraft(draftId: string): Promise<DraftDocument> {
+  const { data } = await client.GET(`/form-data/drafts/${encodeURIComponent(draftId)}`, {
+    params: { header: actorHeaders() },
+  });
+  return of<DraftDocument>(data);
+}
+
+export async function createDraft(body: DraftSaveRequest): Promise<DraftRow> {
+  const { data } = await client.POST("/form-data/drafts", {
+    body,
+    params: { header: actorHeaders() },
+  });
+  return of<DraftRow>(data);
+}
+
+export async function updateDraft(draftId: string, body: DraftSaveRequest): Promise<DraftRow> {
+  const { data } = await client.PUT(`/form-data/drafts/${encodeURIComponent(draftId)}`, {
+    body,
+    params: { header: actorHeaders() },
+  });
+  return of<DraftRow>(data);
+}
+
+export async function deleteDraft(draftId: string): Promise<void> {
+  await client.DELETE(`/form-data/drafts/${encodeURIComponent(draftId)}`, {
+    params: { header: actorHeaders() },
+  });
+}
+
+/* ---------- 数据查询面（WB4 schema + 行查询） ---------- */
+
+export async function getTableSchema(tableName: string): Promise<DataSchema> {
+  const { data } = await client.GET(`/form-data/tables/${encodeURIComponent(tableName)}/schema`, {
+    params: { header: actorHeaders() },
+  });
+  return of<DataSchema>(data);
+}
+
+export async function queryTableRows(
+  tableName: string,
+  page: number,
+  size: number,
+  body: DataRowsQueryRequest,
+): Promise<DataRowsPage> {
+  const { data } = await client.POST(
+    `/form-data/tables/${encodeURIComponent(tableName)}/rows/query`,
+    { body, params: { query: { page, size }, header: actorHeaders() } },
+  );
+  return of<DataRowsPage>(data);
+}
+
+/** 422 族判定（提交校验失败 → issues 字段级回显支路） */
+export function isValidationError(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.code >= 42200 && err.code < 42300;
+}

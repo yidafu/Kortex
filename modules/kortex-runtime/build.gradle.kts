@@ -54,6 +54,9 @@ sourceSets {
 // （CAS 竞态族 classifyOnReload 调用点、幂等 InFlight/快照缺失内臂、Port 写原语 B1 越界防御），
 // 上提穷尽于 requireCas/conflictOf/replayOf/parseApprovers/checkGuards/classifyOnReload 缝隙直测。
 // 底线钉当前实绩（INSTRUCTION ≥95 / BRANCH ≥83），一期收口（C9/P6.5）随真并发 IT 补齐回 100%。
+// C8 读面批补臂后实绩 95.4/85.1（新残差族注记：renderPackage 装配失败臂〔构造 build 抛错不可达〕、
+// DataQueryGateway 展开日期非 ISO 形兜底臂、DocumentListService orgQueryApi 端口抛异常臂已测——
+// 遗留 = 并发防御臂族 + 端口缺位 stub 装配分支，随 C9 收口核对）。
 // 排除口径承 A2/A3：domain 协议层（Table 对象 + Row 纯映射声明——持久化接触点仅伴生 of(ResultRow)、
 // 由 IT 覆盖）与 web 协议层（生成接口装配 + DTO 投影 mapper）不入单测口径；core/infra 全量覆盖。
 kover {

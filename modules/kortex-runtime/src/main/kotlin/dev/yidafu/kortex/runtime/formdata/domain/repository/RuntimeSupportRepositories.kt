@@ -6,6 +6,8 @@ import dev.yidafu.kortex.runtime.formdata.domain.table.ExtensionRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.ExtensionTable
 import dev.yidafu.kortex.runtime.formdata.domain.table.FormDataVersionRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.FormDataVersionTable
+import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderDraftRow
+import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderDraftTable
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderPoolRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderPoolTable
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTransitionRow
@@ -14,6 +16,7 @@ import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonElement
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
@@ -164,6 +167,18 @@ class ExtensionRepository {
     fun listByBusinessKey(businessKey: String): List<ExtensionRow> =
         ExtensionTable.selectAll().where { ExtensionTable.businessKey eq businessKey }.map(ExtensionRow::of)
 
+    /** PENDING 存在性批查（WB1 摘要富化 IN ②——deadlineMark EXTENSION_PENDING 优先级最高臂） */
+    fun listPendingBusinessKeys(businessKeys: Collection<String>): Set<String> =
+        if (businessKeys.isEmpty()) {
+            emptySet()
+        } else {
+            ExtensionTable
+                .selectAll()
+                .where { (ExtensionTable.status eq "PENDING") and (ExtensionTable.businessKey inList businessKeys.toList()) }
+                .map { it[ExtensionTable.businessKey] }
+                .toSet()
+        }
+
     /** 审批操作 CAS（PENDING → 终态；0 行 = 40991 状态冲突——幂等层②） */
     @Suppress("LongParameterList") // CAS 双尾参（actor/now）+ 终态三列——域定式
     fun casResolve(
@@ -227,4 +242,102 @@ class FormDataVersionRepository {
             .selectAll()
             .where { FormDataVersionTable.businessKey eq businessKey }
             .maxOfOrNull { it[FormDataVersionTable.docVersion] }
+
+    /** 版本链（docVersion 升序——WB2 versions 端点；未知单据 = 空集不 404） */
+    fun listByBusinessKey(businessKey: String): List<FormDataVersionRow> =
+        FormDataVersionTable
+            .selectAll()
+            .where { FormDataVersionTable.businessKey eq businessKey }
+            .orderBy(FormDataVersionTable.docVersion to org.jetbrains.exposed.v1.core.SortOrder.ASC)
+            .map(FormDataVersionRow::of)
+}
+
+/** 草稿保存命令（WB3——CAS 载体 + payload 树；versionNo 仅 PUT 携带） */
+data class DraftSaveCommand(
+    val formKey: String,
+    val schemaVersion: Int,
+    val title: String?,
+    val payload: JsonElement,
+)
+
+@Component
+class WorkOrderDraftRepository {
+    fun insert(
+        draftId: String,
+        cmd: DraftSaveCommand,
+        actor: String,
+        now: OffsetDateTime,
+    ): Long =
+        WorkOrderDraftTable
+            .insert {
+                it[WorkOrderDraftTable.draftId] = draftId
+                it[WorkOrderDraftTable.formKey] = cmd.formKey
+                it[WorkOrderDraftTable.schemaVersion] = cmd.schemaVersion
+                it[WorkOrderDraftTable.title] = cmd.title
+                it[WorkOrderDraftTable.payload] = cmd.payload
+                it[WorkOrderDraftTable.versionNo] = 0
+                it[WorkOrderDraftTable.deleted] = false
+                it.stampCreated(WorkOrderDraftTable, actor, now)
+            }.let { checkNotNull(it)[WorkOrderDraftTable.id].value }
+
+    /** PUT CAS（version_no 期望值单写者；0 行 = null 交 core 分类 40902） */
+    fun casUpdate(
+        draftId: String,
+        expectedVersionNo: Long,
+        cmd: DraftSaveCommand,
+        actor: String,
+        now: OffsetDateTime,
+    ): Boolean =
+        WorkOrderDraftTable.update({
+            (WorkOrderDraftTable.draftId eq draftId) and
+                (WorkOrderDraftTable.deleted eq false) and
+                (WorkOrderDraftTable.versionNo eq expectedVersionNo)
+        }) {
+            it[WorkOrderDraftTable.formKey] = cmd.formKey
+            it[WorkOrderDraftTable.schemaVersion] = cmd.schemaVersion
+            it[WorkOrderDraftTable.title] = cmd.title
+            it[WorkOrderDraftTable.payload] = cmd.payload
+            it[WorkOrderDraftTable.versionNo] = expectedVersionNo + 1
+            it.stampUpdated(WorkOrderDraftTable, actor, now)
+        } > 0
+
+    /** 逻辑删（提交成功清理 / 草稿箱手动删除；仅本人——actor 闸在 core） */
+    fun softDelete(
+        draftId: String,
+        actor: String,
+        now: OffsetDateTime,
+    ): Boolean =
+        WorkOrderDraftTable.update({ (WorkOrderDraftTable.draftId eq draftId) and (WorkOrderDraftTable.deleted eq false) }) {
+            it[WorkOrderDraftTable.deleted] = true
+            it.stampUpdated(WorkOrderDraftTable, actor, now)
+        } > 0
+
+    fun findByDraftId(draftId: String): WorkOrderDraftRow? =
+        WorkOrderDraftTable
+            .selectAll()
+            .where { WorkOrderDraftTable.draftId eq draftId }
+            .singleOrNull()
+            ?.let(WorkOrderDraftRow::of)
+
+    /** 清单（本人视角 + formKey 反查；update_time DESC 序——P2-08 反查恢复数据面） */
+    fun pageByActor(
+        actor: String,
+        formKey: String?,
+        page: Int,
+        size: Int,
+    ): Pair<List<WorkOrderDraftRow>, Long> {
+        val base: org.jetbrains.exposed.v1.core.Op<Boolean> =
+            (WorkOrderDraftTable.createBy eq actor) and (WorkOrderDraftTable.deleted eq false)
+        val predicate = if (formKey == null) base else base and (WorkOrderDraftTable.formKey eq formKey)
+        val total = WorkOrderDraftTable.selectAll().where { predicate }.count()
+        val items =
+            WorkOrderDraftTable
+                .selectAll()
+                .where { predicate }
+                .orderBy(WorkOrderDraftTable.updateTime to org.jetbrains.exposed.v1.core.SortOrder.DESC)
+                .limit(size)
+                .offset(((page - 1) * size).toLong())
+                .map(WorkOrderDraftRow::of)
+        return items to total
+    }
 }

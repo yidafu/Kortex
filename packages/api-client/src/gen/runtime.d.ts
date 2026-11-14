@@ -46,7 +46,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 单据详情读（声明 dataReadKey 走读接管，否则默认 readTree；docVersion 参数 → 版本快照读，不走接管） */
+        /** 单据详情聚合（order/formData/renderPackage/deadline/operations/flow 六段；docVersion 参数 → HISTORY 快照读不走接管） */
         get: operations["getFormData"];
         /** 更新单据（原 COMPLETE 时点——幂等 → 权威复核 → 校验管线 → 接管/默认级联 → 快照写 → diff 审计，单事务） */
         put: operations["updateFormData"];
@@ -120,6 +120,128 @@ export interface paths {
         put?: never;
         /** 延期审批操作（APPROVE/REJECT/WITHDRAW；批准即重臂 SLA 时钟） */
         post: operations["postFormDataExtensionOperation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/form-data/summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 批量摘要 ≤50（超限 42201 FieldError businessKeys；空入参恒空数组不查库） */
+        get: operations["getFormDataSummaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/form-data/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 草稿清单（发起人本人视角分页；formKey 反查恢复=单条命中自动回填） */
+        get: operations["listFormDataDrafts"];
+        put?: never;
+        /** 创建草稿（30s 自动暂存——脏态才落；发起人本人） */
+        post: operations["createFormDataDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/form-data/drafts/{draftId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 草稿读（本人可见性——不存在与越权同码 40491 防枚举） */
+        get: operations["getFormDataDraft"];
+        /** 草稿更新（versionNo CAS——失配 40902） */
+        put: operations["updateFormDataDraft"];
+        post?: never;
+        /** 草稿删除（提交成功清理；仅本人） */
+        delete: operations["deleteFormDataDraft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/form-data/{businessKey}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 版本列表（docVersion 升序；未知单据空数组不 404） */
+        get: operations["listFormDataVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/form-data/{businessKey}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 版本快照详情（40490 双语义——单据缺/快照缺同码；快照不可变） */
+        get: operations["getFormDataVersionSnapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/form-data/tables/{tableName}/schema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 动态列元数据（列集 = 发布快照绑定清单 ∩ 字段现态 + JOIN 维度列 + ASSOC 快照列） */
+        get: operations["getFormDataTableSchema"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/form-data/tables/{tableName}/rows/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 动态行查询（conditions 全 AND ≤10 / 熔断阈值族 42201 / 行级参与视角下推） */
+        post: operations["queryFormDataTableRows"];
         delete?: never;
         options?: never;
         head?: never;
@@ -230,6 +352,8 @@ export interface components {
             startedAt?: string;
             /** @description SLA 超期投影（deadline_at 已过且非终态） */
             overdue?: boolean;
+            deadlineMark?: components["schemas"]["DeadlineMark"];
+            slaDegraded?: boolean;
         };
         /**
          * @description 工单六态封闭集（终态出边为零；SLA 超时不是状态）
@@ -337,6 +461,276 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
         };
+        /**
+         * @description UPCOMING=[now,now+24h) 含等端 / OVERDUE=主表直判 / BREACHED=SLA 投影交集（投影缺位退化三态+slaDegraded）
+         * @enum {string}
+         */
+        DeadlineFilter: "UPCOMING" | "BREACHED" | "OVERDUE";
+        /**
+         * @description DEFAULT=started_at DESC / DEADLINE=deadline_at ASC NULLS LAST（无截止单据沉底——§2-3-1 权威口径）
+         * @enum {string}
+         */
+        ListSort: "DEFAULT" | "DEADLINE";
+        /**
+         * @description 合成 = 延期 PENDING 存在性（本域，优先级最高）∨ SLA 投影标记；投影缺位退化 {EXTENSION_PENDING,OVERDUE,NONE}
+         * @enum {string}
+         */
+        DeadlineMark: "EXTENSION_PENDING" | "URGED" | "OVERDUE" | "NONE";
+        DocumentSummary: {
+            businessKey: string;
+            title: string;
+            woTypeCode: string;
+            woTypeSubCode?: string;
+            deptCode?: string;
+            deptName?: string;
+            startedBy?: string;
+            startedByName?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            docStatus: components["schemas"]["WorkOrderStatus"];
+            handlerActor?: string;
+            handlerName?: string;
+            poolKey?: string;
+            poolName?: string;
+            /** Format: date-time */
+            assignedAt?: string;
+            priority?: components["schemas"]["WoPriority"];
+            /** Format: date-time */
+            deadlineAt?: string;
+            deadlineMark: components["schemas"]["DeadlineMark"];
+            escalated?: boolean;
+            slaKey?: string;
+            /** @description SLA 投影端口缺位/异常退化标记（runCatching 语义） */
+            slaDegraded?: boolean;
+        };
+        DraftSaveRequest: {
+            formKey: string;
+            /** Format: int32 */
+            schemaVersion: number;
+            title?: string;
+            /** @description 表单数据树（DocumentTree——主/子表同构载荷） */
+            payload: Record<string, unknown>;
+            /**
+             * Format: int64
+             * @description PUT CAS 必携（失配 40902）；POST 忽略
+             */
+            versionNo?: number;
+        };
+        DraftRow: {
+            draftId: string;
+            formKey: string;
+            title?: string;
+            /** Format: int32 */
+            schemaVersion?: number;
+            /** Format: int64 */
+            versionNo: number;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        DraftPage: {
+            items: components["schemas"]["DraftRow"][];
+            /** Format: int64 */
+            total: number;
+        };
+        DraftDocument: {
+            draftId: string;
+            formKey: string;
+            /** Format: int32 */
+            schemaVersion: number;
+            title?: string;
+            payload: Record<string, unknown>;
+            /** Format: int64 */
+            versionNo: number;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        VersionMeta: {
+            /** Format: int32 */
+            docVersion: number;
+            reason?: string;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        DataSchemaColumn: {
+            columnName: string;
+            /** @description 绑定字段键（JOIN 维度列/ASSOC 快照列可缺） */
+            fieldKey?: string;
+            label?: string;
+            dataType: string;
+            pgType?: string;
+            /** @description ext_json 复合列 false（仅展示可排序域外） */
+            queryable?: boolean;
+            sortable?: boolean;
+            dictKey?: string;
+        };
+        DataSchema: {
+            tableName: string;
+            /** @enum {string} */
+            tableType: "MAIN" | "SUB" | "ASSOC" | "MANAGED" | "ORDER";
+            /** Format: int32 */
+            level?: number;
+            parentTable?: string;
+            formKey?: string;
+            /** Format: int32 */
+            schemaVersion?: number;
+            columns: components["schemas"]["DataSchemaColumn"][];
+        };
+        DataRowCondition: {
+            /** @description 物理列名（白名单外 42201） */
+            field: string;
+            /** @enum {string} */
+            op: "EQ" | "NE" | "CONTAINS" | "GT" | "GE" | "LT" | "LE" | "BETWEEN" | "IN" | "HAS_ANY";
+            /** @description BETWEEN 恰二 / IN 1..100 / 其余恰一；空值拒 */
+            values: string[];
+        };
+        DataRowSort: {
+            field: string;
+            /** @enum {string} */
+            dir: "ASC" | "DESC";
+        };
+        DataRowsQueryRequest: {
+            conditions?: components["schemas"]["DataRowCondition"][];
+            sorts?: components["schemas"]["DataRowSort"][];
+            deptCode?: string;
+        };
+        DataRow: {
+            rowId: string;
+            /** @description 键 = 物理列名；值 = 字符串化线格式（dataType 渲染解释归前端） */
+            cells: Record<string, unknown>;
+            businessKey?: string;
+            /** @description 仅子/孙行 */
+            mainRowId?: string;
+            /** Format: int32 */
+            rowNo?: number;
+            primary?: boolean;
+            docStatus?: components["schemas"]["WorkOrderStatus"];
+        };
+        DataRowsPage: {
+            items: components["schemas"]["DataRow"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /**
+             * Format: int32
+             * @description size ≤0 恒 null（深翻页熔断口径）
+             */
+            totalPages?: number | null;
+        };
+        OrderSegment: {
+            businessKey: string;
+            formKey: string;
+            woTypeCode?: string;
+            woTypeSubCode?: string;
+            title?: string;
+            description?: string;
+            deptCode?: string;
+            deptName?: string;
+            startedBy?: string;
+            startedByName?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            priority?: components["schemas"]["WoPriority"];
+            docStatus: components["schemas"]["WorkOrderStatus"];
+            /** Format: int32 */
+            docVersion: number;
+            /** Format: date-time */
+            deadlineAt?: string;
+            /** Format: double */
+            longitude?: number;
+            /** Format: double */
+            latitude?: number;
+            coordSystem?: string;
+            sourceChannel?: components["schemas"]["SourceChannel"];
+            sourceSystem?: string;
+            /** Format: date-time */
+            processingStartedAt?: string;
+            /** Format: date-time */
+            completedAt?: string;
+            /** Format: date-time */
+            assignedAt?: string;
+            closeReason?: components["schemas"]["CloseReason"];
+            /** Format: int64 */
+            versionNo?: number;
+        };
+        SlaProjectionSummary: {
+            /** @description ON_TIME/OVERDUE/NONE（SLA 域 conclusion 词表） */
+            conclusion?: string;
+            escalated?: boolean;
+        };
+        PendingExtensionSummary: {
+            appliedBy?: string;
+            appliedByName?: string;
+            /** Format: date-time */
+            appliedAt?: string;
+            /** Format: date-time */
+            proposedUntil?: string;
+            reason?: string;
+        };
+        DeadlineSegment: {
+            /** Format: date-time */
+            deadlineAt?: string;
+            sla?: components["schemas"]["SlaProjectionSummary"];
+            pendingExtension?: components["schemas"]["PendingExtensionSummary"];
+            /** @description SLA 投影端口缺位降级（仅主表 deadline_at） */
+            degraded?: boolean;
+        };
+        /** @description 换轨后单据操作封闭三键——催办/挂起/撤回/终止等挂载动作键不进聚合，由前端组件按其他段自判、各域端点守卫终判 */
+        OperationFlags: {
+            update: boolean;
+            /** @description 有 deadline_at ∧ 无 PENDING 延期 */
+            extensionApply: boolean;
+            /** @description resolved_approvers 含当前操作人 */
+            extensionDecide: boolean;
+        };
+        FlowActivity: {
+            nodeName?: string;
+            state?: string;
+            assignee?: string;
+        };
+        /** @description 流程端口缺位/异常降级 null 不阻断；图形化 di/bpmnXml 不进聚合（流程域端点直调） */
+        FlowSegment: {
+            hasFlow: boolean;
+            instanceState?: string;
+            defKey?: string;
+            defName?: string;
+            activities?: components["schemas"]["FlowActivity"][];
+            degraded?: boolean;
+        };
+        /** @description 与 @kortex/form-runtime RenderPackage 的 nodeContext/data/maskPolicy 三段对齐——form 结构由前端快照三读组装（§2-5 联裁口径） */
+        RenderPackageSegment: {
+            /** @enum {string} */
+            viewMode?: "EDIT" | "HISTORY";
+            editablePaths?: string[];
+            data?: {
+                main?: Record<string, unknown>;
+                /** @description 服务端脚本求值段（字段级失败降级原值不阻断） */
+                computed?: Record<string, unknown>;
+            };
+            /** @description 中/高敏感非处置人掩码出口（掩码原值不下发） */
+            maskPolicy?: Record<string, unknown>[];
+            degraded?: boolean;
+        };
+        FormDataDetail: {
+            businessKey: string;
+            formKey: string;
+            /** Format: int32 */
+            docVersion: number;
+            status: components["schemas"]["WorkOrderStatus"];
+            order: components["schemas"]["OrderSegment"];
+            /** @description 表单数据树（E3 读接管路由——声明透传/未声明 readTree BFS；40959 透出不回落；读失败段 null 可渲染） */
+            formData?: Record<string, unknown> | null;
+            /** @description 渲染回填段（与 formData 两段解耦各自降级；HISTORY 可编辑集=∅） */
+            renderPackage?: components["schemas"]["RenderPackageSegment"] | null;
+            deadline?: components["schemas"]["DeadlineSegment"];
+            operations: components["schemas"]["OperationFlags"];
+            flow?: components["schemas"]["FlowSegment"] | null;
+            /** @description 全聚合 SLA 投影降级标记（端口缺位 runCatching 语义） */
+            slaDegraded?: boolean;
+        };
         /** @description 校验失败字段级明细单项（kortex-common FieldError 同构） */
         FieldIssue: {
             field: string;
@@ -436,6 +830,22 @@ export interface operations {
                 scope?: "MINE" | "POOL" | "DEPT";
                 handlerActor?: string;
                 poolKey?: string;
+                formKey?: string;
+                /** @description 一级/二级码等值路由（XX0000/XXYY00 直判） */
+                woTypeCode?: string;
+                /** @description 三级码——与 woTypeCode 双列形态路由（前缀闭区间） */
+                woTypeSubCode?: string;
+                /** @description 部门子树过滤（子树 IN ≤2000） */
+                deptCode?: string;
+                docStatus?: components["schemas"]["WorkOrderStatus"];
+                deadlineFilter?: components["schemas"]["DeadlineFilter"];
+                /** @description 发起人=当前操作人（我发起的速览复用列表端点） */
+                startedBy?: "mine";
+                startedFrom?: string;
+                startedTo?: string;
+                /** @description 标题等值/前缀两路 */
+                keyword?: string;
+                sort?: components["schemas"]["ListSort"];
                 /** @description 页码，从 1 起（kortex-common 分页 DSL） */
                 page?: components["parameters"]["PageParam"];
                 /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
@@ -542,13 +952,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 单据文档（主表投影 + 表单数据树） */
+            /** @description 详情聚合（order/formData/renderPackage/deadline/operations/flow 六段——§2-4-1 装配表） */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FormDataDocument"];
+                    "application/json": components["schemas"]["FormDataDetail"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -759,6 +1169,309 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getFormDataSummaries: {
+        parameters: {
+            query: {
+                businessKeys: string[];
+            };
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Summary 投影列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentSummary"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFormDataDrafts: {
+        parameters: {
+            query?: {
+                formKey?: string;
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+            };
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 草稿分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createFormDataDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description 草稿行 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftRow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getFormDataDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path: {
+                draftId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 草稿树 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftDocument"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    updateFormDataDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path: {
+                draftId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description 草稿行（CAS 后新版本号） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftRow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    deleteFormDataDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path: {
+                draftId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFormDataVersions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path: {
+                businessKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 版本元数据列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionMeta"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getFormDataVersionSnapshot: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path: {
+                businessKey: string;
+                /** @description 整数字符串（非整数 42201） */
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 快照原文（主/子/孙全量树，与当前树同构） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormDataDocument"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getFormDataTableSchema: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path: {
+                tableName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 列元数据 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSchema"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    queryFormDataTableRows: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+            };
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path: {
+                tableName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataRowsQueryRequest"];
+            };
+        };
+        responses: {
+            /** @description 行分页（size ≤0 = totalPages null） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRowsPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationError"];
             500: components["responses"]["ServerError"];
         };

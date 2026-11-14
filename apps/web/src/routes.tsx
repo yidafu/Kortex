@@ -59,6 +59,45 @@ const formPreviewRoute = createRoute({
   ),
 });
 
+// 工作台分区（切片 C8：WB3 创建向导两步页 + WB4 数据查询页；orders 列表/详情 = WB5 二期，
+// 详情仅占位路由承接向导成功跳转）
+const workbenchLaunchRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/workbench/launch",
+  component: lazyRouteComponent(() => import("./pages/workbench/launch"), "WorkbenchLaunchPage"),
+});
+
+const workbenchLaunchFormRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/workbench/launch/$formKey",
+  validateSearch: (search: Record<string, unknown>): { typeCode?: string; typeName?: string } => ({
+    typeCode: typeof search.typeCode === "string" ? search.typeCode : undefined,
+    typeName: typeof search.typeName === "string" ? search.typeName : undefined,
+  }),
+  component: lazyRouteComponent(
+    () => import("./pages/workbench/launch/$formKey"),
+    "WorkbenchLaunchFormPage",
+  ),
+});
+
+const workbenchDataQueryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/workbench/data-query",
+  component: lazyRouteComponent(
+    () => import("./pages/workbench/data-query"),
+    "WorkbenchDataQueryPage",
+  ),
+});
+
+const workbenchOrderRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/workbench/orders/$businessKey",
+  component: lazyRouteComponent(
+    () => import("./pages/workbench/orders/$businessKey"),
+    "WorkbenchOrderDetailPlaceholderPage",
+  ),
+});
+
 export const routeTree = rootRoute.addChildren([
   homeRoute,
   tablesRoute,
@@ -67,4 +106,8 @@ export const routeTree = rootRoute.addChildren([
   formsRoute,
   formDesignerRoute,
   formPreviewRoute,
+  workbenchLaunchRoute,
+  workbenchLaunchFormRoute,
+  workbenchDataQueryRoute,
+  workbenchOrderRoute,
 ]);

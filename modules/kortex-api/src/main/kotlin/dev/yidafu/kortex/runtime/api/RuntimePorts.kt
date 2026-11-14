@@ -67,6 +67,13 @@ interface FormSnapshotApi {
 
     /** 单据钉版快照（rel 链接行锚定的创建时版本；businessKey 无单 → 40490 由实现侧抛出） */
     fun snapshotOf(businessKey: String): PublishedSnapshot
+
+    /**
+     * 表名反查发布快照（WB4 数据查询列集权威源——工单工作台读面核心设计 §2-6-1「发布快照绑定清单 ∩
+     * 字段现态」；表未登记 / 已归档 / 平台表未关联发布快照 = null，消费侧 resolveCtx 404 收口）。
+     * 缺省 null = 桥接实现未覆写（数据查询列集在装配层适配前不可用——挂账 app 桥接批）。
+     */
+    fun snapshotForTable(tableName: String): PublishedSnapshot? = null
 }
 
 /** 工单元数据读端口（wotype 前缀解析——发号前置校验：未绑定前缀拒绝发起） */

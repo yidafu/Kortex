@@ -240,3 +240,62 @@ data class FormDataVersionRow(
             )
     }
 }
+
+/** kx_wo_draft 工单草稿（WB3——两步向导 30s 自动暂存载体；本人可见性 deleted ∨ actor 同码 40491 防枚举） */
+object WorkOrderDraftTable : LongIdTable("kx_wo_draft"), AuditColumns {
+    val draftId = varchar("draft_id", 64)
+    val formKey = varchar("form_key", 64)
+    val schemaVersion = integer("schema_version")
+    val title = varchar("title", 200).nullable()
+    val payload =
+        jsonb(
+            "payload",
+            dev.yidafu.kortex.common.json.JsonElementCarrier::serialize,
+            dev.yidafu.kortex.common.json.JsonElementCarrier::deserialize,
+        )
+    val versionNo = long("version_no").default(0)
+    val deleted = bool("deleted").default(false)
+    override val createBy = varchar("create_by", 64)
+    override val createTime = timestampWithTimeZone("create_time")
+    override val updateBy = varchar("update_by", 64)
+    override val updateTime = timestampWithTimeZone("update_time")
+
+    init {
+        uniqueIndex(customIndexName = "uk_wo_draft_id", draftId)
+        // 清单序 = update_time DESC（V15 迁移 SQL 为 DESC 人工对照权威——Exposed index DSL 无方向位）
+        index(customIndexName = "idx_wo_draft_actor_time", isUnique = false, createBy, updateTime)
+    }
+}
+
+data class WorkOrderDraftRow(
+    val id: Long,
+    val draftId: String,
+    val formKey: String,
+    val schemaVersion: Int,
+    val title: String?,
+    val payload: JsonElement,
+    val versionNo: Long,
+    val deleted: Boolean,
+    override val createBy: String,
+    override val createTime: OffsetDateTime,
+    override val updateBy: String,
+    override val updateTime: OffsetDateTime,
+) : AuditColumnsCarrier {
+    companion object {
+        fun of(r: ResultRow): WorkOrderDraftRow =
+            WorkOrderDraftRow(
+                id = r[WorkOrderDraftTable.id].value,
+                draftId = r[WorkOrderDraftTable.draftId],
+                formKey = r[WorkOrderDraftTable.formKey],
+                schemaVersion = r[WorkOrderDraftTable.schemaVersion],
+                title = r[WorkOrderDraftTable.title],
+                payload = r[WorkOrderDraftTable.payload],
+                versionNo = r[WorkOrderDraftTable.versionNo],
+                deleted = r[WorkOrderDraftTable.deleted],
+                createBy = r[WorkOrderDraftTable.createBy],
+                createTime = r[WorkOrderDraftTable.createTime],
+                updateBy = r[WorkOrderDraftTable.updateBy],
+                updateTime = r[WorkOrderDraftTable.updateTime],
+            )
+    }
+}
