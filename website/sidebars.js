@@ -14,6 +14,7 @@ const coreDesign = [
   { type: 'doc', id: 'design/UI风格与布局规范', label: 'UI规范' },
   { type: 'doc', id: 'design/表单域核心设计', label: '表单域' },
   { type: 'doc', id: 'design/表单设计器核心设计', label: '表单设计器' },
+  { type: 'doc', id: 'design/流程表单设计核心设计', label: '流程表单设计' },
   { type: 'doc', id: 'design/流程域核心设计', label: '流程域' },
   { type: 'doc', id: 'design/流程引擎核心设计', label: '流程引擎' },
   { type: 'doc', id: 'design/工单工作台读面核心设计', label: '工单工作台读面' },
@@ -127,9 +128,10 @@ const ticketBizFlowItems = [
 
 // 产品说明（2026-11-08）：面向业务/测试的功能说明文档（一功能一文件，docs/product/），与研发向设计文档分目录分栏。
 // 覆盖序 = 工单主链读序（镜像设计文档架构读序）：主链（表单设计→填报→审批流程→审批任务→工作台→分派→SLA）
-// → 主数据（字典工单类型→人员组织→排班值班）→ 横切（通知→统计→审计→接入）。全量 14 篇，功能全覆盖。
+// → 主数据（字典工单类型→人员组织→排班值班）→ 横切（通知→统计→审计→接入）。全量 15 篇，功能全覆盖。
 const productIds = [
-  { type: 'doc', id: 'product/表单设计与发布', label: '表单设计发布' },
+  { type: 'doc', id: 'product/数据表建模与DDL', label: '数据表建模与DDL' },
+  { type: 'doc', id: 'product/表单设计与发布', label: '流程表单设计发布' },
   { type: 'doc', id: 'product/表单填报与提交', label: '表单填报提交' },
   { type: 'doc', id: 'product/审批流程搭建与发布', label: '审批流程发布' },
   { type: 'doc', id: 'product/审批任务处理', label: '审批任务处理' },

@@ -674,6 +674,25 @@
           color: var(--fd-primary);
           margin-top: 2px;
         }
+        /* R15 兼容入口横幅（页面级常驻，跨页签可见）：已绑流程 → 编辑主路径 = 流程表单工作台 */
+        #k2-designer .fd-compat {
+          display: flex;
+          gap: 8px;
+          align-items: flex-start;
+          margin: 16px 24px 0;
+          padding: 9px 12px;
+          border-radius: 6px;
+          background: var(--fd-amber-soft);
+          color: var(--fd-amber);
+          font-size: 12px;
+          line-height: 1.55;
+        }
+        #k2-designer .fd-compat .lucide {
+          margin-top: 2px;
+        }
+        #k2-designer .fd-compat strong {
+          color: var(--fd-text);
+        }
 
         /* P3 三栏原型级结构（§4/§5 约束 1 例外）：canvas 216/1fr/296 · table 216/1fr/330（绑定编辑视图加宽） */
         #k2-designer .fd-panel[data-panel="canvas"] {
@@ -1436,6 +1455,19 @@
           <i data-lucide="panel-right-close" class="tgl-open"></i>
           <i data-lucide="panel-right-open" class="tgl-closed"></i>
         </button>
+      </div>
+
+      <!-- R15 兼容入口横幅：本 case 已绑流程 → 编辑主路径 = 流程表单工作台（流程表单设计核心设计 §11.7） -->
+      <div class="fd-compat">
+        <i data-lucide="corner-down-right"></i>
+        <div>
+          <strong>本表单已绑定流程（device-change-approval@v2）</strong> —
+          编辑请从流程表单工作台进入：<span class="fd-mono"
+            >/design/flow-forms/device-change-apply</span
+          >，七步硬锁（③ 表单块 / ⑤ 节点 × 块 / ⑥ 节点分派 / ⑦ 校验发布）；本页保留给<b
+            >独立表单 / 工单表单</b
+          >，此处为兼容入口——块 × 节点绑定与发布不在本页编辑，避免双入口（R15 §11.7）。
+        </div>
       </div>
 
       <!-- ① 画布设计（P3 · 三栏 216/1fr/296） -->
@@ -2245,8 +2277,8 @@
             <h3><i data-lucide="database"></i>表建模与审核已上收数据表建模器（R6 独立资产页）</h3>
             <div class="fd-block__sub">
               建模画布（PG 类型直选 + 索引定义）/ DDL 审核通道（只增不删白名单 + 状态机 +
-              影响面报告）/ DDL 台账 →
-              数据表建模器独立稿四页签；本页保留表单侧引用视角与表组会话摘要。
+              影响面报告）/ DDL 台账 → 数据表建模器独立稿六页签（表清单 / 建表 / 改表 / 建模画布 /
+              方案与审核 / DDL 台账）；本页保留表单侧引用视角与表组会话摘要。
             </div>
             <div class="fd-frow" style="margin-bottom: 6px">
               <label>独立稿</label><span class="fd-chip fd-chip--blue">设计 / 数据表建模</span
@@ -2303,7 +2335,7 @@
         </div>
       </div>
 
-      <!-- ⑤ 流程绑定（P3 · L3 双主区 7:5）——资产方视角：被流程引用 / 权限矩阵 / 影响面 / 渲染消费 -->
+      <!-- ⑤ 流程绑定（P3 · L3 双主区 7:5）——R15 降级为只读说明 + 深链：编辑唯一入口 = 流程表单工作台 ⑤⑥⑦ -->
       <div
         class="fd-panel"
         data-panel="flow"
@@ -2313,22 +2345,33 @@
       >
         <div>
           <div class="fd-block" style="margin-bottom: 12px">
-            <h3><i data-lucide="layers"></i>跨域绑定已上收业务建模工作台（R14-c）</h3>
+            <h3><i data-lucide="layers"></i>跨域绑定与发布已上收流程表单工作台（R15）</h3>
             <div class="fd-block__sub">
-              块 × 节点绑定矩阵 / 被流程引用清单 / 发布影响面 → 工作台「绑定总览」一等面（只读总览 +
-              深链编辑 R14-d）；本页保留表单侧机制面（R12 渲染消费）与职责分工。
+              块 × 节点绑定矩阵 / 节点分派 / 校验发布 → 工作台 ⑤⑥⑦（流程绑定表单的编辑唯一入口，
+              七步 stepbar 硬锁）；本页降级为只读说明 + 深链，只保留表单侧机制面（R12
+              渲染消费）与职责分工。
             </div>
             <div class="fd-frow" style="margin-bottom: 6px">
-              <label>工作台</label
-              ><span class="fd-chip fd-chip--blue">设计 / 业务建模 / {wo_type}</span
+              <label>本页</label><span class="fd-chip fd-chip--amber">只读说明</span
+              ><span class="fd-chip">不承载块 × 节点绑定 / 节点分派 / 发布编辑</span
+              ><span class="fd-chip">深链 → 下表工作台</span>
+            </div>
+            <div class="fd-frow" style="margin-bottom: 6px">
+              <label>流程表单</label
+              ><span class="fd-chip fd-chip--blue">设计 / 流程表单 / device-change-apply</span
+              ><span class="fd-chip fd-mono">/design/flow-forms/$formKey</span
+              ><span class="fd-chip">③ 表单块 · ⑤ 节点 × 块 · ⑥ 节点分派 · ⑦ 联合发布</span>
+            </div>
+            <div class="fd-frow" style="margin-bottom: 6px">
+              <label>业务建模</label><span class="fd-chip">设计 / 业务建模 / {wo_type}</span
               ><span class="fd-chip fd-mono">/design/modeling/$typeCode</span
-              ><span class="fd-chip">会话解析 = wo_type → form（R10 单值）→ 引用流程集</span>
+              ><span class="fd-chip">R14 保留 = 类型维度只读总览（不再承载流程表单编辑）</span>
             </div>
             <div class="fd-frow" style="margin-bottom: 6px">
               <label>本表单</label
               ><span class="fd-chip">被 device-change-approval@v2 引用（快照三元锁定 v3）</span
               ><span class="fd-chip fd-chip--amber"
-                >v3 草稿重划块 → 块引用预警 ×2（工作台预警面 FR5 · 二期）</span
+                >v3 草稿重划块 → 块引用预警 ×2（工作台 ⑤ 列头红标 · ⑦ #18 拦截）</span
               >
             </div>
             <div class="fd-snap fd-mono" style="margin: 8px 0">
@@ -2336,8 +2379,9 @@
               wo_device_change@v5 + wo_device_change_item@v2 } + process@v2
             </div>
             <div class="fd-note">
-              一期最小壳随切片 C6；发布序列引导（表结构 → 表单 →
-              流程）在工作台「发布序列」页——两段管线不合并（R14-f）。
+              R15 §11.7：流程绑定表单 = 工作台唯一编辑入口；本页与流程设计器「跨域绑定」页降级为只读
+              + 深链，避免三处编辑同一配置。联合发布（表单版本 + 表结构版本集 + 流程版本 + 节点绑定
+              + 分派规则，同事务快照）在工作台 ⑦，本页不再声明序列。
             </div>
           </div>
 
@@ -2372,20 +2416,24 @@
           <div class="fd-block">
             <h3><i data-lucide="split"></i>职责分工（流程表单 = 跨域资产）</h3>
             <div class="fd-frow" style="margin-bottom: 6px">
-              <label>引用发起方</label><span class="fd-chip fd-chip--blue">流程设计器</span
+              <label>引用发起方</label
+              ><span class="fd-chip fd-chip--blue">流程表单工作台 · ⑤ 节点 × 块</span
               ><span class="fd-chip">节点绑定 kortex:formBinding（块选择 × 两态）/ 会签超时</span>
             </div>
             <div class="fd-frow" style="margin-bottom: 6px">
               <label>资产供方</label><span class="fd-chip fd-chip--blue">本设计器</span
-              ><span class="fd-chip">表单 / 块划分 / 字段 / 版本 / 表结构（影响面 → 工作台）</span>
+              ><span class="fd-chip"
+                >表单 / 块划分 / 字段 / 版本 / 表结构（编辑入口让位工作台）</span
+              >
             </div>
             <div class="fd-frow" style="margin-bottom: 6px">
               <label>运行消费</label
               ><span class="fd-chip">渲染器（渲染包组装）+ 流程任务页（seed 三读）</span>
             </div>
             <div class="fd-note">
-              跨域绑定总览（矩阵 / 被引用清单 / 发布影响面）→ 业务建模工作台 · 绑定总览页（R14-c
-              上收）；流程侧词表与 R12 二开槽位 → 流程设计器 · 跨域绑定页
+              块 × 节点绑定矩阵 / 被引用清单 / 发布影响面 → 流程表单工作台 ⑤（R15
+              起为编辑唯一入口）； R14 业务建模工作台保留类型维度只读总览；流程侧词表与 R12 二开槽位
+              → 流程设计器 · 跨域绑定页
             </div>
           </div>
         </div>
@@ -2412,6 +2460,10 @@
         <span
           ><i data-lucide="layout-template"></i> 基于业务建模工作台 · R14-i（/design/modeling/80100
           · 表单画布深链 FD2）</span
+        >
+        <span
+          ><i data-lucide="corner-down-right"></i> R15 兼容入口：已绑流程 → 主路径
+          /design/flow-forms/device-change-apply（§11.7）</span
         >
       </footer>
 

@@ -906,6 +906,95 @@
           border-bottom: none;
         }
 
+        /* 建表步骤条 / 表单栅格 / 校验清单（建表 · 改表页签，R15 第 1 步） */
+        #k2-dtm .dtm-steps {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        #k2-dtm .dtm-steps__step {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 5px 10px;
+          border: 1px solid var(--dtm-border);
+          border-radius: 999px;
+          background: var(--dtm-surface2);
+          color: var(--dtm-muted);
+          font-size: 12px;
+        }
+        #k2-dtm .dtm-steps__step .lucide {
+          width: 12px;
+          height: 12px;
+        }
+        #k2-dtm .dtm-steps__step.is-cur {
+          border-color: var(--dtm-primary);
+          background: var(--dtm-primary-soft);
+          color: var(--dtm-primary);
+          font-weight: 500;
+        }
+        #k2-dtm .dtm-steps__step.is-done {
+          color: var(--dtm-green);
+        }
+        #k2-dtm .dtm-form {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px 10px;
+        }
+        #k2-dtm .dtm-form label {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          font-size: 12px;
+          color: var(--dtm-muted);
+        }
+        #k2-dtm .dtm-form label.is-wide {
+          grid-column: 1 / -1;
+        }
+        #k2-dtm .dtm-form input,
+        #k2-dtm .dtm-form select {
+          height: 28px;
+          padding: 0 8px;
+          border: 1px solid var(--dtm-border);
+          border-radius: 6px;
+          background: var(--dtm-field);
+          color: var(--dtm-text);
+          font-size: 12px;
+          font-family: inherit;
+        }
+        #k2-dtm .dtm-form input:disabled {
+          background: var(--dtm-surface2);
+          color: var(--dtm-muted);
+        }
+        #k2-dtm .dtm-check {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 5px 0;
+          font-size: 12px;
+          border-bottom: 1px solid var(--dtm-border);
+        }
+        #k2-dtm .dtm-check:last-child {
+          border-bottom: none;
+        }
+        #k2-dtm .dtm-check .lucide {
+          width: 13px;
+          height: 13px;
+        }
+        #k2-dtm .dtm-ok {
+          color: var(--dtm-green);
+        }
+        #k2-dtm .dtm-cols__group td {
+          background: var(--dtm-surface2);
+          color: var(--dtm-muted);
+          font-size: 12px;
+          font-weight: 500;
+        }
+        #k2-dtm .dtm-ddl--flat {
+          white-space: normal;
+        }
+
         /* 状态栏（稿面注记 §9） */
         #k2-dtm .dtm-status {
           display: flex;
@@ -1102,6 +1191,24 @@
         <button
           type="button"
           class="dtm-viewtab"
+          data-role="create"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="table-properties"></i>建表
+        </button>
+        <button
+          type="button"
+          class="dtm-viewtab"
+          data-role="alter"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="diff"></i>改表
+        </button>
+        <button
+          type="button"
+          class="dtm-viewtab"
           data-role="modeling"
           role="tab"
           aria-selected="false"
@@ -1174,7 +1281,7 @@
           >
         </div>
         <div class="dtm-toolrow">
-          <button type="button" class="dtm-btn dtm-btn--primary dtm-btn--sm">
+          <button type="button" class="dtm-btn dtm-btn--primary dtm-btn--sm" data-goto="create">
             <i data-lucide="plus"></i>新建表
           </button>
           <button type="button" class="dtm-btn dtm-btn--sm">
@@ -1212,9 +1319,12 @@
                 <td class="num">v5</td>
                 <td class="dtm-mono">device-change-apply</td>
                 <td><span class="dtm-chip dtm-chip--green">CONSISTENT</span></td>
-                <td>2026-11-11 SP-2026-0112 增列</td>
+                <td>2026-11-12 SP-2026-0118 变更集在审</td>
                 <td>
-                  <button type="button" class="dtm-btn dtm-btn--sm">建模</button>
+                  <button type="button" class="dtm-btn dtm-btn--sm" data-goto="modeling">
+                    建模
+                  </button>
+                  <button type="button" class="dtm-btn dtm-btn--sm" data-goto="alter">改表</button>
                 </td>
               </tr>
               <tr>
@@ -1229,7 +1339,10 @@
                 <td><span class="dtm-chip dtm-chip--green">CONSISTENT</span></td>
                 <td>2026-11-05 SP-2026-0101 建表</td>
                 <td>
-                  <button type="button" class="dtm-btn dtm-btn--sm">建模</button>
+                  <button type="button" class="dtm-btn dtm-btn--sm" data-goto="modeling">
+                    建模
+                  </button>
+                  <button type="button" class="dtm-btn dtm-btn--sm" data-goto="alter">改表</button>
                 </td>
               </tr>
               <tr>
@@ -1244,7 +1357,10 @@
                 <td><span class="dtm-chip dtm-chip--green">CONSISTENT</span></td>
                 <td>2026-11-10 SP-2026-0109 增列</td>
                 <td>
-                  <button type="button" class="dtm-btn dtm-btn--sm">建模</button>
+                  <button type="button" class="dtm-btn dtm-btn--sm" data-goto="modeling">
+                    建模
+                  </button>
+                  <button type="button" class="dtm-btn dtm-btn--sm" data-goto="alter">改表</button>
                 </td>
               </tr>
               <tr>
@@ -1259,7 +1375,9 @@
                 <td class="dtm-muted">—（未执行）</td>
                 <td class="dtm-muted">草稿编辑中（自由编辑期）</td>
                 <td>
-                  <button type="button" class="dtm-btn dtm-btn--sm">建模</button>
+                  <button type="button" class="dtm-btn dtm-btn--sm" data-goto="modeling">
+                    建模
+                  </button>
                   <button type="button" class="dtm-btn dtm-btn--sm">删除</button>
                 </td>
               </tr>
@@ -1294,7 +1412,670 @@
         </div>
       </div>
 
-      <!-- ② 建模画布（P3 · 三栏 216/1fr/330）——S1 表建模：草稿→定稿，草稿期自由编辑 -->
+      <!-- ② 建表（P3 · 三栏 216/1fr/330）——R15 第 1 步前段：设计结构 → 生成 CREATE TABLE DDL → 审核 → 落库 -->
+      <div
+        class="dtm-panel dtm-p3"
+        data-panel="create"
+        data-crumb="设计 / 数据表建模 / <b>建表</b>"
+        data-crumb-session="设计 / 业务建模 · 80100 水力模型 / 数据表建模 / <b>建表</b>"
+        data-proto="P3 设计器 · 三栏 216/1fr/330"
+        hidden
+      >
+        <aside class="dtm-side-l">
+          <div class="dtm-block">
+            <h3><i data-lucide="layers"></i>建表方式</h3>
+            <div class="dtm-tlist-item is-active">
+              <strong>空白表</strong>
+              <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">
+                只带系统列，业务列从零设计
+              </div>
+            </div>
+            <div class="dtm-tlist-item">
+              <strong>从模板</strong>
+              <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">
+                工单主表 / 子表 / 引用附属表（带常用列）
+              </div>
+            </div>
+            <div class="dtm-tlist-item">
+              <strong>复制已有表</strong>
+              <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">
+                只复制结构，不带数据与 owner 绑定
+              </div>
+            </div>
+          </div>
+          <div class="dtm-block">
+            <h3><i data-lucide="list-plus"></i>列模板库</h3>
+            <div class="dtm-block__sub">点选插入列设计，插入后仍可改（草稿期自由编辑）</div>
+            <div class="dtm-rule-chips" style="margin-top: 4px">
+              <span class="dtm-chip dtm-chip--blue">编号 varchar(64)</span>
+              <span class="dtm-chip dtm-chip--blue">名称 varchar(128)</span>
+              <span class="dtm-chip dtm-chip--blue">日期 date</span>
+              <span class="dtm-chip dtm-chip--blue">时间 timestamptz</span>
+              <span class="dtm-chip dtm-chip--blue">金额 numeric(14,2)</span>
+              <span class="dtm-chip dtm-chip--blue">备注 text</span>
+              <span class="dtm-chip dtm-chip--blue">附件 jsonb</span>
+              <span class="dtm-chip dtm-chip--blue">人员 bigint</span>
+            </div>
+          </div>
+          <div class="dtm-block">
+            <h3><i data-lucide="shield-check"></i>命名与类型</h3>
+            <div class="dtm-kv">
+              <span>表名</span><b class="dtm-mono">wo_ 前缀 · 小写下划线 · ≤64</b> <span>列名</span
+              ><b class="dtm-mono">小写下划线 · 非保留字</b> <span>类型</span
+              ><b>11 值封闭调色板（具体 PG 类型）</b> <span>主键</span><b>平台注入 id bigserial</b>
+              <span>新增列</span><b>一律可空 · 不回填默认值</b>
+            </div>
+          </div>
+        </aside>
+
+        <div>
+          <div class="dtm-block" style="margin-bottom: 12px">
+            <div class="dtm-steps">
+              <span class="dtm-steps__step is-done"><i data-lucide="check"></i>① 基本信息</span>
+              <span class="dtm-steps__step is-cur"><i data-lucide="columns-3"></i>② 列设计</span>
+              <span class="dtm-steps__step"><i data-lucide="key-round"></i>③ 索引</span>
+              <span class="dtm-steps__step"><i data-lucide="file-code-2"></i>④ 生成 DDL</span>
+            </div>
+            <div class="dtm-note" style="margin-top: 8px">
+              建表次序 = 结构定义在前、DDL 生成在后；草稿可随时保存回看。
+              <b>DDL 由 structure_def 渲染（render），不手写 SQL</b>——改结构回左侧列设计。
+            </div>
+          </div>
+
+          <div class="dtm-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="info"></i>基本信息</h3>
+            <div class="dtm-form">
+              <label>表名（创建后不可改）<input value="wo_hydraulic_point" /></label>
+              <label>显示名<input value="水力模型测点" /></label>
+              <label
+                >表组角色<select>
+                  <option>FORM_MAIN 主表</option>
+                  <option>FORM_SUB 子表</option>
+                  <option>只看不绑（引用附属）</option>
+                </select></label
+              >
+              <label>owner_form_key<input value="—（首绑时锁定）" disabled /></label>
+              <label class="is-wide">说明<input value="80100 水力模型工单的测点属性" /></label>
+            </div>
+            <div class="dtm-rule-chips" style="margin-bottom: 0">
+              <span class="dtm-chip dtm-chip--green">标识符合法</span>
+              <span class="dtm-chip dtm-chip--green">表名未被占用</span>
+              <span class="dtm-chip dtm-chip--draft"
+                ><i data-lucide="pencil"></i>DRAFT · 未执行</span
+              >
+            </div>
+          </div>
+
+          <div class="dtm-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="columns-3"></i>列设计 · wo_hydraulic_point</h3>
+            <div class="dtm-block__sub">
+              系统列自动带且不可删/改名（7 列，子表另带 sort_no）· 业务列 = 具体 PG 类型直选 ·
+              列顺序即表单默认控件顺序
+            </div>
+            <table class="dtm-cols">
+              <thead>
+                <tr>
+                  <th>列名</th>
+                  <th>类型</th>
+                  <th>可空</th>
+                  <th>默认</th>
+                  <th>索引</th>
+                  <th>注释</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="dtm-cols__group">
+                  <td colspan="7">系统列（平台注入 · 默认字段）</td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">id</td>
+                  <td>bigserial</td>
+                  <td>否</td>
+                  <td class="dtm-muted">—</td>
+                  <td class="dtm-mono">PK</td>
+                  <td class="dtm-muted">主键</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="系统列不可改"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">business_key</td>
+                  <td>varchar(64)</td>
+                  <td>否</td>
+                  <td class="dtm-muted">—</td>
+                  <td class="dtm-mono">uk</td>
+                  <td>关联工单（平台写入）</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="系统列不可改"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">created_at</td>
+                  <td>timestamptz</td>
+                  <td>否</td>
+                  <td class="dtm-mono">now()</td>
+                  <td class="dtm-muted">—</td>
+                  <td>审计 · 创建时间</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="系统列不可改"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">created_by</td>
+                  <td>varchar(64)</td>
+                  <td>是</td>
+                  <td class="dtm-muted">—</td>
+                  <td class="dtm-muted">—</td>
+                  <td>审计 · 创建人</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="系统列不可改"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">updated_at</td>
+                  <td>timestamptz</td>
+                  <td>否</td>
+                  <td class="dtm-mono">now()</td>
+                  <td class="dtm-muted">—</td>
+                  <td>审计 · 更新时间</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="系统列不可改"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">updated_by</td>
+                  <td>varchar(64)</td>
+                  <td>是</td>
+                  <td class="dtm-muted">—</td>
+                  <td class="dtm-muted">—</td>
+                  <td>审计 · 更新人</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="系统列不可改"></i></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">version_no</td>
+                  <td>bigint</td>
+                  <td>否</td>
+                  <td class="dtm-mono">0</td>
+                  <td class="dtm-muted">—</td>
+                  <td>CAS 乐观锁</td>
+                  <td><i data-lucide="lock" class="dtm-muted" title="系统列不可改"></i></td>
+                </tr>
+                <tr class="dtm-cols__group">
+                  <td colspan="7">业务列（本表新增 · 可增可改类型放大）</td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">point_code</td>
+                  <td>varchar(64)</td>
+                  <td>否</td>
+                  <td class="dtm-muted">—</td>
+                  <td class="dtm-mono">uk</td>
+                  <td>测点编号</td>
+                  <td><span class="dtm-chip dtm-chip--draft">待生成</span></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">point_name</td>
+                  <td>varchar(128)</td>
+                  <td>是</td>
+                  <td class="dtm-muted">—</td>
+                  <td class="dtm-muted">—</td>
+                  <td>测点名称</td>
+                  <td><span class="dtm-chip dtm-chip--draft">待生成</span></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">model_version</td>
+                  <td>varchar(32)</td>
+                  <td>否</td>
+                  <td class="dtm-muted">—</td>
+                  <td class="dtm-muted">—</td>
+                  <td>模型版本</td>
+                  <td><span class="dtm-chip dtm-chip--draft">待生成</span></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">elevation_m</td>
+                  <td>numeric(10,2)</td>
+                  <td>是</td>
+                  <td class="dtm-muted">—</td>
+                  <td class="dtm-muted">—</td>
+                  <td>高程（米）</td>
+                  <td><span class="dtm-chip dtm-chip--draft">待生成</span></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">install_date</td>
+                  <td>date</td>
+                  <td>是</td>
+                  <td class="dtm-muted">—</td>
+                  <td class="dtm-mono">idx</td>
+                  <td>投运日期</td>
+                  <td><span class="dtm-chip dtm-chip--draft">待生成</span></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">is_online</td>
+                  <td>boolean</td>
+                  <td>否</td>
+                  <td class="dtm-mono">true</td>
+                  <td class="dtm-muted">—</td>
+                  <td>在线状态</td>
+                  <td><span class="dtm-chip dtm-chip--draft">待生成</span></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">remark</td>
+                  <td>text</td>
+                  <td>是</td>
+                  <td class="dtm-muted">—</td>
+                  <td class="dtm-muted">—</td>
+                  <td>备注</td>
+                  <td><span class="dtm-chip dtm-chip--draft">待生成</span></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono" style="color: var(--dtm-primary)">+ 添加列</td>
+                  <td colspan="6" class="dtm-muted">
+                    从左侧列模板库插入，或直接选类型——新增列一律可空
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="dtm-note" style="margin-top: 8px">
+              <strong>默认字段两侧分工：</strong>系统列（id / business_key / 审计四列 /
+              version_no，子表加 sort_no）自动带且不可删改；平台默认表单字段（标题 / 描述 / 优先级 /
+              截止时间 / 申请人 / 部门 / 附件）由工单主表
+              <span class="dtm-mono">kx_work_order</span>
+              提供，<b>不在本表重复建列</b>——表单块引用平台字段时数据源取主表。
+            </div>
+          </div>
+
+          <div class="dtm-block">
+            <h3><i data-lucide="key-round"></i>索引 · 4</h3>
+            <table class="dtm-cols">
+              <thead>
+                <tr>
+                  <th>索引名</th>
+                  <th>类型</th>
+                  <th>列</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="dtm-mono">pk_wo_hydraulic_point</td>
+                  <td>PRIMARY</td>
+                  <td class="dtm-mono">id</td>
+                  <td><span class="dtm-chip dtm-chip--draft">待生成</span></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">uk_wo_hydraulic_point_business_key</td>
+                  <td>UNIQUE</td>
+                  <td class="dtm-mono">business_key</td>
+                  <td><span class="dtm-chip dtm-chip--draft">待生成</span></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">uk_point_code</td>
+                  <td>UNIQUE</td>
+                  <td class="dtm-mono">point_code</td>
+                  <td><span class="dtm-chip dtm-chip--draft">待生成</span></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">idx_install_date</td>
+                  <td>BTREE</td>
+                  <td class="dtm-mono">install_date</td>
+                  <td><span class="dtm-chip dtm-chip--draft">待生成</span></td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono" style="color: var(--dtm-primary)">+ 新增索引</td>
+                  <td colspan="3" class="dtm-muted">唯一 / 普通 btree；列顺序即索引列序</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="dtm-note" style="margin-top: 8px">
+              索引随建表语句同批执行（CREATE_TABLE + CREATE_INDEX 同一方案，execute_order
+              递增）；索引名全库唯一，重名即拒。
+            </div>
+          </div>
+        </div>
+
+        <div class="dtm-side-r">
+          <div class="dtm-block">
+            <h3><i data-lucide="file-code-2"></i>DDL 预览（生成 · 只读）</h3>
+            <div class="dtm-block__sub">
+              render(structure_def) 出口 · 随列设计实时生成 · 改结构回左侧
+            </div>
+            <div class="dtm-ddl dtm-ddl--flat">
+              <span class="cm">-- SP-2026-0121 · CREATE_TABLE</span><br />
+              <span class="cm">-- checksum 8b1d…4c07</span><br />
+              <span class="kw">CREATE TABLE</span> "wo_hydraulic_point" (<br />
+              &nbsp;&nbsp;"id" bigserial <span class="kw">PRIMARY KEY</span>,<br />
+              &nbsp;&nbsp;"business_key" varchar(64) <span class="kw">NOT NULL</span>,<br />
+              &nbsp;&nbsp;"created_at" timestamptz
+              <span class="kw">NOT NULL DEFAULT</span> now(),<br />
+              &nbsp;&nbsp;"created_by" varchar(64),<br />
+              &nbsp;&nbsp;"updated_at" timestamptz
+              <span class="kw">NOT NULL DEFAULT</span> now(),<br />
+              &nbsp;&nbsp;"updated_by" varchar(64),<br />
+              &nbsp;&nbsp;"version_no" bigint <span class="kw">NOT NULL DEFAULT</span> 0,<br />
+              &nbsp;&nbsp;"point_code" varchar(64) <span class="kw">NOT NULL</span>,<br />
+              &nbsp;&nbsp;"point_name" varchar(128),<br />
+              &nbsp;&nbsp;"model_version" varchar(32) <span class="kw">NOT NULL</span>,<br />
+              &nbsp;&nbsp;"elevation_m" numeric(10,2),<br />
+              &nbsp;&nbsp;"install_date" date,<br />
+              &nbsp;&nbsp;"is_online" boolean <span class="kw">NOT NULL DEFAULT</span> true,<br />
+              &nbsp;&nbsp;"remark" text<br />
+              );<br />
+              <span class="kw">CREATE UNIQUE INDEX</span> "uk_wo_hydraulic_point_business_key"
+              <span class="kw">ON</span> "wo_hydraulic_point" ("business_key");<br />
+              <span class="kw">CREATE UNIQUE INDEX</span> "uk_point_code"
+              <span class="kw">ON</span> "wo_hydraulic_point" ("point_code");<br />
+              <span class="kw">CREATE INDEX</span> "idx_install_date" <span class="kw">ON</span>
+              "wo_hydraulic_point" ("install_date");
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 8px">
+              <button type="button" class="dtm-btn dtm-btn--sm">
+                <i data-lucide="copy"></i>复制
+              </button>
+              <button type="button" class="dtm-btn dtm-btn--sm">
+                <i data-lucide="download"></i>.sql
+              </button>
+            </div>
+            <div class="dtm-note" style="margin-top: 8px">
+              DDL 与回滚 SQL 随方案归档；执行前 checksum 重算比对，不符拒执行（40963）。
+            </div>
+          </div>
+
+          <div class="dtm-block">
+            <h3><i data-lucide="scan-search"></i>生成校验</h3>
+            <div class="dtm-check">
+              <i data-lucide="check-circle-2" class="dtm-ok"></i>标识符合法（小写下划线 · 非保留字）
+              <span class="dtm-flex"></span><span class="dtm-muted">✓</span>
+            </div>
+            <div class="dtm-check">
+              <i data-lucide="check-circle-2" class="dtm-ok"></i>系统列齐备（7 列不可删改）
+              <span class="dtm-flex"></span><span class="dtm-muted">✓</span>
+            </div>
+            <div class="dtm-check">
+              <i data-lucide="check-circle-2" class="dtm-ok"></i>类型在 11 值调色板内
+              <span class="dtm-flex"></span><span class="dtm-muted">✓</span>
+            </div>
+            <div class="dtm-check">
+              <i data-lucide="check-circle-2" class="dtm-ok"></i>主键唯一（id）
+              <span class="dtm-flex"></span><span class="dtm-muted">✓</span>
+            </div>
+            <div class="dtm-check">
+              <i data-lucide="check-circle-2" class="dtm-ok"></i>索引名全库唯一
+              <span class="dtm-flex"></span><span class="dtm-muted">✓</span>
+            </div>
+            <div class="dtm-check">
+              <i data-lucide="check-circle-2" class="dtm-ok"></i>owner_form_key 未被占用
+              <span class="dtm-flex"></span><span class="dtm-muted">✓</span>
+            </div>
+            <div class="dtm-note" style="margin-top: 8px">
+              校验失败即保存拒（42248 标识符/类型 · 40926 表名重名），不产生方案。
+            </div>
+          </div>
+
+          <div class="dtm-block">
+            <h3><i data-lucide="send"></i>提交</h3>
+            <div class="dtm-kv">
+              <span>方案</span><b class="dtm-mono">SP-2026-0121（待生成）</b> <span>变更类型</span
+              ><b class="dtm-mono">CREATE_TABLE + CREATE_INDEX ×3</b> <span>审核</span
+              ><b>人工审核 · 审核人 ≠ 提案人</b> <span>执行</span
+              ><b>批准后 CAS 执行锁 → 逐条提交</b> <span>生效</span
+              ><b>ACTIVE · v1 · 可被流程表单选表</b>
+            </div>
+            <button
+              type="button"
+              class="dtm-btn dtm-btn--primary"
+              style="width: 100%; justify-content: center; margin-top: 10px"
+            >
+              <i data-lucide="diff"></i>生成方案并送审
+            </button>
+            <div class="dtm-note" style="margin-top: 8px">
+              执行成功 → 注册行 ACTIVE / 结构版本 v1 / 台账 +1；owner_form_key
+              在流程表单首次发布时才锁定（42249）。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ③ 改表（P3 · 三栏 216/1fr/330）——ACTIVE 表白名单变更集 → ALTER DDL → 审核 → 执行登记 -->
+      <div
+        class="dtm-panel dtm-p3"
+        data-panel="alter"
+        data-crumb="设计 / 数据表建模 / <b>改表</b>"
+        data-crumb-session="设计 / 业务建模 · 80100 水力模型 / 数据表建模 / <b>改表</b>"
+        data-proto="P3 设计器 · 三栏 216/1fr/330"
+        hidden
+      >
+        <aside class="dtm-side-l">
+          <div class="dtm-block">
+            <h3><i data-lucide="table-2"></i>选择表（ACTIVE）</h3>
+            <div class="dtm-tlist-item is-active">
+              <strong>wo_device_change</strong>
+              <span class="dtm-chip dtm-chip--green">v5</span>
+              <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">3 条变更待提交</div>
+            </div>
+            <div class="dtm-tlist-item">
+              <strong>wo_device_change_item</strong>
+              <span class="dtm-chip dtm-chip--green">v2</span>
+              <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">
+                子表 · v6 独立在审
+              </div>
+            </div>
+            <div class="dtm-tlist-item">
+              <strong>wo_alarm_record</strong>
+              <span class="dtm-chip dtm-chip--green">v7</span>
+              <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">无待提交变更</div>
+            </div>
+            <div class="dtm-note" style="margin-top: 6px">
+              DRAFT 表在「建模画布」自由编辑；本页只处理 ACTIVE 表的白名单变更。
+            </div>
+          </div>
+          <div class="dtm-block">
+            <h3><i data-lucide="clipboard-list"></i>该表方案</h3>
+            <div class="dtm-tlist-item">
+              <strong>SP-2026-0118</strong>
+              <span class="dtm-chip dtm-chip--amber">待审核</span>
+              <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">
+                v5 → v6 · 3 条变更
+              </div>
+            </div>
+            <div class="dtm-tlist-item">
+              <strong>SP-2026-0112</strong>
+              <span class="dtm-chip dtm-chip--green"><i data-lucide="check"></i>已执行</span>
+              <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">v4 → v5</div>
+            </div>
+            <div class="dtm-tlist-item">
+              <strong>SP-2026-0106</strong>
+              <span class="dtm-chip dtm-chip--red"><i data-lucide="x"></i>已驳回</span>
+              <div class="dtm-muted" style="font-size: 12px; margin-top: 3px">
+                收窄变更 · 白名单外
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <div>
+          <div class="dtm-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="diff"></i>变更集 · wo_device_change · live v5 → 目标 v6</h3>
+            <div class="dtm-block__sub">
+              变更集 = 结构化 ChangeSet（change_spec jsonb）· 生成时对 live 库 diff 后按白名单过滤 ·
+              空变更集短路 NO_CHANGE
+            </div>
+            <div class="dtm-op">
+              <span class="dtm-chip dtm-chip--violet">ADD_COLUMN</span>
+              <span class="dtm-mono">site_photos jsonb</span>
+              <span class="dtm-chip">可空 · 无默认</span>
+              <span class="dtm-chip dtm-chip--green">无损</span>
+              <span class="dtm-flex"></span>
+              <button type="button" class="dtm-btn dtm-btn--sm">编辑</button>
+            </div>
+            <div class="dtm-op">
+              <span class="dtm-chip dtm-chip--violet">ALTER_COL_TYPE</span>
+              <span class="dtm-mono">device_name varchar(128) → varchar(256)</span>
+              <span class="dtm-chip dtm-chip--green">同族放大</span>
+              <span class="dtm-flex"></span>
+              <button type="button" class="dtm-btn dtm-btn--sm">编辑</button>
+            </div>
+            <div class="dtm-op">
+              <span class="dtm-chip dtm-chip--violet">CREATE_INDEX</span>
+              <span class="dtm-mono">idx_risk ON (risk_level)</span>
+              <span class="dtm-chip">普通 btree</span>
+              <span class="dtm-flex"></span>
+              <button type="button" class="dtm-btn dtm-btn--sm">编辑</button>
+            </div>
+            <div class="dtm-rule-chips" style="margin-bottom: 0">
+              <span class="dtm-chip dtm-chip--blue"><i data-lucide="plus"></i>增加列</span>
+              <span class="dtm-chip dtm-chip--blue"><i data-lucide="plus"></i>类型放大</span>
+              <span class="dtm-chip dtm-chip--blue"><i data-lucide="plus"></i>新增索引</span>
+              <span class="dtm-flex"></span>
+              <span class="dtm-muted" style="font-size: 12px">3 条 · execute_order 1 → 3</span>
+            </div>
+          </div>
+
+          <div class="dtm-block" style="margin-bottom: 12px">
+            <h3><i data-lucide="pencil-line"></i>变更编辑器 · 第 1 条 ADD_COLUMN</h3>
+            <div class="dtm-form">
+              <label>列名<input value="site_photos" /></label>
+              <label
+                >类型<select>
+                  <option>jsonb</option>
+                  <option>text</option>
+                  <option>varchar(n)</option>
+                </select></label
+              >
+              <label
+                >可空<select>
+                  <option>是（新增列强制）</option>
+                </select></label
+              >
+              <label>默认值<input value="—（不设默认）" disabled /></label>
+              <label class="is-wide">注释<input value="现场照片" /></label>
+            </div>
+            <div class="dtm-note" style="margin-top: 8px">
+              新增列不回填默认值——存量行为 NULL，读取由表单侧空值语义处理；ADD COLUMN 带默认值在 PG
+              11+ 为元数据级变更，但本模块一期统一要求新增列可空、不设默认，避免长表重写。
+            </div>
+          </div>
+
+          <div class="dtm-block">
+            <h3><i data-lucide="shield-x"></i>白名单拒绝（保存即拒 42247）</h3>
+            <div class="dtm-op">
+              <span class="dtm-chip dtm-chip--red">收窄</span>
+              <span class="dtm-mono">device_name varchar(128) → varchar(64)</span>
+              <span class="dtm-muted">拒</span>
+            </div>
+            <div class="dtm-op">
+              <span class="dtm-chip dtm-chip--red">跨类型族</span>
+              <span class="dtm-mono">risk_level varchar(32) → int</span>
+              <span class="dtm-muted">拒</span>
+            </div>
+            <div class="dtm-op">
+              <span class="dtm-chip dtm-chip--red">删除</span>
+              <span class="dtm-mono">DROP COLUMN approval_comment</span>
+              <span class="dtm-muted">拒</span>
+            </div>
+            <div class="dtm-op">
+              <span class="dtm-chip dtm-chip--red">改名</span>
+              <span class="dtm-mono">RENAME device_no → device_code</span>
+              <span class="dtm-muted">拒</span>
+            </div>
+            <div class="dtm-note" style="margin-top: 8px">
+              错列处置 = 同族放大或新增替代列重绑，旧列留存（只增不删）——表单绑定随新列更新，
+              旧列继续读旧快照。DRAFT 表例外：草稿期可删可改，生成方案时只取白名单变更。
+            </div>
+          </div>
+        </div>
+
+        <div class="dtm-side-r">
+          <div class="dtm-block">
+            <h3><i data-lucide="git-compare"></i>结构对比（live vs 目标）</h3>
+            <table class="dtm-cm">
+              <thead>
+                <tr>
+                  <th>列</th>
+                  <th>live v5</th>
+                  <th>目标 v6</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="dtm-mono">device_name</td>
+                  <td class="dtm-mono">varchar(128)</td>
+                  <td class="dtm-mono" style="color: var(--dtm-green)">varchar(256)</td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">site_photos</td>
+                  <td class="dtm-muted">—</td>
+                  <td class="dtm-mono" style="color: var(--dtm-green)">jsonb</td>
+                </tr>
+                <tr>
+                  <td class="dtm-mono">risk_level</td>
+                  <td class="dtm-mono">varchar(32)</td>
+                  <td class="dtm-mono" style="color: var(--dtm-green)">+ idx_risk</td>
+                </tr>
+                <tr>
+                  <td class="dtm-muted">其余 9 列</td>
+                  <td class="dtm-muted">不变</td>
+                  <td class="dtm-muted">不变</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="dtm-note" style="margin-top: 8px">
+              只增 + 无损放大：旧快照读宽列安全，已发布表单的数据读取不受影响。
+            </div>
+          </div>
+
+          <div class="dtm-block">
+            <h3><i data-lucide="file-code-2"></i>ALTER DDL（生成 · 只读）</h3>
+            <div class="dtm-ddl dtm-ddl--flat">
+              <span class="cm">-- SP-2026-0118 · checksum 3f9c…d21e</span><br />
+              <span class="kw">ALTER TABLE</span> "wo_device_change"<br />
+              &nbsp;&nbsp;<span class="kw">ADD COLUMN</span> "site_photos" jsonb;<br />
+              <span class="kw">ALTER TABLE</span> "wo_device_change"<br />
+              &nbsp;&nbsp;<span class="kw">ALTER COLUMN</span> "device_name"
+              <span class="kw">TYPE</span> varchar(256);<br />
+              <span class="kw">CREATE INDEX</span> "idx_risk" <span class="kw">ON</span>
+              "wo_device_change" ("risk_level");
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 8px">
+              <button type="button" class="dtm-btn dtm-btn--sm">
+                <i data-lucide="copy"></i>复制
+              </button>
+              <button type="button" class="dtm-btn dtm-btn--sm">
+                <i data-lucide="download"></i>回滚 SQL
+              </button>
+            </div>
+            <div class="dtm-note" style="margin-top: 8px">
+              回滚 SQL 随方案归档，仅失败自动通道消费（逆序执行），无人工执行面；DROP
+              不入白名单方案。
+            </div>
+          </div>
+
+          <div class="dtm-block">
+            <h3><i data-lucide="activity"></i>影响面</h3>
+            <div class="dtm-kv">
+              <span>引用表单</span><b class="dtm-mono">device-change-apply（唯一）</b>
+              <span>解锁字段</span><b>site-photos（发布校验 #12 随之解除）</b> <span>行数</span
+              ><b>12.4 万行（估算）</b> <span>锁与耗时</span
+              ><b>varchar 放大 = 元数据级 · 不重写；ADD COLUMN 无默认 = 元数据级；索引低峰建</b>
+              <span>快照</span><b>在途工单仍读旧结构快照，不受影响</b>
+            </div>
+            <div class="dtm-note" style="margin-top: 8px">
+              一表单族一表组：无其他 form_key 引用本表；若存在，影响面按绑定反查逐条列出。
+            </div>
+          </div>
+
+          <div class="dtm-block">
+            <h3><i data-lucide="send"></i>提交</h3>
+            <div class="dtm-kv">
+              <span>方案</span><b class="dtm-mono">SP-2026-0118（待生成）</b> <span>checksum</span
+              ><b class="dtm-mono">3f9c…d21e（sha256）</b> <span>审核</span
+              ><b>审核人 ≠ 提案人（李静）</b> <span>执行</span
+              ><b>批准后 CAS 执行锁 · 逐条提交 · 失败逆序回滚</b>
+            </div>
+            <button
+              type="button"
+              class="dtm-btn dtm-btn--primary"
+              style="width: 100%; justify-content: center; margin-top: 10px"
+            >
+              <i data-lucide="diff"></i>生成方案并送审
+            </button>
+            <div class="dtm-note" style="margin-top: 8px">
+              执行成功 → 结构版本 v6 / 台账 +1 / 回跳流程表单第 ① 步自动选中本表。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ④ 建模画布（P3 · 三栏 216/1fr/330）——S1 表建模：草稿→定稿，草稿期自由编辑 -->
       <div
         class="dtm-panel dtm-p3"
         data-panel="modeling"
@@ -1561,9 +2342,21 @@
               ><span class="dtm-mono">site_photos jsonb</span>
             </div>
             <div class="dtm-op">
+              <span class="dtm-chip dtm-chip--violet">ALTER_COL_TYPE</span
+              ><span class="dtm-mono">device_name 128 → 256</span>
+            </div>
+            <div class="dtm-op">
               <span class="dtm-chip dtm-chip--violet">CREATE_INDEX</span
               ><span class="dtm-mono">idx_risk ON risk_level</span>
             </div>
+            <button
+              type="button"
+              class="dtm-btn dtm-btn--sm"
+              style="width: 100%; justify-content: center; margin-bottom: 8px"
+              data-goto="alter"
+            >
+              <i data-lucide="diff"></i>编辑变更集 / 看 ALTER DDL
+            </button>
             <div class="dtm-note" style="margin-top: 8px">
               「生成方案」后对 live 库 diff 落变更集（白名单过滤 + checksum）→ 状态
               <span class="dtm-mono">PENDING_REVIEW</span>；空变更集短路
@@ -1587,7 +2380,7 @@
         </div>
       </div>
 
-      <!-- ③ 方案与审核（P3 · 三栏）——S2 方案生成 × S3 人工审核 × S4 执行入口 -->
+      <!-- ⑤ 方案与审核（P3 · 三栏）——S2 方案生成 × S3 人工审核 × S4 执行入口 -->
       <div
         class="dtm-panel dtm-p3"
         data-panel="plans"
@@ -1648,9 +2441,14 @@
               <span class="dtm-chip">execute_order 1</span>
             </div>
             <div class="dtm-op">
+              <span class="dtm-chip dtm-chip--violet">ALTER_COL_TYPE</span>
+              <span class="dtm-mono">wo_device_change.device_name varchar(128) → (256)</span>
+              <span class="dtm-chip">execute_order 2</span>
+            </div>
+            <div class="dtm-op">
               <span class="dtm-chip dtm-chip--violet">CREATE_INDEX</span>
               <span class="dtm-mono">idx_risk ON wo_device_change(risk_level)</span>
-              <span class="dtm-chip">execute_order 2</span>
+              <span class="dtm-chip">execute_order 3</span>
             </div>
             <div class="dtm-rule-chips">
               <span class="dtm-chip dtm-chip--green">CREATE_TABLE</span>
@@ -1659,12 +2457,15 @@
               <span class="dtm-chip dtm-chip--green">ALTER_COL_TYPE 仅放大</span>
               <span class="dtm-chip dtm-chip--red">DROP / RENAME / 收窄 / 跨类型族 → 不入方案</span>
             </div>
-            <div class="dtm-ddl">
-              <span class="cm">-- SP-2026-0118 · 白名单校验通过 · checksum 3f9c…d21e</span>
-              <span class="kw">ALTER TABLE</span> "wo_device_change"
-              <span class="kw">ADD COLUMN</span> "site_photos" jsonb;
+            <div class="dtm-ddl dtm-ddl--flat">
+              <span class="cm">-- SP-2026-0118 · 白名单校验通过 · checksum 3f9c…d21e</span><br />
+              <span class="kw">ALTER TABLE</span> "wo_device_change"<br />
+              &nbsp;&nbsp;<span class="kw">ADD COLUMN</span> "site_photos" jsonb;<br />
+              <span class="kw">ALTER TABLE</span> "wo_device_change"<br />
+              &nbsp;&nbsp;<span class="kw">ALTER COLUMN</span> "device_name"
+              <span class="kw">TYPE</span> varchar(256);<br />
               <span class="kw">CREATE INDEX</span> "idx_risk"
-              <span class="kw">ON</span> "wo_device_change" ("risk_level");
+              <span class="kw">ON</span> "wo_device_change" ("risk_level");<br />
               <span class="cm"
                 >-- 回滚 SQL 随审核单归档（renderRollback，仅失败自动通道消费；DROP
                 不入白名单方案）</span
@@ -1769,7 +2570,7 @@
         </div>
       </div>
 
-      <!-- ④ DDL 台账（P1 列表 · 只追加流水） -->
+      <!-- ⑥ DDL 台账（P1 列表 · 只追加流水） -->
       <div
         class="dtm-panel dtm-p1"
         data-panel="logs"
@@ -1925,20 +2726,28 @@
             var cur = root.querySelector("[data-panel]:not([hidden])");
             if (cur && crumbEl) crumbEl.innerHTML = crumbOf(cur);
           }
+          function showPanel(key) {
+            vtabs.forEach(function (x) {
+              var on = x.getAttribute("data-role") === key;
+              x.classList.toggle("is-active", on);
+              x.setAttribute("aria-selected", on ? "true" : "false");
+            });
+            panels.forEach(function (p) {
+              p.hidden = p.getAttribute("data-panel") !== key;
+            });
+            var cur = root.querySelector('[data-panel="' + key + '"]');
+            if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
+            syncCrumb();
+          }
           vtabs.forEach(function (t) {
             t.addEventListener("click", function () {
-              vtabs.forEach(function (x) {
-                var on = x === t;
-                x.classList.toggle("is-active", on);
-                x.setAttribute("aria-selected", on ? "true" : "false");
-              });
-              panels.forEach(function (p) {
-                p.hidden = p.getAttribute("data-panel") !== t.getAttribute("data-role");
-              });
-              var cur = root.querySelector('[data-panel="' + t.getAttribute("data-role") + '"]');
-              if (cur && protoEl) protoEl.textContent = cur.getAttribute("data-proto");
-              syncCrumb();
+              showPanel(t.getAttribute("data-role"));
             });
+          });
+          /* 行内跳转（新建表 → 建表页签 / 建模 → 建模画布 / 建模画布 diff 预演 → 改表页签） */
+          root.addEventListener("click", function (e) {
+            var goto = e.target.closest && e.target.closest("[data-goto]");
+            if (goto) showPanel(goto.getAttribute("data-goto"));
           });
           /* 会话深链态（独立资产页 + 会话深链兼容：演示 ?from=modeling 进入——strip 显隐 + 面包屑层级切换） */
           var sessBtn = document.getElementById("dtm-sessgl");
