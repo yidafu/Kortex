@@ -40,6 +40,9 @@ const testCaseIds = [
   'design/测试用例-统计报表域',
   'design/测试用例-审计域',
   'design/测试用例-接入集成域',
+  // 平台底座（2026-11-13）：kortex-common + kortex-script + kortex-flow-compiler 三模块——
+  // 无域设计文档对应的横切平台件，测试用例镜像序列居末（核心设计序列无其槽位）。
+  'design/测试用例-平台底座',
 ];
 
 // 裁定归档（2026-11-08：已裁定条目与变更记录从正文整条移出，正文原位只留指针）：
