@@ -59,6 +59,13 @@ components:
       schema:
         type: string
         maxLength: 64
+    ActorId:
+      name: X-Actor-Id
+      in: header
+      required: true
+      schema:
+        type: string
+      description: 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102）——流程域任务面身份守卫载体（runtime.yaml 同名参数镜像，C8 运行态面先行）
     PageParam:
       name: page
       in: query

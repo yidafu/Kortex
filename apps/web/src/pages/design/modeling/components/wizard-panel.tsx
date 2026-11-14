@@ -110,10 +110,7 @@ export function WizardPanel({
                 )}
               >
                 <span {...stylex.props(styles.name)}>
-                  <span
-                    aria-hidden="true"
-                    style={{ color: "var(--kx-fg-muted)", fontSize: 12 }}
-                  >
+                  <span aria-hidden="true" style={{ color: "var(--kx-fg-muted)", fontSize: 12 }}>
                     {index + 1}
                   </span>
                   {t(step.labelKey)}

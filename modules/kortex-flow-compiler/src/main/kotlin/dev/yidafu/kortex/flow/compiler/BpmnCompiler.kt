@@ -26,15 +26,15 @@ object BpmnCompiler : ProcessCompilerPort {
         val parse = BpmnParser.parse(bpmnXml)
         val parsed =
             parse.process
-                ?: return CompilationOutcome(null, null, leveled(parse.issues, options))
+                ?: return CompilationOutcome(null, null, leveled(parse.issues, options), COMPILER_VERSION)
         val emissionIssues = mutableListOf<CompileIssue>()
         val ir = IrEmitter.emit(parsed, emissionIssues)
         val validationIssues = BpmnValidator.validate(parsed, options.expectedProcessKey)
         val issues = leveled(parse.issues + emissionIssues + validationIssues, options)
         return if (issues.any { it.level == CompileIssueLevel.ERROR }) {
-            CompilationOutcome(null, null, issues)
+            CompilationOutcome(null, null, issues, COMPILER_VERSION)
         } else {
-            CompilationOutcome(ir, IrHasher.hash(ir), issues)
+            CompilationOutcome(ir, IrHasher.hash(ir), issues, COMPILER_VERSION)
         }
     }
 

@@ -652,6 +652,10 @@ export interface components {
             completedAt?: string;
             /** Format: date-time */
             assignedAt?: string;
+            /** @description 当前处理人（R11 办理面自持——工单工作台读面 §2-4 order 段既定字段，切片 D 补列） */
+            handlerActor?: string | null;
+            /** @description 当前工单池（落池未指派态可见） */
+            poolKey?: string | null;
             closeReason?: components["schemas"]["CloseReason"];
             /** Format: int64 */
             versionNo?: number;

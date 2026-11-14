@@ -9,8 +9,10 @@ import dev.yidafu.kortex.design.api.model.FormFieldBinding
 import dev.yidafu.kortex.design.api.model.FormFieldBindingSave
 import dev.yidafu.kortex.design.api.model.FormFieldRow
 import dev.yidafu.kortex.design.api.model.FormMetaUpdate
+import dev.yidafu.kortex.design.api.model.FormPublishRequest
 import dev.yidafu.kortex.design.api.model.FormReference
 import dev.yidafu.kortex.design.api.model.FormVersionSummary
+import dev.yidafu.kortex.design.api.model.PublishConfigView
 import dev.yidafu.kortex.design.api.model.PublishResult
 import dev.yidafu.kortex.design.api.rest.FormsApi
 import dev.yidafu.kortex.design.modeling.form.core.FormDefService
@@ -23,6 +25,7 @@ import dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService
 import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toCmd
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toWire
+import dev.yidafu.kortex.runtime.api.PublishConfigView as DomainPublishConfigView
 import kotlinx.serialization.json.JsonElement
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
@@ -141,7 +144,24 @@ class FormsController(
     override fun publishForm(
         formKey: String,
         idempotencyKey: String?,
-    ): ResponseEntity<PublishResult> = ResponseEntity.ok(publishService.publish(formKey).toWire())
+        formPublishRequest: FormPublishRequest?,
+    ): ResponseEntity<PublishResult> =
+        ResponseEntity.ok(
+            publishService
+                .publish(formKey, formPublishRequest?.publishConfig?.toDomainConfig())
+                .toWire(),
+        )
+
+    /** 生成 PublishConfigView → runtime.api 域载体（同名异包别名 import——字段一一对应直映） */
+    private fun PublishConfigView.toDomainConfig(): DomainPublishConfigView =
+        DomainPublishConfigView(
+            dataWriteKey = dataWriteKey,
+            dataWriteScript = dataWriteScript,
+            dataReadKey = dataReadKey,
+            slaKey = slaKey,
+            escalationKey = escalationKey,
+            approvalKey = approvalKey,
+        )
 
     override fun disableForm(formKey: String): ResponseEntity<Unit> {
         publishService.disable(formKey)

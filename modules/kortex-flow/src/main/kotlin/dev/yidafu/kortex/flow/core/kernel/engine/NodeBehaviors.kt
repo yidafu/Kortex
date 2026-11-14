@@ -96,7 +96,19 @@ object UserTaskBehavior : NodeBehavior {
             throw KortexException(FlowErrorCodes.OPERATION_NOT_ALLOWED, "候选集解析为空（任务面不可开工）：${node.key}")
         }
         val inst = ctx.aggregate.newActivityInst(exec, node.key, ctx.now())
-        ctx.aggregate.newTask(inst, node.name, candidates)
+        val task = ctx.aggregate.newTask(inst, node.name, candidates)
+        // R12-c onTaskCreated（E18）：任务行创建后、聚合 flush 前——seed 产物落 kx_flow_task.seed_json
+        ctx.taskHook
+            ?.onTaskCreated(
+                dev.yidafu.kortex.flow.core.kernel.ports.TaskHookContext(
+                    businessKey = ctx.aggregate.businessKey(),
+                    defKey = ctx.ir.processKey,
+                    nodeKey = node.key,
+                    taskId = task.id,
+                    assignee = task.assignee,
+                    candidateUsers = candidates,
+                ),
+            )?.let { seed -> task.seedJson = seed }
         registerHostJobs(ctx, node, inst.id)
         return DockOrPass.Dock(WaitReason.USER_TASK)
     }

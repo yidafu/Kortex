@@ -442,6 +442,8 @@ class Harness(
     val publisher: RecordingPublisher = RecordingPublisher(),
     val idempotency: FakeIdempotency = FakeIdempotency(),
     assignment: AssignmentPort = FakeAssignment(),
+    val taskHook: dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook? = null,
+    evaluator: ConditionEvaluatorPort = TEST_EVALUATOR,
 ) {
     val definitions = FakeDefinitions(defKey, ir)
 
@@ -450,7 +452,7 @@ class Harness(
             store = store,
             definitions = definitions,
             clock = FIXED_CLOCK,
-            evaluator = TEST_EVALUATOR,
+            evaluator = evaluator,
             assignment = assignment,
             snapshotPort = TEST_SNAPSHOT_PORT,
             publisher = publisher,
@@ -461,6 +463,7 @@ class Harness(
                     override fun <R> inTransaction(block: () -> R): R = block()
                 },
             config = config,
+            taskHook = taskHook,
         )
 
     val dispatcher = CommandDispatcher(deps)

@@ -39,6 +39,7 @@ import dev.yidafu.kortex.runtime.formdata.RuntimeFormdataIT.RecordingSlaClock
 import dev.yidafu.kortex.runtime.formdata.core.DocumentSubmitCommand
 import dev.yidafu.kortex.runtime.formdata.core.DocumentSubmitService
 import dev.yidafu.kortex.runtime.formdata.core.extension.ExtensionService
+import dev.yidafu.kortex.runtime.formdata.core.query.DataQueryService
 import dev.yidafu.kortex.runtime.formdata.core.query.DeadlineMarkComposer
 import dev.yidafu.kortex.runtime.formdata.core.query.DeadlineMarkEnricher
 import dev.yidafu.kortex.runtime.formdata.core.query.DocumentDetailAggregator
@@ -59,11 +60,13 @@ import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderDraftReposi
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderPoolRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderTransitionRepository
+import dev.yidafu.kortex.runtime.formdata.infra.gateway.DataQueryGateway
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.DynamicTableGateway
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.FormDataChangeRecorder
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.GatewayBusinessDataWritePort
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.TableGroupSchemaLoader
 import dev.yidafu.kortex.runtime.formdata.infra.port.DocumentRelAdapter
+import dev.yidafu.kortex.runtime.formdata.web.FormDataController
 import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptFunctionRegistry
 import java.time.OffsetDateTime
@@ -133,6 +136,9 @@ class WorkbenchReadIT {
         DraftService::class,
         DocumentListService::class,
         DocumentSummaryService::class,
+        DataQueryService::class,
+        DataQueryGateway::class,
+        FormDataController::class,
         DocumentRelAdapter::class,
         DocumentDetailAggregator::class,
         RenderDataSegmentBuilder::class,
@@ -362,7 +368,12 @@ class WorkbenchReadIT {
     class RecordingReadHandler : FormDataReadHandler {
         override val readKey: String = "it.read"
 
+        /** 触达计数（列表面不接管负例——列表路径零触达对照详情 E3 臂） */
+        var invocations = 0
+            private set
+
         override fun read(ctx: FormDataReadContext): JsonObject {
+            invocations += 1
             // 只读 Port 双原语走通（readTree + queryRows——读接管 handler 唯一数据通道）
             val tree = ctx.data.readTree(ctx.businessKey)
             val rows = ctx.data.queryRows("wo_it_record")
@@ -429,6 +440,10 @@ class WorkbenchReadIT {
     @Autowired private lateinit var poolRepo: WorkOrderPoolRepository
 
     @Autowired private lateinit var renderBuilder: RenderDataSegmentBuilder
+
+    @Autowired private lateinit var formDataController: FormDataController
+
+    @Autowired private lateinit var readHandler: RecordingReadHandler
 
     private fun <T> inTx(block: () -> T): T =
         org.jetbrains.exposed.v1.jdbc.transactions
@@ -836,6 +851,56 @@ class WorkbenchReadIT {
         val ex = assertThrows<IllegalStateException> { inTx { queryService.readTreeOf(orderRepo.requireByBusinessKey(bk), "alice") } }
         assertEquals("handler exploded", ex.message)
         snapshots.register("it-form")
+    }
+
+    @Test
+    fun `WB1 列表面不接管负例——dataReadKey 声明只作用详情（读 handler 列表路径零触达）`() {
+        seedOrg()
+        snapshots.register("it-form")
+        val created =
+            inTx {
+                submitService.create(
+                    DocumentSubmitCommand(
+                        formKey = "it-form",
+                        payload = SubmitPackage(SubmitFields(main = buildJsonObject { put("note", "树读值") })),
+                        title = "IT 单",
+                        description = null,
+                        priority = null,
+                        sourceChannel = "APP",
+                        sourceSystem = null,
+                        deadlineAt = null,
+                        longitude = null,
+                        latitude = null,
+                        coordSystem = null,
+                        actor = ActorInfo("alice"),
+                        idemKey = null,
+                        businessKey = "BK-LIST-GATE",
+                    ),
+                )
+            }
+        val bk = created.businessKey // create 生成真单号（IT 前缀）——businessKey 形参为幂等种子
+        snapshots.register("it-form", config = PublishConfigView(dataReadKey = "it.read"))
+        // 列表面恒默认组装（主表投影行集——无 E3 入口）：声明在场读 handler 仍零触达（keyword 锚定本例行，免分页漂移）
+        val before = readHandler.invocations
+        assertTrue(list(keyword = bk).rows.any { it.businessKey == bk })
+        assertEquals(before, readHandler.invocations)
+        // 对照臂：详情面同声明走 E3（handler 触达透传 carrier-R）
+        assertEquals(
+            "carrier-R",
+            treeString(inTx { queryService.readTreeOf(orderRepo.requireByBusinessKey(bk), "alice") }, "echo"),
+        )
+        assertEquals(before + 1, readHandler.invocations)
+        snapshots.register("it-form")
+    }
+
+    @Test
+    fun `WB2 详情防枚举——不存在单据 40490 与快照缺同码（order 首查臂）`() {
+        assertKortex(40490) { inTx { aggregator.aggregate("BK-NO-SUCH-DETAIL", null, "alice") } }
+    }
+
+    @Test
+    fun `WB2 transitions 端点级——不存在单据 40490 同码（读编排归位 core 后的端点级语义）`() {
+        assertKortex(40490) { inTx { formDataController.listFormDataTransitions("alice", "BK-NO-SUCH-TRANSITIONS", 1, 20) } }
     }
 
     @Test

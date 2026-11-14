@@ -1,0 +1,289 @@
+package dev.yidafu.kortex.flow.core.definition
+
+import dev.yidafu.kortex.common.api.ErrorCode
+import dev.yidafu.kortex.common.api.FieldIssue
+import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.common.json.KJson
+import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
+import dev.yidafu.kortex.flow.core.definition.ir.FormBindingIr
+import dev.yidafu.kortex.flow.core.definition.ir.IrNode
+import dev.yidafu.kortex.flow.core.definition.ir.NodeType
+import dev.yidafu.kortex.flow.core.definition.ir.ProcessIr
+import dev.yidafu.kortex.flow.core.definition.ir.VersionPolicyIr
+import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
+import dev.yidafu.kortex.flow.core.kernel.ports.DefinitionSnapshotPort
+import dev.yidafu.kortex.flow.core.kernel.ports.FlowClock
+import dev.yidafu.kortex.flow.core.kernel.ports.PublishedDefinition
+import dev.yidafu.kortex.flow.domain.repository.ProcessDefRow
+import dev.yidafu.kortex.flow.domain.repository.ProcessDefinitionRepository
+import java.time.OffsetDateTime
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+
+/*
+ * F1 定义资产 + 发布管线（流程引擎核心设计 §2.3/§2.4——一期最小面：无画布无草稿轴，定义 = BPMN XML
+ * 直发）：
+ *   编译（ProcessCompilerPort，V1/V4/V5 本地族）→ 发布管线 V2 跨域族（[PublishBindingValidator]：
+ *   引用表单存在/停用/版本锚定/发起节点必绑/块引用存在性）→ formVersion 发布回填（FOLLOW_LATEST 钉
+ *   最新已发布版）→ 三元快照落库（kx_process_publish_snapshot INSERT-only）→ 版本行 + 定义态推进。
+ * 校验零 ERROR 才落任何行（编译失败 = 42271/42304 + issues，§2.4）。
+ */
+
+/** 发布管线 V2 跨域校验（编译器本地族之外——表单目录三态 + R13 块引用存在性 + 发起节点绑定） */
+class PublishBindingValidator(
+    private val directory: FlowFormDirectoryPort,
+) {
+    /** @return issue 列表（ERROR 拦发布；WARNING 不阻断——保存档口径同型） */
+    fun validate(ir: ProcessIr): List<CompileIssue> {
+        val issues = mutableListOf<CompileIssue>()
+        // 发起节点必绑发起表单（PUBLISH 档 ERROR——§2.4 V2 行）
+        ir.nodes
+            .filter { it.type == NodeType.START && it.parentKey == null }
+            .forEach { start ->
+                if (start.formBinding == null) {
+                    issues += CompileIssue("V2_START_BINDING", CompileIssueLevel.ERROR, start.key, "发起节点未绑发起表单（kortex:formBinding 缺失）")
+                }
+            }
+        ir.nodes.forEach { node -> node.formBinding?.let { validateBinding(node, it, issues) } }
+        return issues
+    }
+
+    private fun validateBinding(
+        node: IrNode,
+        binding: FormBindingIr,
+        issues: MutableList<CompileIssue>,
+    ) {
+        val ref = directory.resolve(binding.formKey)
+        val missing =
+            when {
+                ref == null -> CompileIssue("V2_FORM_MISSING", CompileIssueLevel.ERROR, node.key, "引用表单不存在：${binding.formKey}")
+                ref.disabled -> CompileIssue("V2_FORM_DISABLED", CompileIssueLevel.ERROR, node.key, "引用表单已停用：${binding.formKey}")
+                ref.publishedVersion == null ->
+                    CompileIssue("V2_FORM_NOT_PUBLISHED", CompileIssueLevel.WARNING, node.key, "引用表单未发布：${binding.formKey}")
+                else -> null
+            }
+        val publishedVersion = ref?.publishedVersion
+        if (missing != null) {
+            issues += missing
+            return
+        }
+        // 版本锚定：FIXED = 钉 fixedVersion 的块目录；FOLLOW_LATEST = 最新已发布版（发布回填源）
+        val fixed = binding.fixedVersion
+        val targetVersion =
+            when (binding.versionPolicy) {
+                VersionPolicyIr.FIXED -> fixed
+                VersionPolicyIr.FOLLOW_LATEST -> publishedVersion
+            }
+        val blocks = targetVersion?.let { directory.blocksOf(binding.formKey, it) }
+        when {
+            // FIXED 缺 fixedVersion = 编译器 V2_VERSION_POLICY 已拦（ERROR），此处防御跳过
+            targetVersion == null -> Unit
+            blocks == null ->
+                issues +=
+                    CompileIssue(
+                        "V2_FORM_VERSION_MISSING",
+                        CompileIssueLevel.ERROR,
+                        node.key,
+                        "锚定版本不存在：${binding.formKey}#$targetVersion（versionPolicy = ${binding.versionPolicy}）",
+                    )
+
+            // R13 块引用存在性：引用块 key ∈ 目标 form_version 块目录，缺一即发布 ERROR（含可编辑集 ⊆ 结构）
+            else ->
+                binding.blocks
+                    .filter { it.blockKey !in blocks }
+                    .forEach { blockRef ->
+                        issues +=
+                            CompileIssue(
+                                "V2_BLOCK_MISSING",
+                                CompileIssueLevel.ERROR,
+                                node.key,
+                                "引用块不存在于 ${binding.formKey}#$targetVersion 块目录：${blockRef.blockKey}",
+                            )
+                    }
+        }
+    }
+}
+
+/**
+ * 定义资产 + 发布管线服务（app 装配实例化——纯 Kotlin 无 Spring 注解，事务边界随调用方）。
+ */
+class FlowDefinitionService(
+    private val repo: ProcessDefinitionRepository,
+    private val compiler: ProcessCompilerPort,
+    private val directory: FlowFormDirectoryPort,
+    private val bindingValidator: PublishBindingValidator,
+    private val clock: FlowClock,
+    /** 发布/创建/状态变更事务边界（发布 = 编译 + 校验 + 版本/快照/定义态多表写——单事务 I1 语义） */
+    private val tx: dev.yidafu.kortex.flow.core.kernel.command.TransactionExecutor =
+        object : dev.yidafu.kortex.flow.core.kernel.command.TransactionExecutor {
+            override fun <R> inTransaction(block: () -> R): R = block()
+        },
+) {
+    /** 创建定义（键不可复用——uk_process_def_key 含已删除行；键冲突 = 40901 平台通用段） */
+    fun createDefinition(
+        defKey: String,
+        name: String,
+        categoryKey: String? = null,
+        source: String = "CUSTOM",
+        actor: String,
+    ): ProcessDefRow =
+        tx.inTransaction {
+            repo.findDef(defKey)?.let { throw KortexException(ErrorCode(40901, "STATE_CONFLICT"), "定义键已存在：$defKey") }
+            repo.insertDef(defKey, name, categoryKey, source, actor, nowOffset())
+            requireNotNull(repo.findDef(defKey))
+        }
+
+    /** 定义级挂起 / 激活（M4①——仅阻新发起；在途不受影响） */
+    fun changeStatus(
+        defKey: String,
+        toStatus: String,
+        actor: String,
+    ) {
+        tx.inTransaction {
+            val def = requireDef(defKey)
+            if (!repo.casStatus(defKey, def.versionNo, toStatus, actor, nowOffset())) {
+                throw KortexException(ErrorCode(40901, "STATE_CONFLICT"), "定义状态并发变更冲突：$defKey")
+            }
+        }
+    }
+
+    /**
+     * 发布（V1–V5 ERROR 阻断 + V2 跨域族 → 三元快照；编译失败 = 42271 / 42304 + issues，不落任何行）。
+     * formVersion 发布回填：FOLLOW_LATEST 钉最新已发布 form_version（运行时零 FOLLOW_LATEST 解析，§2.3）。
+     */
+    @Suppress("LongMethod") // 发布管线步序原文（§2.4 编译→校验→回填→落库单事务叙事，拆段割裂）
+    fun publish(
+        defKey: String,
+        bpmnXml: String,
+        compilerVersion: String,
+        actor: String,
+    ): PublishResult = tx.inTransaction { publishInTx(defKey, bpmnXml, compilerVersion, actor) }
+
+    private fun publishInTx(
+        defKey: String,
+        bpmnXml: String,
+        compilerVersion: String,
+        actor: String,
+    ): PublishResult {
+        requireDef(defKey)
+        val outcome = compiler.compile(bpmnXml, CompilerOptions(expectedProcessKey = defKey))
+        val parseFailed = outcome.issues.any { it.rule.startsWith("PARSE") }
+        if (parseFailed) throw publishFailed(FlowErrorCodes.BPMN_INVALID, outcome.issues)
+        val ir =
+            outcome.ir ?: throw publishFailed(FlowErrorCodes.PUBLISH_VALIDATION, outcome.issues)
+        val bindingIssues = bindingValidator.validate(ir)
+        if (bindingIssues.any { it.level == CompileIssueLevel.ERROR }) {
+            throw publishFailed(FlowErrorCodes.PUBLISH_VALIDATION, outcome.issues + bindingIssues)
+        }
+        val warnings = (outcome.issues + bindingIssues).filter { it.level == CompileIssueLevel.WARNING }.map { it.message }
+
+        // formVersion 发布回填（FOLLOW_LATEST → 最新已发布版；FIXED → fixedVersion——未发布 WARN 下
+        // publishedVersion = null，回填保形 null，运行态 START 侧按快照缺位拒绝）
+        val resolved =
+            ir.copy(
+                nodes =
+                    ir.nodes.map { node ->
+                        node.formBinding?.let { node.copy(formBinding = backfillVersion(node, it)) } ?: node
+                    },
+            )
+        val now = nowOffset()
+        val version = repo.nextVersion(defKey)
+        // 编译器版本 = 实现自报真值（CompilationOutcome.compilerVersion），形参缺省位作兼容兜底
+        repo.insertVersion(
+            defKey,
+            version,
+            bpmnXml,
+            resolved,
+            outcome.irHash.orEmpty(),
+            outcome.compilerVersion.ifBlank {
+                compilerVersion
+            },
+            now,
+            actor,
+        )
+        repo.insertSnapshot(defKey, version, snapshotJson(resolved), referencesJson(resolved), outcome.irHash.orEmpty(), now)
+        if (!repo.casStatus(defKey, requireDef(defKey).versionNo, ProcessDefRow.STATUS_PUBLISHED, actor, now)) {
+            throw KortexException(ErrorCode(40901, "STATE_CONFLICT"), "定义状态并发变更冲突：$defKey")
+        }
+        return PublishResult(defKey, version, outcome.irHash, warnings)
+    }
+
+    // ------------------------------------------------------------ 内部装配
+
+    private fun backfillVersion(
+        @Suppress("UnusedParameter") node: IrNode,
+        binding: FormBindingIr,
+    ): FormBindingIr =
+        when (binding.versionPolicy) {
+            VersionPolicyIr.FIXED -> binding.copy(formVersion = binding.fixedVersion)
+            VersionPolicyIr.FOLLOW_LATEST -> binding.copy(formVersion = directory.resolve(binding.formKey)?.publishedVersion)
+        }
+
+    private fun snapshotJson(ir: ProcessIr): JsonElement =
+        KJson.default.encodeToJsonElement(
+            PublishSnapshot.serializer(),
+            PublishSnapshot(
+                nodes =
+                    ir.nodes
+                        .filter { it.formBinding?.formVersion != null }
+                        .associate { node ->
+                            val binding = checkNotNull(node.formBinding)
+                            node.key to
+                                NodeSnapshot(
+                                    formKey = binding.formKey,
+                                    formVersion = checkNotNull(binding.formVersion),
+                                    schemaVersions = tableVersionsOf(binding.formKey),
+                                )
+                        },
+                flowConfig =
+                    FlowConfigSnapshot(
+                        revokeEnabled = ir.flowConfig.recallEnabled,
+                        transferredHandlerVisibility = ir.flowConfig.transferredHandlerVisibility.name,
+                    ),
+            ),
+        )
+
+    private fun referencesJson(ir: ProcessIr): JsonElement =
+        buildJsonObject {
+            val formRefs =
+                ir.nodes
+                    .mapNotNull { it.formBinding?.formKey }
+                    .distinct()
+            putJsonObject("forms") {
+                formRefs.forEach { formKey -> put(formKey, buildJsonObject { put("formKey", formKey) }) }
+            }
+        }
+
+    private fun tableVersionsOf(formKey: String): Map<String, Int> = directory.resolve(formKey)?.tableVersions.orEmpty()
+
+    private fun requireDef(defKey: String): ProcessDefRow =
+        repo.findDef(defKey) ?: throw KortexException(FlowErrorCodes.DEF_NOT_FOUND, "定义不存在：$defKey")
+
+    private fun publishFailed(
+        code: ErrorCode,
+        issues: List<CompileIssue>,
+    ): KortexException =
+        KortexException(
+            code,
+            "发布校验未通过（${code.code}）：${issues.count { it.level == CompileIssueLevel.ERROR }} 项 ERROR",
+            issues.map { FieldIssue(field = "${it.rule}#${it.elementId ?: "-"}", message = it.message) },
+        )
+
+    private fun nowOffset(): OffsetDateTime =
+        OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(clock.now().toEpochMilliseconds()), java.time.ZoneOffset.UTC)
+}
+
+/**
+ * 发布定义装载端口实现（内核 DefinitionSnapshotPort 供给方——START 钉 IR + 定义态守卫 40951）。
+ */
+class FlowDefinitionSnapshotPort(
+    private val repo: ProcessDefinitionRepository,
+) : DefinitionSnapshotPort {
+    override fun latestPublished(defKey: String): PublishedDefinition? {
+        val def = repo.findDef(defKey) ?: return null
+        val versionRow = repo.latestPublishedVersion(defKey) ?: return null
+        return PublishedDefinition(version = versionRow.version, ir = versionRow.ir, suspended = def.suspended)
+    }
+}

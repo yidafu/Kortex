@@ -43,6 +43,7 @@ data class MigrationProperties(
  * 不留半应用版本（JDBC close 回滚语义，无需显式 catch/rollback 分支）。
  */
 @Component
+@org.springframework.core.annotation.Order(0) // runner 族首位（FlowApprovalSeed 等依赖迁移先行——字典序默认乱序实证坑）
 class MigrationRunner(
     private val properties: MigrationProperties,
     private val dataSource: DataSource,

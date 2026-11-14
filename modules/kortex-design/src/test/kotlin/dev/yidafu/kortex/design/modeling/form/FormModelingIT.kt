@@ -53,6 +53,7 @@ import dev.yidafu.kortex.design.wotype.domain.table.WoTypeStatus
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeTable
 import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.OutboxPublisher
+import dev.yidafu.kortex.runtime.api.PublishConfigView
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import javax.sql.DataSource
@@ -783,6 +784,33 @@ class FormModelingIT {
                 .message
                 .contains("computeRule"),
         )
+    }
+
+    @Test
+    fun `publish 携 publishConfig——声明锁定落库与沿用库现值分支`() {
+        woType("070000", "声明锁定", 1, "", null)
+        woType("070100", "声明锁定子", 2, "070000", "PB01")
+        activeTable(
+            "wo_it_pubcfg",
+            ColumnDef("col_str", PgColumnType.VARCHAR, length = 64),
+        )
+        defService.create(FormDefService.CreateCmd("it-pubcfg", "声明锁定", null, null, "070100"))
+        fieldService.saveFields("it-pubcfg", listOf(cmd("f_str", groupName = "main")))
+        bindingService.saveBindings("it-pubcfg", listOf(FieldBindingService.BindingCmd("f_str", "wo_it_pubcfg", "col_str")))
+        layoutService.saveLayout("it-pubcfg", blocksLayout("main"))
+        // 携声明发布：publishConfig 非空分支（updatePublishConfig 落库 + effectiveDef 重载——
+        // Check14/Check15 读到的即本次声明值）+ 二次 findByKey 防御抛不触发（行在场）
+        val declared =
+            publishService.publish(
+                "it-pubcfg",
+                PublishConfigView(slaKey = "sla-declared-pubcfg", approvalKey = "std-approval"),
+            )
+        assertTrue(declared.published, "issues=${declared.issues}")
+        val saved = defService.getDetail("it-pubcfg").row.publishConfig
+        assertEquals("sla-declared-pubcfg", saved.slaKey, "声明配置已落库")
+        assertEquals("std-approval", saved.approvalKey, "审批声明已落库")
+        // 沿用库现值分支（publishConfig null——幂等防呆 40927 先于分支，声明值不改写）
+        assertFormError(40927) { publishService.publish("it-pubcfg") }
     }
 
     @Test

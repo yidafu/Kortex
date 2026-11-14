@@ -53,6 +53,12 @@ class ProjectionBuilder(
                     .instsOfNode(nodeKey)
                     .flatMap { inst -> aggregate.tasksOfInst(inst.id) }
                     .mapNotNull { t -> t.vote?.name }
+                    .ifEmpty {
+                        // 瞬态节点（排他网关等零活动实例）求值回退：实例级票面聚合
+                        // （§2.5.8⑥ 增补——网关后继票签驱动分流时 per-node 聚合无数据源，
+                        //   回退整实例已完成任务票面；FL8 投影只读不可变语义不变）
+                        aggregate.tasks.values.mapNotNull { t -> t.vote?.name }
+                    }
             put("votes", kotlinx.serialization.json.JsonArray(votes.map { kotlinx.serialization.json.JsonPrimitive(it) }))
         }
 

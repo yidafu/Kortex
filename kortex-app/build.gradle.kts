@@ -39,6 +39,10 @@ dependencies {
     // （RuntimePortDefaults @ConditionalOnMissingBean 让位——kortex-runtime 依赖 dispatch.api 已入，
     //  app 汇入本模块即适配器 bean 供给）
     implementation(project(":kortex-dispatch"))
+    // 切片 D 流程域装配（F1+F2+R11-f 审批桥）：内核 + 编译器经 app 组装（域间零编译依赖，
+    // ProcessCompilerPort 实现模块 kortex-flow-compiler 仅发布路径入 classpath——内核零 parser 依赖）
+    implementation(project(":kortex-flow"))
+    implementation(project(":kortex-flow-compiler"))
     // D21：Exposed 仅运行时映射/查询 DSL；starter 桥接 Spring @Transactional
     implementation(libs.exposed.spring.boot4.starter)
     implementation(libs.exposed.json)

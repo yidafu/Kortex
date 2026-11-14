@@ -47,6 +47,8 @@ data class CompilationOutcome(
     val ir: ProcessIr?,
     val irHash: String?,
     val issues: List<CompileIssue>,
+    /** 编译器版本（kx_process_version.compiler_version 权威源——实现自报，缺省空串兼容旧 fake） */
+    val compilerVersion: String = "",
 ) {
     /** 编译成功 = 无 ERROR（WARNING 不阻断） */
     val success: Boolean get() = ir != null

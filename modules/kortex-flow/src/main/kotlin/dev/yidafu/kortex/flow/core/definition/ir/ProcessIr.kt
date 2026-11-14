@@ -105,6 +105,7 @@ data class ConditionIr(
 /**
  * 表单绑定（formVersion 发布时由表单域目录解析为具体版本——运行时不再做 FOLLOW_LATEST 解析，§2.3；
  * 编译器不可知 = null，发布路径解析回填 / 随发布快照锁定）。
+ * blocks = R13 块绑定词表（块集合 × 展示/编辑两态——表单域 §4.14；displayFields/editableFields 退役）。
  */
 @Serializable
 data class FormBindingIr(
@@ -112,6 +113,15 @@ data class FormBindingIr(
     val formVersion: Int? = null,
     val versionPolicy: VersionPolicyIr = VersionPolicyIr.FOLLOW_LATEST,
     val fixedVersion: Int? = null,
+    /** 块绑定（R13-a）：blockKey × editable 两态；编辑蕴含展示（editable-only 键发射即含展示态） */
+    val blocks: List<BlockRefIr> = emptyList(),
+)
+
+/** 块引用（R13：块 = 表单 schema 一等结构单元随 form_version 快照冻结——拆块纪律 = 权限异质即拆块） */
+@Serializable
+data class BlockRefIr(
+    val blockKey: String,
+    val editable: Boolean = false,
 )
 
 @Serializable

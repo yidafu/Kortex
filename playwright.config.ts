@@ -39,7 +39,13 @@ export default defineConfig({
       stderr: "pipe",
     },
     {
-      command: "./gradlew bootRun",
+      // 切片 D 全链 E2E（e2e/flow-approval-full-chain.spec.ts）环境位：
+      // - KORTEX_MIGRATION_DEVSEED=true 开 dev 种子门控（V13 人员/角色 + BE-FLOW 审批种子模板
+      //   dev_seed_ 段脚本——审批人/处置人主体与种子模板均取种子集，helpers/flow-api.ts 常量）；
+      // - KORTEX_SLA_SCAN_DEADLINECRON 扫描加速 60s→10s（kortex.sla.scan.deadline-cron 放宽绑定
+      //   ——超期落标断言 tier-2 免长等；主链路不受扰：扫描对无 SLA 单据为空转）
+      command:
+        "KORTEX_MIGRATION_DEVSEED=true KORTEX_FLOW_APPROVAL_SEED_ENABLED=true KORTEX_SLA_SCAN_DEADLINECRON='0/10 * * * * ?' ./gradlew bootRun",
       // 自研 /api/health（C2 批）：db isValid 探测，UP=200 / DOWN=503——503 不在 Playwright
       // 就绪判定集，天然把「迁移应用完成 + 连接池可用」纳入就绪语义
       url: "http://127.0.0.1:8080/api/health",

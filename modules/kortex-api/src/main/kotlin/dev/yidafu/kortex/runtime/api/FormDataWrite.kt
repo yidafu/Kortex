@@ -54,6 +54,10 @@ data class OrderRowSnapshot(
     val longitude: Double? = null,
     val latitude: Double? = null,
     val coordSystem: String? = null,
+    /** 当前处理人（R11 办理面——工单工作台读面 §2-4 order 段既定字段，切片 D 补列） */
+    val handlerActor: String? = null,
+    /** 当前工单池（落池未指派态可见） */
+    val poolKey: String? = null,
 )
 
 /** 单据来源描述（原 nodeKey/defKey/processVersion 收敛语义：表单锚 + 类型归属 + 发号前缀） */

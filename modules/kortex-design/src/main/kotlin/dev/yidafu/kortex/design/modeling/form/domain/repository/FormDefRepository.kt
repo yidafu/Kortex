@@ -6,6 +6,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefTable
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormSource
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
+import dev.yidafu.kortex.runtime.api.PublishConfigView
 import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -95,6 +96,22 @@ class FormDefRepository {
                 .offset(((page - 1) * size).toLong())
                 .map(FormDefRow::of)
         return rows to total
+    }
+
+    /**
+     * 发布配置声明落列（切片 D——publish 端点请求体随发布锁定的声明写入口：slaKey/escalationKey/approvalKey）。
+     * 非 CAS 不推进 version_no——publish 主流程随后 casPublish(def.versionNo) 仍成立（声明列非版本面）。
+     */
+    fun updatePublishConfig(
+        id: Long,
+        config: PublishConfigView,
+        actor: String,
+        now: OffsetDateTime,
+    ) {
+        FormDefTable.update({ FormDefTable.id eq id }) {
+            it[FormDefTable.publishConfig] = config
+            it.stampUpdated(FormDefTable, actor, now)
+        }
     }
 
     /** 元信息更新（name/description/category 三列全量覆写；CAS version_no，0 行 = 40922） */

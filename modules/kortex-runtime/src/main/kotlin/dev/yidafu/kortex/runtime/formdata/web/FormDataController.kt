@@ -39,7 +39,6 @@ import dev.yidafu.kortex.runtime.formdata.core.query.RowSort
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoAction
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommand
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService
-import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderTransitionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.table.FormDataVersionRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderDraftRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
@@ -75,7 +74,6 @@ class FormDataController(
     private val draftService: DraftService,
     private val dataQueryService: dev.yidafu.kortex.runtime.formdata.core.query.DataQueryService,
     private val extensionService: ExtensionService,
-    private val transitionRepo: WorkOrderTransitionRepository,
 ) : FormDataApi {
     // ------------------------------------------------------------ 写面（A4 平移）
 
@@ -136,7 +134,8 @@ class FormDataController(
         page: Int,
         size: Int,
     ): ResponseEntity<TransitionPage> {
-        val (rows, total) = transitionRepo.pageByBusinessKey(businessKey, page, size.coerceIn(1, 200))
+        // 读编排归位 core（读面核心设计 §2-14 读写分工注——web 不直连仓；端点级单据存在性 40490 在编排内）
+        val (rows, total) = queryService.transitionsOf(businessKey, page, size.coerceIn(1, 200))
         return ResponseEntity.ok(
             TransitionPage(
                 items =
@@ -584,6 +583,8 @@ class FormDataController(
                     processingStartedAt = odtToInstant(order.processingStartedAt),
                     completedAt = odtToInstant(order.completedAt),
                     assignedAt = odtToInstant(order.assignedAt),
+                    handlerActor = order.handlerActor,
+                    poolKey = order.poolKey,
                     closeReason = order.closeReason?.let { closeReasonOf(it) },
                     versionNo = order.versionNo,
                 ),

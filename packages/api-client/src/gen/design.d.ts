@@ -919,6 +919,360 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/process-definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 流程定义清单（分页 + source/categoryKey/status 筛选；一期无创建/草稿/diff 端点——POST 创建、PUT draft、GET versions/diff 裁二期随画布，§2.10） */
+        get: operations["listProcessDefinitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/process-definitions/{defKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defKey: string;
+            };
+            cookie?: never;
+        };
+        /** 定义详情（含最新已发布版本指针 latestVersion/latestIrHash/publishedAt；40412 定义不存在） */
+        get: operations["getProcessDefinition"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/process-definitions/{defKey}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defKey: string;
+            };
+            cookie?: never;
+        };
+        /** 版本清单（发布后不可变只增不减；分页倒序；40412 定义不存在） */
+        get: operations["listProcessDefinitionVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/process-definitions/{defKey}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defKey: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        /** 版本只读详情（bpmnXml 原文 + ext/flowConfig 扩展投影 + 发布快照引用；40412 版本不存在；IR 不进契约——内部运行时资产，§2.10） */
+        get: operations["getProcessDefinitionVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/process-definitions/{defKey}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 显式校验（V1–V6 发布校验链同口径；报告恒 200——valid:false + issues 分级；解析失败 42304。一期 body 直携 bpmnXml 必填——「缺省读草稿」随画布草稿轴二期恢复，§2.10 一期裁） */
+        post: operations["validateProcessDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/process-definitions/{defKey}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布（V1–V5 ERROR 阻断 42271 issues 随 data + 三元快照冻结；解析失败 42304；幂等键缺失 42202；重复发布 40981；乐观锁 40902。一期裁：body 直携 bpmnXml——一期无画布无草稿轴，§2.10「缺省读草稿」二期恢复） */
+        post: operations["publishProcessDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/process-definitions/{defKey}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 定义级挂起/激活（M4①——仅阻新发起〔拒新发起 40951 于 START 抛出〕，在途实例不受影响；乐观锁 40902；40412 定义不存在） */
+        post: operations["changeProcessDefinitionStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/instances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 启动流程实例（幂等重放返回首结果；幂等键缺失 42202；定义缺失/未发布 40412；定义挂起拒新发起 40951；同 businessKey 重复 START 40961——一单据一实例终身制） */
+        post: operations["startFlowInstance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/instances/{businessKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessKey: string;
+            };
+            cookie?: never;
+        };
+        /** 实例状态 + 当前活动集（含 di 图形投影供流程进度卡——工单工作台读面 §2-4 flow 段明细直调；40413 实例不存在） */
+        get: operations["getFlowInstance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/instances/{businessKey}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessKey: string;
+            };
+            cookie?: never;
+        };
+        /** 实例轨迹（活动/任务/审批/运维四类联查按时间序分页；审批行 = 场外审批词表预留位〔kx_flow_approval §7-11 悬置〕；40413 实例不存在） */
+        get: operations["listFlowInstanceTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/instances/{businessKey}/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 实例运维操作族（SKIP/FORCE_TERMINATE/SUSPEND/RESUME/RECALL；reason 必填 42201；幂等键缺失 42202；守卫拒绝 40950〔DenyReason 四类随 data〕；挂起态操作拒 40960；40413；乐观锁 40902） */
+        post: operations["postFlowInstanceOperation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/tasks/todo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 待办任务（谓词 = assignee ∪ candidate_users ∪ candidate_groups × 活动 ACTIVE；join 工单主表富化标题/部门/类型/时限——流程引擎核心设计 §2.7） */
+        get: operations["listFlowTodoTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/tasks/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 已办任务（历史任务 assignee 维度——含转办前后记录 + 转移日志业务语义，流程引擎核心设计 §2.7；DEFAULT = 完成时刻倒序） */
+        get: operations["listFlowDoneTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/tasks/{taskId}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 签收（前置 = 候选集含我 ∧ 未签收——CAS 条件 UPDATE + 候选清空；已签收 40965；守卫拒绝 40950；40414 任务不存在） */
+        post: operations["claimFlowTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/tasks/{taskId}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 转派（新处理人有效守卫 + 旧候选收口；收回转派 = 原处理人回溯——决策行回查失败拒绝不置空；守卫拒绝 40950；40414） */
+        post: operations["transferFlowTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/tasks/{taskId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 办理提交（vote APPROVE/REJECT；驳回 comment 必填〔8.2 强制项〕；REJECT rejectMode JUMP = 打回/TERMINATE = 强终变体；幂等键缺失 42202；任务非活动 40966；驳回目标非法 40967；守卫 40950；挂起态操作拒 40960；40414） */
+        post: operations["completeFlowTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/tasks/{taskId}/add-sign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 加签（MI 会签族——FRONT/BACK × SERIAL/PARALLEL/ORSIGN 原仓 kx_task_add_sign plan_json 三模式同构；后加签聚合 = 主任务暂不完成聚合完成自动 complete；守卫 40950；40414） */
+        post: operations["addSignFlowTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/jobs/{jobId}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 死信重放（DEAD → 重置 READY；reason 必填留痕；404 作业不存在） */
+        post: operations["replayFlowJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/jobs/{jobId}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 死信丢弃（置 DONE + reason 注记——重试轨迹 kx_flow_hi_job 保留；404 作业不存在） */
+        post: operations["discardFlowJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1091,6 +1445,8 @@ export interface components {
              * @description 乐观锁（草稿保存/绑定换绑携带）
              */
             versionNo: number;
+            /** @description 发布配置投影（kx_form_def.publish_config JSONB 读面——运行接管声明键 + SLA/升级链/审批绑定声明； 写面随存储卡编辑器批次；切片 D 增 approvalKey——R11-f 审批绑定声明面） */
+            publishConfig?: components["schemas"]["PublishConfigView"] | null;
             /** Format: date-time */
             updateTime?: string | null;
         };
@@ -1299,11 +1655,12 @@ export interface components {
             /** Format: date-time */
             updateTime?: string;
         };
-        /** @description 发布校验明细（tech M03 §4.6 流水线项，checkId 1–10） */
+        /** @description 发布校验明细（tech M03 §4.6 流水线项，checkId 1–10；流程域发布校验链 V1–V6 同构复用——checkId = V1..V6，fieldKey = 问题节点键〔XML/DI 级问题 null〕；§2.10） */
         PublishIssue: {
             checkId: string;
             /** @enum {string} */
             level: "ERROR" | "WARN";
+            /** @description 表单字段键（流程域复用 = BPMN 节点键） */
             fieldKey?: string | null;
             message: string;
         };
@@ -1313,6 +1670,12 @@ export interface components {
             /** Format: int32 */
             version?: number | null;
             issues: components["schemas"]["PublishIssue"][];
+            /** @description 编译确定性校验哈希（流程域发布成功回传；IR 本体不进契约——§2.10；表单域发布恒 null） */
+            irHash?: string | null;
+            /** @description 是否首次发布（流程域发布面扩展；表单域发布恒 null） */
+            firstPublish?: boolean | null;
+            /** @description 在途实例存在标记（提示迁移入口——续跑旧版默认策略，流程引擎核心设计 §2.9；表单域发布恒 null） */
+            hasInFlightInstances?: boolean | null;
         };
         /** @description 通用启停请求（乐观锁 CAS，冲突 40902） */
         StatusChangeRequest: {
@@ -1750,6 +2113,324 @@ export interface components {
             /** Format: int32 */
             totalPages: number;
         };
+        /** @description 表单发布请求体（声明锁定面——publishConfig 缺省 = 沿用库现值） */
+        FormPublishRequest: {
+            publishConfig?: components["schemas"]["PublishConfigView"];
+        };
+        /** @description 表单发布配置（kx_form_def.publish_config JSONB 载体——Kotlin 侧 kortex-api runtime.api.PublishConfigView 同构镜像；SLA/升级链声明 C4 并入、审批声明切片 D 并入——R11-f approvalKey = 审批流程定义键引用〔流程定义 face /process-definitions 消费〕，存在性校验随发布校验链） */
+        PublishConfigView: {
+            dataWriteKey?: string | null;
+            dataWriteScript?: string | null;
+            dataReadKey?: string | null;
+            /** @description SLA 策略绑定声明（C4 S2 并入——Check15 键存在性校验） */
+            slaKey?: string | null;
+            /** @description 升级链绑定声明（C4 并入） */
+            escalationKey?: string | null;
+            /** @description 审批流程定义键引用（R11-f 审批绑定声明面，切片 D——指向 /process-definitions 定义键； 声明在 = 提交链挂审批前置段，缺省 null = 无审批直入状态机） */
+            approvalKey?: string | null;
+        };
+        /** @description 流程定义分页（PageResult 形——P6.2 批五字段页口径） */
+        DefinitionPage: {
+            items: components["schemas"]["ProcessDefinition"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        /** @description 定义详情（ProcessDefinition 全量 + 最新已发布版本指针——§2.10「定义详情（含最新版本指针）」） */
+        DefinitionDetail: components["schemas"]["ProcessDefinition"] & {
+            /** @description 最新已发布版本编译哈希（从未发布 = null） */
+            latestIrHash?: string | null;
+            /**
+             * Format: date-time
+             * @description 最新发布时刻
+             */
+            publishedAt?: string | null;
+        };
+        VersionPage: {
+            items: components["schemas"]["VersionSummary"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        /** @description 流程定义版本摘要（kx_process_version 行投影——发布后不可变只增不减） */
+        VersionSummary: {
+            defKey: string;
+            /** Format: int32 */
+            version: number;
+            /** @description 编译确定性校验（SHA-256 规范 JSON——同 XML + 同编译器版本 → 同 hash） */
+            irHash: string;
+            /** Format: date-time */
+            publishedAt?: string | null;
+            publishedBy?: string | null;
+            compilerVersion?: string | null;
+        };
+        /** @description 版本只读详情（§2.10——IR 不进契约，设计器读 bpmnXml；ext = kortex 扩展投影 FlowExtSnapshot〔formBinding 块集合/assignee/会签/超时动作等〕；flowConfig = 流程级配置收窄集〔不承载 slaKey 声明——仅可引用键值， §7-13〕；snapshotRef = 发布快照标识） */
+        VersionDetail: {
+            defKey: string;
+            /** Format: int32 */
+            version: number;
+            /** @description BPMN 2.0 XML 原文（不经重序列化——往返一致性权威） */
+            bpmnXml: string;
+            /** @description kortex 扩展原始投影（FlowExtSnapshot 自由形态面） */
+            ext?: Record<string, unknown>;
+            /** @description 流程级配置（FlowConfigSnapshot——撤回开关/转办可见性等） */
+            flowConfig?: Record<string, unknown>;
+            /** @description 发布快照标识（kx_process_publish_snapshot 引用指针） */
+            snapshotRef?: string;
+            irHash: string;
+            compilerVersion?: string | null;
+            /** Format: date-time */
+            publishedAt?: string | null;
+        };
+        /** @description 显式校验载荷（一期 bpmnXml 必填——「缺省读草稿」随画布草稿轴二期恢复） */
+        BpmnValidateRequest: {
+            bpmnXml: string;
+        };
+        /** @description 发布校验链报告（V1–V6 同口径；issues 分级 ERROR/WARN——ERROR 阻断发布〔42271〕，报告本身恒 200） */
+        ValidationReport: {
+            valid: boolean;
+            issues: components["schemas"]["PublishIssue"][];
+        };
+        /** @description 发布载荷（一期裁——body 直携 bpmnXml；§2.10 原语义「缺省读草稿」随画布草稿轴二期恢复） */
+        BpmnPublishRequest: {
+            bpmnXml: string;
+        };
+        /** @description 定义级挂起/激活载荷（M4①——挂起仅阻新发起〔40951 于 START 抛出〕，在途实例不受影响） */
+        ProcessDefinitionStatusRequest: {
+            /** @enum {string} */
+            action: "SUSPEND" | "ACTIVATE";
+            reason: string;
+        };
+        /** @description 启动实例载荷（幂等重放返回首结果；同 businessKey 重复 START 40961——一单据一实例终身制） */
+        FlowInstanceStartRequest: {
+            businessKey: string;
+            defKey: string;
+            /** @description 发起人（审批表单场景 = 工单 started_by——R11 审批前置段） */
+            initiator: string;
+        };
+        /** @description 流程实例状态（含当前活动集 + di 图形投影——工单工作台读面 §2-4 flow 段明细直调载体；IR 不进契约） */
+        InstanceState: {
+            businessKey: string;
+            /** @description 实例根执行 id（kx_flow_execution 根行标识） */
+            instanceId?: string;
+            defKey: string;
+            /**
+             * Format: int32
+             * @description 发起时钉住的流程版本（在途钉快照——规则 3）
+             */
+            defVersion?: number;
+            /** @enum {string} */
+            state: "RUNNING" | "SUSPENDED" | "COMPLETED" | "TERMINATED";
+            initiator?: string | null;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt?: string | null;
+            /** @description 当前活动集（等待点活动实例投影——并行多活动并存合法） */
+            activities?: components["schemas"]["FlowActivityState"][];
+            /** @description BPMNDI 结构化投影（layout_json——流程进度卡图形数据源） */
+            di?: Record<string, unknown> | null;
+        };
+        /** @description 活动实例投影（kx_flow_activity_inst 行读面——MI 父行计数四列随行） */
+        FlowActivityState: {
+            /** @description 节点键 */
+            activityId: string;
+            activityName?: string | null;
+            /** @enum {string} */
+            state: "READY" | "ACTIVE" | "COMPLETED" | "CANCELLED_BY_SHORT_CIRCUIT" | "CANCELLED_BY_REJECT_SCOPE" | "CANCELLED_BY_TIMEOUT" | "CANCELLED_BY_TERMINATE" | "CANCELLED_BY_SKIP" | "CANCELLED_BY_MIGRATE";
+            assignee?: string | null;
+            /** Format: date-time */
+            enteredAt?: string | null;
+            /**
+             * Format: int32
+             * @description MI 父行总实例数（非 MI 行 null）
+             */
+            miTotal?: number | null;
+            /** Format: int32 */
+            miActive?: number | null;
+            /** Format: int32 */
+            miCompleted?: number | null;
+        };
+        TimelinePage: {
+            items: components["schemas"]["TimelineEntry"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        /** @description 轨迹条目（活动/任务/审批/运维四类联查按时间序；state = 条目状态词随 entryType〔活动实例/任务状态或运维 trigger 词〕） */
+        TimelineEntry: {
+            /**
+             * Format: int64
+             * @description 转移日志序（kx_flow_transition_log append-only seq；活动/任务行可为 null）
+             */
+            seq?: number | null;
+            /**
+             * @description 审批行 = 场外审批词表预留位（kx_flow_approval §7-11 悬置不建）
+             * @enum {string}
+             */
+            entryType: "ACTIVITY" | "TASK" | "APPROVAL" | "OPERATION";
+            nodeKey?: string | null;
+            nodeName?: string | null;
+            actor?: string | null;
+            state?: string | null;
+            /** @description 审批方向（APPROVE/REJECT——任务完成行） */
+            vote?: string | null;
+            comment?: string | null;
+            /** @description 运维操作原因（operations reason 必填留痕） */
+            reason?: string | null;
+            /** Format: date-time */
+            occurredAt: string;
+            /** @description 明细投影（TransitionDetail〔actor 快照/reason/vote/被取消活动·任务·作业清单〕/任务 cancel 原因码等自由形态面） */
+            detail?: Record<string, unknown> | null;
+        };
+        /** @description 实例运维操作载荷（§2.10 运维面——reason 必填审计留痕 kx_flow_transition_log.detail；身份守卫拒绝 40950〔DenyReason 四类随 data〕） */
+        FlowInstanceOperationRequest: {
+            /** @enum {string} */
+            op: "SKIP" | "FORCE_TERMINATE" | "SUSPEND" | "RESUME" | "RECALL";
+            reason: string;
+            /** @description SKIP 目标节点键（skip 专用——其余 op 忽略） */
+            target?: string | null;
+        };
+        TaskPage: {
+            items: components["schemas"]["TaskSummary"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            size: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        /** @description 任务行投影（kx_flow_task 读面 + 工单主表 join 富化——流程引擎核心设计 §2.7） */
+        TaskSummary: {
+            taskId: string;
+            instanceId: string;
+            businessKey: string;
+            /** @description 定义键（defKeys 筛选回显） */
+            defKey?: string | null;
+            nodeKey: string;
+            /** @description 节点名称快照（timeline/已办展示） */
+            nodeName?: string | null;
+            /** @description 签收人（null = 待签收） */
+            assignee?: string | null;
+            /** @enum {string} */
+            state: "CREATED" | "CLAIMED" | "COMPLETED" | "CANCELLED_BY_SHORT_CIRCUIT" | "CANCELLED_BY_REJECT_SCOPE" | "CANCELLED_BY_TIMEOUT" | "CANCELLED_BY_TERMINATE" | "CANCELLED_BY_SKIP" | "CANCELLED_BY_MIGRATE";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            claimAt?: string | null;
+            /** Format: date-time */
+            completeAt?: string | null;
+            /** @description 审批方向（APPROVE/REJECT——完成时落） */
+            vote?: string | null;
+            /** @description 工单标题（主表 join 富化；主表行缺 = null） */
+            businessTitle?: string | null;
+            businessDeptName?: string | null;
+            businessWoTypeCode?: string | null;
+            /**
+             * Format: date-time
+             * @description 工单 SLA 截止（DEADLINE 排序锚——R4 主表 deadline_at）
+             */
+            businessDeadlineAt?: string | null;
+        };
+        /** @description 任务操作结果状态（claim/transfer/add-sign 返回） */
+        TaskState: {
+            taskId: string;
+            instanceId?: string | null;
+            businessKey?: string | null;
+            nodeKey?: string | null;
+            nodeName?: string | null;
+            assignee?: string | null;
+            /** @enum {string} */
+            state: "CREATED" | "CLAIMED" | "COMPLETED" | "CANCELLED_BY_SHORT_CIRCUIT" | "CANCELLED_BY_REJECT_SCOPE" | "CANCELLED_BY_TIMEOUT" | "CANCELLED_BY_TERMINATE" | "CANCELLED_BY_SKIP" | "CANCELLED_BY_MIGRATE";
+            /**
+             * Format: int64
+             * @description 乐观锁版本（任务面 claim/transfer/vote CAS 载体）
+             */
+            rev?: number;
+        };
+        /** @description 转派载荷（新处理人有效守卫——人员主数据校验失败/无权守卫 40950） */
+        FlowTaskTransferRequest: {
+            targetAssignee: string;
+            reason?: string | null;
+        };
+        /** @description 办理提交载荷（驳回 comment 必填 42201——8.2 强制项；REJECT + rejectMode JUMP = 打回命令/TERMINATE = 强终变体；表单提交集触发写接管——R12-c 任务级 veto 409xx 整体回滚） */
+        FlowTaskCompleteRequest: {
+            /** @enum {string} */
+            vote: "APPROVE" | "REJECT";
+            /** @description 审批意见（驳回必填——权威审计面 = kx_op_detail 审计域） */
+            comment?: string | null;
+            /**
+             * @description REJECT 分型（缺省 JUMP 打回；TERMINATE = 强终变体）
+             * @enum {string|null}
+             */
+            rejectMode?: "JUMP" | "TERMINATE" | null;
+            /** @description 打回目标节点键（∉ rejectToNodes ∩ 已经过节点集 = 40967） */
+            rejectTarget?: string | null;
+            /** @description 任务表单提交集（经任务级写接管管线校验落库——TaskFormHook onTaskSubmit veto 面） */
+            formData?: Record<string, unknown> | null;
+        };
+        /** @description 完成结果（任务终态 + 实例态——打回/强终后实例继续或终止） */
+        CompleteResult: {
+            taskId: string;
+            /** @enum {string} */
+            taskState: "COMPLETED" | "CANCELLED_BY_SHORT_CIRCUIT" | "CANCELLED_BY_REJECT_SCOPE" | "CANCELLED_BY_TIMEOUT" | "CANCELLED_BY_TERMINATE" | "CANCELLED_BY_SKIP" | "CANCELLED_BY_MIGRATE";
+            instanceState: components["schemas"]["InstanceState"];
+        };
+        /** @description 加签载荷（原仓 kx_task_add_sign plan_json 三模式同构；后加签聚合 = 主任务暂不完成、聚合完成系统自动 complete） */
+        FlowTaskAddSignRequest: {
+            /**
+             * @description 前加签/后加签
+             * @enum {string}
+             */
+            type: "FRONT" | "BACK";
+            /** @enum {string} */
+            mode: "SERIAL" | "PARALLEL" | "ORSIGN";
+            /** @description 加签人集 */
+            assignees: string[];
+            reason?: string | null;
+        };
+        /** @description 死信操作载荷（reason 必填留痕） */
+        JobOperationRequest: {
+            reason: string;
+        };
+        /** @description 作业行状态（kx_flow_job 读面——F4 死信管理；replay = 重置 READY，discard = 置 DONE + 注记） */
+        JobState: {
+            jobId: string;
+            /** @enum {string} */
+            jobType: "TIMER" | "ASYNC";
+            instanceId?: string;
+            businessKey?: string | null;
+            /** @enum {string} */
+            state: "READY" | "LOCKED" | "SUSPENDED" | "DONE" | "DEAD";
+            /** Format: date-time */
+            dueAt?: string | null;
+            /** Format: int32 */
+            retryCount: number;
+            lockOwner?: string | null;
+            /** Format: date-time */
+            lockExpiresAt?: string | null;
+            /** Format: date-time */
+            doneAt?: string | null;
+            /** @description 作业载荷投影（JobPayload 自由形态面——timer/timeoutAction 目标等） */
+            payload?: Record<string, unknown> | null;
+        };
         /** @description 校验失败字段级明细单项（kortex-common FieldError 同构） */
         FieldIssue: {
             field: string;
@@ -1825,6 +2506,8 @@ export interface components {
         SizeParam: number;
         /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
         IdempotencyKey: string;
+        /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102）——流程域任务面身份守卫载体（runtime.yaml 同名参数镜像，C8 运行态面先行） */
+        ActorId: string;
     };
     requestBodies: never;
     headers: never;
@@ -2154,7 +2837,12 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description 发布时声明锁定（切片 D：approvalKey/slaKey/escalationKey 声明写入口——kx_form_def.publish_config 随发布落列后进校验链与版本快照；缺省 = 沿用现值，零破坏加法） */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FormPublishRequest"];
+            };
+        };
         responses: {
             /** @description 发布结果（版本号 + 问题清单） */
             200: {
@@ -3552,6 +4240,625 @@ export interface operations {
                     "application/json": components["schemas"]["DdlLogPage"];
                 };
             };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listProcessDefinitions: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+                source?: "BUILTIN" | "CUSTOM";
+                categoryKey?: string;
+                status?: "EDITING" | "PUBLISHED" | "SUSPENDED" | "DELETED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 定义分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getProcessDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 定义详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listProcessDefinitionVersions: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+            };
+            header?: never;
+            path: {
+                defKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 版本分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getProcessDefinitionVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defKey: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 版本详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    validateProcessDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BpmnValidateRequest"];
+            };
+        };
+        responses: {
+            /** @description 校验报告（issues 分级——ERROR 阻断发布/WARN 提示） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description BPMN 解析失败（42304 PROC_BPMN_INVALID——DOCTYPE 禁收/XSD/结构） */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    publishProcessDefinition: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                defKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BpmnPublishRequest"];
+            };
+        };
+        responses: {
+            /** @description 发布结果（published:true + 版本号 + irHash + firstPublish + hasInFlightInstances〔提示迁移入口〕；V6 WARN 级报告随 issues） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description 发布校验 ERROR 阻断（42271——V1–V5，issues 明细随 data；幂等键缺失 42202） */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description BPMN 解析失败（42304 PROC_BPMN_INVALID） */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    changeProcessDefinitionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProcessDefinitionStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description 变更后的定义 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessDefinition"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    startFlowInstance: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowInstanceStartRequest"];
+            };
+        };
+        responses: {
+            /** @description 实例状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getFlowInstance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 实例状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFlowInstanceTimeline: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+                entryType?: "ACTIVITY" | "TASK" | "APPROVAL" | "OPERATION";
+            };
+            header?: never;
+            path: {
+                businessKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 轨迹分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelinePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postFlowInstanceOperation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                businessKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowInstanceOperationRequest"];
+            };
+        };
+        responses: {
+            /** @description 操作后实例状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFlowTodoTasks: {
+        parameters: {
+            query?: {
+                tab?: "CANDIDATE" | "CLAIMED" | "ALL";
+                /** @description 原仓 TodoSort 三值掘取——DEFAULT = 原仓缺省序、LONGEST_STAY = 停留时长倒序、DEADLINE = 工单截止升序 */
+                sort?: "DEFAULT" | "LONGEST_STAY" | "DEADLINE";
+                /** @description 定义键集筛选 */
+                defKeys?: string[];
+                /** @description 关键词（工单标题/节点名模糊） */
+                keyword?: string;
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+            };
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102）——流程域任务面身份守卫载体（runtime.yaml 同名参数镜像，C8 运行态面先行） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 任务分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFlowDoneTasks: {
+        parameters: {
+            query?: {
+                /** @description 词表与待办同形（已办恒本人办理维度——一期 tab 仅 ALL 语义，保留位） */
+                tab?: "CANDIDATE" | "CLAIMED" | "ALL";
+                /** @description 已办面 DEFAULT = 完成时刻倒序（LONGEST_STAY/DEADLINE 为待办语义保留位） */
+                sort?: "DEFAULT" | "LONGEST_STAY" | "DEADLINE";
+                defKeys?: string[];
+                keyword?: string;
+                /** @description 页码，从 1 起（kortex-common 分页 DSL） */
+                page?: components["parameters"]["PageParam"];
+                /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
+                size?: components["parameters"]["SizeParam"];
+            };
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102）——流程域任务面身份守卫载体（runtime.yaml 同名参数镜像，C8 运行态面先行） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 任务分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    claimFlowTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102）——流程域任务面身份守卫载体（runtime.yaml 同名参数镜像，C8 运行态面先行） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 任务状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    transferFlowTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102）——流程域任务面身份守卫载体（runtime.yaml 同名参数镜像，C8 运行态面先行） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowTaskTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description 任务状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    completeFlowTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102）——流程域任务面身份守卫载体（runtime.yaml 同名参数镜像，C8 运行态面先行） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowTaskCompleteRequest"];
+            };
+        };
+        responses: {
+            /** @description 完成结果（任务终态 + 实例态——打回/强终后实例继续或终止） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompleteResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    addSignFlowTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102）——流程域任务面身份守卫载体（runtime.yaml 同名参数镜像，C8 运行态面先行） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowTaskAddSignRequest"];
+            };
+        };
+        responses: {
+            /** @description 任务状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    replayFlowJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobOperationRequest"];
+            };
+        };
+        responses: {
+            /** @description 作业状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    discardFlowJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobOperationRequest"];
+            };
+        };
+        responses: {
+            /** @description 作业状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
             500: components["responses"]["ServerError"];
         };
     };

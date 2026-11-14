@@ -11,8 +11,10 @@ import dev.yidafu.kortex.runtime.api.OrgMembershipPort
 import dev.yidafu.kortex.runtime.formdata.core.RuntimeErrorCodes
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
+import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderTransitionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.table.FormDataVersionRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
+import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTransitionRow
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.DocumentTreeAssembler
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.DynamicTableGateway
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.TableGroupSchemaLoader
@@ -35,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional
 class DocumentQueryService(
     private val orderRepo: WorkOrderRepository,
     private val dataVersionRepo: FormDataVersionRepository,
+    private val transitionRepo: WorkOrderTransitionRepository,
     private val snapshotApi: FormSnapshotApi,
     private val schemaLoader: TableGroupSchemaLoader,
     private val gateway: DynamicTableGateway,
@@ -44,6 +47,17 @@ class DocumentQueryService(
 ) {
     init {
         readHandlers.forEach { handler -> spi.register(SpiTypeKeys.FORM_DATA_READ, FormDataReadHandler.spiKeyOf(handler.readKey), handler) }
+    }
+
+    /** 迁移时间线分页（读面核心设计 §2-4 端点表 40490——端点级单据存在性与详情防枚举同码；seq 升序仓序；web 读编排归位 core） */
+    @Transactional(readOnly = true)
+    fun transitionsOf(
+        businessKey: String,
+        page: Int,
+        size: Int,
+    ): Pair<List<WorkOrderTransitionRow>, Long> {
+        orderRepo.requireByBusinessKey(businessKey) // 查无此行 40490（端点级——原仓 changelog 语义承接防枚举口径）
+        return transitionRepo.pageByBusinessKey(businessKey, page, size)
     }
 
     /** 详情（主表投影 + 表单数据树；docVersion 非空 = 版本快照读不走接管） */
@@ -178,6 +192,8 @@ class DocumentQueryService(
             longitude = longitude?.toDouble(),
             latitude = latitude?.toDouble(),
             coordSystem = coordSystem,
+            handlerActor = handlerActor,
+            poolKey = poolKey,
         )
 }
 

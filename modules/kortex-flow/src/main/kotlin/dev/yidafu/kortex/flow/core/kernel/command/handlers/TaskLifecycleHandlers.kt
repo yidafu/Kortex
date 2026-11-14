@@ -17,6 +17,7 @@ import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
 import dev.yidafu.kortex.flow.core.kernel.engine.AdvanceEngine
 import dev.yidafu.kortex.flow.core.kernel.engine.EngineOps
 import dev.yidafu.kortex.flow.core.kernel.engine.ScopeResolver
+import dev.yidafu.kortex.flow.core.kernel.engine.TaskRow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -55,6 +56,9 @@ object TaskCompleteHandler : CommandHandler {
             }
             throw KortexException(FlowErrorCodes.TASK_NOT_ACTIVE, "任务非活动（已完/已取消，40966）：${task.id}")
         }
+        // R12-c onTaskSubmit（E18）：跨域写单编排前置 veto 位——抛 KortexException 即整体回滚
+        // （任务停留原状态；不可重试失败直接透出，§2.14）
+        taskHookVeto(ctx, task)
         task.idempotencyKey = cmd.idemKey
         val outcome = EngineOps.completeTaskAndAdvance(ctx, task, cmd.vote, cmd.comment)
         ctx.events.transitionLog(
@@ -90,6 +94,7 @@ object RejectHandler : CommandHandler {
             }
             throw KortexException(FlowErrorCodes.TASK_NOT_ACTIVE, "任务非活动（已完/已取消，40966）：${task.id}")
         }
+        taskHookVeto(ctx, task)
         val node = ctx.ir.node(task.nodeKey)
         if (node == null) {
             throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "任务节点缺失：${task.nodeKey}")
@@ -195,3 +200,20 @@ internal fun denyIssues(reason: DenyReason) =
         dev.yidafu.kortex.common.api
             .FieldIssue("denyReason", reason.name),
     )
+
+/** R12-c onTaskSubmit veto 位（E18——钩子缺省 null = 零挂点；抛出即整命令回滚，任务停留原状态） */
+internal fun taskHookVeto(
+    ctx: CommandContext,
+    task: TaskRow,
+) {
+    ctx.taskHook?.onTaskSubmit(
+        dev.yidafu.kortex.flow.core.kernel.ports.TaskHookContext(
+            businessKey = task.businessKey,
+            defKey = ctx.ir.processKey,
+            nodeKey = task.nodeKey,
+            taskId = task.id,
+            assignee = task.assignee,
+            candidateUsers = task.candidateUsers,
+        ),
+    )
+}

@@ -5,6 +5,7 @@ import dev.yidafu.kortex.flow.core.definition.CompileIssueLevel
 import dev.yidafu.kortex.flow.core.definition.ir.ApprovalIr
 import dev.yidafu.kortex.flow.core.definition.ir.ApprovalPolicyIr
 import dev.yidafu.kortex.flow.core.definition.ir.AssigneeIr
+import dev.yidafu.kortex.flow.core.definition.ir.BlockRefIr
 import dev.yidafu.kortex.flow.core.definition.ir.ConditionIr
 import dev.yidafu.kortex.flow.core.definition.ir.FlowConfigIr
 import dev.yidafu.kortex.flow.core.definition.ir.FormBindingIr
@@ -141,7 +142,35 @@ internal object IrEmitter {
         if (policy == VersionPolicyIr.FIXED && fixedVersion == null) {
             issues += issue("V2_VERSION_POLICY", nodeId, "versionPolicy = FIXED 必携 fixedVersion（禁止静默降级 FOLLOW_LATEST）")
         }
-        return FormBindingIr(formKey = formKey, formVersion = null, versionPolicy = policy, fixedVersion = fixedVersion)
+        return FormBindingIr(
+            formKey = formKey,
+            formVersion = null,
+            versionPolicy = policy,
+            fixedVersion = fixedVersion,
+            blocks = toBlockRefs(attrs, nodeId, issues),
+        )
+    }
+
+    /**
+     * R13 块绑定词表发射（表单域 §4.14 / 流程域 §2.14——moddle 属性形态两类 CSV：
+     * `blocks` = 展示态块集；`editableBlocks` = 编辑态块集。编辑蕴含展示：editable-only 键并入展示态
+     * 发射 editable=true；引用存在性（块 key ∈ 目标 form_version 块目录）为发布管线 V2 跨域检查面，
+     * 编译器本地不可判不查（§2.4 校验管线分工）。
+     */
+    private fun toBlockRefs(
+        attrs: Map<String, String>,
+        @Suppress("UnusedParameter") nodeId: String,
+        @Suppress("UnusedParameter") issues: MutableList<CompileIssue>,
+    ): List<BlockRefIr> {
+        val display = AttrParsers.splitCsv(attrs["blocks"])
+        val editable = AttrParsers.splitCsv(attrs["editableBlocks"])
+        val editableSet = editable.toSet()
+        val merged =
+            LinkedHashSet<String>().apply {
+                addAll(display)
+                addAll(editable)
+            }
+        return merged.map { blockKey -> BlockRefIr(blockKey, editable = blockKey in editableSet) }
     }
 
     private fun toAssignee(attrs: Map<String, String>): AssigneeIr =

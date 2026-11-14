@@ -44,6 +44,12 @@ object FlowErrorCodes {
     /** 迁移预检 BLOCKING（issues 随 data，42260——dry-run 与单单执行同规则单源 §2.5.8⑦） */
     val MIGRATION_PRECHECK_BLOCKING: ErrorCode = ErrorCode(42260, "MIGRATION_PRECHECK_BLOCKING")
 
+    /** 发布校验 ERROR（V1–V5 + 发布管线 V2 跨域族，issues 明细随 data，42271——§2.10 提案值） */
+    val PUBLISH_VALIDATION: ErrorCode = ErrorCode(42271, "PROC_PUBLISH_VALIDATION_FAILED")
+
+    /** BPMN 解析失败（DOCTYPE 禁收 / XSD / 结构，42304——§2.10 提案值，原仓 PROC_BPMN_INVALID 同码） */
+    val BPMN_INVALID: ErrorCode = ErrorCode(42304, "PROC_BPMN_INVALID")
+
     /** 运行期防御出口（复用平台公共段 50001——无真无默认边残余 / IR 引用缺失等 V1 拦截面外纵深） */
     val KERNEL_DEFENSIVE: ErrorCode = ErrorCodes.INTERNAL_ERROR
 }

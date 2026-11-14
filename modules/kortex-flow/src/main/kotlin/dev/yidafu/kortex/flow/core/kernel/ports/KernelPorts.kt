@@ -61,6 +61,30 @@ data class PublishedDefinition(
     val suspended: Boolean,
 )
 
+/** 任务上下文（E18 钩子输入——任务行锚 + 实例/节点键；行为只读，seed 产物经返回值） */
+data class TaskHookContext(
+    val businessKey: String,
+    val defKey: String,
+    val nodeKey: String,
+    val taskId: Long,
+    val assignee: String?,
+    val candidateUsers: List<String>,
+)
+
+/**
+ * R12-c 任务生命周期同步钩子（表单域 E18——流程域核心设计 §2.14）：
+ * - [onTaskCreated] = 任务行创建后、聚合 flush 前（返回值落 kx_flow_task.seed_json——任务行展示面
+ *   载荷，非引擎变量回写，I5 同款）；
+ * - [onTaskSubmit] = 任务完成 / 驳回命令前置 veto 位（抛 KortexException 409xx 即整体回滚、任务停留
+ *   原状态）。钩子异常 = 不可重试失败（不进乐观锁重试通道，直接透出——§2.14）。
+ * 缺省无钩子（null = 零挂点开销；注册通道 = Spring bean / ServiceLoader，typeKey task-form-hook）。
+ */
+interface TaskFormHook {
+    fun onTaskCreated(ctx: TaskHookContext): kotlinx.serialization.json.JsonElement? = null
+
+    fun onTaskSubmit(ctx: TaskHookContext) = Unit
+}
+
 /** 行主键分配端口（bigint 行 id 单源；DB 实现取序列，单测用内存计数器） */
 fun interface RowIdSequence {
     fun next(): Long

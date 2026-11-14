@@ -78,8 +78,9 @@ class DevSeedBootIT {
             assertEquals(3, count("kx_person"))
             assertEquals(2, count("kx_role"))
             // 门控开的上下文 V13 已入历史表（关时零记录——ScaffoldBootIT 面互补；V6 号位空缺；
-            // V14 SLA 三表 + V15 工单草稿 + V16 首响钟随 C4/C8/C9 入链——实有 15 文件）
-            assertEquals(15, count("kx_migration_history"))
+            // V14 SLA 三表 + V15 工单草稿 + V16 首响钟随 C4/C8/C9 入链——实有 15 文件；
+            // V17 流程域核心 11 表随切片 D 入链——16 文件）
+            assertEquals(16, count("kx_migration_history"))
         }
     }
 

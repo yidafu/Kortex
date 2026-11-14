@@ -16,6 +16,7 @@ import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.ActorInfo
 import dev.yidafu.kortex.runtime.api.OrgMembershipPort
 import dev.yidafu.kortex.runtime.api.SlaDocumentClockPort
+import dev.yidafu.kortex.runtime.api.WorkOrderApprovalPort
 import dev.yidafu.kortex.runtime.api.WorkOrderDispatchPort
 import dev.yidafu.kortex.runtime.api.WorkOrderDispatchTrigger
 import dev.yidafu.kortex.runtime.formdata.core.event.RuntimeEvents
@@ -85,6 +86,7 @@ class WorkOrderCommandService(
     private val dispatchPort: WorkOrderDispatchPort,
     private val slaClock: SlaDocumentClockPort,
     private val orgPort: OrgMembershipPort,
+    private val approvalPort: WorkOrderApprovalPort,
 ) {
     @Transactional(rollbackFor = [Exception::class])
     fun execute(cmd: WorkOrderCommand): WorkOrderCommandResult = doExecute(cmd)
@@ -169,6 +171,11 @@ class WorkOrderCommandService(
             actor = cmd.actor.username,
         )
         clockHookOf(cmd.action, cmd.businessKey, updated.status)
+        // R11-f 审批桥（切片 D）：审批绑定单据的 WITHDRAW 同事务撤审批实例（RECALL——发起人守卫
+        // 在流程命令侧；实例缺席 = 幂等 no-op 缺席通道，未绑定审批单据 withdraw 空转）
+        if (cmd.action == WoAction.WITHDRAW && order.status == WoState.PENDING_APPROVAL.name) {
+            approvalPort.withdraw(cmd.businessKey)
+        }
         outbox.publish(
             KEvent(
                 eventId = eventId,

@@ -26,6 +26,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
 import dev.yidafu.kortex.message.api.OutboxPublisher
+import dev.yidafu.kortex.runtime.api.PublishConfigView
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.Objects
@@ -64,11 +65,31 @@ class FormPublishService(
         val issues: List<PublishIssueValue>,
     )
 
+    /**
+     * 发布（切片 D 增声明参数：publishConfig 非空 = 发布时声明锁定——先落 kx_form_def.publish_config
+     * 再跑校验链，Check14/Check15 读到的即本次声明值；缺省 null = 沿用库现值，零破坏）。
+     */
     @Transactional(rollbackFor = [Exception::class])
-    fun publish(formKey: String): PublishResultValue {
+    fun publish(
+        formKey: String,
+        publishConfig: PublishConfigView? = null,
+    ): PublishResultValue {
         val def =
             defRepo.findByKey(formKey) ?: throw KortexException(FormErrorCodes.FORM_DEF_NOT_FOUND, "表单不存在：$formKey")
         FormStateMachine.assertCan(def.status, FormEvent.PUBLISH) { hasDraftChanges(def) }
+        val effectiveDef =
+            if (publishConfig == null) {
+                def
+            } else {
+                defRepo.updatePublishConfig(
+                    def.id,
+                    publishConfig,
+                    ActorContext.require().username,
+                    OffsetDateTime.now(ZoneOffset.UTC),
+                )
+                // 同事务行不消失（L77 已校验在场）——Java 内在非空断言，零 kover 合成分支（L131 同款）
+                Objects.requireNonNull<FormDefRow>(defRepo.findByKey(formKey))
+            }
 
         val rows = fieldRepo.listByFormKey(formKey, includeDeprecated = false)
         val bindings = bindingService.getBindings(formKey)
@@ -83,7 +104,7 @@ class FormPublishService(
             orderedChecks.flatMap {
                 it.check(
                     PublishContext(
-                        def = def,
+                        def = effectiveDef,
                         rows = rows,
                         bindings = bindings,
                         tableEntries = tableEntries,

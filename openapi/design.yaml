@@ -305,6 +305,15 @@ paths:
       summary: 表单发布（校验流水线——未通过返回 published:false + issues 全量明细）
       parameters:
         - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        description:
+          发布时声明锁定（切片 D：approvalKey/slaKey/escalationKey 声明写入口——kx_form_def.publish_config
+          随发布落列后进校验链与版本快照；缺省 = 沿用现值，零破坏加法）
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FormPublishRequest"
       responses:
         "200":
           description: 发布结果（版本号 + 问题清单）
@@ -1714,6 +1723,687 @@ paths:
                 "$ref": "#/components/schemas/DdlLogPage"
         "500":
           "$ref": "./common.yaml#/components/responses/ServerError"
+  "/process-definitions":
+    get:
+      tags:
+        - ProcessDefinitions
+      operationId: listProcessDefinitions
+      summary: 流程定义清单（分页 + source/categoryKey/status 筛选；一期无创建/草稿/diff 端点——POST 创建、PUT draft、GET versions/diff 裁二期随画布，§2.10）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum:
+              - BUILTIN
+              - CUSTOM
+        - name: categoryKey
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - EDITING
+              - PUBLISHED
+              - SUSPENDED
+              - DELETED
+      responses:
+        "200":
+          description: 定义分页
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DefinitionPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/process-definitions/{defKey}":
+    parameters:
+      - name: defKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - ProcessDefinitions
+      operationId: getProcessDefinition
+      summary: 定义详情（含最新已发布版本指针 latestVersion/latestIrHash/publishedAt；40412 定义不存在）
+      responses:
+        "200":
+          description: 定义详情
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DefinitionDetail"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/process-definitions/{defKey}/versions":
+    parameters:
+      - name: defKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - ProcessDefinitions
+      operationId: listProcessDefinitionVersions
+      summary: 版本清单（发布后不可变只增不减；分页倒序；40412 定义不存在）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+      responses:
+        "200":
+          description: 版本分页
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/VersionPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/process-definitions/{defKey}/versions/{version}":
+    parameters:
+      - name: defKey
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int32
+    get:
+      tags:
+        - ProcessDefinitions
+      operationId: getProcessDefinitionVersion
+      summary: 版本只读详情（bpmnXml 原文 + ext/flowConfig 扩展投影 + 发布快照引用；40412 版本不存在；IR 不进契约——内部运行时资产，§2.10）
+      responses:
+        "200":
+          description: 版本详情
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/VersionDetail"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/process-definitions/{defKey}/validate":
+    parameters:
+      - name: defKey
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - ProcessDefinitions
+      operationId: validateProcessDefinition
+      summary: 显式校验（V1–V6 发布校验链同口径；报告恒 200——valid:false + issues 分级；解析失败 42304。一期 body 直携 bpmnXml 必填——「缺省读草稿」随画布草稿轴二期恢复，§2.10 一期裁）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/BpmnValidateRequest"
+      responses:
+        "200":
+          description: 校验报告（issues 分级——ERROR 阻断发布/WARN 提示）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ValidationReport"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "423":
+          description: BPMN 解析失败（42304 PROC_BPMN_INVALID——DOCTYPE 禁收/XSD/结构）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/process-definitions/{defKey}/publish":
+    parameters:
+      - name: defKey
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - ProcessDefinitions
+      operationId: publishProcessDefinition
+      summary: 发布（V1–V5 ERROR 阻断 42271 issues 随 data + 三元快照冻结；解析失败 42304；幂等键缺失 42202；重复发布 40981；乐观锁 40902。一期裁：body 直携 bpmnXml——一期无画布无草稿轴，§2.10「缺省读草稿」二期恢复）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/BpmnPublishRequest"
+      responses:
+        "200":
+          description: 发布结果（published:true + 版本号 + irHash + firstPublish + hasInFlightInstances〔提示迁移入口〕；V6 WARN 级报告随 issues）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PublishResult"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          description: 发布校验 ERROR 阻断（42271——V1–V5，issues 明细随 data；幂等键缺失 42202）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "423":
+          description: BPMN 解析失败（42304 PROC_BPMN_INVALID）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/process-definitions/{defKey}/status":
+    parameters:
+      - name: defKey
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - ProcessDefinitions
+      operationId: changeProcessDefinitionStatus
+      summary: 定义级挂起/激活（M4①——仅阻新发起〔拒新发起 40951 于 START 抛出〕，在途实例不受影响；乐观锁 40902；40412 定义不存在）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ProcessDefinitionStatusRequest"
+      responses:
+        "200":
+          description: 变更后的定义
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ProcessDefinition"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/flow/instances":
+    post:
+      tags:
+        - Flow
+      operationId: startFlowInstance
+      summary: 启动流程实例（幂等重放返回首结果；幂等键缺失 42202；定义缺失/未发布 40412；定义挂起拒新发起 40951；同 businessKey 重复 START 40961——一单据一实例终身制）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FlowInstanceStartRequest"
+      responses:
+        "200":
+          description: 实例状态
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/InstanceState"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/flow/instances/{businessKey}":
+    parameters:
+      - name: businessKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - Flow
+      operationId: getFlowInstance
+      summary: 实例状态 + 当前活动集（含 di 图形投影供流程进度卡——工单工作台读面 §2-4 flow 段明细直调；40413 实例不存在）
+      responses:
+        "200":
+          description: 实例状态
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/InstanceState"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/flow/instances/{businessKey}/timeline":
+    parameters:
+      - name: businessKey
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - Flow
+      operationId: listFlowInstanceTimeline
+      summary: 实例轨迹（活动/任务/审批/运维四类联查按时间序分页；审批行 = 场外审批词表预留位〔kx_flow_approval §7-11 悬置〕；40413 实例不存在）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+        - name: entryType
+          in: query
+          schema:
+            type: string
+            enum:
+              - ACTIVITY
+              - TASK
+              - APPROVAL
+              - OPERATION
+      responses:
+        "200":
+          description: 轨迹分页
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TimelinePage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/flow/instances/{businessKey}/operations":
+    parameters:
+      - name: businessKey
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Flow
+      operationId: postFlowInstanceOperation
+      summary: 实例运维操作族（SKIP/FORCE_TERMINATE/SUSPEND/RESUME/RECALL；reason 必填 42201；幂等键缺失 42202；守卫拒绝 40950〔DenyReason 四类随 data〕；挂起态操作拒 40960；40413；乐观锁 40902）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FlowInstanceOperationRequest"
+      responses:
+        "200":
+          description: 操作后实例状态
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/InstanceState"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/flow/tasks/todo":
+    get:
+      tags:
+        - Flow
+      operationId: listFlowTodoTasks
+      summary: 待办任务（谓词 = assignee ∪ candidate_users ∪ candidate_groups × 活动 ACTIVE；join 工单主表富化标题/部门/类型/时限——流程引擎核心设计 §2.7）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/ActorId"
+        - name: tab
+          in: query
+          schema:
+            type: string
+            enum:
+              - CANDIDATE
+              - CLAIMED
+              - ALL
+            default: ALL
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - DEFAULT
+              - LONGEST_STAY
+              - DEADLINE
+          description: 原仓 TodoSort 三值掘取——DEFAULT = 原仓缺省序、LONGEST_STAY = 停留时长倒序、DEADLINE = 工单截止升序
+        - name: defKeys
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          description: 定义键集筛选
+        - name: keyword
+          in: query
+          schema:
+            type: string
+          description: 关键词（工单标题/节点名模糊）
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+      responses:
+        "200":
+          description: 任务分页
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TaskPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/flow/tasks/done":
+    get:
+      tags:
+        - Flow
+      operationId: listFlowDoneTasks
+      summary: 已办任务（历史任务 assignee 维度——含转办前后记录 + 转移日志业务语义，流程引擎核心设计 §2.7；DEFAULT = 完成时刻倒序）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/ActorId"
+        - name: tab
+          in: query
+          schema:
+            type: string
+            enum:
+              - CANDIDATE
+              - CLAIMED
+              - ALL
+            default: ALL
+          description: 词表与待办同形（已办恒本人办理维度——一期 tab 仅 ALL 语义，保留位）
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - DEFAULT
+              - LONGEST_STAY
+              - DEADLINE
+          description: 已办面 DEFAULT = 完成时刻倒序（LONGEST_STAY/DEADLINE 为待办语义保留位）
+        - name: defKeys
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - "$ref": "./common.yaml#/components/parameters/PageParam"
+        - "$ref": "./common.yaml#/components/parameters/SizeParam"
+      responses:
+        "200":
+          description: 任务分页
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TaskPage"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/flow/tasks/{taskId}/claim":
+    parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Flow
+      operationId: claimFlowTask
+      summary: 签收（前置 = 候选集含我 ∧ 未签收——CAS 条件 UPDATE + 候选清空；已签收 40965；守卫拒绝 40950；40414 任务不存在）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/ActorId"
+      responses:
+        "200":
+          description: 任务状态
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TaskState"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/flow/tasks/{taskId}/transfer":
+    parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Flow
+      operationId: transferFlowTask
+      summary: 转派（新处理人有效守卫 + 旧候选收口；收回转派 = 原处理人回溯——决策行回查失败拒绝不置空；守卫拒绝 40950；40414）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/ActorId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FlowTaskTransferRequest"
+      responses:
+        "200":
+          description: 任务状态
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TaskState"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/flow/tasks/{taskId}/complete":
+    parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Flow
+      operationId: completeFlowTask
+      summary: 办理提交（vote APPROVE/REJECT；驳回 comment 必填〔8.2 强制项〕；REJECT rejectMode JUMP = 打回/TERMINATE = 强终变体；幂等键缺失 42202；任务非活动 40966；驳回目标非法 40967；守卫 40950；挂起态操作拒 40960；40414）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+        - "$ref": "./common.yaml#/components/parameters/ActorId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FlowTaskCompleteRequest"
+      responses:
+        "200":
+          description: 完成结果（任务终态 + 实例态——打回/强终后实例继续或终止）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CompleteResult"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/flow/tasks/{taskId}/add-sign":
+    parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Flow
+      operationId: addSignFlowTask
+      summary: 加签（MI 会签族——FRONT/BACK × SERIAL/PARALLEL/ORSIGN 原仓 kx_task_add_sign plan_json 三模式同构；后加签聚合 = 主任务暂不完成聚合完成自动 complete；守卫 40950；40414）
+      parameters:
+        - "$ref": "./common.yaml#/components/parameters/ActorId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FlowTaskAddSignRequest"
+      responses:
+        "200":
+          description: 任务状态
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TaskState"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/flow/jobs/{jobId}/replay":
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Flow
+      operationId: replayFlowJob
+      summary: 死信重放（DEAD → 重置 READY；reason 必填留痕；404 作业不存在）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/JobOperationRequest"
+      responses:
+        "200":
+          description: 作业状态
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/JobState"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/flow/jobs/{jobId}/discard":
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Flow
+      operationId: discardFlowJob
+      summary: 死信丢弃（置 DONE + reason 注记——重试轨迹 kx_flow_hi_job 保留；404 作业不存在）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/JobOperationRequest"
+      responses:
+        "200":
+          description: 作业状态
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/JobState"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "422":
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
 
 components:
   schemas:
@@ -2105,6 +2795,14 @@ components:
           type: integer
           format: int64
           description: 乐观锁（草稿保存/绑定换绑携带）
+        publishConfig:
+          type: object
+          nullable: true
+          description:
+            发布配置投影（kx_form_def.publish_config JSONB 读面——运行接管声明键 + SLA/升级链/审批绑定声明；
+            写面随存储卡编辑器批次；切片 D 增 approvalKey——R11-f 审批绑定声明面）
+          allOf:
+            - "$ref": "#/components/schemas/PublishConfigView"
         updateTime:
           type: string
           format: date-time
@@ -2616,7 +3314,9 @@ components:
           format: date-time
     PublishIssue:
       type: object
-      description: 发布校验明细（tech M03 §4.6 流水线项，checkId 1–10）
+      description:
+        发布校验明细（tech M03 §4.6 流水线项，checkId 1–10；流程域发布校验链 V1–V6 同构复用——checkId
+        = V1..V6，fieldKey = 问题节点键〔XML/DI 级问题 null〕；§2.10）
       required:
         - checkId
         - level
@@ -2632,6 +3332,7 @@ components:
         fieldKey:
           type: string
           nullable: true
+          description: 表单字段键（流程域复用 = BPMN 节点键）
         message:
           type: string
     PublishResult:
@@ -2651,6 +3352,18 @@ components:
           type: array
           items:
             "$ref": "#/components/schemas/PublishIssue"
+        irHash:
+          type: string
+          nullable: true
+          description: 编译确定性校验哈希（流程域发布成功回传；IR 本体不进契约——§2.10；表单域发布恒 null）
+        firstPublish:
+          type: boolean
+          nullable: true
+          description: 是否首次发布（流程域发布面扩展；表单域发布恒 null）
+        hasInFlightInstances:
+          type: boolean
+          nullable: true
+          description: 在途实例存在标记（提示迁移入口——续跑旧版默认策略，流程引擎核心设计 §2.9；表单域发布恒 null）
     StatusChangeRequest:
       type: object
       description: 通用启停请求（乐观锁 CAS，冲突 40902）
@@ -3618,3 +4331,704 @@ components:
         totalPages:
           type: integer
           format: int32
+    FormPublishRequest:
+      type: object
+      description: 表单发布请求体（声明锁定面——publishConfig 缺省 = 沿用库现值）
+      properties:
+        publishConfig:
+          allOf:
+            - "$ref": "#/components/schemas/PublishConfigView"
+    PublishConfigView:
+      type: object
+      description:
+        表单发布配置（kx_form_def.publish_config JSONB 载体——Kotlin 侧 kortex-api runtime.api.PublishConfigView
+        同构镜像；SLA/升级链声明 C4 并入、审批声明切片 D 并入——R11-f approvalKey = 审批流程定义键引用〔流程定义
+        face /process-definitions 消费〕，存在性校验随发布校验链）
+      properties:
+        dataWriteKey:
+          type: string
+          nullable: true
+        dataWriteScript:
+          type: string
+          nullable: true
+        dataReadKey:
+          type: string
+          nullable: true
+        slaKey:
+          type: string
+          nullable: true
+          description: SLA 策略绑定声明（C4 S2 并入——Check15 键存在性校验）
+        escalationKey:
+          type: string
+          nullable: true
+          description: 升级链绑定声明（C4 并入）
+        approvalKey:
+          type: string
+          nullable: true
+          description:
+            审批流程定义键引用（R11-f 审批绑定声明面，切片 D——指向 /process-definitions 定义键；
+            声明在 = 提交链挂审批前置段，缺省 null = 无审批直入状态机）
+    DefinitionPage:
+      type: object
+      description: 流程定义分页（PageResult 形——P6.2 批五字段页口径）
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ProcessDefinition"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    DefinitionDetail:
+      type: object
+      description: 定义详情（ProcessDefinition 全量 + 最新已发布版本指针——§2.10「定义详情（含最新版本指针）」）
+      allOf:
+        - "$ref": "#/components/schemas/ProcessDefinition"
+        - type: object
+          properties:
+            latestIrHash:
+              type: string
+              nullable: true
+              description: 最新已发布版本编译哈希（从未发布 = null）
+            publishedAt:
+              type: string
+              format: date-time
+              nullable: true
+              description: 最新发布时刻
+    VersionPage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/VersionSummary"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    VersionSummary:
+      type: object
+      description: 流程定义版本摘要（kx_process_version 行投影——发布后不可变只增不减）
+      required:
+        - defKey
+        - version
+        - irHash
+      properties:
+        defKey:
+          type: string
+        version:
+          type: integer
+          format: int32
+        irHash:
+          type: string
+          description: 编译确定性校验（SHA-256 规范 JSON——同 XML + 同编译器版本 → 同 hash）
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        publishedBy:
+          type: string
+          nullable: true
+        compilerVersion:
+          type: string
+          nullable: true
+    VersionDetail:
+      type: object
+      description:
+        版本只读详情（§2.10——IR 不进契约，设计器读 bpmnXml；ext = kortex 扩展投影 FlowExtSnapshot〔formBinding
+        块集合/assignee/会签/超时动作等〕；flowConfig = 流程级配置收窄集〔不承载 slaKey 声明——仅可引用键值，
+        §7-13〕；snapshotRef = 发布快照标识）
+      required:
+        - defKey
+        - version
+        - bpmnXml
+        - irHash
+      properties:
+        defKey:
+          type: string
+        version:
+          type: integer
+          format: int32
+        bpmnXml:
+          type: string
+          description: BPMN 2.0 XML 原文（不经重序列化——往返一致性权威）
+        ext:
+          type: object
+          description: kortex 扩展原始投影（FlowExtSnapshot 自由形态面）
+        flowConfig:
+          type: object
+          description: 流程级配置（FlowConfigSnapshot——撤回开关/转办可见性等）
+        snapshotRef:
+          type: string
+          description: 发布快照标识（kx_process_publish_snapshot 引用指针）
+        irHash:
+          type: string
+        compilerVersion:
+          type: string
+          nullable: true
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+    BpmnValidateRequest:
+      type: object
+      description: 显式校验载荷（一期 bpmnXml 必填——「缺省读草稿」随画布草稿轴二期恢复）
+      required:
+        - bpmnXml
+      properties:
+        bpmnXml:
+          type: string
+    ValidationReport:
+      type: object
+      description: 发布校验链报告（V1–V6 同口径；issues 分级 ERROR/WARN——ERROR 阻断发布〔42271〕，报告本身恒 200）
+      required:
+        - valid
+        - issues
+      properties:
+        valid:
+          type: boolean
+        issues:
+          type: array
+          items:
+            "$ref": "#/components/schemas/PublishIssue"
+    BpmnPublishRequest:
+      type: object
+      description: 发布载荷（一期裁——body 直携 bpmnXml；§2.10 原语义「缺省读草稿」随画布草稿轴二期恢复）
+      required:
+        - bpmnXml
+      properties:
+        bpmnXml:
+          type: string
+    ProcessDefinitionStatusRequest:
+      type: object
+      description: 定义级挂起/激活载荷（M4①——挂起仅阻新发起〔40951 于 START 抛出〕，在途实例不受影响）
+      required:
+        - action
+        - reason
+      properties:
+        action:
+          type: string
+          enum:
+            - SUSPEND
+            - ACTIVATE
+        reason:
+          type: string
+    FlowInstanceStartRequest:
+      type: object
+      description: 启动实例载荷（幂等重放返回首结果；同 businessKey 重复 START 40961——一单据一实例终身制）
+      required:
+        - businessKey
+        - defKey
+        - initiator
+      properties:
+        businessKey:
+          type: string
+        defKey:
+          type: string
+        initiator:
+          type: string
+          description: 发起人（审批表单场景 = 工单 started_by——R11 审批前置段）
+    InstanceState:
+      type: object
+      description: 流程实例状态（含当前活动集 + di 图形投影——工单工作台读面 §2-4 flow 段明细直调载体；IR 不进契约）
+      required:
+        - businessKey
+        - defKey
+        - state
+        - startedAt
+      properties:
+        businessKey:
+          type: string
+        instanceId:
+          type: string
+          description: 实例根执行 id（kx_flow_execution 根行标识）
+        defKey:
+          type: string
+        defVersion:
+          type: integer
+          format: int32
+          description: 发起时钉住的流程版本（在途钉快照——规则 3）
+        state:
+          type: string
+          enum:
+            - RUNNING
+            - SUSPENDED
+            - COMPLETED
+            - TERMINATED
+        initiator:
+          type: string
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+          nullable: true
+        activities:
+          type: array
+          description: 当前活动集（等待点活动实例投影——并行多活动并存合法）
+          items:
+            "$ref": "#/components/schemas/FlowActivityState"
+        di:
+          type: object
+          nullable: true
+          description: BPMNDI 结构化投影（layout_json——流程进度卡图形数据源）
+    FlowActivityState:
+      type: object
+      description: 活动实例投影（kx_flow_activity_inst 行读面——MI 父行计数四列随行）
+      required:
+        - activityId
+        - state
+      properties:
+        activityId:
+          type: string
+          description: 节点键
+        activityName:
+          type: string
+          nullable: true
+        state:
+          type: string
+          enum:
+            - READY
+            - ACTIVE
+            - COMPLETED
+            - CANCELLED_BY_SHORT_CIRCUIT
+            - CANCELLED_BY_REJECT_SCOPE
+            - CANCELLED_BY_TIMEOUT
+            - CANCELLED_BY_TERMINATE
+            - CANCELLED_BY_SKIP
+            - CANCELLED_BY_MIGRATE
+        assignee:
+          type: string
+          nullable: true
+        enteredAt:
+          type: string
+          format: date-time
+          nullable: true
+        miTotal:
+          type: integer
+          format: int32
+          nullable: true
+          description: MI 父行总实例数（非 MI 行 null）
+        miActive:
+          type: integer
+          format: int32
+          nullable: true
+        miCompleted:
+          type: integer
+          format: int32
+          nullable: true
+    TimelinePage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TimelineEntry"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    TimelineEntry:
+      type: object
+      description: 轨迹条目（活动/任务/审批/运维四类联查按时间序；state = 条目状态词随 entryType〔活动实例/任务状态或运维 trigger 词〕）
+      required:
+        - entryType
+        - occurredAt
+      properties:
+        seq:
+          type: integer
+          format: int64
+          nullable: true
+          description: 转移日志序（kx_flow_transition_log append-only seq；活动/任务行可为 null）
+        entryType:
+          type: string
+          enum:
+            - ACTIVITY
+            - TASK
+            - APPROVAL
+            - OPERATION
+          description: 审批行 = 场外审批词表预留位（kx_flow_approval §7-11 悬置不建）
+        nodeKey:
+          type: string
+          nullable: true
+        nodeName:
+          type: string
+          nullable: true
+        actor:
+          type: string
+          nullable: true
+        state:
+          type: string
+          nullable: true
+        vote:
+          type: string
+          nullable: true
+          description: 审批方向（APPROVE/REJECT——任务完成行）
+        comment:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+          description: 运维操作原因（operations reason 必填留痕）
+        occurredAt:
+          type: string
+          format: date-time
+        detail:
+          type: object
+          nullable: true
+          description: 明细投影（TransitionDetail〔actor 快照/reason/vote/被取消活动·任务·作业清单〕/任务 cancel 原因码等自由形态面）
+    FlowInstanceOperationRequest:
+      type: object
+      description: 实例运维操作载荷（§2.10 运维面——reason 必填审计留痕 kx_flow_transition_log.detail；身份守卫拒绝 40950〔DenyReason 四类随 data〕）
+      required:
+        - op
+        - reason
+      properties:
+        op:
+          type: string
+          enum:
+            - SKIP
+            - FORCE_TERMINATE
+            - SUSPEND
+            - RESUME
+            - RECALL
+        reason:
+          type: string
+        target:
+          type: string
+          nullable: true
+          description: SKIP 目标节点键（skip 专用——其余 op 忽略）
+    TaskPage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - total
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TaskSummary"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    TaskSummary:
+      type: object
+      description: 任务行投影（kx_flow_task 读面 + 工单主表 join 富化——流程引擎核心设计 §2.7）
+      required:
+        - taskId
+        - instanceId
+        - businessKey
+        - nodeKey
+        - state
+        - createdAt
+      properties:
+        taskId:
+          type: string
+        instanceId:
+          type: string
+        businessKey:
+          type: string
+        defKey:
+          type: string
+          nullable: true
+          description: 定义键（defKeys 筛选回显）
+        nodeKey:
+          type: string
+        nodeName:
+          type: string
+          nullable: true
+          description: 节点名称快照（timeline/已办展示）
+        assignee:
+          type: string
+          nullable: true
+          description: 签收人（null = 待签收）
+        state:
+          type: string
+          enum:
+            - CREATED
+            - CLAIMED
+            - COMPLETED
+            - CANCELLED_BY_SHORT_CIRCUIT
+            - CANCELLED_BY_REJECT_SCOPE
+            - CANCELLED_BY_TIMEOUT
+            - CANCELLED_BY_TERMINATE
+            - CANCELLED_BY_SKIP
+            - CANCELLED_BY_MIGRATE
+        createdAt:
+          type: string
+          format: date-time
+        claimAt:
+          type: string
+          format: date-time
+          nullable: true
+        completeAt:
+          type: string
+          format: date-time
+          nullable: true
+        vote:
+          type: string
+          nullable: true
+          description: 审批方向（APPROVE/REJECT——完成时落）
+        businessTitle:
+          type: string
+          nullable: true
+          description: 工单标题（主表 join 富化；主表行缺 = null）
+        businessDeptName:
+          type: string
+          nullable: true
+        businessWoTypeCode:
+          type: string
+          nullable: true
+        businessDeadlineAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 工单 SLA 截止（DEADLINE 排序锚——R4 主表 deadline_at）
+    TaskState:
+      type: object
+      description: 任务操作结果状态（claim/transfer/add-sign 返回）
+      required:
+        - taskId
+        - state
+      properties:
+        taskId:
+          type: string
+        instanceId:
+          type: string
+          nullable: true
+        businessKey:
+          type: string
+          nullable: true
+        nodeKey:
+          type: string
+          nullable: true
+        nodeName:
+          type: string
+          nullable: true
+        assignee:
+          type: string
+          nullable: true
+        state:
+          type: string
+          enum:
+            - CREATED
+            - CLAIMED
+            - COMPLETED
+            - CANCELLED_BY_SHORT_CIRCUIT
+            - CANCELLED_BY_REJECT_SCOPE
+            - CANCELLED_BY_TIMEOUT
+            - CANCELLED_BY_TERMINATE
+            - CANCELLED_BY_SKIP
+            - CANCELLED_BY_MIGRATE
+        rev:
+          type: integer
+          format: int64
+          description: 乐观锁版本（任务面 claim/transfer/vote CAS 载体）
+    FlowTaskTransferRequest:
+      type: object
+      description: 转派载荷（新处理人有效守卫——人员主数据校验失败/无权守卫 40950）
+      required:
+        - targetAssignee
+      properties:
+        targetAssignee:
+          type: string
+        reason:
+          type: string
+          nullable: true
+    FlowTaskCompleteRequest:
+      type: object
+      description: 办理提交载荷（驳回 comment 必填 42201——8.2 强制项；REJECT + rejectMode JUMP = 打回命令/TERMINATE = 强终变体；表单提交集触发写接管——R12-c 任务级 veto 409xx 整体回滚）
+      required:
+        - vote
+      properties:
+        vote:
+          type: string
+          enum:
+            - APPROVE
+            - REJECT
+        comment:
+          type: string
+          nullable: true
+          description: 审批意见（驳回必填——权威审计面 = kx_op_detail 审计域）
+        rejectMode:
+          type: string
+          enum:
+            - JUMP
+            - TERMINATE
+          nullable: true
+          description: REJECT 分型（缺省 JUMP 打回；TERMINATE = 强终变体）
+        rejectTarget:
+          type: string
+          nullable: true
+          description: 打回目标节点键（∉ rejectToNodes ∩ 已经过节点集 = 40967）
+        formData:
+          type: object
+          nullable: true
+          description: 任务表单提交集（经任务级写接管管线校验落库——TaskFormHook onTaskSubmit veto 面）
+    CompleteResult:
+      type: object
+      description: 完成结果（任务终态 + 实例态——打回/强终后实例继续或终止）
+      required:
+        - taskId
+        - taskState
+        - instanceState
+      properties:
+        taskId:
+          type: string
+        taskState:
+          type: string
+          enum:
+            - COMPLETED
+            - CANCELLED_BY_SHORT_CIRCUIT
+            - CANCELLED_BY_REJECT_SCOPE
+            - CANCELLED_BY_TIMEOUT
+            - CANCELLED_BY_TERMINATE
+            - CANCELLED_BY_SKIP
+            - CANCELLED_BY_MIGRATE
+        instanceState:
+          "$ref": "#/components/schemas/InstanceState"
+    FlowTaskAddSignRequest:
+      type: object
+      description: 加签载荷（原仓 kx_task_add_sign plan_json 三模式同构；后加签聚合 = 主任务暂不完成、聚合完成系统自动 complete）
+      required:
+        - type
+        - mode
+        - assignees
+      properties:
+        type:
+          type: string
+          enum:
+            - FRONT
+            - BACK
+          description: 前加签/后加签
+        mode:
+          type: string
+          enum:
+            - SERIAL
+            - PARALLEL
+            - ORSIGN
+        assignees:
+          type: array
+          description: 加签人集
+          items:
+            type: string
+        reason:
+          type: string
+          nullable: true
+    JobOperationRequest:
+      type: object
+      description: 死信操作载荷（reason 必填留痕）
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+    JobState:
+      type: object
+      description: 作业行状态（kx_flow_job 读面——F4 死信管理；replay = 重置 READY，discard = 置 DONE + 注记）
+      required:
+        - jobId
+        - jobType
+        - state
+        - retryCount
+      properties:
+        jobId:
+          type: string
+        jobType:
+          type: string
+          enum:
+            - TIMER
+            - ASYNC
+        instanceId:
+          type: string
+        businessKey:
+          type: string
+          nullable: true
+        state:
+          type: string
+          enum:
+            - READY
+            - LOCKED
+            - SUSPENDED
+            - DONE
+            - DEAD
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        retryCount:
+          type: integer
+          format: int32
+        lockOwner:
+          type: string
+          nullable: true
+        lockExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        doneAt:
+          type: string
+          format: date-time
+          nullable: true
+        payload:
+          type: object
+          nullable: true
+          description: 作业载荷投影（JobPayload 自由形态面——timer/timeoutAction 目标等）

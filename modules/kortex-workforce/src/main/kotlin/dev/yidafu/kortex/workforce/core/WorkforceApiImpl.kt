@@ -40,6 +40,10 @@ import org.springframework.transaction.annotation.Transactional
  * DomainCache 随 common 横切面落地批装配——挂账 §2.4.5 infra/WorkforceCaches，缺位期读恒真源，
  * 语义强于失效）；负命中（画像缺员/查无此人）为结果值非 null 穿透面，由契约逐方法语义承载。
  * RESIGNED 排除在成员三查询 / listByRoleKey / 姓名搜索仓储 SQL 侧收口（§2.4.4）。
+ * 〔DomainCache 名称两义消歧 2026-11-14〕本域所称 DomainCache = 分派域 §2.6 提案、随 common
+ * 横切批定案的读缓存横切件——与 R9 裁撤的表单域元数据子域「声明性无读点缓存」（同名异义，
+ * 2026-11-06 裁不建，平台底座测试文档 §12.5 注记）无关；命名随 common 横切批消歧
+ * （定案更名〔如 DomainReadCache〕则本域文档与 KDoc 同改）。
  */
 @Service
 @Suppress("LongParameterList") // 五端口实现单类构造注入（§2.4.5 不建手工装配——端口面固有的宽注入形）

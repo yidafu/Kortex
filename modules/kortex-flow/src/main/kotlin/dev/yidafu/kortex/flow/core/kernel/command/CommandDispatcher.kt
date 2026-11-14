@@ -30,6 +30,7 @@ import dev.yidafu.kortex.flow.core.kernel.ports.EventPublisherPort
 import dev.yidafu.kortex.flow.core.kernel.ports.FlowClock
 import dev.yidafu.kortex.flow.core.kernel.ports.RowIdSequence
 import dev.yidafu.kortex.flow.core.kernel.ports.SnapshotProjectionPort
+import dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook
 import dev.yidafu.kortex.intake.api.IdempotencyBegin
 import dev.yidafu.kortex.intake.api.IdempotencyPort
 import dev.yidafu.kortex.intake.api.IdempotencyScope
@@ -52,6 +53,8 @@ data class KernelDeps(
     val idempotency: IdempotencyPort,
     val tx: TransactionExecutor,
     val config: KernelConfig = KernelConfig(),
+    /** R12-c 任务表单钩子（E18——缺省 null = 零挂点；注册通道 §2.14） */
+    val taskHook: TaskFormHook? = null,
 )
 
 /** 事务边界端口（app 装配 = Spring @Transactional 桥；单测直跑）；web / 调度器 / 迁移全经此（I6） */
@@ -83,22 +86,25 @@ class CommandDispatcher(
                 is IdempotencyBegin.FirstTime -> idemRecordId = outcome.recordId
             }
         }
-        val businessKey = resolveBusinessKey(command)
-        if (businessKey == null) {
-            // 调度器命令作业已消亡（崩溃窗口③后：job DONE 不再认领）——job DONE 单次语义幂等出口
-            return goneReceiptOf(command)
-        }
         var lastConflict = OptimisticConflictException("未发生")
         repeat(deps.config.commandRetryMax + 1) {
             try {
                 val receipt =
                     deps.tx.inTransaction {
-                        val ctx = contextOf(command, businessKey)
-                        CommandGuard.check(command, ctx)
-                        val receipt = handlerOf(command).apply(ctx)
-                        ctx.aggregate.flush(deps.store)
-                        ctx.events.flush()
-                        receipt
+                        // 反查装载在命令事务内（任务/作业/活动实例族 store 直读与聚合重载同一连接——
+                        // 切片 D F2：store 实装后反查面必须吃事务上下文，裸调用无连接语义）
+                        val businessKey = resolveBusinessKey(command)
+                        if (businessKey == null) {
+                            // 调度器命令作业已消亡（崩溃窗口③后：job DONE 不再认领）——job DONE 单次语义幂等出口
+                            goneReceiptOf(command)
+                        } else {
+                            val ctx = contextOf(command, businessKey)
+                            CommandGuard.check(command, ctx)
+                            val receipt = handlerOf(command).apply(ctx)
+                            ctx.aggregate.flush(deps.store)
+                            ctx.events.flush()
+                            receipt
+                        }
                     }
                 completeIdempotency(receipt, idemRecordId)
                 return receipt
@@ -205,7 +211,16 @@ class CommandDispatcher(
         return KJson.default.decodeFromJsonElement(CommandReceipt.serializer(), parsed)
     }
 
-    private fun digestOf(command: FlowCommand): String = command.toString()
+    /**
+     * 命令摘要（幂等冲突检测锚——kx_idempotency_record.request_hash VARCHAR(64)：T0 期 toString()
+     * 直存为潜伏缺陷，测试 Fake 无列宽校验未及爆，真库首跑 98>64 实证；sha256 hex 恰 64。
+     * 摘要输入 = 命令全字段形态（同键异体 → 409xx 冲突语义不变）。
+     */
+    private fun digestOf(command: FlowCommand): String =
+        java.security.MessageDigest
+            .getInstance("SHA-256")
+            .digest(command.toString().toByteArray(Charsets.UTF_8))
+            .joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
     private fun goneReceiptOf(command: FlowCommand): CommandReceipt =
         when (command) {

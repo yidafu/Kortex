@@ -1,5 +1,6 @@
 package dev.yidafu.kortex.flow.core.kernel.engine
 
+import dev.yidafu.kortex.flow.core.definition.ir.ProcessIr
 import dev.yidafu.kortex.flow.core.kernel.ActivityInstState
 import dev.yidafu.kortex.flow.core.kernel.ExecutionState
 import dev.yidafu.kortex.flow.core.kernel.JobState
@@ -9,6 +10,7 @@ import dev.yidafu.kortex.flow.core.kernel.TimeoutJobPayload
 import dev.yidafu.kortex.flow.core.kernel.Trigger
 import dev.yidafu.kortex.flow.core.kernel.Vote
 import kotlinx.datetime.Instant
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /*
@@ -45,6 +47,11 @@ data class ExecutionRow(
     var rev: Long = 0,
     /** 发起人快照（RECALL 发起人守卫单源；§2.6 列集增补位——落 Exposed 时补列，设计回填注记） */
     var startedBy: String? = null,
+    /**
+     * 实例头 IR（仅根执行行非空——规则 3 在途钉快照；kx_flow_execution.def_key / process_version /
+     * ir_json 三列承载，ExposedExecutionStore 随 InstanceBinding 落库。设计回填注记：§2.6 列集增补位）。
+     */
+    var irJson: ProcessIr? = null,
     /** 命令内原位推进的乐观锁预期（mutate 前快照，flush 时 CAS 校验） */
     var expectedRev: Long = 0,
 ) {
@@ -95,6 +102,8 @@ data class TaskRow(
     var claimAt: Instant? = null,
     var completeAt: Instant? = null,
     var idempotencyKey: String? = null,
+    /** R12-c 任务表单 seed（kx_flow_task.seed_json——onTaskCreated 钩子产物；展示面载荷非引擎变量，I5 同款） */
+    var seedJson: JsonElement? = null,
     var rev: Long = 0,
     var expectedRev: Long = 0,
 )

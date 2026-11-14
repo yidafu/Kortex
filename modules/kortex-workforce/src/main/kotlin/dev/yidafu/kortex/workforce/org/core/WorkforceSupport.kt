@@ -23,6 +23,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * - WorkforceEventNotifier：org.changed / person.status.changed / person.edited 事件发布
  *   （默认档 = Spring 事件 afterCommit 尽力而为；outbox 升档随消息域统一底座 §2.4-3）。
  * 缓存失效族（DomainCache 五键族）随 W4 装配（infra/WorkforceCaches）——W1/W2 事件先行留缝。
+ * 〔DomainCache 名称两义消歧 2026-11-14〕= 分派域 §2.6 提案的读缓存横切件（随 common 横切批定案），
+ * 非 R9 裁撤的表单域元数据子域同名缓存——见 WorkforceApiImpl KDoc 消歧注与平台底座测试文档 §12.5。
  */
 
 /** 层级约束矩阵（§2.4.1）：child → 允许的 parent org_type 集；roots = 可作根节点的类型 */

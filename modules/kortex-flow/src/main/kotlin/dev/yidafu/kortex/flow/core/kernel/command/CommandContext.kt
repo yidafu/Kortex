@@ -46,6 +46,9 @@ class CommandContext(
 
     val config: KernelConfig get() = deps.config
 
+    /** R12-c 任务表单钩子（E18——缺省 null） */
+    val taskHook: dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook? get() = deps.taskHook
+
     /** FL8 求值投影（惰性构造、命令内缓存——根执行就位后首次访问，§2.5.8⑥） */
     val projection: ProjectionBuilder by lazy {
         ProjectionBuilder(aggregate.businessKey(), ir.processKey, command.actor, deps.clock, deps.snapshotPort, aggregate)

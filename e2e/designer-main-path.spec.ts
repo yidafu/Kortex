@@ -19,7 +19,11 @@ const woRootCode = `${windowKey}0000`;
 const woChildCode = `${windowKey}0100`;
 const woPrefix = `E${windowKey}`;
 const tableName = `k2_e2e_main_${windowKey}`;
-const formKey = `e2e-main-${Date.now()}`;
+// 幂等收养（2026-11-14）：类型绑定守卫 40422 实证——90 分钟窗循环重访时类型仍绑上一轮表单，
+// DDL 只增不删 + 类型单值绑定 → 新表单永不可绑。收养语义 = 反查 /wo-types/{code}/form 命中即
+// 采纳既有表单（上一轮本 spec 已建块/绑列/发布——资产态自洽），①-⑥ 步守卫跳过直跳回填提交。
+let formKey = `e2e-main-${Date.now()}`;
+let adopted = false;
 const formName = "E2E 主链路表单";
 
 /** 信封解包 API 助手（平台信封 {code,message,data}；code≠0 且不在容忍集即抛——前置 fail-fast） */
@@ -47,7 +51,9 @@ async function tryGet<T>(request: APIRequestContext, path: string): Promise<T | 
   const response = await request.fetch(`${API}${path}`, {
     headers: { "X-Actor-Id": "SYSTEM" },
   });
-  const body = (await response.json()) as { code: number; data: T };
+  const text = await response.text();
+  if (text === "") return null; // 200 空体 = 信封 data null 通道（WoTypeBoundForm 未绑定实证位）
+  const body = JSON.parse(text) as { code: number; data: T };
   return body.code === 0 ? body.data : null;
 }
 
@@ -124,8 +130,16 @@ test.beforeAll(async ({ request }) => {
 });
 
 test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", async ({ page, request }) => {
+  // ---------- ⓪ 收养探测（类型已绑 = 上一轮资产在场——formKey 换轨收养） ----------
+  const boundForm = await tryGet<{ formKey?: string }>(request, `/wo-types/${woChildCode}/form`);
+  if (boundForm?.formKey) {
+    formKey = boundForm.formKey;
+    adopted = true;
+  }
+
   // ---------- ① 表单清单页：创建表单（POST /forms + Idempotency-Key 走真后端） ----------
   await test.step("创建表单", async () => {
+    if (adopted) return;
     await page.goto("/design/forms");
     await page.getByRole("button", { name: "新建表单" }).first().click();
     const createDialog = page.getByRole("dialog");
@@ -139,11 +153,13 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
 
   // ---------- ② 工单类型绑定补位（无 UI 入口——Check03 前置；缺口登记见 README） ----------
   await test.step("绑定工单类型（API 补位）", async () => {
+    if (adopted) return;
     await api(request, "PUT", `/forms/${formKey}/binding`, { woTypeCode: woChildCode });
   });
 
   // ---------- ③ 进设计器：块目录 + 两个字段（string 主类型 + integer） ----------
   await test.step("进入设计器并建内容块", async () => {
+    if (adopted) return;
     await page
       .getByRole("row")
       .filter({ hasText: formKey })
@@ -158,6 +174,7 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
   });
 
   await test.step("添加字段：问题描述（string）与 处理数量（integer）", async () => {
+    if (adopted) return;
     // 块分节渲染在未分组之前（blockGroups 序）——first() = 块节头添加入口（携带默认归属块）
     const addFromBlock = page.getByRole("button", { name: "添加字段" }).first();
     await addFromBlock.click();
@@ -180,6 +197,7 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
 
   // ---------- ④ storage 卡绑定编辑器：主表声明 + 逐字段列绑定（Check12 强制全绑定前置） ----------
   await test.step("绑定数据表与列", async () => {
+    if (adopted) return;
     await page.getByRole("button", { name: "字段 问题描述" }).click();
     await page.getByLabel("主表").selectOption(tableName);
     await page.getByLabel("列绑定 issue_title").selectOption("issue_title");
@@ -188,6 +206,7 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
 
   // ---------- ⑤ 保存（fields → layout〔块目录〕→ bindings 顺序三写，真后端落库） ----------
   await test.step("保存", async () => {
+    if (adopted) return;
     await page.getByRole("button", { name: "保存" }).click();
     // 脏横幅消退 + 无失败横幅；表结构就绪标 = 服务端绑定完备性投影回读
     await expect(page.getByText("有未保存修改")).toBeHidden();
@@ -197,6 +216,7 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
 
   // ---------- ⑥ 发布（200 载荷 {published, version} → PublishResultDialog） ----------
   await test.step("发布", async () => {
+    if (adopted) return;
     await page.getByRole("button", { name: "发布" }).click();
     const resultDialog = page.getByRole("dialog");
     // 校验不过时标题为「发布校验未过」+ issues 分组——直接断言成功标题使失败可辨

@@ -45,6 +45,10 @@ data class PublishConfigView(
     // 编辑器面随 C6 存储卡；escalationKey = SLA 域 §2.4 升级链绑定声明）
     val slaKey: String? = null,
     val escalationKey: String? = null,
+    // R11-f 审批绑定声明（切片 D——流程域核心设计 §2.13：审批前置段引用面；值 = 流程定义键 defKey。
+    // 设计面 approvalBound 判定单源 = 本键非空；建单分流 PENDING_APPROVAL + 引擎 START + 自动派单跳过。
+    // spec 面（design.yaml publishConfig 字段）随契约批并行落，kotlinx ignoreUnknownKeys 容错先行）
+    val approvalKey: String? = null,
 )
 
 /** 发布快照视图（运行态消费面——发布校验后冻结形态） */

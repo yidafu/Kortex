@@ -1,0 +1,51 @@
+package dev.yidafu.kortex.common.db.table
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/*
+ * §6.2 FormDataChangeTable 对齐断言（2026-11-14 P3 收口批——测试用例-平台底座.md 残差行）：
+ * 跨域平台表（runtime 写接管审计壳 + 审计域读面双消费）唯一权威对象的列集/索引面常驻锚——
+ * 契约收编（C2）后 idempotency/outbox 两对象不在本文件（对齐断言归各自域）。
+ */
+class FormDataChangeTableTest {
+    @Test
+    fun `表对象对齐——表名与列名族冻结（写面与读面双侧消费锚）`() {
+        assertEquals("kx_form_data_change", FormDataChangeTable.tableName)
+        val names = FormDataChangeTable.columns.map { it.name }.toSet()
+        val expected =
+            setOf(
+                "id",
+                "tenant_id",
+                "op_log_id",
+                "business_key",
+                "table_name",
+                "row_key",
+                "parent_row_key",
+                "column_name",
+                "field_path",
+                "field_label",
+                "change_type",
+                "before_value",
+                "after_value",
+                "masked",
+                "create_time",
+            )
+        assertEquals(expected, names, "列集冻结——新增列须随表单域 §4.3-20 审计壳批同步本锚")
+    }
+
+    @Test
+    fun `索引与可空面——idx_form_data_change_bk 在场，before-after-parent 可空而 create_time 非空`() {
+        val indexNames = FormDataChangeTable.indices.map { it.indexName }.toSet()
+        assertTrue(indexNames.contains("idx_form_data_change_bk"))
+        assertTrue(FormDataChangeTable.parentRowKey.columnType.nullable, "parent_row_key 可空")
+        assertTrue(FormDataChangeTable.beforeValue.columnType.nullable, "before_value 可空")
+        assertTrue(FormDataChangeTable.afterValue.columnType.nullable, "after_value 可空")
+        assertTrue(
+            FormDataChangeTable.createTime.columnType.nullable
+                .not(),
+            "create_time 非空（每变更行必带时戳）",
+        )
+    }
+}

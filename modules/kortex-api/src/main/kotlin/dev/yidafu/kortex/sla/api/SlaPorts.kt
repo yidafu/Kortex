@@ -23,3 +23,18 @@ data class DocumentDimensions(
     val handlerActor: String? = null,
     val title: String? = null,
 )
+
+/**
+ * SLA 策略资产存在性端口（发布期存在性闸——表单域发布校验 #15 消费端，kortex-sla 生产端；
+ * 域间零编译依赖，承本文件同款手写契约口径）。声明源 = kx_form_def.publish_config 的
+ * slaKey / escalationKey（PublishConfigView C4 并入面）；资产权威 = kx_sla_policy /
+ * kx_escalation_policy 注册表。存在性闸非可用性闸——停用行在注册表即在场（停用缺位退化由
+ * 运行期 resolveEnabled 承接）。消费侧端口 bean 缺位 = 声明键 fail-closed（发布面不静默放行）。
+ */
+interface SlaPolicyExistencePort {
+    /** 声明键集内不在策略注册表的键（全部在场 = 空集；只读短事务自持，可并入调用方事务） */
+    fun missingSlaKeys(keys: Collection<String>): Set<String>
+
+    /** 声明键集内不在升级链注册表的键（全部在场 = 空集；只读短事务自持，可并入调用方事务） */
+    fun missingEscalationKeys(keys: Collection<String>): Set<String>
+}

@@ -55,7 +55,8 @@ data class InstanceBinding(
 /** CAS 失配 / 唯一约束冲突（§2.5.6 重载纪律——与 CAS 同通道，进有界重试） */
 class OptimisticConflictException(
     message: String,
-) : RuntimeException(message)
+    cause: Throwable? = null,
+) : RuntimeException(message, cause)
 
 /**
  * 聚合落库变更集（§2.5.6 规范写序——死锁纪律：聚合 flush 严格按固定表序、表内主键升序：

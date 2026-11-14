@@ -28,6 +28,7 @@ import dev.yidafu.kortex.runtime.api.FormDataReadHandler
 import dev.yidafu.kortex.runtime.api.FormDataWriteContext
 import dev.yidafu.kortex.runtime.api.FormDataWriteHandler
 import dev.yidafu.kortex.runtime.api.PublishConfigView
+import dev.yidafu.kortex.sla.api.SlaPolicyExistencePort
 import java.time.OffsetDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -439,5 +440,69 @@ class PublishChecksTest {
                 .check(ctx(def = def().copy(publishConfig = PublishConfigView(slaKey = "p1", escalationKey = "e1"))))
                 .isEmpty(),
         )
+    }
+
+    // ── #15 SLA 策略键存在性（§4.5 发布期存在性闸；Check14 跨域排除面姊妹闸——评审收口批）──
+
+    /** 存在性端口桩（missing 集内键 = 未在场；其余 = 在场） */
+    private fun existencePort(
+        missingSla: Set<String> = emptySet(),
+        missingEscalation: Set<String> = emptySet(),
+    ): SlaPolicyExistencePort =
+        object : SlaPolicyExistencePort {
+            override fun missingSlaKeys(keys: Collection<String>): Set<String> = keys.filter { it in missingSla }.toSet()
+
+            override fun missingEscalationKeys(keys: Collection<String>): Set<String> = keys.filter { it in missingEscalation }.toSet()
+        }
+
+    @Test
+    fun `#15 双键在场通过臂——注册表命中零 issue（停用行在注册表同过——存在性非可用性）`() {
+        val check = Check15SlaPolicyKeys(existencePort())
+        assertEquals(15, check.order)
+        assertTrue(
+            check
+                .check(ctx(def = def().copy(publishConfig = PublishConfigView(slaKey = "p1", escalationKey = "e1"))))
+                .isEmpty(),
+        )
+    }
+
+    @Test
+    fun `#15 未在场臂——slaKey 与 escalationKey 查无各产 ERROR（单侧缺只产单条）`() {
+        val check = Check15SlaPolicyKeys(existencePort(missingSla = setOf("p1"), missingEscalation = setOf("e1")))
+        val both = check.check(ctx(def = def().copy(publishConfig = PublishConfigView(slaKey = "p1", escalationKey = "e1"))))
+        assertEquals(2, both.size)
+        assertTrue(both.all { it.checkId == "15" && it.level == "ERROR" })
+        assertTrue(both.any { it.message.contains("SLA 策略键未在场") && it.message.contains("p1") })
+        assertTrue(both.any { it.message.contains("升级链键未在场") && it.message.contains("e1") })
+        val partial =
+            check.check(ctx(def = def().copy(publishConfig = PublishConfigView(slaKey = "ok", escalationKey = "e1"))))
+        assertEquals(1, partial.size)
+        assertTrue(partial.single().message.contains("升级链键未在场"))
+    }
+
+    @Test
+    fun `#15 无声明跳过臂——默认配置零 issue（接管键声明不触发本闸）`() {
+        val check = Check15SlaPolicyKeys(existencePort())
+        assertTrue(check.check(ctx(def = def())).isEmpty())
+        assertTrue(
+            check
+                .check(ctx(def = def().copy(publishConfig = PublishConfigView(dataWriteKey = "demo.order_write"))))
+                .isEmpty(),
+        )
+        // 仅 escalationKey 声明（slaKey 缺位）同走存在性判定（分支补臂）
+        val escalationOnly =
+            check.check(ctx(def = def().copy(publishConfig = PublishConfigView(escalationKey = "e1"))))
+        assertTrue(escalationOnly.isEmpty())
+    }
+
+    @Test
+    fun `#15 端口缺位 fail-closed 臂——声明键在场而 SLA 域未装配 = ERROR 不静默放行`() {
+        val issues =
+            Check15SlaPolicyKeys(existence = null)
+                .check(ctx(def = def().copy(publishConfig = PublishConfigView(slaKey = "p1", escalationKey = "e1"))))
+        assertEquals(2, issues.size)
+        assertTrue(issues.all { it.checkId == "15" && it.message.contains("端口缺位") })
+        // 无声明 + 端口缺位仍恒过（跳过臂优先于 fail-closed）
+        assertTrue(Check15SlaPolicyKeys(existence = null).check(ctx(def = def())).isEmpty())
     }
 }

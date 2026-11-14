@@ -3,6 +3,7 @@ package dev.yidafu.kortex.runtime.formdata
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
+import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.common.spi.PluginStateSource
 import dev.yidafu.kortex.common.spi.SpiRegistry
 import dev.yidafu.kortex.intake.api.IdempotencyScope
@@ -35,8 +36,13 @@ import dev.yidafu.kortex.runtime.formdata.core.query.DocumentQueryService
 import dev.yidafu.kortex.runtime.formdata.core.query.WorkOrderVisibilityService
 import dev.yidafu.kortex.runtime.formdata.core.takeover.WriteTakeoverDispatcher
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoAction
+import dev.yidafu.kortex.runtime.formdata.core.workorder.WoState
+import dev.yidafu.kortex.runtime.formdata.core.workorder.WoTransition
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommand
+import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandResult
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService
+import dev.yidafu.kortex.runtime.formdata.core.workorder.conflictOf
+import dev.yidafu.kortex.runtime.formdata.core.workorder.replayOf
 import dev.yidafu.kortex.runtime.formdata.domain.repository.ExtensionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderPoolRepository
@@ -66,7 +72,9 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.EnableTransactionManagement
+import org.springframework.transaction.support.TransactionTemplate
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
@@ -430,6 +438,10 @@ class RuntimeCoverageIT {
     @Autowired private lateinit var extensionService: ExtensionService
 
     @Autowired private lateinit var orderRepo: WorkOrderRepository
+
+    @Autowired private lateinit var transitionRepo: WorkOrderTransitionRepository
+
+    @Autowired private lateinit var txManager: PlatformTransactionManager
 
     @Autowired private lateinit var poolRepo: WorkOrderPoolRepository
 
@@ -997,6 +1009,64 @@ class RuntimeCoverageIT {
         snapshots.simple("cov-form", PublishConfigView(dataWriteScript = "function buildWriteData(ctx){ return null }"))
         val noop = submitService.create(cmd(main = buildJsonObject { put("amount", 6) }))
         assertEquals("PENDING_DISPATCH", noop.status)
+    }
+
+    @Test
+    fun `CAS 竞态分类直测——classifyOnReload 双臂 + conflictOf 双码 + replayOf 快照回放与损坏拒`() {
+        snapshots.simple("cov-form")
+        val created = submitService.create(cmd())
+        val bk = created.businessKey
+        // 真实一笔到终态（CANCELLED）+ 迁移日志行——arm ① 载体（直读仓 = TransactionTemplate 短事务）
+        val realResult =
+            commandService.execute(
+                WorkOrderCommand(bk, WoAction.CANCEL, ActorInfo("boss"), reason = "r", closeReason = "OTHER"),
+            )
+        TransactionTemplate(txManager).execute {
+            transitionRepo.insert(
+                bk,
+                2,
+                "PENDING_DISPATCH",
+                "CANCELLED",
+                "CANCEL",
+                "boss",
+                null,
+                "r",
+                "evt-cl-1",
+                OffsetDateTime.now(),
+                null,
+                "boss",
+            )
+        }
+        // arm ①：重载态 == 目标态 且 event 行在 → 返回现态（幂等层② reload 形态——0 行 CAS 后的重载分类）
+        val reloaded =
+            TransactionTemplate(txManager).execute {
+                commandService.classifyOnReload(
+                    WorkOrderCommand(bk, WoAction.CANCEL, ActorInfo("boss")),
+                    WoTransition(WoState.PENDING_DISPATCH, WoAction.CANCEL, WoState.CANCELLED),
+                    "evt-cl-1",
+                )
+            }
+        assertEquals("CANCELLED", reloaded.status)
+        // arm ②：event 行不在 → conflictOf（重载态为终态非法迁移 = 40901 路径）
+        assertCode(
+            40901,
+        ) {
+            TransactionTemplate(txManager).execute {
+                commandService.classifyOnReload(
+                    WorkOrderCommand(bk, WoAction.CANCEL, ActorInfo("boss")),
+                    WoTransition(WoState.PENDING_DISPATCH, WoAction.CANCEL, WoState.CANCELLED),
+                    "evt-cl-ghost",
+                )
+            }
+        }
+        // conflictOf 纯函数双码：重载态仍合法 = 40902 并发冲突 / 非法迁移 = 40901
+        assertEquals(40902, conflictOf("PROCESSING", WoAction.TRANSFER, "PENDING_ACCEPT").errorCode.code)
+        assertEquals(40901, conflictOf("CLOSED", WoAction.ACCEPT, "PROCESSING").errorCode.code)
+        // replayOf：真结果快照回放等价 + 损坏快照 50001 显式可辨
+        val kjson = KJson.default
+        val snapshot = kjson.encodeToString(WorkOrderCommandResult.serializer(), realResult)
+        assertEquals(realResult, replayOf(snapshot))
+        assertCode(50001) { replayOf("{{{not-json") }
     }
 
     @Test

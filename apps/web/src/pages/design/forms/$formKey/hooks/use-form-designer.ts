@@ -140,6 +140,7 @@ export function useFormDesigner(formKey: string) {
       setDirty(false);
       appliedJson.current = null;
       setBindingsStage((prev) => ({ rows: prev.rows, dirty: false, seeded: prev.seeded }));
+      void queryClient.invalidateQueries({ queryKey: ["form", formKey] });
       void queryClient.invalidateQueries({ queryKey: ["form-fields", formKey] });
       void queryClient.invalidateQueries({ queryKey: ["form-layout", formKey] });
       void queryClient.invalidateQueries({ queryKey: ["form-bindings", formKey] });

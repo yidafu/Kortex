@@ -53,10 +53,14 @@ sourceSets {
 // 目标口径 = 全仓双 100%（flow/script/design 同款）；A4 落地面为并发/防御臂单线程不可达
 // （CAS 竞态族 classifyOnReload 调用点、幂等 InFlight/快照缺失内臂、Port 写原语 B1 越界防御），
 // 上提穷尽于 requireCas/conflictOf/replayOf/parseApprovers/checkGuards/classifyOnReload 缝隙直测。
-// 底线钉当前实绩（INSTRUCTION ≥95 / BRANCH ≥83），一期收口（C9/P6.5）随真并发 IT 补齐回 100%。
-// C8 读面批补臂后实绩 95.4/85.1（新残差族注记：renderPackage 装配失败臂〔构造 build 抛错不可达〕、
-// DataQueryGateway 展开日期非 ISO 形兜底臂、DocumentListService orgQueryApi 端口抛异常臂已测——
-// 遗留 = 并发防御臂族 + 端口缺位 stub 装配分支，随 C9 收口核对）。
+// 2026-11-14 残余修复批（评审挂账「C9 真并发 IT 收口回 100%」处置）：classifyOnReload 双臂 +
+// conflictOf 双码 + replayOf 回放/损坏拒已直测落位（RuntimeCoverageIT「CAS 竞态分类直测」）——
+// transition 内 0 行 CAS call-site 臂经评估改注记钉版：同幂等键并发被幂等层①拦截、异键并发败者
+// 语义 = 40902（conflictOf 直测已覆盖其分类语义），真并发窗口 IT 脆性大于收益。余臂三类 =
+// ① SQL 执行面（DataQueryGateway/DynamicTableGateway 算子与行原语负臂——逐算子 IT 扩批挂账
+// kover-100 专项）；② 回滚钩子合成物（registerRollbackAbandon lambda——事务回滚专用路径）；
+// ③ 构造不可达防御臂（renderPackage 装配失败臂——build 抛错构造不可达）。实测 95.5/85.8 钉版。
+// C8 读面批注记保留：DocumentListService orgQueryApi 端口抛异常臂已测。
 // 排除口径承 A2/A3：domain 协议层（Table 对象 + Row 纯映射声明——持久化接触点仅伴生 of(ResultRow)、
 // 由 IT 覆盖）与 web 协议层（生成接口装配 + DTO 投影 mapper）不入单测口径；core/infra 全量覆盖。
 kover {
@@ -111,7 +115,7 @@ kover {
                 bound {
                     coverageUnits = CoverageUnit.BRANCH
                     aggregationForGroup = AggregationType.COVERED_PERCENTAGE
-                    minValue = 83
+                    minValue = 85
                 }
             }
         }

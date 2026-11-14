@@ -397,6 +397,42 @@ class SlaCoreIT {
     }
 
     @org.junit.jupiter.api.Test
+    fun `发布期存在性闸 SLA 侧臂——策略与升级链声明键在场_退场_停用三态`() {
+        val adapter =
+            dev.yidafu.kortex.sla.infra
+                .SlaPolicyExistenceAdapter(SlaPolicyRepository(), EscalationPolicyRepository())
+        createPolicy("p-gate")
+        // 混查——missing 只收注册表查无键
+        assertEquals(setOf("ghost"), inTx { adapter.missingSlaKeys(listOf("p-gate", "ghost")) })
+        // 停用行在注册表 = 在场（存在性闸非可用性闸——停用缺位退化由 resolveEnabled 承接）
+        policyService.update("p-gate", policyCmd("p-gate").copy(enabled = false, version = 0))
+        assertTrue(inTx { adapter.missingSlaKeys(listOf("p-gate")) }.isEmpty())
+        // 物理删 = 退场
+        policyService.delete("p-gate", 1)
+        assertEquals(setOf("p-gate"), inTx { adapter.missingSlaKeys(listOf("p-gate")) })
+
+        // 升级链侧同形
+        val tiers =
+            EscalationTiers(
+                listOf(EscalationTierSpec(EscalationTrigger.TTR_BREACH, "REMIND", EscalationTargetSpec(TargetType.SUPERVISOR, level = 1))),
+            )
+        escalationService.create(EscalationPolicyUpsertCommand("e-gate", "链-gate", true, tiers, null, null, null, null))
+        assertEquals(setOf("e-ghost"), inTx { adapter.missingEscalationKeys(listOf("e-gate", "e-ghost")) })
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `deadline 详情行缺席——40490 防枚举同码（WB 批联裁定案，端点面）`() {
+        val controller =
+            dev.yidafu.kortex.sla.clock.web
+                .DeadlineController(deadlineRepo)
+        val missing =
+            assertThrows<KortexException> {
+                inTx { controller.getDocumentDeadline("no-such-bk-40490") }
+            }
+        assertEquals(dev.yidafu.kortex.common.api.ErrorCodes.WO_NOT_FOUND.code, missing.errorCode.code)
+    }
+
+    @org.junit.jupiter.api.Test
     fun `升级链 CRUD 全链——同键 40954、CAS 40955、档位 42278、40453`() {
         val tiers =
             EscalationTiers(

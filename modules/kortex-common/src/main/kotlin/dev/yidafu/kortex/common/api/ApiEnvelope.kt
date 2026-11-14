@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /**
  * API 统一响应封装（承原仓总览 §5.1）：`{ code, message, data, traceId }`。
  *
- * 成功响应经 [dev.yidafu.kortex.common.web.ResponseEnvelopeAdvice] 统一包装；
+ * 成功响应经 [dev.yidafu.kortex.common.web.EnvelopeKotlinSerializationHttpMessageConverter] 写路径统一包装；
  * 错误路径由全局异常处理器返回同构信封并携带 messageKey（错误码稳定标识，FE i18n 检索键）。
  * 序列化统一 kotlinx.serialization（KJson 单例，2026-11-05 裁定取代 Jackson）：
  * explicitNulls=false → nullable 字段 null 时零线格式扰动，对齐 OpenAPI optional 语义。

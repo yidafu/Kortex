@@ -14,7 +14,11 @@ import org.springframework.web.bind.annotation.RestController
 /*
  * 单据时限端点（§2.6.1 #6 deadline 详情 = S2 落码；#7 task-deadlines 随 S6 任务面供给批、
  * #8 urge 随 S3 人工催办——占位 NotImplementedError 50101 显式可辨）。
- * 行缺席 = 404 NOT_FOUND（单据锚校验随 WB 批联裁收口——SLA 域禁直读 kx_work_order，域间零依赖）。
+ * 行缺席 = 40490 WO_NOT_FOUND（2026-11-14 WB 批联裁定案——businessKey 权威查无此行同码防枚举，
+ * 承 ErrorCodes.WO_NOT_FOUND「工单工作台/表单域同码同义」既有语义；建单即建行〔onCreated 复活制〕
+ * 使投影行缺席 ≈ 单据缺席。SLA 域禁直读 kx_work_order，域间零依赖不变。服务层幽灵行防御臂
+ * 〔DeadlineService.rowOf——extendDeadline 调用前单据已过 40490 校验〕维持 40401：语义为
+ * 投影行缺非单据缺）。
  */
 @RestController
 class DeadlineController(
@@ -23,7 +27,7 @@ class DeadlineController(
     override fun getDocumentDeadline(businessKey: String): ResponseEntity<DocumentDeadline> {
         val row =
             repository.findByBusinessKey(businessKey)
-                ?: throw KortexException(ErrorCodes.NOT_FOUND, "单据时限投影行不存在：$businessKey")
+                ?: throw KortexException(ErrorCodes.WO_NOT_FOUND, "单据不存在：$businessKey（无时限投影行）")
         return ResponseEntity.ok(row.toWire())
     }
 
