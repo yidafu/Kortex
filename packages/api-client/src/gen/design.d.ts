@@ -690,7 +690,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 工单类型懒加载（父节点不存在 40422；子节点按同级排序号排列） */
+        /** 工单类型懒加载（父节点不存在 40428 WOTYPE_NOT_FOUND；子节点按同级排序号排列） */
         get: operations["getWoTypeChildren"];
         put?: never;
         post?: never;
@@ -707,7 +707,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 类型绑定表单解析（归属唯一存表单侧 kx_form_def.wo_type_code 反查；类型不存在 40422、未绑定 data null；实现 M03 web，契约载体 M11 聚合段——原 design.yaml 同 URL 双声明已收口至此） */
+        /** 类型绑定表单解析（归属唯一存表单侧 kx_form_def.wo_type_code 反查；类型不存在 40428 WOTYPE_NOT_FOUND〔原仓 40422 已被 K2 守卫族占用〕、未绑定 data null；实现 M03 web，契约载体 M11 聚合段——原 design.yaml 同 URL 双声明已收口至此） */
         get: operations["getWoTypeBoundForm"];
         put?: never;
         post?: never;

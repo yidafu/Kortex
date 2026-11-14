@@ -1,4 +1,5 @@
-// 类型卡（R14-b 会话锚摘要呈现 + 深链——树位 / 前缀 / 启用态 / 绑定表单；管理面深链一期占位）。
+// 类型卡（R14-b 会话锚摘要呈现 + 深链——树位 / 前缀 / 启用态 / 绑定表单；
+// 字典与类型管理深链随管理页落地转真，流程画布仍二期占位）。
 import { KeyCap, Panel, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useTranslation } from "react-i18next";
@@ -101,9 +102,9 @@ export function TypeCard({
         <a href="/design/tables?from=modeling" style={linkStyle}>
           {t("modeling.deepTables")}
         </a>
-        <span style={{ color: "var(--kx-fg-muted)", fontSize: 12.5 }}>
+        <a href="/admin/dicts?from=modeling" style={linkStyle}>
           {t("modeling.deepDicts")}
-        </span>
+        </a>
         <span style={{ color: "var(--kx-fg-muted)", fontSize: 12.5 }}>
           {t("modeling.deepFlow")}
         </span>

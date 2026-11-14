@@ -71,13 +71,15 @@ const styles = stylex.create({
 /**
  * 应用骨架（AppShell 顶栏 48px 三分区——UI 规范 §3；壳级导航件 = @kortex/ui TopNav）。
  * 一期启用：执行区 = WB3 发起向导 + WB4 数据查询（切片 C8；工单列表/详情随 WB5）；
- * 设计区 = 业务建模工作台（R14 主入口 · C6）+ 表单清单/画布深链 + 数据表建模器；管理区随二期。
+ * 设计区 = 业务建模工作台（R14 主入口 · C6）+ 表单清单/画布深链 + 数据表建模器；
+ * 管理区首项 = 字典与工单类型（C6 挂账清偿；组织与人员随二期）。
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const inWorkbench = location.pathname.startsWith("/workbench");
+  const inAdmin = location.pathname.startsWith("/admin");
   const sections: TopNavSection[] = [
     {
       key: "exec",
@@ -93,7 +95,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     {
       key: "design",
       label: t("nav.design"),
-      current: !inWorkbench,
+      current: !inWorkbench && !inAdmin,
       groupTitle: t("nav.design.group"),
       items: [
         { label: t("nav.design.workbench"), to: "/design/modeling" },
@@ -105,9 +107,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     {
       key: "admin",
       label: t("nav.admin"),
+      current: inAdmin,
       groupTitle: t("nav.admin.group"),
       items: [
-        { label: t("nav.admin.dicts"), disabled: true },
+        { label: t("nav.admin.dicts"), to: "/admin/dicts" },
         { label: t("nav.admin.org"), disabled: true },
       ],
     },

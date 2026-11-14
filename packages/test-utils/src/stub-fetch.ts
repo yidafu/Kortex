@@ -48,6 +48,17 @@ export function stubFetch(): StubFetchHandle {
       } catch {
         body = init.body;
       }
+    } else if (typeof input !== "string" && !(input instanceof URL) && input.body !== null) {
+      // openapi-fetch 0.17 经 Request 对象调 fetch（C8 批实证坑）——clone 读请求体，
+      // 记录为 JSON 对象供断言（解析失败保原文本）
+      const raw = await input.clone().text();
+      if (raw !== "") {
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          body = raw;
+        }
+      }
     }
     calls.push({ method, url, body });
 

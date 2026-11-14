@@ -23,6 +23,13 @@ const tablesRoute = createRoute({
   component: lazyRouteComponent(() => import("./pages/design/tables"), "TablesModelingPage"),
 });
 
+// 管理分区（一期首项：字典与工单类型管理——C6 挂账清偿；组织与人员随二期）
+const adminDictsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/dicts",
+  component: lazyRouteComponent(() => import("./pages/admin/meta"), "AdminMetaPage"),
+});
+
 const modelingRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/design/modeling",
@@ -101,6 +108,7 @@ const workbenchOrderRoute = createRoute({
 export const routeTree = rootRoute.addChildren([
   homeRoute,
   tablesRoute,
+  adminDictsRoute,
   modelingRoute,
   modelingTypeRoute,
   formsRoute,
