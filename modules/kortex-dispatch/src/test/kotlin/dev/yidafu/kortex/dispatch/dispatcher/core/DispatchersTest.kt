@@ -29,6 +29,12 @@ import kotlinx.serialization.json.putJsonArray
 class FakeWorkforce :
     PersonProfileApi,
     OrgQueryApi {
+    /** 无画像成员（画像缺位臂注入面——域展开命中但画像过滤滤除） */
+    val ghostMembers = mutableSetOf<String>()
+
+    /** 班表树内停用班组可见开关（主代码停用滤除臂注入面；缺省与生产同口径仅回启用） */
+    var crewTreeDisabledVisible = false
+
     val profiles =
         mutableMapOf(
             "alice" to
@@ -70,6 +76,16 @@ class FakeWorkforce :
                     leaderUsername = "bob",
                     crewTreeKey = "tree-a",
                 ),
+            "crew-off" to
+                OrgUnitView(
+                    "crew-off",
+                    "停用班",
+                    OrgType.CREW,
+                    parentKey = "dept-1",
+                    status = OrgStatus.DISABLED,
+                    leaderUsername = "bob",
+                    crewTreeKey = "tree-a",
+                ),
         )
 
     override fun byUsername(username: String): PersonProfileView? = profiles[username]
@@ -82,7 +98,8 @@ class FakeWorkforce :
     override fun getOrgByKey(orgKey: String): OrgUnitView? = orgs[orgKey]
 
     override fun listOrgMembers(orgKey: String): List<PersonSummaryView> =
-        profiles.values.filter { it.primaryOrgKey == orgKey }.map { PersonSummaryView(it.username, status = it.status) }
+        profiles.values.filter { it.primaryOrgKey == orgKey }.map { PersonSummaryView(it.username, status = it.status) } +
+            ghostMembers.map { PersonSummaryView(it, status = PersonStatus.ACTIVE) }
 
     override fun listSubtreeOrgKeys(orgKey: String): List<String> {
         if (orgs[orgKey] == null) return emptyList() // 组织不存在 → 空子树（限定面原样）
@@ -103,7 +120,7 @@ class FakeWorkforce :
     }
 
     override fun listByCrewTree(treeKey: String): List<OrgUnitView> =
-        orgs.values.filter { it.crewTreeKey == treeKey && it.status == OrgStatus.ENABLED }
+        orgs.values.filter { it.crewTreeKey == treeKey && (crewTreeDisabledVisible || it.status == OrgStatus.ENABLED) }
 }
 
 private fun <T : Any> emptyProvider(): org.springframework.beans.factory.ObjectProvider<T> =
@@ -1034,7 +1051,7 @@ class DispatchersTest {
         )
         assertTrue(buildJsonObject { put("k", kotlinx.serialization.json.JsonNull) }.stringList("k").isEmpty())
         assertTrue(dualStrings(null, ctxOf(ruleInputs = mapOf("k" to kotlinx.serialization.json.JsonNull)), "k").isEmpty())
-        // 数组内非字符串元素跳过（数值/Null 元素）
+        // 数组内非字符串元素跳过（数值/Null 元素）+ 内嵌对象元素（as? JsonPrimitive false 臂）
         assertEquals(
             listOf("a"),
             buildJsonObject {
@@ -1044,6 +1061,22 @@ class DispatchersTest {
                     add(kotlinx.serialization.json.JsonNull)
                 }
             }.stringList("k"),
+        )
+        assertEquals(
+            listOf("a"),
+            buildJsonObject {
+                putJsonArray("k") {
+                    add(kotlinx.serialization.json.JsonPrimitive("a"))
+                    add(buildJsonObject { })
+                }
+            }.stringList("k"),
+        )
+        // 布尔原语 content 通道（booleanOrNull != null true 臂）
+        assertEquals(
+            "true",
+            kotlinx.serialization.json
+                .JsonPrimitive(true)
+                .primitiveContent(),
         )
     }
 
@@ -1111,5 +1144,398 @@ class DispatchersTest {
     fun `TargetExpander PERSON 主管形`() {
         assertEquals(listOf("carol"), expander.expand("PERSON", "carol", DispatchRole.REVIEWER)) // 人员目标主管面 = 本人
         assertEquals(listOf("x"), expander.expand("PERSON", "x", DispatchRole.CC)) // CC 形
+    }
+
+    // ---------------------------------------------------------------- 强开批：余臂补测（重构后行为锁定）
+
+    private fun noopTx() =
+        dev.yidafu.kortex.dispatch.infra.DispatchTransactions(
+            object : org.springframework.transaction.PlatformTransactionManager {
+                override fun getTransaction(definition: org.springframework.transaction.TransactionDefinition?) =
+                    org.springframework.transaction.support
+                        .SimpleTransactionStatus()
+
+                override fun commit(status: org.springframework.transaction.TransactionStatus) = Unit
+
+                override fun rollback(status: org.springframework.transaction.TransactionStatus) = Unit
+            },
+        )
+
+    private fun expressionDispatcher(): ExpressionDispatcher =
+        ExpressionDispatcher(
+            dev.yidafu.kortex.dispatch.infra.ScriptExpressionEvaluator(
+                dev.yidafu.kortex.script.BoundScriptEvaluator(
+                    dev.yidafu.kortex.script.ScriptFunctionRegistry(
+                        dev.yidafu.kortex.common.spi.SpiRegistry(
+                            dev.yidafu.kortex.common.spi
+                                .PluginStateSource { true },
+                        ),
+                        emptyList(),
+                    ),
+                ),
+            ),
+            workforce,
+            workforce,
+        )
+
+    /** 可编程 geo fake：直配键链 + 区划码命中 + 坐标命中三通道注入 */
+    private class KeyedGeoMatcher(
+        private val chainByKey: Map<String, List<dev.yidafu.kortex.dispatch.geo.domain.table.GeoRegionRow>> =
+            emptyMap(),
+        private val adminCodeHit: dev.yidafu.kortex.dispatch.geo.core.RegionMatch? = null,
+        private val coordinateHit: dev.yidafu.kortex.dispatch.geo.core.RegionMatch? = null,
+    ) : dev.yidafu.kortex.dispatch.geo.core.GeoMatcher {
+        override fun match(
+            adminCode: String?,
+            coordinate: GeoPoint?,
+            geoListKeys: List<String>?,
+        ): dev.yidafu.kortex.dispatch.geo.core.RegionMatch? =
+            if (adminCode != null) adminCodeHit else coordinate?.let { coordinateHit } // 区划码优先、坐标回落（同生产序）
+
+        override fun matchByAdminCode(
+            adminCode: String,
+            geoListKeys: List<String>?,
+        ): dev.yidafu.kortex.dispatch.geo.core.RegionMatch? = adminCodeHit
+
+        override fun ancestorChain(regionKey: String): List<dev.yidafu.kortex.dispatch.geo.domain.table.GeoRegionRow> =
+            chainByKey[regionKey].orEmpty()
+
+        override fun nearestAncestorOfType(
+            regionKey: String,
+            regionType: String,
+        ): dev.yidafu.kortex.dispatch.geo.domain.table.GeoRegionRow? = null
+    }
+
+    private fun gridRow(
+        key: String,
+        type: dev.yidafu.kortex.dispatch.geo.domain.table.RegionType,
+        code: String?,
+    ): dev.yidafu.kortex.dispatch.geo.domain.table.GeoRegionRow =
+        dev.yidafu.kortex.dispatch.geo.domain.table.GeoRegionRow(
+            id = 1,
+            regionKey = key,
+            listKey = "l",
+            name = key,
+            regionType = type,
+            level = dev.yidafu.kortex.dispatch.geo.domain.table.RegionLevel.CUSTOM,
+            adminCode = code,
+            parentKey = null,
+            geojson = null,
+            radiusMeter = null,
+            coordSystem = "GCJ02",
+            priority = 0,
+            effectiveFrom = null,
+            effectiveTo = null,
+            status = "ENABLED",
+            versionNo = 1,
+        )
+
+    @Test
+    fun `SKILL 生成域画像缺位滤除与 ROLE ORG 收窄画像缺位`() {
+        workforce.ghostMembers.add("sneak")
+        // SKILL 生成：域展开命中 sneak 但画像缺位 → 滤除（profile null 短路臂）
+        val skill = SkillDispatcher(workforce, workforce)
+        val skillConfig =
+            buildJsonObject {
+                putJsonArray("skillKeys") { add(kotlinx.serialization.json.JsonPrimitive("weld")) }
+                putJsonArray("orgKeys") { add(kotlinx.serialization.json.JsonPrimitive("dept-1")) }
+            }
+        assertEquals(listOf("alice"), skill.resolve(ctxOf(), skillConfig, emptyList(), StepOp.REPLACE).map { it.username })
+        // ROLE 收窄：画像缺位候选滤除
+        val role = RoleDispatcher(workforce)
+        val roleConfig = buildJsonObject { putJsonArray("roleKeys") { add(kotlinx.serialization.json.JsonPrimitive("eng")) } }
+        assertEquals(
+            listOf("alice"),
+            role.resolve(ctxOf(), roleConfig, listOf(ScoredTarget("alice"), ScoredTarget("ghost-x")), StepOp.INTERSECT).map { it.username },
+        )
+        // ORG 收窄：画像缺位候选滤除（primaryOrgKey 缺 → not in subtree）
+        val org = OrgDispatcher(workforce, expander, workforce)
+        val orgConfig = buildJsonObject { putJsonArray("orgKeys") { add(kotlinx.serialization.json.JsonPrimitive("dept-1")) } }
+        assertEquals(
+            listOf("alice"),
+            org.resolve(ctxOf(), orgConfig, listOf(ScoredTarget("alice"), ScoredTarget("ghost-x")), StepOp.INTERSECT).map { it.username },
+        )
+    }
+
+    @Test
+    fun `CREW 树内停用班组滤除与 OrgSuperiorResolver 空串主属`() {
+        // 树内停用班组：fake 回全量 → 主代码 ENABLED 滤除臂 → ∩ 后空
+        workforce.crewTreeDisabledVisible = true
+        val dispatcher = CrewDispatcher(workforce, expander)
+        val offCrew =
+            buildJsonObject {
+                putJsonArray("crewKeys") { add(kotlinx.serialization.json.JsonPrimitive("crew-off")) }
+                putJsonArray("crewTreeKeys") { add(kotlinx.serialization.json.JsonPrimitive("tree-a")) }
+            }
+        assertTrue(dispatcher.resolve(ctxOf(), offCrew, emptyList(), StepOp.REPLACE).isEmpty())
+        workforce.crewTreeDisabledVisible = false
+        // 主属组织空串 = 缺位（isNullOrEmpty true 臂）
+        workforce.profiles["empty-org"] = PersonProfileView("empty-org", status = PersonStatus.ACTIVE, primaryOrgKey = "")
+        assertEquals(null, superior.resolveSuperior("empty-org"))
+        // 主管画像缺位（REVIEWER 展开负责人无画像 → 空）
+        workforce.orgs["ghost-lead"] =
+            OrgUnitView("ghost-lead", "幽灵负责人", OrgType.DEPT, parentKey = null, status = OrgStatus.ENABLED, leaderUsername = "ghost-x")
+        assertTrue(expander.expand("ORG", "ghost-lead", DispatchRole.REVIEWER).isEmpty())
+    }
+
+    @Test
+    fun `INITIATOR_SUPERIOR 非字符串主体缺位`() {
+        val dispatcher = InitiatorSuperiorDispatcher(superior)
+        val ctx =
+            DispatchStepContext(
+                role = DispatchRole.HANDLER,
+                kx = mapOf("kx:initiator" to kotlinx.serialization.json.JsonPrimitive(7)),
+            )
+        assertTrue(dispatcher.resolve(ctx, null, emptyList(), StepOp.REPLACE).isEmpty()) // 非字符串原语 → 缺位
+    }
+
+    @Test
+    fun `EXPRESSION when 非字符串常真与 camel org 路由与 JsonNull 变量`() {
+        val dispatcher = expressionDispatcher()
+        // 非字符串原语 when = 常真臂（首条命中即短路）
+        val truthyWhen =
+            buildJsonObject {
+                putJsonArray("routes") {
+                    add(
+                        buildJsonObject {
+                            put("when", true)
+                            put("usernames", kotlinx.serialization.json.JsonPrimitive("bob"))
+                        },
+                    )
+                }
+            }
+        assertEquals(listOf("bob"), dispatcher.resolve(ctxOf(), truthyWhen, emptyList(), StepOp.REPLACE).map { it.username })
+        // camel orgKeys 路由展开（ifEmpty 非空臂——不回落 snake 键）
+        val camelOrg =
+            buildJsonObject {
+                putJsonArray("routes") {
+                    add(buildJsonObject { put("orgKeys", kotlinx.serialization.json.JsonPrimitive("dept-1")) })
+                }
+            }
+        assertEquals(
+            setOf("alice", "bob"),
+            dispatcher.resolve(ctxOf(), camelOrg, emptyList(), StepOp.REPLACE).map { it.username }.toSet(),
+        )
+        // JsonNull 变量 → content "null" 字符串通道（非数值非布尔原语兜底臂）
+        val ctxNull =
+            DispatchStepContext(
+                role = DispatchRole.HANDLER,
+                ruleInputs = mapOf("ghost" to kotlinx.serialization.json.JsonNull),
+            )
+        assertEquals(
+            listOf("null"),
+            dispatcher.resolve(ctxNull, buildJsonObject { put("expression", "ghost") }, emptyList(), StepOp.REPLACE).map { it.username },
+        )
+    }
+
+    @Test
+    fun `CAPACITY 快照缺位与全无快照收窄原样`() {
+        val pool = buildJsonObject { putJsonArray("usernames") { add(kotlinx.serialization.json.JsonPrimitive("alice")) } }
+        val noSnapshot = capacityDispatcher(null, ToggleConfigSource(enabled = true, maxInFlight = 2, exempt = true))
+        assertEquals(
+            listOf("bob"),
+            noSnapshot.resolve(ctxOf(), pool, listOf(ScoredTarget("bob")), StepOp.INTERSECT).map { it.username },
+        )
+        val emptyCounts = capacityDispatcher(FakeWorkload(emptyMap()), ToggleConfigSource(enabled = true, maxInFlight = 2, exempt = true))
+        assertEquals(
+            listOf("bob"),
+            emptyCounts.resolve(ctxOf(), pool, listOf(ScoredTarget("bob")), StepOp.INTERSECT).map { it.username },
+        )
+    }
+
+    @Test
+    fun `GRID 直配缺行键回落与空匹配域原样`() {
+        val dispatcher =
+            GridDispatcher(
+                KeyedGeoMatcher(),
+                dev.yidafu.kortex.dispatch.geo.domain.repository
+                    .RegionOrgMappingRepository(),
+                expander,
+                noopTx(),
+            )
+        // 直配键链空（未知键）→ 回落后续通道（无码无坐标 → 原样）
+        val ghostKey = buildJsonObject { put("regionKey", "ghost-key") }
+        assertEquals(listOf("x"), dispatcher.resolve(ctxOf(), ghostKey, listOf(ScoredTarget("x")), StepOp.REPLACE).map { it.username })
+        // 匹配域两通道皆空 → ifEmpty null 臂 + 无码无坐标原样
+        assertEquals(listOf("y"), dispatcher.resolve(ctxOf(), null, listOf(ScoredTarget("y")), StepOp.REPLACE).map { it.username })
+    }
+
+    @Test
+    fun `ROSTER_DUTY 匹配域透传与链上无班与空槽位序`() {
+        // kx:dispatchTime 非原语形态（JsonObject）→ as? false → 当前时刻兜底（slots 正常解析）
+        val nonPrimitiveMoment =
+            RosterDutyDispatcher(
+                providerOf(
+                    FakeRosterView(
+                        mapOf(
+                            "rk" to
+                                dev.yidafu.kortex.dispatch.api
+                                    .DutySequenceView("rk", listOf(slot("PRIMARY", 1, "alice"))),
+                        ),
+                        emptyMap(),
+                        emptySet(),
+                    ),
+                ),
+                RegionChainMatcher(),
+            )
+        assertEquals(
+            listOf("alice"),
+            nonPrimitiveMoment
+                .resolve(
+                    ctxOf(kx = mapOf("kx:dispatchTime" to buildJsonObject { })),
+                    buildJsonObject { put("rosterKey", "rk") },
+                    emptyList(),
+                    StepOp.REPLACE,
+                ).map { it.username },
+        )
+        // geoListKeys 非空透传臂（坐标命中链 → byRegionChain 缺行 → 空结果）
+        val missChain =
+            RosterDutyDispatcher(
+                providerOf(FakeRosterView(emptyMap(), emptyMap(), emptySet())),
+                RegionChainMatcher(),
+            )
+        assertTrue(
+            missChain
+                .resolve(
+                    DispatchStepContext(
+                        role = DispatchRole.HANDLER,
+                        kx = mapOf("kx:dispatchTime" to kotlinx.serialization.json.JsonPrimitive("2026-11-16T10:00:00Z")),
+                        coordinate = GeoPoint(1.0, 1.0),
+                        geoListKeys = listOf("l"),
+                    ),
+                    null,
+                    emptyList(),
+                    StepOp.REPLACE,
+                ).isEmpty(),
+        )
+        // 空槽位序 → 空结果（slots isEmpty 臂）
+        val emptySlots =
+            RosterDutyDispatcher(
+                providerOf(
+                    FakeRosterView(
+                        mapOf(
+                            "rk" to
+                                dev.yidafu.kortex.dispatch.api
+                                    .DutySequenceView("rk", emptyList()),
+                        ),
+                        emptyMap(),
+                        emptySet(),
+                    ),
+                ),
+                RegionChainMatcher(),
+            )
+        assertTrue(
+            emptySlots
+                .resolve(
+                    ctxOf(kx = mapOf("kx:dispatchTime" to kotlinx.serialization.json.JsonPrimitive("2026-11-16T10:00:00Z"))),
+                    buildJsonObject { put("rosterKey", "rk") },
+                    emptyList(),
+                    StepOp.REPLACE,
+                ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun `REGION_MAPPING 投影区划码通道与 covers 双向前缀与链上无码`() {
+        val hitRow = gridRow("r-hit", dev.yidafu.kortex.dispatch.geo.domain.table.RegionType.GRID, "440300")
+        val nocodeRow = gridRow("r-nocode", dev.yidafu.kortex.dispatch.geo.domain.table.RegionType.GRID, null)
+        val coarseRow = gridRow("r-coarse", dev.yidafu.kortex.dispatch.geo.domain.table.RegionType.GRID, "44")
+        val fineRow = gridRow("r-fine", dev.yidafu.kortex.dispatch.geo.domain.table.RegionType.GRID, "44030099")
+        val matcher =
+            KeyedGeoMatcher(
+                chainByKey =
+                    mapOf(
+                        "r-hit" to listOf(hitRow),
+                        "r-nocode" to listOf(nocodeRow),
+                        "r-coarse" to listOf(coarseRow),
+                        "r-fine" to listOf(fineRow),
+                    ),
+                adminCodeHit =
+                    dev.yidafu.kortex.dispatch.geo.core
+                        .RegionMatch("r-hit", "l", "GRID", "CUSTOM", "440300", 0),
+            )
+        val dispatcher =
+            RegionMappingDispatcher(
+                matcher,
+                dev.yidafu.kortex.dispatch.geo.domain.repository
+                    .RegionOrgMappingRepository(),
+                expander,
+                workforce,
+                noopTx(),
+            )
+        workforce.profiles["svc-nocode"] =
+            PersonProfileView("svc-nocode", status = PersonStatus.ACTIVE, primaryOrgKey = "dept-1", serviceRegionKeys = listOf("r-nocode"))
+        workforce.profiles["svc-coarse"] =
+            PersonProfileView("svc-coarse", status = PersonStatus.ACTIVE, primaryOrgKey = "dept-1", serviceRegionKeys = listOf("r-coarse"))
+        workforce.profiles["svc-fine"] =
+            PersonProfileView("svc-fine", status = PersonStatus.ACTIVE, primaryOrgKey = "dept-1", serviceRegionKeys = listOf("r-fine"))
+        workforce.profiles["svc-unknown"] =
+            PersonProfileView(
+                "svc-unknown",
+                status = PersonStatus.ACTIVE,
+                primaryOrgKey = "dept-1",
+                serviceRegionKeys = listOf("r-unknown"),
+            )
+        workforce.profiles["svc-unrelated"] =
+            PersonProfileView(
+                "svc-unrelated",
+                status = PersonStatus.ACTIVE,
+                primaryOrgKey = "dept-1",
+                serviceRegionKeys = listOf("r-other"),
+            )
+        val otherRow = gridRow("r-other", dev.yidafu.kortex.dispatch.geo.domain.table.RegionType.GRID, "999")
+        val hitMatcher =
+            KeyedGeoMatcher(
+                chainByKey =
+                    mapOf(
+                        "r-hit" to listOf(hitRow),
+                        "r-nocode" to listOf(nocodeRow),
+                        "r-coarse" to listOf(coarseRow),
+                        "r-fine" to listOf(fineRow),
+                        "r-other" to listOf(otherRow),
+                        // r-unknown 链空（firstOrNull null 臂）
+                    ),
+                adminCodeHit =
+                    dev.yidafu.kortex.dispatch.geo.core
+                        .RegionMatch("r-hit", "l", "GRID", "CUSTOM", "440300", 0),
+            )
+        val narrowedDispatcher =
+            RegionMappingDispatcher(
+                hitMatcher,
+                dev.yidafu.kortex.dispatch.geo.domain.repository
+                    .RegionOrgMappingRepository(),
+                expander,
+                workforce,
+                noopTx(),
+            )
+        // 投影通道：ruleInputs regionCode（config 缺位）→ 命中 → INTERSECT covers 收窄
+        val ctx =
+            DispatchStepContext(
+                role = DispatchRole.HANDLER,
+                ruleInputs = mapOf("regionCode" to kotlinx.serialization.json.JsonPrimitive("440300")),
+            )
+        val narrowed =
+            narrowedDispatcher.resolve(
+                ctx,
+                null,
+                listOf(
+                    ScoredTarget("svc-nocode"),
+                    ScoredTarget("svc-coarse"),
+                    ScoredTarget("svc-fine"),
+                    ScoredTarget("svc-unknown"),
+                    ScoredTarget("svc-unrelated"),
+                    ScoredTarget("ghost-x"),
+                ),
+                StepOp.INTERSECT,
+            )
+        // 链上无码滤除 + 粗粒度前缀包含保留 + 细粒度反向前缀保留 + 链空滤除 + 无关码滤除 + 画像缺位滤除
+        assertEquals(setOf("svc-coarse", "svc-fine"), narrowed.map { it.username }.toSet())
+        // 投影通道 JsonNull（非标量内容）→ adminCode null → 无码无坐标原样
+        val nullCode =
+            DispatchStepContext(
+                role = DispatchRole.HANDLER,
+                ruleInputs = mapOf("regionCode" to kotlinx.serialization.json.JsonNull),
+            )
+        assertEquals(listOf("z"), dispatcher.resolve(nullCode, null, listOf(ScoredTarget("z")), StepOp.REPLACE).map { it.username })
     }
 }

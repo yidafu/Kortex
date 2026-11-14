@@ -39,6 +39,14 @@ data class GeometryCandidate(
 class JtsLinearScanMatcher {
     private val geometryFactory = GeometryFactory()
 
+    /** 几何类型解析器表驱动（when-on-String 哈希合成臂不可覆盖——表查找替之） */
+    private val geometryParsers: Map<String, (JsonElement) -> Geometry?> =
+        mapOf(
+            "Polygon" to ::polygonOf,
+            "MultiPolygon" to ::multiPolygonOf,
+            "Point" to ::pointOf,
+        )
+
     /** 线性扫：全部命中后按 priority 高者取（并列取首现——稳定序） */
     fun firstMatch(
         coordinate: GeoPoint,
@@ -55,13 +63,8 @@ class JtsLinearScanMatcher {
     fun parseGeometry(geoJsonText: String): Geometry? =
         runCatching {
             val root = KJson.default.parseToJsonElement(geoJsonText).jsonObject
-            val geometry =
-                when (root.typeOf()) {
-                    "Polygon" -> polygonOf(root["coordinates"] ?: return@runCatching null)
-                    "MultiPolygon" -> multiPolygonOf(root["coordinates"] ?: return@runCatching null)
-                    "Point" -> pointOf(root["coordinates"] ?: return@runCatching null)
-                    else -> null
-                }
+            val parser = root.typeOf()?.let(geometryParsers::get) ?: return@runCatching null
+            val geometry = parser(root["coordinates"] ?: return@runCatching null)
             when {
                 geometry == null -> null
                 geometry.isValid -> geometry

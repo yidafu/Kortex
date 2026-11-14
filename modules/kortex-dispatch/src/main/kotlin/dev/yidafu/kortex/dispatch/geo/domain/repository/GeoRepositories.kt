@@ -24,6 +24,12 @@ import org.springframework.stereotype.Repository
  * 匹配读面 = 启用列表 + 启用区域 + 生效期过滤（停用列表其下区域全退——§2.3.6）。
  */
 
+/** 区划码匹配投影（admin_code 非空保证——空码行查询面滤除，core 匹配层免空防） */
+data class AdminCodeRegion(
+    val region: GeoRegionRow,
+    val adminCode: String,
+)
+
 @Repository
 class RegionListRepository {
     fun findByKey(listKey: String): RegionListRow? =
@@ -108,8 +114,9 @@ class GeoRegionRepository {
         return items to total
     }
 
-    /** 区划码承载区集（P0 区划比对候选——ADMIN 列表区划 + GRID/JURISDICTION 资产码形态，§2.4.4 网格 P0） */
-    fun listAdminCodeRegions(listKeys: List<String>): List<GeoRegionRow> =
+    /** 区划码承载区集（P0 区划比对候选——ADMIN 列表区划 + GRID/JURISDICTION 资产码形态，§2.4.4 网格 P0）。
+     *  投影承载非空码（空码行查询面滤除——core 匹配层免空防内联死臂，2026-11-14 强开批） */
+    fun listAdminCodeRegions(listKeys: List<String>): List<AdminCodeRegion> =
         if (listKeys.isEmpty()) {
             emptyList()
         } else {
@@ -120,7 +127,7 @@ class GeoRegionRepository {
                 .selectAll()
                 .where { predicate }
                 .map(GeoRegionRow::of)
-                .filter { !it.adminCode.isNullOrBlank() }
+                .mapNotNull { region -> region.adminCode?.takeIf { it.isNotBlank() }?.let { AdminCodeRegion(region, it) } }
         }
 
     /** 有几何区域集（P1 JTS 线性扫候选——POLYGON/GRID/JURISDICTION 等含 geojson 行） */

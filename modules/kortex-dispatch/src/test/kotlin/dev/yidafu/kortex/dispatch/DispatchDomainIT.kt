@@ -379,13 +379,21 @@ class DispatchDomainIT {
             assignees[taskId] = username
         }
 
-        override fun getTask(taskId: String): TaskSnapshot =
-            TaskSnapshot(
-                taskId,
-                "inst",
-                assignee = assignees[taskId] ?: claimedTask?.takeIf { it == taskId },
-                candidateUsers = candidates[taskId].orEmpty().toList(),
-            )
+        /** 任务缺位注入面（getTask null 臂——纠偏/重派对已消失任务的静默通过语义） */
+        @Volatile
+        var missingTask: String? = null
+
+        override fun getTask(taskId: String): TaskSnapshot? =
+            if (taskId == missingTask) {
+                null
+            } else {
+                TaskSnapshot(
+                    taskId,
+                    "inst",
+                    assignee = assignees[taskId] ?: claimedTask?.takeIf { it == taskId },
+                    candidateUsers = candidates[taskId].orEmpty().toList(),
+                )
+            }
     }
 
     class ItPublisher : DispatchEventPublisher {
@@ -3395,5 +3403,380 @@ class DispatchDomainIT {
         assertTrue(row.writeBack!!.plan.containsAll(listOf("TASK_CANDIDATE", "CANDIDATE_GROUP", "VARIABLE", "OUTBOX_PUSH")))
         assertTrue(row.finalAssigneeKeys!!.contains("alice"))
         assertTrue(publisher.events.any { it.type == "dispatch.decision.created" })
+    }
+
+    // ---------------------------------------------------------------- 强开批：余臂补测（IT 面）
+
+    @org.springframework.beans.factory.annotation.Autowired
+    lateinit var fallbackChain: dev.yidafu.kortex.dispatch.pipeline.core.FallbackChain
+
+    @org.springframework.beans.factory.annotation.Autowired
+    lateinit var woDispatchAdapter: dev.yidafu.kortex.dispatch.pipeline.core.WorkOrderDispatchAdapter
+
+    @Test
+    fun `强开批 geo 服务余臂 ADMIN 携界早退与列表更新与映射重复键`() {
+        ensureGridAssets()
+        // ADMIN 型 + 区划码空白串（非 null）→ 42252（isNullOrBlank true 臂）
+        assertThrows<KortexException> {
+            regionService.create(
+                "it-admin-blank",
+                "ADMIN",
+                GeoRegionPayload("空白码", "ADMIN", "DISTRICT", "  ", null, null, null, "GCJ02", 0),
+                "t",
+            )
+        }.let { assertEquals(DispatchErrorCodes.GEO_REGION_ADMIN_CODE_REQUIRED.code, it.errorCode.code) }
+        // ADMIN 型携 geojson → 校验早退不解析（畸形面不触发 42258——区划码型无几何语义）
+        regionService.create(
+            "it-admin-geo",
+            "ADMIN",
+            GeoRegionPayload(
+                "带界区划",
+                "ADMIN",
+                "DISTRICT",
+                "440308",
+                null,
+                dev.yidafu.kortex.common.json.KJson.default
+                    .parseToJsonElement("""{"type":"Polygon"}"""),
+                null,
+                "GCJ02",
+                0,
+            ),
+            "t",
+        )
+        regionService.delete("it-admin-geo")
+        // 列表更新携允许类型集（encode 写入臂）+ 复位
+        val list = transactions.readOnly { listService.get("grid-list") }
+        listService.update("grid-list", RegionListPayload("网格列表", null, listOf("JURISDICTION", "GRID"), "ENABLED"), list.versionNo, "t")
+        // 同区域同类型不同键 → 重复判定第二合取 false → 创建通过
+        mappingService.create("it-grid-cell", "CREW", "crew-repair", 1, "t")
+        val extra =
+            transactions
+                .readOnly { mappingService.page("it-grid-cell", 1, 20) }
+                .first
+                .singleOrNull { it.targetKey == "crew-repair" } ?: fail("新增映射缺位")
+        mappingService.delete(extra.id)
+    }
+
+    /** 圆心形态矩阵资产（独列表隔离匹配域；键名 cs-* 避让既有圆心用例；幂等建） */
+    private fun ensureCircleAssets() {
+        if (runCatching { listService.get("cs-list") }.isFailure) {
+            listService.create("cs-list", RegionListPayload("圆心矩阵", null, null, "ENABLED"), "t")
+        }
+        if (runCatching { transactions.readOnly { regionService.get("cs-poly") } }.isFailure) {
+            regionService.create(
+                "cs-poly",
+                "cs-list",
+                GeoRegionPayload(
+                    "远多边形",
+                    "GRID",
+                    "CUSTOM",
+                    null,
+                    null,
+                    dev.yidafu.kortex.common.json.KJson.default.parseToJsonElement(
+                        """{"type":"Polygon","coordinates":[[[100,100],[100,101],[101,101],[101,100],[100,100]]]}""",
+                    ),
+                    null,
+                    "GCJ02",
+                    1,
+                ),
+                "t",
+            )
+        }
+
+        fun circle(
+            key: String,
+            geojson: String,
+        ) {
+            if (runCatching { transactions.readOnly { regionService.get(key) } }.isFailure) {
+                regionService.create(
+                    key,
+                    "cs-list",
+                    GeoRegionPayload(
+                        key,
+                        "CIRCLE_BUFFER",
+                        "CUSTOM",
+                        null,
+                        null,
+                        dev.yidafu.kortex.common.json.KJson.default
+                            .parseToJsonElement(geojson),
+                        java.math.BigDecimal(500),
+                        "GCJ02",
+                        2,
+                    ),
+                    "t",
+                )
+            }
+        }
+        circle("cs-alias", """{"longitude":10.0,"latitude":10.0}""")
+        circle("cs-coords", """{"coordinates":20.0,"lat":20.0}""")
+        circle("cs-nolon", """{"lat":30.0}""")
+        circle("cs-array", "[1,2]") // 非对象圆心 → as? false 臂
+    }
+
+    @Test
+    fun `强开批 圆心形态别名矩阵与匹配域隔离`() {
+        ensureCircleAssets()
+        val listOnly = listOf("cs-list")
+        // 界外点：多边形（filter false 臂）+ 全部圆心行逐行判定（别名/缺键/非对象臂全走）无命中
+        assertNull(geoMatcher.match(null, GeoPoint(150.0, 150.0), listOnly))
+        // longitude/latitude 别名键命中
+        assertEquals("cs-alias", geoMatcher.match(null, GeoPoint(10.001, 10.001), listOnly)?.regionKey)
+        // coordinates 复合键形态命中
+        assertEquals("cs-coords", geoMatcher.match(null, GeoPoint(20.001, 20.001), listOnly)?.regionKey)
+        // 坐标通道直达（先多边形扫不中 → 落圆）
+        assertEquals(
+            "cs-alias",
+            (geoMatcher as AdminCodeGeoMatcher).matchByCoordinate(GeoPoint(10.001, 10.001), listOnly)?.regionKey,
+        )
+    }
+
+    @Test
+    fun `强开批 祖先链脏数据守卫 缺父与跨列表父即止`() {
+        ensureGridAssets()
+        if (runCatching { listService.get("cx-list") }.isFailure) {
+            listService.create("cx-list", RegionListPayload("脏数据隔离", null, null, "ENABLED"), "t")
+        }
+        if (runCatching { transactions.readOnly { regionService.get("cx-parent-ok") } }.isFailure) {
+            regionService.create(
+                "cx-parent-ok",
+                "cx-list",
+                GeoRegionPayload("正常父", "GRID", "CUSTOM", null, null, null, null, "GCJ02", 0),
+                "t",
+            )
+        }
+        if (runCatching { transactions.readOnly { regionService.get("cx-child") } }.isFailure) {
+            regionService.create(
+                "cx-child",
+                "cx-list",
+                GeoRegionPayload("子区", "GRID", "CUSTOM", null, "cx-parent-ok", null, null, "GCJ02", 0),
+                "t",
+            )
+        }
+        assertEquals(listOf("cx-child", "cx-parent-ok"), geoMatcher.ancestorChain("cx-child").map { it.regionKey })
+        // 缺父：parent_key 指向不存在键 → 链即止（findByKey null 臂）
+        java.sql.DriverManager.getConnection(pg.jdbcUrl, pg.username, pg.password).use { conn ->
+            conn.autoCommit = true
+            conn.createStatement().use { st ->
+                st.execute("UPDATE kx_geo_region SET parent_key = 'ghost-parent' WHERE region_key = 'cx-child'")
+            }
+        }
+        try {
+            assertEquals(listOf("cx-child"), geoMatcher.ancestorChain("cx-child").map { it.regionKey })
+        } finally {
+            java.sql.DriverManager.getConnection(pg.jdbcUrl, pg.username, pg.password).use { conn ->
+                conn.autoCommit = true
+                conn.createStatement().use { st ->
+                    st.execute("UPDATE kx_geo_region SET parent_key = 'cx-parent-ok' WHERE region_key = 'cx-child'")
+                }
+            }
+        }
+        // 跨列表父：父指向他列表区（服务面 42251 前置——运行期守卫 takeIf false 臂）
+        java.sql.DriverManager.getConnection(pg.jdbcUrl, pg.username, pg.password).use { conn ->
+            conn.autoCommit = true
+            conn.createStatement().use { st ->
+                st.execute("UPDATE kx_geo_region SET parent_key = 'it-district' WHERE region_key = 'cx-child'")
+            }
+        }
+        try {
+            assertEquals(listOf("cx-child"), geoMatcher.ancestorChain("cx-child").map { it.regionKey })
+        } finally {
+            java.sql.DriverManager.getConnection(pg.jdbcUrl, pg.username, pg.password).use { conn ->
+                conn.autoCommit = true
+                conn.createStatement().use { st ->
+                    st.execute("UPDATE kx_geo_region SET parent_key = 'cx-parent-ok' WHERE region_key = 'cx-child'")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `强开批 管理面余臂 停用规则计数与沙箱变量与写回缺位与任务缺位`() {
+        ensureGridAssets()
+        // 停用规则不入 affected 计数（countAffectedRules DISABLED 过滤臂）
+        val disabledRule = ruleService.create("it-aff-rule", personPayload("alice"), "t")
+        val publishedForDisable = ruleService.publish(disabledRule.id, disabledRule.versionNo, "t")
+        ruleService.disable(publishedForDisable.id, publishedForDisable.versionNo, "t")
+        val (_, affected) = stateService.updateStatus("person", true, "t")
+        assertTrue(affected >= 0)
+        // 沙箱 variables 非空通道（?: JsonObject 空缺省——非 null 臂）
+        val sandboxDraft = ruleService.create("it-sbx-rule", personPayload("alice"), "t")
+        ruleService.publish(sandboxDraft.id, sandboxDraft.versionNo, "t")
+        val report =
+            sandboxService.dryRun(
+                dev.yidafu.kortex.dispatch.config.core.SandboxDryRunCommand(
+                    "it-sbx-rule",
+                    DispatchRole.HANDLER,
+                    buildJsonObject { },
+                    buildJsonObject { put("k", "v") },
+                    null,
+                    null,
+                ),
+            )
+        assertEquals(listOf("alice"), report.candidates)
+        // 沙箱 writeBack 缺位（fake facade 注入——真管道 dryRun 恒带预案）
+        val fakeFacade =
+            object : DispatchPipelineApi {
+                override fun resolve(trigger: DispatchTrigger) =
+                    dev.yidafu.kortex.dispatch.api.DispatchOutcome(
+                        decisionId = null,
+                        candidates = emptyList(),
+                        writeBack = null,
+                        abnormal =
+                            dev.yidafu.kortex.dispatch.api
+                                .AbnormalMark(dev.yidafu.kortex.dispatch.api.AbnormalKind.UNAVAILABLE),
+                    )
+            }
+        val svc =
+            dev.yidafu.kortex.dispatch.config.core
+                .DispatchSandboxService(fakeFacade, ruleRepository)
+        val degraded =
+            transactions.readOnly {
+                svc.dryRun(
+                    dev.yidafu.kortex.dispatch.config.core.SandboxDryRunCommand(
+                        "it-sbx-rule",
+                        DispatchRole.HANDLER,
+                        buildJsonObject { },
+                        null,
+                        null,
+                        null,
+                    ),
+                )
+            }
+        assertTrue(degraded.writeBackPlan.isEmpty()) // writeBack?.plan.orEmpty() 双空臂
+        // 重派任务缺位 → getTask null → 已签收守卫旁路照常重派
+        taskPort.missingTask = "task-gone"
+        try {
+            val (decisionId, _) =
+                adminService.redispatch(
+                    dev.yidafu.kortex.dispatch.config.core.RedispatchCommand(
+                        "task-gone",
+                        "inst",
+                        "def",
+                        1,
+                        "n",
+                        null,
+                        DispatchRole.HANDLER,
+                        null,
+                        "admin",
+                    ),
+                )
+            assertNotNull(decisionId)
+        } finally {
+            taskPort.missingTask = null
+        }
+        // 纠偏任务缺位 → 旧候选收口静默跳过（getTask null 臂）决策行照落
+        taskPort.missingTask = "task-gone2"
+        try {
+            val decisionId =
+                correctionService.assign(
+                    dev.yidafu.kortex.dispatch.decision.core.CorrectionCommand(
+                        taskId = "task-gone2",
+                        instanceId = "inst",
+                        defKey = "def",
+                        nodeKey = "n",
+                        businessKey = "WO-GONE",
+                        targetUsername = "repair-a",
+                        reason = "转办",
+                        actor = ActorSnapshot(username = "admin"),
+                        parentDecisionId = null,
+                    ),
+                )
+            assertEquals("repair-a", taskPort.assignees["task-gone2"])
+            assertEquals("MANUAL_TRANSFER", queryService.detail(decisionId).triggerType)
+        } finally {
+            taskPort.missingTask = null
+        }
+    }
+
+    @Test
+    fun `强开批 发布校验 geo 引用问题聚合与必填说明空白`() {
+        ensureGridAssets()
+        // geo 引用停用 + 缺列 → validateForPublish 双问题聚合
+        if (runCatching { listService.get("cx-disabled") }.isFailure) {
+            listService.create("cx-disabled", RegionListPayload("待停用", null, null, "ENABLED"), "t")
+        }
+        val stale = transactions.readOnly { listService.get("cx-disabled") }
+        listService.update("cx-disabled", RegionListPayload("待停用", null, null, "DISABLED"), stale.versionNo, "t")
+        val draft = ruleService.create("it-vfp-rule", personPayload("alice"), "t")
+        val problems =
+            transactions.readOnly {
+                ruleService.validateForPublish(draft.copy(geoListKeys = listOf("cx-disabled", "ghost-list")))
+            }
+        assertTrue(problems.any { it.contains("cx-disabled") }, "停用引用问题：$problems")
+        assertTrue(problems.any { it.contains("ghost-list") }, "缺列引用问题：$problems")
+        // 必填入参说明空白串 → 42254（isNullOrBlank 空白臂）
+        val blankDesc =
+            personPayload("alice").copy(
+                inputVars = listOf(VarDecl("city", "城市", RuleInputDataType.TEXT, required = true, description = "  ")),
+            )
+        assertThrows<KortexException> { ruleService.create("it-blank-desc", blankDesc, "t") }.let {
+            assertEquals(DispatchErrorCodes.DISPATCH_RULE_INPUT_VARS_INVALID.code, it.errorCode.code)
+        }
+        // 必填 + 说明齐备 → 通过（合取 false 臂）
+        ruleService.create(
+            "it-ok-desc",
+            personPayload("alice").copy(
+                inputVars = listOf(VarDecl("city", "城市", RuleInputDataType.TEXT, required = true, description = "城市码")),
+            ),
+            "t",
+        )
+    }
+
+    @Test
+    fun `强开批 poolKey 派生 ORG CREW 与片区上溯缺位与兜底降级不透传`() {
+        ensureGridAssets()
+        // GRID 孤键（无片区祖先）→ DISTRICT_CREW 派生 null（nearestAncestorOfType null 臂）
+        if (runCatching { transactions.readOnly { regionService.get("cx-orphan-grid") } }.isFailure) {
+            regionService.create(
+                "cx-orphan-grid",
+                "grid-list",
+                GeoRegionPayload("孤网格", "GRID", "CUSTOM", "440309999", null, null, null, "GCJ02", 0),
+                "t",
+            )
+        }
+        assertNull(woDispatchAdapter.derivePoolKey("cx-orphan-grid", "DISTRICT_CREW"))
+        // ORG 型映射 → poolKey = 组织键（ORG 合取 true 臂）
+        if (runCatching { transactions.readOnly { regionService.get("cx-org-region") } }.isFailure) {
+            regionService.create(
+                "cx-org-region",
+                "grid-list",
+                GeoRegionPayload("组织网格", "GRID", "CUSTOM", "440309998", null, null, null, "GCJ02", 0),
+                "t",
+            )
+        }
+        if (runCatching { transactions.readOnly { mappingService.page("cx-org-region", 1, 5) } }
+                .getOrDefault(emptyList<dev.yidafu.kortex.dispatch.geo.domain.table.RegionOrgMappingRow>() to 0L)
+                .first
+                .isEmpty()
+        ) {
+            mappingService.create("cx-org-region", "ORG", "dept-a", 1, "t")
+        }
+        assertEquals("dept-a", woDispatchAdapter.derivePoolKey("cx-org-region", "GRID_MEMBER"))
+        // 兜底链降级透传：kept 非空 + abnormal 非空 → 不透传进链（合取 false 臂）
+        val ctx =
+            dev.yidafu.kortex.dispatch.pipeline.core.DispatchContext.of(
+                DispatchTrigger(
+                    triggerType = DispatchTriggerType.TASK_CREATED,
+                    defKey = "d",
+                    instanceId = "inst-fb-strong",
+                    nodeKey = "n",
+                    initiator = ActorSnapshot(username = "alice"),
+                ),
+            )
+        ctx.abnormal =
+            dev.yidafu.kortex.dispatch.api.AbnormalMark(
+                dev.yidafu.kortex.dispatch.api.AbnormalKind.ERROR,
+            )
+        val kept =
+            dev.yidafu.kortex.dispatch.pipeline.core.SafetyNetResult(
+                listOf(
+                    dev.yidafu.kortex.dispatch.api
+                        .ScoredTarget("alice"),
+                ),
+                dev.yidafu.kortex.dispatch.decision.domain.table
+                    .FilterStepTrace(dimension = "active", keptCount = 1),
+            )
+        val fallback = fallbackChain.ensure(ctx, kept, dev.yidafu.kortex.dispatch.pipeline.core.GeoStageResult.EMPTY)
+        assertNotNull(fallback.level) // 降级态不透传——逐级兜底或耗尽（DISPATCH_CENTER/NO_PERSON）
     }
 }

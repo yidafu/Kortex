@@ -622,6 +622,277 @@ class PipelinePureTest {
         assertTrue(RuleResolver.evaluateNode(le, leafCtx("n" to kotlinx.serialization.json.JsonPrimitive(1))))
     }
 
+    // ---------------------------------------------------------------- 强开批：余臂补测（重构后行为锁定）
+
+    /** 直配分派器 fake（registrar 注册面——resolveWithRules 步骤管道真链；仅 REPLACE 声明 = 越权面注入） */
+    private class StubDispatcher : dev.yidafu.kortex.dispatch.api.AtomicDispatcher {
+        override val typeKey = "stub"
+        override val supportedRoles = setOf(DispatchRole.HANDLER)
+        override val inputSchema = emptyList<dev.yidafu.kortex.dispatch.api.VarDecl>()
+        override val configSchema = kotlinx.serialization.json.buildJsonObject { }
+        override val supportedOps = setOf(dev.yidafu.kortex.dispatch.api.StepOp.REPLACE)
+
+        override fun resolve(
+            ctx: dev.yidafu.kortex.dispatch.api.DispatchStepContext,
+            config: kotlinx.serialization.json.JsonObject?,
+            candidates: List<ScoredTarget>,
+            op: dev.yidafu.kortex.dispatch.api.StepOp,
+        ): List<ScoredTarget> = listOf(ScoredTarget("stub-a"))
+    }
+
+    /** 全空 geo fake（WO 族适配器未命中网格面——poolKey 派生早退不触库） */
+    private class NullGeoMatcher : dev.yidafu.kortex.dispatch.geo.core.GeoMatcher {
+        override fun match(
+            adminCode: String?,
+            coordinate: dev.yidafu.kortex.dispatch.api.GeoPoint?,
+            geoListKeys: List<String>?,
+        ): dev.yidafu.kortex.dispatch.geo.core.RegionMatch? = null
+
+        override fun matchByAdminCode(
+            adminCode: String,
+            geoListKeys: List<String>?,
+        ): dev.yidafu.kortex.dispatch.geo.core.RegionMatch? = null
+
+        override fun ancestorChain(regionKey: String): List<dev.yidafu.kortex.dispatch.geo.domain.table.GeoRegionRow> = emptyList()
+
+        override fun nearestAncestorOfType(
+            regionKey: String,
+            regionType: String,
+        ): dev.yidafu.kortex.dispatch.geo.domain.table.GeoRegionRow? = null
+    }
+
+    private fun scriptEvaluatorOf(): dev.yidafu.kortex.dispatch.infra.ScriptExpressionEvaluator =
+        dev.yidafu.kortex.dispatch.infra.ScriptExpressionEvaluator(
+            dev.yidafu.kortex.script.BoundScriptEvaluator(
+                dev.yidafu.kortex.script.ScriptFunctionRegistry(
+                    dev.yidafu.kortex.common.spi.SpiRegistry(
+                        dev.yidafu.kortex.common.spi
+                            .PluginStateSource { true },
+                    ),
+                    emptyList(),
+                ),
+            ),
+        )
+
+    private fun resolverWithStub(): RuleResolver {
+        val evaluator = scriptEvaluatorOf()
+        val world = EmptyWorld()
+        return RuleResolver(
+            ruleRepository =
+                dev.yidafu.kortex.dispatch.config.domain.repository
+                    .DispatchRuleRepository(),
+            registrar =
+                dev.yidafu.kortex.dispatch.infra.DispatchRegistrar(
+                    listOf(StubDispatcher()),
+                    // 停用键集空覆写（纯 JVM 免事务——真实停用面由 IT 承载）
+                    object : dev.yidafu.kortex.dispatch.config.domain.repository.DispatcherStateRepository() {
+                        override fun disabledTypeKeys(): Set<String> = emptySet()
+                    },
+                    DispatchTransactions(NoopTxManager()),
+                ),
+            evaluator = evaluator,
+            transactions = DispatchTransactions(NoopTxManager()),
+            assigneeRouter =
+                dev.yidafu.kortex.dispatch.assignee.core.AssigneeResolverRouter(
+                    dev.yidafu.kortex.dispatch.assignee.core.BuiltInAssigneeResolvers(
+                        world,
+                        world,
+                        dev.yidafu.kortex.dispatch.dispatcher.core
+                            .OrgSuperiorResolver(world, world),
+                        evaluator,
+                    ),
+                ),
+        )
+    }
+
+    private fun stubStep() =
+        dev.yidafu.kortex.dispatch.config.domain.table
+            .DispatchStep(dispatcher = "stub")
+
+    @Test
+    fun `resolveWithRules 跳条件执行与条件假回落`() {
+        val resolver = resolverWithStub()
+        val ctx = DispatchContext.of(triggerOf())
+        // evaluateConditions=false：恒假条件仍执行步骤管道（沙箱 skipConditions 通道）
+        val rule = ruleRowOf(conditionScript = "function evaluate(ctx){ return false; }").copy(steps = listOf(stubStep()))
+        val resolution = resolver.resolveWithRules(ctx, listOf(rule), evaluateConditions = false)
+        assertEquals(listOf("stub-a"), resolution.keys.map { it.username })
+        // evaluateConditions=true：条件假 → 不参与 → 绑定集空 → assignee 分支回落（keys 空）
+        assertTrue(resolver.resolveWithRules(ctx, listOf(rule), evaluateConditions = true).keys.isEmpty())
+    }
+
+    @Test
+    fun `resolveWithRules 触发键空守卫回落 assignee 分支与非字符串 resolverKey`() {
+        val resolver = resolverWithStub()
+        val rule = ruleRowOf().copy(steps = listOf(stubStep()))
+        // 产出非空但触发 ruleKeys 空 → takeIf 守卫 false → assignee 分支（空世界 → 空键）
+        val ctx = DispatchContext.of(triggerOf().copy(ruleKeys = emptyList()))
+        assertTrue(resolver.resolveWithRules(ctx, listOf(rule), evaluateConditions = false).keys.isEmpty())
+        // 非字符串 assigneeResolver 投影 → resolverKey null → 空结果
+        val typedCtx =
+            DispatchContext.of(
+                triggerOf().copy(
+                    ruleKeys = emptyList(),
+                    ruleInputs =
+                        kotlinx.serialization.json.buildJsonObject {
+                            put(
+                                "assigneeResolver",
+                                kotlinx.serialization.json.JsonPrimitive(7),
+                            )
+                        },
+                ),
+            )
+        assertTrue(resolver.resolveWithRules(typedCtx, emptyList(), evaluateConditions = true).keys.isEmpty())
+    }
+
+    @Test
+    fun `executeStepPipe 运行期 op 越权防御拒绝`() {
+        val pipe =
+            RuleResolver.executeStepPipe(
+                listOf(
+                    dev.yidafu.kortex.dispatch.config.domain.table.DispatchStep(
+                        dispatcher = "stub",
+                        op = dev.yidafu.kortex.dispatch.api.StepOp.UNION,
+                    ),
+                ),
+                dev.yidafu.kortex.dispatch.api
+                    .DispatchStepContext(role = DispatchRole.HANDLER),
+                { key -> if (key == "stub") StubDispatcher() else null },
+                { _, _ -> emptyList() },
+            )
+        assertTrue(pipe.acc.isEmpty()) // op 越权 = 空集留痕不抛
+        assertEquals(1, pipe.hitTrace.size)
+    }
+
+    @Test
+    fun `conditionMet 非数值非布尔原语兜底通道`() {
+        val resolver = ruleResolverOf()
+        val ctx =
+            dev.yidafu.kortex.dispatch.api.DispatchStepContext(
+                role = DispatchRole.HANDLER,
+                ruleInputs = mapOf("ghost" to kotlinx.serialization.json.JsonNull),
+            )
+        assertTrue(
+            resolver.conditionMet(
+                ruleRowOf(conditionScript = "function evaluate(ctx){ return ctx.ghost === 'null'; }"),
+                ctx,
+            ),
+        )
+    }
+
+    @Test
+    fun `MultiPersonStrategy 空候选显式策略名透传`() {
+        val strategy = MultiPersonStrategy(fakeRr)
+        val ctx = DispatchContext.of(triggerOf())
+        assertEquals("RANDOM", strategy.select(ctx, emptyList(), "RANDOM", false).second) // 空候选 + 显式策略名解析透传
+        assertEquals("DUTY_SEQUENCE", strategy.select(ctx, emptyList(), null, true).second) // 值班级参与推断
+    }
+
+    @Test
+    fun `DispatchContext 触发时刻透传与缺省当前`() {
+        val passthrough = DispatchContext.of(triggerOf().copy(dispatchTime = Instant.parse("2026-11-16T10:00:00Z")))
+        assertEquals(Instant.parse("2026-11-16T10:00:00Z"), passthrough.dispatchTime)
+        assertNotNull(DispatchContext.of(triggerOf()).dispatchTime) // 缺省当前时刻
+    }
+
+    @Test
+    fun `OutcomeWriter 无任务面事件锚缺省与命中规则锚`() {
+        val publisher = RecordingPublisher()
+        val writer = OutcomeWriter(NoopTask(), publisher)
+        // businessKey null + 命中规则空：锚回退 instanceId、无 ruleKey 锚
+        val ctx = DispatchContext.of(triggerOf().copy(taskId = null))
+        writer.writeBack(ctx, pipelineResultOf(ctx, listOf(ScoredTarget("alice"))))
+        val event = publisher.events.single()
+        assertEquals("inst-1", event.anchors["businessKey"])
+        assertFalse("ruleKey" in event.anchors)
+        // businessKey 直带 + 命中规则非空：ruleKey 锚
+        val ruleCtx = DispatchContext.of(triggerOf().copy(taskId = null, businessKey = "biz-9"))
+        val withRules =
+            pipelineResultOf(ruleCtx, emptyList()).copy(
+                resolution = BindingResolution(emptyList(), emptyList(), null, listOf(ruleRowOf())),
+            )
+        writer.writeBack(ruleCtx, withRules)
+        val ruleEvent = publisher.events[1]
+        assertEquals("biz-9", ruleEvent.anchors["businessKey"])
+        assertEquals("r", ruleEvent.anchors["ruleKey"])
+    }
+
+    @Test
+    fun `WorkOrderDispatchAdapter 降级标记透传与占位读取面`() {
+        val outcome =
+            dev.yidafu.kortex.dispatch.api.DispatchOutcome(
+                decisionId = 7,
+                candidates = listOf(ScoredTarget("alice")),
+                abnormal =
+                    dev.yidafu.kortex.dispatch.api.AbnormalMark(
+                        dev.yidafu.kortex.dispatch.api.AbnormalKind.TIMEOUT,
+                    ),
+            )
+        val facade =
+            object : dev.yidafu.kortex.dispatch.api.DispatchPipelineApi {
+                override fun resolve(trigger: DispatchTrigger) = outcome
+            }
+        val adapter =
+            WorkOrderDispatchAdapter(
+                facade,
+                NullGeoMatcher(),
+                dev.yidafu.kortex.dispatch.geo.domain.repository
+                    .RegionOrgMappingRepository(),
+                DispatchTransactions(NoopTxManager()),
+            )
+        val woOutcome = adapter.resolveForWorkOrder(triggerOf().copy(triggerType = DispatchTriggerType.WO_CREATED))
+        assertTrue(woOutcome.degraded) // abnormal 非空 → degraded 透传
+        assertNull(woOutcome.poolKey) // 未命中网格 → 无池派生
+        // 占位属性读取面（指派形态填充位前向槽）
+        assertNull(pipelineResultOf(DispatchContext.of(triggerOf()), emptyList()).assigneeIfAssigned)
+    }
+
+    @Test
+    fun `RrCounterService 并发缺行窗口视零自愈`() {
+        // 并发 re-read 早于补齐提交的窗口：缺行视 0（仓层契约语义）——被选缺行 increment 落空自愈
+        val incremented = mutableListOf<String>()
+        val missingLater =
+            object : dev.yidafu.kortex.dispatch.pipeline.domain.repository.DispatchRrCounterRepository() {
+                override fun findCountersForUpdate(targetKeys: List<String>): Map<String, Long> =
+                    mapOf(RrCounterService.composite("s", "a") to 5L)
+
+                override fun ensureRow(
+                    targetKey: String,
+                    actor: String,
+                    now: java.time.OffsetDateTime,
+                ) = Unit
+
+                override fun increment(
+                    targetKey: String,
+                    actor: String,
+                    now: java.time.OffsetDateTime,
+                ): Boolean {
+                    incremented += targetKey
+                    return true
+                }
+            }
+        assertEquals("b", RrCounterService(missingLater, DispatchTransactions(NoopTxManager())).pickAndIncrement("s", listOf("a", "b")))
+        assertEquals(listOf(RrCounterService.composite("s", "b")), incremented)
+        val missingFirst =
+            object : dev.yidafu.kortex.dispatch.pipeline.domain.repository.DispatchRrCounterRepository() {
+                override fun findCountersForUpdate(targetKeys: List<String>): Map<String, Long> =
+                    mapOf(RrCounterService.composite("s2", "b") to 3L)
+
+                override fun ensureRow(
+                    targetKey: String,
+                    actor: String,
+                    now: java.time.OffsetDateTime,
+                ) = Unit
+
+                override fun increment(
+                    targetKey: String,
+                    actor: String,
+                    now: java.time.OffsetDateTime,
+                ): Boolean = true
+            }
+        assertEquals("a", RrCounterService(missingFirst, DispatchTransactions(NoopTxManager())).pickAndIncrement("s2", listOf("a", "b")))
+    }
+
     private class NoopTask : TaskAssignmentPort {
         override fun setVariables(
             instanceId: String,

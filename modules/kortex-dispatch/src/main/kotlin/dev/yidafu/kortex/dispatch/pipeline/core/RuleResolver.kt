@@ -102,7 +102,7 @@ class RuleResolver(
         return BindingResolution(keys = keys, hitChain = emptyList(), combineMode = null, hitRules = emptyList())
     }
 
-    /** 条件求值（两形态互斥；异常 = 不满足 = 空结果参与组合——不阻塞流程） */
+    /** 条件求值（两形态互斥；脚本异常 = 不满足 = 空结果参与组合——不阻塞流程） */
     internal fun conditionMet(
         rule: DispatchRuleRow,
         ctx: DispatchStepContext,
@@ -114,7 +114,8 @@ class RuleResolver(
                 runCatching {
                     evaluator.evaluate(script, "evaluate", variablesOf(ctx)) as? Boolean
                 }.getOrNull() == true
-            node != null -> runCatching { evaluateNode(node, ctx) }.getOrDefault(false)
+            // 结构化树解释器全函数无异常出口（D48 密封族穷尽 when + 标量比较全 null 安全）
+            node != null -> evaluateNode(node, ctx)
             else -> true
         }
     }

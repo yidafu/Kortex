@@ -26,20 +26,12 @@ dependencies {
 }
 
 // 单测覆盖硬门禁（kortex-flow 2026-11-10 口径 / kortex-design A2 批同款）：INSTRUCTION/BRANCH
-// 双 100%（useJacoco 同度量基线）。排除口径仅一类：数据载体类合成物（HostResult 密封族
-// copy$default/equals——值域行为由求值器转换面测试覆盖）。
+// 双 100%（useJacoco 同度量基线）。零排除（2026-11-14 强开：HostResult 密封族 equals/copy/
+// data object 合成面直测补齐，排除摘除——值域行为由求值器转换面测试 + 契约直测双覆盖）。
 kover {
     useJacoco()
 
     reports {
-        filters {
-            excludes {
-                classes(
-                    "dev.yidafu.kortex.script.HostResult\$*",
-                )
-            }
-        }
-
         verify {
             rule {
                 bound {

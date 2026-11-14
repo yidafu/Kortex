@@ -47,7 +47,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-// 单测覆盖硬门禁（承 kortex-design A2 批口径；B-core 收口 = 技术债钉版，A4 kortex-runtime 同先例）。
+// 单测覆盖硬门禁（承 kortex-design A2 批口径；2026-11-14 强开批：B-core 钉版 98/91 上收双百）。
 // 排除口径（域内含持久化与协议层——同 kortex-design 先例）：
 // 1. domain 包：Exposed Table/Row/Repository 数据层——由本模块 Testcontainers IT 实证（同 Table 对象
 //    权威源），百分比门禁不统计；
@@ -55,14 +55,18 @@ dependencies {
 // 3. 纯常量声明对象（零手写逻辑）。
 // pipeline/dispatcher/assignee/config/core/decision/core/geo/core/geo/infra/core/infra = 手写行为代码零豁免。
 //
-// B-core 钉版（2026-11-12，INSTRUCTION 98.77 / BRANCH 91.69 / LINE 99.95——130 用例：61 纯函数 + 69 管道 IT）：
-// 残差两类（逐臂核对后不可达/不可归因）：
-// A. 内联标准库合成探针（minByOrNull/maxByOrNull/firstOrNull/runCatching 等内联体比较臂）——无源行
-//    归因（LINE 仅 1 行未覆盖），黑盒注入不可触达（GeoJSON 解析扫射 14 形实测仅 -1 指令）；
-// B. 结构性防御死臂（创建面校验保证不变量后运行期不可达）：ancestorChain 跨列表父守卫（42251 前置
-//    拒绝跨列表父）、roundRobin 计数器键外值回落（pickAndIncrement 候选域内取最小恒成员）、
-//    matchByAdminCode 空码复检（repo 层已滤空码）。
-// 挂账：B-finish 批随内联热点重构（显式循环替换 minByOrNull 族）复评升 100/100。
+// 强开批（2026-11-14，双百落法）：
+// A. 结构性死臂消除（重构 10 处）：RrCounter 取最小显式循环化〔minByOrNull 内联合成臂 + getValue
+//    fail-fast 变体被 8 线程并发首轮实测打死 2 线程——并发缺行窗口（re-read 快照早于 ensureRow 提交）
+//    回归「缺行视 0」仓层契约，稀疏表仓子类纯测试钉窗口〕/ Registrar 双重检查锁改幂等惰性单飞 /
+//    OrgSuperiorResolver takeIf+orEmpty 链改显式空防 / MultiPerson RR 域外回落改 fail-fast first{} /
+//    Capacity minOf 显式化 / RuleResolver 结构化树 runCatching 摘除（全函数无异常出口）/
+//    AdminCodeGeoMatcher 仓层投影 AdminCodeRegion 非空码承载（core 层免空防）+ 坐标二次查库改同列表
+//    内存取 / RegionMapping 投影区划码二次回落摘除（dualString 已含回落——永假冗余）/ parseGeometry
+//    与 TargetExpander when-String 改表驱动（哈希合成臂不可覆盖）。
+// B. 余臂补测（纯 JVM 四文件 + IT 五用例）：画像缺位/树内停用班组/非字符串投影/圆心别名三形态/
+//    跨列表父与缺父脏数据守卫（raw SQL 漂移注入）/停用规则计数/沙箱变量与写回缺位/任务缺位纠偏重派/
+//    发布校验 geo 双问题聚合/poolKey ORG·CREW·片区缺位/兜底降级不透传。
 kover {
     useJacoco()
 
@@ -91,12 +95,12 @@ kover {
                 bound {
                     coverageUnits = CoverageUnit.INSTRUCTION
                     aggregationForGroup = AggregationType.COVERED_PERCENTAGE
-                    minValue = 98
+                    minValue = 100
                 }
                 bound {
                     coverageUnits = CoverageUnit.BRANCH
                     aggregationForGroup = AggregationType.COVERED_PERCENTAGE
-                    minValue = 91
+                    minValue = 100
                 }
             }
         }

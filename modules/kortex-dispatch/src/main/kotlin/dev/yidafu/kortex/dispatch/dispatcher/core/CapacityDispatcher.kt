@@ -128,7 +128,10 @@ class CapacityDispatcher(
     /** 并列最少组（余量并列时整组产出——多人策略收敛面） */
     private fun minGroup(scored: List<Pair<String, Int>>): List<Pair<String, Int>> {
         if (scored.isEmpty()) return emptyList()
-        val min = scored.minOf { it.second }
+        var min = scored.first().second
+        for ((_, count) in scored) {
+            if (count < min) min = count
+        }
         return scored.filter { it.second == min }
     }
 }

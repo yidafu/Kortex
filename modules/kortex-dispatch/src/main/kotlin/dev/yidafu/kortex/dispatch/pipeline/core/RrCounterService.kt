@@ -34,11 +34,19 @@ class RrCounterService(
                 keys.forEach { repository.ensureRow(composite(scope, it), ACTOR_SYSTEM, now) }
                 counters = repository.findCountersForUpdate(keys.map { composite(scope, it) })
             }
-            val picked =
-                keys.minByOrNull { username -> counters[composite(scope, username)] ?: 0L } // 缺行视 0
-            if (picked != null) {
-                repository.increment(composite(scope, picked), ACTOR_SYSTEM, now)
+            // 并发首取窗口：re-read 快照可能仍早于并发 ensureRow 提交（READ COMMITTED 下未提交
+            // 插入不可见）——缺行视 0（仓层契约注释同语义）：被选中的缺行 increment 落空自愈，
+            // 下一轮补齐后归位。fail-fast 在此窗口会打死并发取人线程（8 线程首轮实测 2 死）。
+            var picked = keys.first()
+            var minCount = counters[composite(scope, picked)] ?: 0L
+            for (username in keys.drop(1)) {
+                val count = counters[composite(scope, username)] ?: 0L
+                if (count < minCount) {
+                    picked = username
+                    minCount = count
+                }
             }
+            repository.increment(composite(scope, picked), ACTOR_SYSTEM, now)
             picked
         }
     }

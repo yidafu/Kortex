@@ -12,7 +12,6 @@ import dev.yidafu.kortex.dispatch.geo.core.GeoMatcher
 import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionOrgMappingRepository
 import dev.yidafu.kortex.dispatch.geo.domain.table.GeoRegionRow
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.stereotype.Component
@@ -58,8 +57,8 @@ class RegionMappingDispatcher(
                 .firstOrNull()
                 ?.let { return it }
         }
-        val adminCode =
-            stringConfig(ctx, config, "regionCode") ?: (ctx.ruleInputs["regionCode"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        // 双通道取参已含投影回落（config 直配 → ruleInputs 同名标量）——不另设二次回落
+        val adminCode = stringConfig(ctx, config, "regionCode")
         val mergedGeoLists = (ctx.geoListKeys + stringsConfig(ctx, config, "geoListKeys")).distinct().ifEmpty { null }
         return geoMatcher.match(adminCode, ctx.coordinate, mergedGeoLists)?.let { matched ->
             geoMatcher.ancestorChain(matched.regionKey)[0] // 命中区域链首恒在（findByKey 命中即 ≥1）

@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.dispatch.geo.core
 
 import dev.yidafu.kortex.dispatch.api.GeoPoint
+import dev.yidafu.kortex.dispatch.geo.domain.repository.AdminCodeRegion
 import dev.yidafu.kortex.dispatch.geo.domain.repository.GeoRegionRepository
 import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionListRepository
 import dev.yidafu.kortex.dispatch.geo.domain.table.GeoRegionRow
@@ -46,11 +47,15 @@ class AdminCodeGeoMatcher(
     ): RegionMatch? =
         transactions.readOnly {
             val lists = regionListRepository.listEnabled(geoListKeys)
-            geoRegionRepository
-                .listAdminCodeRegions(lists.map { it.listKey })
-                .filter { region -> region.adminCode != null && adminCode.startsWith(region.adminCode) }
-                .maxByOrNull { it.adminCode.orEmpty().length } // 更长码 = 更具体层级（街道>区县>市）
-                ?.toMatch()
+            // 仓层投影保证码非空——显式循环取最长码 = 更具体层级（街道>区县>市；并列取首现稳定序）
+            var best: AdminCodeRegion? = null
+            for (candidate in geoRegionRepository.listAdminCodeRegions(lists.map { it.listKey })) {
+                val prefixHit = adminCode.startsWith(candidate.adminCode)
+                if (prefixHit && (best == null || candidate.adminCode.length > best.adminCode.length)) {
+                    best = candidate
+                }
+            }
+            best?.region?.toMatch()
         }
 
     /** 坐标回落（P1）：geojson 多边形/JTS intersects + CIRCLE_BUFFER 圆；多命中 priority 高者 */
@@ -61,8 +66,9 @@ class AdminCodeGeoMatcher(
         transactions.readOnly {
             val lists = regionListRepository.listEnabled(geoListKeys)
             val listKeys = lists.map { it.listKey }
+            val rows = geoRegionRepository.listGeometryRegions(listKeys)
             val polygonal =
-                geoRegionRepository.listGeometryRegions(listKeys).map { region ->
+                rows.map { region ->
                     GeometryCandidate(
                         regionKey = region.regionKey,
                         regionType = region.regionType.name,
@@ -73,7 +79,7 @@ class AdminCodeGeoMatcher(
                     )
                 }
             jtsMatcher.firstMatch(coordinate, polygonal)?.let { candidate ->
-                geoRegionRepository.findByKey(candidate.regionKey)?.toMatch()
+                rows.first { it.regionKey == candidate.regionKey }.toMatch() // 同事务同候选列表——命中键恒在
             } ?: matchCircleBuffer(coordinate, listKeys)
         }
 

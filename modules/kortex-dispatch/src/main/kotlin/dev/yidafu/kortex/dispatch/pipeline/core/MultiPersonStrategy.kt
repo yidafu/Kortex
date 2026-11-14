@@ -51,11 +51,9 @@ class MultiPersonStrategy(
         keys: List<ScoredTarget>,
     ): List<ScoredTarget> {
         val scope = "${ctx.trigger.defKey}:${ctx.trigger.processVersion}:${ctx.trigger.nodeKey}"
-        val picked =
-            rrCounterService
-                .pickAndIncrement(scope, keys.map { it.username })
-                .let { pickedKey -> keys.firstOrNull { it.username == pickedKey } ?: keys.first() }
-        return listOf(picked)
+        val pickedKey = rrCounterService.pickAndIncrement(scope, keys.map { it.username })
+        // 计数器取键恒在候选域内（pickAndIncrement 契约）——域外/null 即显式失败不静默回落
+        return listOf(keys.first { it.username == pickedKey })
     }
 
     internal fun parseStrategy(raw: String): MultiPersonStrategyType =

@@ -20,13 +20,11 @@ class OrgSuperiorResolver(
 ) {
     /** 主体直属上级（主属组织负责人；自批防御 = 本人任负责人时取父组织负责人） */
     fun resolveSuperior(username: String): String? {
-        val profile =
-            personProfileApi
-                .byUsername(username)
-                ?.takeIf { it.status != PersonStatus.RESIGNED }
-                ?.takeIf { !it.primaryOrgKey.isNullOrEmpty() }
-                ?: return null
-        return walkForSuperior(username, profile.primaryOrgKey.orEmpty())
+        val profile = personProfileApi.byUsername(username) ?: return null
+        if (profile.status == PersonStatus.RESIGNED) return null
+        val orgKey = profile.primaryOrgKey ?: return null
+        if (orgKey.isEmpty()) return null
+        return walkForSuperior(username, orgKey)
     }
 
     /** 沿组织树上溯找首个非本人负责人（32 层防环；无命中 = null 进兜底） */
@@ -61,23 +59,31 @@ class TargetExpander(
     private val orgQueryApi: OrgQueryApi,
     private val personProfileApi: PersonProfileApi,
 ) {
+    /** 目标类型展开器表驱动（when-on-String 哈希合成臂不可覆盖——表查找替之） */
+    private val expanders: Map<String, (String, DispatchRole) -> List<String>> =
+        mapOf(
+            "ORG" to ::expandOrgLike,
+            "CREW" to ::expandOrgLike,
+            "ROLE" to ::expandRole,
+            "PERSON" to { targetKey, _ -> listOf(targetKey) },
+        )
+
     /** 映射目标展开（region-mapping / GRID 生成通道消费；角色分工按 role 分叉） */
     fun expand(
         targetType: String,
         targetKey: String,
         role: DispatchRole,
+    ): List<String> = expanders[targetType]?.invoke(targetKey, role).orEmpty()
+
+    /** 角色目标展开（主管面未承载——负责人经组织规则承载，REVIEWER 空候选进兜底） */
+    private fun expandRole(
+        targetKey: String,
+        role: DispatchRole,
     ): List<String> =
-        when (targetType) {
-            "ORG", "CREW" -> expandOrgLike(targetKey, role)
-            "ROLE" ->
-                if (role == DispatchRole.REVIEWER) {
-                    // 角色目标主管面未承载（负责人经组织规则承载）→ 空候选进兜底
-                    emptyList()
-                } else {
-                    personProfileApi.listByRoleKey(targetKey).map { it.username }
-                }
-            "PERSON" -> listOf(targetKey)
-            else -> emptyList()
+        if (role == DispatchRole.REVIEWER) {
+            emptyList()
+        } else {
+            personProfileApi.listByRoleKey(targetKey).map { it.username }
         }
 
     /** 组织/班组目标：处置人 = 挂靠成员（离职排除）；主管 = 直系负责人（未配置/离职 → 候选空进兜底） */

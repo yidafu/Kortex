@@ -25,20 +25,16 @@ class DispatchRegistrar(
 
     /** 停用键集重读（DispatcherStateService 变更后调用；无事务自开只读短事务） */
     fun refresh() {
-        disabledKeys =
-            transactions.readOnly {
-                dispatcherStateRepository.disabledTypeKeys().map(::normalizeKey).toSet()
-            }
+        disabledKeys = loadDisabled()
     }
 
-    /** 惰性首读（建表先于装配期查询——SchemaBoot/迁移 runner 时序解耦） */
-    private fun disabled(): Set<String> {
-        disabledKeys?.let { return it }
-        synchronized(this) {
-            if (disabledKeys == null) refresh()
-            return disabledKeys.orEmpty()
+    /** 惰性首读（建表先于装配期查询——SchemaBoot/迁移 runner 时序解耦；并发首读重复装载幂等无害） */
+    private fun disabled(): Set<String> = disabledKeys ?: loadDisabled().also { disabledKeys = it }
+
+    private fun loadDisabled(): Set<String> =
+        transactions.readOnly {
+            dispatcherStateRepository.disabledTypeKeys().map(::normalizeKey).toSet()
         }
-    }
 
     /** 注册表查询（未注册或停用 → null——管道空集留痕，40435 仅发布校验/启停端点） */
     fun lookup(typeKey: String): AtomicDispatcher? = registry[normalizeKey(typeKey)]?.takeIf { normalizeKey(it.typeKey) !in disabled() }

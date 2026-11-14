@@ -479,6 +479,17 @@ class InfraPureTest {
         assertEquals("WORKDAY", timeDefaults.dateTypeFromDate(kotlinx.datetime.Instant.parse("2026-11-16T12:00:00Z"))) // 周一
         assertEquals("WORK_SLOT", timeDefaults.slotTypeFromMoment(kotlinx.datetime.Instant.parse("2026-11-16T10:00:00Z")))
         assertEquals("DUTY_SLOT", timeDefaults.slotTypeFromMoment(kotlinx.datetime.Instant.parse("2026-11-16T03:00:00Z")))
+        assertEquals("WORK_SLOT", timeDefaults.slotTypeFromMoment(kotlinx.datetime.Instant.parse("2026-11-16T17:00:00Z"))) // 上界含
+        assertEquals("DUTY_SLOT", timeDefaults.slotTypeFromMoment(kotlinx.datetime.Instant.parse("2026-11-16T18:00:00Z"))) // 上界外
+    }
+
+    @Test
+    fun `GeoJSON 环点非原语滤除与点 lat 形态`() {
+        // 环点对象/数组形态 → mapNotNull 滤除；滤除后环 < 4 → 面无效（as? JsonPrimitive false 臂）
+        assertNull(matcher.parseGeometry("""{"type":"Polygon","coordinates":[[[{"x":1},0],[0,0],[0,1],[0,0]]]}"""))
+        assertNull(matcher.parseGeometry("""{"type":"Polygon","coordinates":[[[0,[1]],[0,0],[0,1],[0,0]]]}"""))
+        // 点 lat 非原语形态（as? false → return null 臂）
+        assertNull(matcher.parseGeometry("""{"type":"Point","coordinates":[2,[3]]}"""))
     }
 
     // ------------------------------------------------------------------ 区域行载体就近 enum

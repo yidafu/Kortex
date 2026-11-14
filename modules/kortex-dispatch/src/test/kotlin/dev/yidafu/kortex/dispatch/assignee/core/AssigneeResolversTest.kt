@@ -184,6 +184,23 @@ class AssigneeResolversTest {
     }
 
     @Test
+    fun `投影通道非字符串原语缺位与 script 空段清洗`() {
+        // ruleInputs usernames 数值原语（非字符串）→ assigneeStr 双通道皆空 → 空结果（isString false 臂）
+        assertTrue(router.route("fixedPerson", ctxOf(mapOf("usernames" to JsonPrimitive(7))), null).isEmpty())
+        // script CSV 空段清洗（中间空段滤除臂）
+        assertEquals(
+            listOf("alice", "bob"),
+            usernamesOf(
+                router.route(
+                    "script",
+                    ctxOf(mapOf("expression" to JsonPrimitive("function evaluate(ctx){ return 'alice,,bob'; }"))),
+                    null,
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun `script 数值产出与非字符串 initiator`() {
         // 表达式返回数值 → toString 通道（不过滤画像——原生产出形）
         assertEquals(
