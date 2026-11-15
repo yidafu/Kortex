@@ -7,11 +7,17 @@ import dev.yidafu.kortex.dispatch.decision.domain.table.DispatchDecisionTable
 import dev.yidafu.kortex.dispatch.decision.domain.table.FilterTraceCarrier
 import dev.yidafu.kortex.dispatch.decision.domain.table.HitChainCarrier
 import dev.yidafu.kortex.dispatch.decision.domain.table.WriteBackCarrier
+import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.Op
+import org.jetbrains.exposed.v1.core.QueryBuilder
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.VarCharColumnType
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.like
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -102,6 +108,26 @@ class DispatchDecisionRepository {
 
     fun count(predicate: Op<Boolean>): Long = DispatchDecisionTable.selectAll().where { predicate }.count()
 
+    /**
+     * 近 7 日决策计数（分派器目录页量级参考——命中链含该 typeKey 步骤）：时间窗 + jsonb
+     * ::text 形态 LIKE（PG jsonb 无 ~~ 算子，参数经 varchar 绑定不拼 SQL——typeKey 归一形
+     * 〔小写连字符〕无引号注入面，模式照归一形原样）。闭合引号进模式 = 词表精确
+     * （"grid" 不命中 "grid-x" 前缀形）；jsonb 规范文本冒号后带空格、jsonb 二进制重排键序
+     * ——双形态 OR（紧凑 / 带空格）各库版本宽容。
+     */
+    fun countByDispatcherSince(
+        typeKey: String,
+        since: OffsetDateTime,
+    ): Long =
+        DispatchDecisionTable
+            .selectAll()
+            .where {
+                (DispatchDecisionTable.createTime greater since) and
+                    (jsonbTextLike("%\"dispatcher\":\"$typeKey\"%") or jsonbTextLike("%\"dispatcher\": \"$typeKey\"%"))
+            }.count()
+
+    private fun jsonbTextLike(pattern: String): Op<Boolean> = JsonbTextLike(DispatchDecisionTable.ruleHitChainJson, pattern)
+
     /** 测试面清库（生产禁用——决策行只追加） */
     internal fun deleteAll() {
         DispatchDecisionTable.deleteWhere { Op.TRUE }
@@ -126,5 +152,16 @@ class DispatchDecisionRepository {
                 }
             return if (ops.isEmpty()) Op.TRUE else ops.reduce { a, b -> a and b }
         }
+    }
+}
+
+/** jsonb 列 ::text 形态 LIKE（PG jsonb 无 ~~ 算子；模式经 varchar 类型参数绑定，零拼接注入面） */
+internal class JsonbTextLike(
+    private val column: Column<*>,
+    private val pattern: String,
+) : Op<Boolean>() {
+    override fun toQueryBuilder(queryBuilder: QueryBuilder) {
+        queryBuilder.append("(").append(column).append(")::text LIKE ")
+        queryBuilder.registerArgument(VarCharColumnType(colLength = 512), pattern)
     }
 }

@@ -3,6 +3,8 @@ package dev.yidafu.kortex.dispatch.dispatcher.core
 import dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys
 import dev.yidafu.kortex.dispatch.api.DispatchRole
 import dev.yidafu.kortex.dispatch.api.DispatchStepContext
+import dev.yidafu.kortex.dispatch.api.DispatcherConfigSchemas
+import dev.yidafu.kortex.dispatch.api.DispatcherKeyCatalogs
 import dev.yidafu.kortex.dispatch.api.RuleInputDataType
 import dev.yidafu.kortex.dispatch.api.ScoredTarget
 import dev.yidafu.kortex.dispatch.api.StepOp
@@ -13,8 +15,6 @@ import dev.yidafu.kortex.dispatch.geo.domain.table.GeoRegionRow
 import dev.yidafu.kortex.dispatch.geo.domain.table.RegionOrgMappingRow
 import dev.yidafu.kortex.dispatch.geo.domain.table.RegionType
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.springframework.stereotype.Component
 
 /*
@@ -36,6 +36,7 @@ class GridDispatcher(
     private val transactions: dev.yidafu.kortex.dispatch.infra.DispatchTransactions,
 ) : AbstractAtomicDispatcher() {
     override val typeKey: String = BuiltinDispatcherKeys.GRID
+    override val title: String = "网格派单"
     override val supportedOps: Set<StepOp> = setOf(StepOp.REPLACE, StepOp.UNION, StepOp.INTERSECT)
     override val supportedRoles: Set<DispatchRole> = setOf(DispatchRole.HANDLER, DispatchRole.REVIEWER, DispatchRole.CC)
     override val inputSchema: List<VarDecl> =
@@ -43,13 +44,20 @@ class GridDispatcher(
             VarDecl("regionCode", "区划码直配通道", RuleInputDataType.REGION, required = false),
         )
     override val configSchema: JsonObject =
-        buildJsonObject {
-            put("type", "object")
-            put("title", "网格派单")
-            put("x-mode", "GRID_MEMBER | DISTRICT_CREW")
-            put("x-keyCatalog", "REGION")
-            put("x-listKeyCatalog", "REGION_LIST")
-        }
+        DispatcherConfigSchemas.objectSchema(
+            "网格派单",
+            mapOf(
+                "mode" to
+                    DispatcherConfigSchemas.modeEnum(
+                        "网格模式（DISTRICT_CREW 上溯片区派抢修班组）",
+                        listOf("GRID_MEMBER", "DISTRICT_CREW"),
+                    ),
+                "regionKey" to
+                    DispatcherConfigSchemas.keySet("命中网格键（沙箱/诊断直配）", DispatcherKeyCatalogs.REGION, single = true),
+                "regionCode" to DispatcherConfigSchemas.text("行政区划码（优先匹配，可映射）"),
+                "geoListKeys" to DispatcherConfigSchemas.regionListKeySet("区域列表限定（空 = 全部启用列表）"),
+            ),
+        )
 
     /** 网格模式（config.mode 缺省 GRID_MEMBER） */
     internal fun modeOf(

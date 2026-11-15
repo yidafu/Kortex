@@ -189,6 +189,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dispatch-dispatchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分派器目录清单（注册表全量含停用——前端零硬编码唯一源；代码新增一类即自动出现， 分派器目录页 2026-11-15 自「分派器与网格资产」拆出独立页） */
+        get: operations["listDispatchers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dispatch-dispatchers/{typeKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分派器详情（目录页主区四块取数：概览 + 声明入参 inputSchema + 字段级 configSchema 〔逐键控件渲染依据，无 JSON 输入〕+ 引用规则〔停用影响预览〕） */
+        get: operations["getDispatcher"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dispatch-dispatchers/{typeKey}/status": {
         parameters: {
             query?: never;
@@ -790,17 +824,19 @@ export interface components {
             dispatcher: string;
             /** @description 步骤静态配置（分派器 schema 定义；与节点绑定映射的投影变量双通道取参——配置直配优先，空则读投影同名变量） */
             config: Record<string, unknown>;
-            /**
-             * @description 本步集合语义（D47 管道）：REPLACE = 替换累计集（生成型步骤）；UNION = 并入累计集（合并去重）；INTERSECT = 收窄（以上一步累计集为池过滤）
-             * @enum {string}
-             */
-            op: "REPLACE" | "UNION" | "INTERSECT";
-            /**
-             * @description 步骤执行门槛（缺省 ALWAYS）：ONLY_IF_EMPTY = 累计集从未非空过才执行本步
-             * @enum {string}
-             */
-            runIf?: "ALWAYS" | "ONLY_IF_EMPTY";
+            op: components["schemas"]["StepOp"];
+            runIf?: components["schemas"]["StepRunIf"];
         };
+        /**
+         * @description 步骤集合语义（D47 管道，命名化单源——DispatchStep.op / 分派器目录 supportedOps 共用）： REPLACE = 替换累计集（生成型步骤）；UNION = 并入累计集（合并去重）；INTERSECT = 收窄（以上一步累计集为池过滤）
+         * @enum {string}
+         */
+        StepOp: "REPLACE" | "UNION" | "INTERSECT";
+        /**
+         * @description 步骤执行门槛（缺省 ALWAYS）：ONLY_IF_EMPTY = 累计集从未非空过才执行本步
+         * @enum {string}
+         */
+        StepRunIf: "ALWAYS" | "ONLY_IF_EMPTY";
         /**
          * @description 触发类型（kx_dispatch_decision.trigger_type 枚举全集，含 D18 人工纠偏 MANUAL_* 与 D27 升级链 ESCALATION；PROCESS_STARTED/BEFORE_TASK_COMPLETE 为遗留值——前者仍是发起时机决策行的实发值〔DispatchSpi.matchesTiming 以 TASK_CREATED 时机同解〕，后者已无写入方仅存兼容登记）
          * @enum {string}
@@ -812,6 +848,70 @@ export interface components {
             enabled: boolean;
             /** Format: int32 */
             affectedRules: number;
+        };
+        /**
+         * @description 分派器目录分组（清单侧栏三族派生，2026-11-15 目录页）：GENERATING 生成型（支持 REPLACE/UNION）/ NARROWING 收窄型（仅 INTERSECT——ACTIVE 安全网载体）/ SPECIAL 特殊 （启停受批闸门控——CAPACITY 停用行 / GRID 随批注册；运行语义仍属生成型）
+         * @enum {string}
+         */
+        DispatcherFamily: "GENERATING" | "NARROWING" | "SPECIAL";
+        /** @description 分派器目录条目（清单源 = 注册表全量含停用；title/入参声明/配置键全部由代码注册面透出—— 前端零硬编码，代码新增一类即自动出现） */
+        DispatcherCatalogItem: {
+            /** @description 注册键归一形（小写连字符，如 region-mapping） */
+            typeKey: string;
+            /** @description 产品语义标题（SPI 注册面声明，如「组织子树圈人」） */
+            title: string;
+            family: components["schemas"]["DispatcherFamily"];
+            /** @description 启停态（kx_dispatch_dispatcher_state 无行 = 启用缺省，D25） */
+            enabled: boolean;
+            /** @description 声明支持的分派角色（绑定侧下拉按启用过滤后仍须校验角色） */
+            supportedRoles: components["schemas"]["DispatchRole"][];
+            /** @description 声明支持的步骤集合语义（发布校验 42253 聚合 + 运行期 check 双拦同源） */
+            supportedOps: components["schemas"]["StepOp"][];
+            /**
+             * Format: int32
+             * @description 声明入参数（inputSchema 长度；0 = 免投影——ACTIVE/INITIATOR_SUPERIOR）
+             */
+            inputVarCount: number;
+            /**
+             * Format: int32
+             * @description 引用该类型的规则数（全部非删除规则行 steps_json 含该 typeKey——停用影响提示）
+             */
+            referencedRules: number;
+        };
+        /** @description 引用分派器的规则行（目录页「被引用」表——停用前影响预览，与启停响应 affectedRules 互为印证；规则不绑角色〔D14——按传入角色差异化返回〕，故无角色列） */
+        DispatcherRuleRef: {
+            ruleKey: string;
+            name: string;
+            /** Format: int32 */
+            version: number;
+            status: components["schemas"]["DispatchRuleStatus"];
+            /**
+             * Format: int32
+             * @description 步骤序（0 起——steps_json 数组下标）
+             */
+            stepIndex: number;
+        };
+        /** @description 分派器详情（目录页主区四块：概览〔roles/ops/引用/近 7 日决策〕+ 声明入参 + 配置参数 + 被引用规则）。configSchema 为字段级自描述（type/title/properties 逐键 + x-* 注解—— KeySetSelect/树键多选/枚举下拉/结构化行编辑等控件形态唯一渲染依据，前端不内置副本）； mappableKeys = inputSchema 与 properties 同名键交集（双通道取参面——配置留空读投影同名变量） */
+        DispatcherDetail: {
+            typeKey: string;
+            title: string;
+            family: components["schemas"]["DispatcherFamily"];
+            enabled: boolean;
+            supportedRoles: components["schemas"]["DispatchRole"][];
+            supportedOps: components["schemas"]["StepOp"][];
+            /** @description 声明入参（代码 inputSchema 全量——节点侧「入参映射」可选参数全集） */
+            inputVars: components["schemas"]["RuleInputVar"][];
+            /** @description 类型配置 schema（字段级 properties 逐键自描述 + x-keyCatalog/x-treeKeyCatalog/ x-listKeyCatalog/x-mode/x-script 注解；null schema 分派器〔ACTIVE/INITIATOR_SUPERIOR〕 = type:null 无 properties——不渲染控件区，渲染不出来的键即不可配置，无 JSON 兜底） */
+            configSchema: Record<string, unknown>;
+            /** @description 可映射配置键（与 inputSchema 同名——静态值与映射供值二者择一，同键二选一） */
+            mappableKeys: string[];
+            /** @description 引用该类型的规则行（全部非删除规则；停用影响预览） */
+            referencedRules: components["schemas"]["DispatcherRuleRef"][];
+            /**
+             * Format: int32
+             * @description 近 7 日决策行数（rule_hit_chain_json 含该 typeKey 步骤的决策计数——量级参考）
+             */
+            recentDecisions7d?: number;
         };
         /** @enum {string} */
         EnableStatus: "ENABLED" | "DISABLED";
@@ -1601,6 +1701,52 @@ export interface operations {
             };
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listDispatchers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 注册清单（含停用条目，停用灰显保留可查；family = 目录分组派生——GENERATING 生成型 〔REPLACE/UNION〕/ NARROWING 收窄型〔仅 INTERSECT〕/ SPECIAL 特殊〔启停受批闸门控〕） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatcherCatalogItem"][];
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getDispatcher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 分派器注册键（归一形，小写连字符，如 region-mapping；停用条目仍可查） */
+                typeKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 详情（mappableKeys = inputSchema 与 configSchema.properties 同名键交集——双通道取参面） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatcherDetail"];
+                };
+            };
+            404: components["responses"]["NotFound"];
             500: components["responses"]["ServerError"];
         };
     };

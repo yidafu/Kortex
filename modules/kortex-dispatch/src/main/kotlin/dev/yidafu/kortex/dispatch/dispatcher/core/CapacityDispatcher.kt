@@ -4,6 +4,8 @@ import dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys
 import dev.yidafu.kortex.dispatch.api.DispatchConfigSource
 import dev.yidafu.kortex.dispatch.api.DispatchRole
 import dev.yidafu.kortex.dispatch.api.DispatchStepContext
+import dev.yidafu.kortex.dispatch.api.DispatcherConfigSchemas
+import dev.yidafu.kortex.dispatch.api.DispatcherKeyCatalogs
 import dev.yidafu.kortex.dispatch.api.OrgQueryApi
 import dev.yidafu.kortex.dispatch.api.PersonProfileApi
 import dev.yidafu.kortex.dispatch.api.RuleInputDataType
@@ -12,8 +14,6 @@ import dev.yidafu.kortex.dispatch.api.StepOp
 import dev.yidafu.kortex.dispatch.api.VarDecl
 import dev.yidafu.kortex.dispatch.api.WorkloadApi
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Component
 
@@ -34,6 +34,7 @@ class CapacityDispatcher(
     private val configSource: DispatchConfigSource,
 ) : AbstractAtomicDispatcher() {
     override val typeKey: String = BuiltinDispatcherKeys.CAPACITY
+    override val title: String = "容量选人"
     override val supportedOps: Set<StepOp> = setOf(StepOp.REPLACE, StepOp.UNION, StepOp.INTERSECT)
     override val supportedRoles: Set<DispatchRole> = setOf(DispatchRole.HANDLER, DispatchRole.REVIEWER, DispatchRole.CC)
     override val inputSchema: List<VarDecl> =
@@ -43,11 +44,17 @@ class CapacityDispatcher(
             VarDecl("roleKeys", "候选角色通道", RuleInputDataType.TEXT, required = false),
         )
     override val configSchema: JsonObject =
-        buildJsonObject {
-            put("type", "object")
-            put("title", "容量选人")
-            put("x-capacityMetric", true)
-        }
+        DispatcherConfigSchemas.objectSchema(
+            "容量选人",
+            mapOf(
+                "usernames" to DispatcherConfigSchemas.keySet("候选人直配通道", DispatcherKeyCatalogs.PERSON),
+                "orgKeys" to DispatcherConfigSchemas.keySet("候选组织通道", DispatcherKeyCatalogs.ORG),
+                "roleKeys" to DispatcherConfigSchemas.keySet("候选角色通道", DispatcherKeyCatalogs.ROLE),
+                "mode" to DispatcherConfigSchemas.modeEnum("选人模式", listOf("LEAST", "RANDOM", "ROUND_ROBIN")),
+                "capacityLimit" to DispatcherConfigSchemas.int("在办上限（缺省平台设定）"),
+                "exempt" to DispatcherConfigSchemas.bool("全候选超容豁免放行"),
+            ),
+        )
 
     override fun resolve(
         ctx: DispatchStepContext,

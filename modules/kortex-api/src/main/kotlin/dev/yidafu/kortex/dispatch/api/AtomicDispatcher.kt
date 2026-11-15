@@ -1,6 +1,11 @@
 package dev.yidafu.kortex.dispatch.api
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /*
  * 原子分派器 SPI（层①，D22；承原仓 kortex-api AtomicDispatcher 同名同语义——kotlinx 化：
@@ -37,6 +42,10 @@ data class VarDecl(
 interface AtomicDispatcher {
     /** 注册键（小写连字符归一形；[BuiltinDispatcherKeys] 12 键） */
     val typeKey: String
+
+    /** 产品语义标题（分派器目录页 2026-11-15——清单与详情的展示名，代码注册面声明，前端零硬编码源） */
+    val title: String
+        get() = typeKey
 
     /** 声明支持的分派角色（绑定侧校验「规则支持当前角色」） */
     val supportedRoles: Set<DispatchRole>
@@ -149,4 +158,129 @@ object DispatcherKeyCatalogs {
 
     /** 区域清单键（kx_region_list，geoListKeys） */
     const val REGION_LIST = "REGION_LIST"
+}
+
+/**
+ * configSchema 字段级建构器（2026-11-15 分派器目录页落码阻塞项清偿——词表级 `type + x-*` 升
+ * 字段级 `properties` 逐键自描述：目录页「配置参数」区逐键控件渲染且不提供 JSON 输入，
+ * 键渲染不出来 = 不可配置）。x-* 注解词表单源（前端渲染依据，禁双侧漂移）：
+ * - `x-keyCatalog` / `x-treeKeyCatalog` / `x-listKeyCatalog` → [DispatcherKeyCatalogs] 九目录
+ * - `x-single` → 单选（键集收单选）；`x-mode` → 枚举模式下拉（值域走 `enum`）
+ * - `x-script` → 多行脚本（带编译态）；`x-rowsEditor` → 有序结构化行编辑（array<object>）
+ * - `x-alias` → 双通道取参兼容别名（person 的 target_username，D34）
+ * 可映射键 = [AtomicDispatcher.inputSchema] 与 properties 同名键交集（双通道取参面），目录服务派生。
+ */
+object DispatcherConfigSchemas {
+    /** 键集多选属性（array<string> + 目录注解；alias = 双通道兼容别名——person 的 target_username，D34） */
+    fun keySet(
+        title: String,
+        catalog: String,
+        single: Boolean = false,
+        alias: String? = null,
+    ): JsonObject =
+        buildJsonObject {
+            put("type", "array")
+            put("title", title)
+            put("items", buildJsonObject { put("type", "string") })
+            put("x-keyCatalog", catalog)
+            if (single) put("x-single", true)
+            alias?.let { put("x-alias", it) }
+        }
+
+    /** 树键多选属性（array<string> + 树目录注解——CREW_TREE） */
+    fun treeKeySet(
+        title: String,
+        catalog: String,
+    ): JsonObject =
+        buildJsonObject {
+            put("type", "array")
+            put("title", title)
+            put("items", buildJsonObject { put("type", "string") })
+            put("x-treeKeyCatalog", catalog)
+        }
+
+    /** 区域清单多选属性（array<string> + x-listKeyCatalog——geoListKeys） */
+    fun regionListKeySet(title: String): JsonObject =
+        buildJsonObject {
+            put("type", "array")
+            put("title", title)
+            put("items", buildJsonObject { put("type", "string") })
+            put("x-listKeyCatalog", DispatcherKeyCatalogs.REGION_LIST)
+        }
+
+    /** 文本属性（区划码等标量直配） */
+    fun text(title: String): JsonObject =
+        buildJsonObject {
+            put("type", "string")
+            put("title", title)
+        }
+
+    /** 多行脚本属性（x-script——编译态提示，QuickJS 单栈 D2） */
+    fun script(title: String): JsonObject =
+        buildJsonObject {
+            put("type", "string")
+            put("title", title)
+            put("x-script", true)
+        }
+
+    /** 枚举模式属性（x-mode + enum 封闭值域） */
+    fun modeEnum(
+        title: String,
+        values: List<String>,
+    ): JsonObject =
+        buildJsonObject {
+            put("type", "string")
+            put("title", title)
+            put("x-mode", true)
+            put("enum", buildJsonArray { values.forEach { add(JsonPrimitive(it)) } })
+        }
+
+    /** 整数属性 */
+    fun int(title: String): JsonObject =
+        buildJsonObject {
+            put("type", "integer")
+            put("title", title)
+        }
+
+    /** 布尔属性 */
+    fun bool(title: String): JsonObject =
+        buildJsonObject {
+            put("type", "boolean")
+            put("title", title)
+        }
+
+    /** 结构化行编辑属性（array<object>，x-rowsEditor——expression routes） */
+    fun rowsEditor(
+        title: String,
+        itemProperties: JsonObject,
+    ): JsonObject =
+        buildJsonObject {
+            put("type", "array")
+            put("title", title)
+            put("x-rowsEditor", true)
+            put(
+                "items",
+                buildJsonObject {
+                    put("type", "object")
+                    put("properties", itemProperties)
+                },
+            )
+        }
+
+    /** object 形 configSchema（type + title + properties 逐键——全部配置键入 properties） */
+    fun objectSchema(
+        title: String,
+        properties: Map<String, JsonObject>,
+    ): JsonObject =
+        buildJsonObject {
+            put("type", "object")
+            put("title", title)
+            put(
+                "properties",
+                buildJsonObject { properties.forEach { (key, schema) -> put(key, schema) } },
+            )
+        }
+
+    /** null 形 configSchema（安全网 / 免投影类——不渲染控件区） */
+    fun nullSchema(): JsonObject = buildJsonObject { put("type", "null") }
 }

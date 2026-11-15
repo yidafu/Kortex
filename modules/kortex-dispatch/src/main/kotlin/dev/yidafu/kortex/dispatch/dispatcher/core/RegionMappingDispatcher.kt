@@ -3,6 +3,8 @@ package dev.yidafu.kortex.dispatch.dispatcher.core
 import dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys
 import dev.yidafu.kortex.dispatch.api.DispatchRole
 import dev.yidafu.kortex.dispatch.api.DispatchStepContext
+import dev.yidafu.kortex.dispatch.api.DispatcherConfigSchemas
+import dev.yidafu.kortex.dispatch.api.DispatcherKeyCatalogs
 import dev.yidafu.kortex.dispatch.api.PersonProfileApi
 import dev.yidafu.kortex.dispatch.api.RuleInputDataType
 import dev.yidafu.kortex.dispatch.api.ScoredTarget
@@ -12,8 +14,6 @@ import dev.yidafu.kortex.dispatch.geo.core.GeoMatcher
 import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionOrgMappingRepository
 import dev.yidafu.kortex.dispatch.geo.domain.table.GeoRegionRow
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.springframework.stereotype.Component
 
 /*
@@ -33,6 +33,7 @@ class RegionMappingDispatcher(
     private val transactions: dev.yidafu.kortex.dispatch.infra.DispatchTransactions,
 ) : AbstractAtomicDispatcher() {
     override val typeKey: String = BuiltinDispatcherKeys.REGION_MAPPING
+    override val title: String = "区域映射圈人"
     override val supportedOps: Set<StepOp> = setOf(StepOp.REPLACE, StepOp.UNION, StepOp.INTERSECT)
     override val supportedRoles: Set<DispatchRole> = setOf(DispatchRole.HANDLER, DispatchRole.REVIEWER, DispatchRole.CC)
     override val inputSchema: List<VarDecl> =
@@ -40,11 +41,15 @@ class RegionMappingDispatcher(
             VarDecl("regionCode", "区划码", RuleInputDataType.REGION, required = false),
         )
     override val configSchema: JsonObject =
-        buildJsonObject {
-            put("type", "object")
-            put("title", "区域映射圈人")
-            put("x-keyCatalog", "REGION")
-        }
+        DispatcherConfigSchemas.objectSchema(
+            "区域映射圈人",
+            mapOf(
+                "regionKey" to
+                    DispatcherConfigSchemas.keySet("命中区域键（沙箱/诊断直配）", DispatcherKeyCatalogs.REGION, single = true),
+                "regionCode" to DispatcherConfigSchemas.text("行政区划码（优先匹配，可映射）"),
+                "geoListKeys" to DispatcherConfigSchemas.regionListKeySet("区域列表限定（空 = 全部启用列表）"),
+            ),
+        )
 
     /** 命中定位：直配 regionKey（须启用——沙箱/诊断用）→ 区划码 → 坐标（U4-6 序） */
     private fun locate(

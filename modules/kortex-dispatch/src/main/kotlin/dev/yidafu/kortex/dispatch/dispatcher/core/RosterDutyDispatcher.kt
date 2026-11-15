@@ -3,6 +3,8 @@ package dev.yidafu.kortex.dispatch.dispatcher.core
 import dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys
 import dev.yidafu.kortex.dispatch.api.DispatchRole
 import dev.yidafu.kortex.dispatch.api.DispatchStepContext
+import dev.yidafu.kortex.dispatch.api.DispatcherConfigSchemas
+import dev.yidafu.kortex.dispatch.api.DispatcherKeyCatalogs
 import dev.yidafu.kortex.dispatch.api.RosterViewApi
 import dev.yidafu.kortex.dispatch.api.RuleInputDataType
 import dev.yidafu.kortex.dispatch.api.ScoredTarget
@@ -13,8 +15,6 @@ import java.time.ZoneOffset
 import kotlinx.datetime.Instant
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Component
 
@@ -32,6 +32,7 @@ class RosterDutyDispatcher(
     private val geoMatcher: GeoMatcher,
 ) : AbstractAtomicDispatcher() {
     override val typeKey: String = BuiltinDispatcherKeys.ROSTER_DUTY
+    override val title: String = "班表值班派单"
     override val supportedOps: Set<StepOp> = setOf(StepOp.REPLACE, StepOp.UNION, StepOp.INTERSECT)
     override val supportedRoles: Set<DispatchRole> = setOf(DispatchRole.HANDLER, DispatchRole.REVIEWER, DispatchRole.CC)
     override val inputSchema: List<VarDecl> =
@@ -39,11 +40,12 @@ class RosterDutyDispatcher(
             VarDecl("rosterKey", "班表键（空 = 坐标区域祖先链上溯）", RuleInputDataType.TEXT, required = false),
         )
     override val configSchema: JsonObject =
-        buildJsonObject {
-            put("type", "string")
-            put("title", "班表键")
-            put("x-keyCatalog", "ROSTER")
-        }
+        DispatcherConfigSchemas.objectSchema(
+            "班表值班派单",
+            mapOf(
+                "rosterKey" to DispatcherConfigSchemas.keySet("班表键（空 = 坐标区域祖先链上溯）", DispatcherKeyCatalogs.ROSTER, single = true),
+            ),
+        )
 
     override fun resolve(
         ctx: DispatchStepContext,

@@ -3,6 +3,8 @@ package dev.yidafu.kortex.dispatch.dispatcher.core
 import dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys
 import dev.yidafu.kortex.dispatch.api.DispatchRole
 import dev.yidafu.kortex.dispatch.api.DispatchStepContext
+import dev.yidafu.kortex.dispatch.api.DispatcherConfigSchemas
+import dev.yidafu.kortex.dispatch.api.DispatcherKeyCatalogs
 import dev.yidafu.kortex.dispatch.api.OrgQueryApi
 import dev.yidafu.kortex.dispatch.api.PersonProfileApi
 import dev.yidafu.kortex.dispatch.api.RuleInputDataType
@@ -10,8 +12,6 @@ import dev.yidafu.kortex.dispatch.api.ScoredTarget
 import dev.yidafu.kortex.dispatch.api.StepOp
 import dev.yidafu.kortex.dispatch.api.VarDecl
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.springframework.stereotype.Component
 
 /*
@@ -26,6 +26,7 @@ class SkillDispatcher(
     private val personProfileApi: PersonProfileApi,
 ) : AbstractAtomicDispatcher() {
     override val typeKey: String = BuiltinDispatcherKeys.SKILL
+    override val title: String = "技能收窄（组织 ∪ 角色候选域）"
     override val supportedOps: Set<StepOp> = setOf(StepOp.REPLACE, StepOp.UNION, StepOp.INTERSECT)
     override val supportedRoles: Set<DispatchRole> = setOf(DispatchRole.HANDLER, DispatchRole.REVIEWER, DispatchRole.CC)
     override val inputSchema: List<VarDecl> =
@@ -35,11 +36,14 @@ class SkillDispatcher(
             VarDecl("roleKeys", "候选角色域", RuleInputDataType.TEXT, required = false),
         )
     override val configSchema: JsonObject =
-        buildJsonObject {
-            put("type", "object")
-            put("title", "技能圈人")
-            put("x-keyCatalog", "SKILL")
-        }
+        DispatcherConfigSchemas.objectSchema(
+            "技能圈人",
+            mapOf(
+                "skillKeys" to DispatcherConfigSchemas.keySet("必需技能键集（任一命中）", DispatcherKeyCatalogs.SKILL),
+                "orgKeys" to DispatcherConfigSchemas.keySet("候选组织域", DispatcherKeyCatalogs.ORG),
+                "roleKeys" to DispatcherConfigSchemas.keySet("候选角色域", DispatcherKeyCatalogs.ROLE),
+            ),
+        )
 
     override fun resolve(
         ctx: DispatchStepContext,

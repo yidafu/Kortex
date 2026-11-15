@@ -12,6 +12,8 @@ import dev.yidafu.kortex.dispatch.api.model.DispatchRuleUpsert
 import dev.yidafu.kortex.dispatch.api.model.DispatchStep as WireStep
 import dev.yidafu.kortex.dispatch.api.model.RuleInputDataType as WireInputDataType
 import dev.yidafu.kortex.dispatch.api.model.RuleInputVar
+import dev.yidafu.kortex.dispatch.api.model.StepOp as WireStepOp
+import dev.yidafu.kortex.dispatch.api.model.StepRunIf as WireStepRunIf
 import dev.yidafu.kortex.dispatch.api.rest.DispatchRulesApi
 import dev.yidafu.kortex.dispatch.config.core.DispatchRuleService
 import dev.yidafu.kortex.dispatch.config.core.RuleDraftPayload
@@ -157,7 +159,7 @@ private fun WireStep.toDomain(): DispatchStep =
                 .valueOf(op.name),
         runIf =
             dev.yidafu.kortex.dispatch.api.RunIf
-                .valueOf((runIf ?: WireStep.RunIf.ALWAYS).name),
+                .valueOf((runIf ?: WireStepRunIf.ALWAYS).name),
     )
 
 private fun RuleInputVar.toDomain(): dev.yidafu.kortex.dispatch.api.VarDecl =
@@ -185,8 +187,8 @@ private fun dev.yidafu.kortex.dispatch.config.domain.table.DispatchRuleRow.toWir
                 WireStep(
                     dispatcher = step.dispatcher,
                     config = step.config ?: JsonObject(emptyMap()),
-                    op = WireStep.Op.valueOf(step.op.name),
-                    runIf = WireStep.RunIf.valueOf(step.runIf.name),
+                    op = WireStepOp.valueOf(step.op.name),
+                    runIf = WireStepRunIf.valueOf(step.runIf.name),
                 )
             },
         versionNo = versionNo,

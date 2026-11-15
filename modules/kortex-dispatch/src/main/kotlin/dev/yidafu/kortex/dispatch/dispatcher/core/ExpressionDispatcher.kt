@@ -3,6 +3,8 @@ package dev.yidafu.kortex.dispatch.dispatcher.core
 import dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys
 import dev.yidafu.kortex.dispatch.api.DispatchRole
 import dev.yidafu.kortex.dispatch.api.DispatchStepContext
+import dev.yidafu.kortex.dispatch.api.DispatcherConfigSchemas
+import dev.yidafu.kortex.dispatch.api.DispatcherKeyCatalogs
 import dev.yidafu.kortex.dispatch.api.ExpressionEvaluator
 import dev.yidafu.kortex.dispatch.api.OrgQueryApi
 import dev.yidafu.kortex.dispatch.api.PersonProfileApi
@@ -32,16 +34,29 @@ class ExpressionDispatcher(
     private val personProfileApi: PersonProfileApi,
 ) : AbstractAtomicDispatcher() {
     override val typeKey: String = BuiltinDispatcherKeys.EXPRESSION
+    override val title: String = "表达式路由"
     override val supportedRoles: Set<DispatchRole> = setOf(DispatchRole.HANDLER, DispatchRole.REVIEWER, DispatchRole.CC)
     override val inputSchema: List<VarDecl> =
         listOf(
             VarDecl("expression", "表达式（返回 username 或逗号分隔集）", RuleInputDataType.TEXT, required = false),
         )
     override val configSchema: JsonObject =
-        buildJsonObject {
-            put("type", "object")
-            put("title", "表达式路由")
-        }
+        DispatcherConfigSchemas.objectSchema(
+            "表达式路由",
+            mapOf(
+                "expression" to DispatcherConfigSchemas.script("脚本表达式（返回 username 或逗号分隔集）"),
+                "routes" to
+                    DispatcherConfigSchemas.rowsEditor(
+                        "有序路由表（首个命中生效）",
+                        buildJsonObject {
+                            put("when", DispatcherConfigSchemas.script("命中条件（缺省常真）"))
+                            put("usernames", DispatcherConfigSchemas.keySet("目标人员", DispatcherKeyCatalogs.PERSON))
+                            put("orgKeys", DispatcherConfigSchemas.keySet("目标组织（展开成员）", DispatcherKeyCatalogs.ORG))
+                            put("roleKeys", DispatcherConfigSchemas.keySet("目标角色（展开成员）", DispatcherKeyCatalogs.ROLE))
+                        },
+                    ),
+            ),
+        )
 
     override fun resolve(
         ctx: DispatchStepContext,

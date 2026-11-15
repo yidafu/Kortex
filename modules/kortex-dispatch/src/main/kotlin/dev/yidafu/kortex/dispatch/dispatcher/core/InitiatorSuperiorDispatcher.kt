@@ -3,12 +3,11 @@ package dev.yidafu.kortex.dispatch.dispatcher.core
 import dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys
 import dev.yidafu.kortex.dispatch.api.DispatchRole
 import dev.yidafu.kortex.dispatch.api.DispatchStepContext
+import dev.yidafu.kortex.dispatch.api.DispatcherConfigSchemas
 import dev.yidafu.kortex.dispatch.api.ScoredTarget
 import dev.yidafu.kortex.dispatch.api.StepOp
 import dev.yidafu.kortex.dispatch.api.VarDecl
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.springframework.stereotype.Component
 
 /*
@@ -23,9 +22,10 @@ class InitiatorSuperiorDispatcher(
     private val superiorResolver: OrgSuperiorResolver,
 ) : AbstractAtomicDispatcher() {
     override val typeKey: String = BuiltinDispatcherKeys.INITIATOR_SUPERIOR
+    override val title: String = "发起人直属上级"
     override val supportedRoles: Set<DispatchRole> = setOf(DispatchRole.HANDLER, DispatchRole.REVIEWER, DispatchRole.CC)
     override val inputSchema: List<VarDecl> = emptyList()
-    override val configSchema: JsonObject = buildJsonObject { put("type", "null") }
+    override val configSchema: JsonObject = DispatcherConfigSchemas.nullSchema()
 
     override fun resolve(
         ctx: DispatchStepContext,

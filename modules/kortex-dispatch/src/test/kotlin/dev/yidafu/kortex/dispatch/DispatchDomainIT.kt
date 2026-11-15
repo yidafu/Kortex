@@ -20,6 +20,7 @@ import dev.yidafu.kortex.dispatch.api.PersonProfileView
 import dev.yidafu.kortex.dispatch.api.PersonStatus
 import dev.yidafu.kortex.dispatch.api.PersonSummaryView
 import dev.yidafu.kortex.dispatch.api.RuleInputDataType
+import dev.yidafu.kortex.dispatch.api.StepOp
 import dev.yidafu.kortex.dispatch.api.TaskAssignmentPort
 import dev.yidafu.kortex.dispatch.api.TaskSnapshot
 import dev.yidafu.kortex.dispatch.api.VarDecl
@@ -40,6 +41,9 @@ import dev.yidafu.kortex.dispatch.decision.core.DecisionPageQuery
 import dev.yidafu.kortex.dispatch.decision.core.DecisionQueryService
 import dev.yidafu.kortex.dispatch.decision.core.ManualCorrectionService
 import dev.yidafu.kortex.dispatch.decision.domain.repository.DispatchDecisionRepository
+import dev.yidafu.kortex.dispatch.decision.domain.table.DispatchDecisionRow
+import dev.yidafu.kortex.dispatch.decision.domain.table.RuleHitTrace
+import dev.yidafu.kortex.dispatch.decision.domain.table.StepHitTrace
 import dev.yidafu.kortex.dispatch.geo.core.AdminCodeGeoMatcher
 import dev.yidafu.kortex.dispatch.geo.core.GeoMatcher
 import dev.yidafu.kortex.dispatch.geo.core.GeoRegionPatch
@@ -53,13 +57,17 @@ import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionListRepository
 import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionOrgMappingRepository
 import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptFunctionRegistry
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import javax.sql.DataSource
 import kotlin.test.fail
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -144,6 +152,7 @@ class DispatchDomainIT {
         dev.yidafu.kortex.dispatch.config.core.DispatchSandboxService::class,
         dev.yidafu.kortex.dispatch.config.core.DispatchAdminService::class,
         dev.yidafu.kortex.dispatch.config.core.DispatcherStateService::class,
+        dev.yidafu.kortex.dispatch.config.core.DispatcherCatalogService::class,
         dev.yidafu.kortex.dispatch.config.web.DispatchRuleController::class,
         dev.yidafu.kortex.dispatch.core.DispatchFacade::class,
         dev.yidafu.kortex.dispatch.infra.DispatchRegistrar::class,
@@ -461,6 +470,9 @@ class DispatchDomainIT {
 
     @org.springframework.beans.factory.annotation.Autowired
     lateinit var stateService: dev.yidafu.kortex.dispatch.config.core.DispatcherStateService
+
+    @org.springframework.beans.factory.annotation.Autowired
+    lateinit var catalogService: dev.yidafu.kortex.dispatch.config.core.DispatcherCatalogService
 
     @org.springframework.beans.factory.annotation.Autowired
     lateinit var stateRepository: DispatcherStateRepository
@@ -970,6 +982,140 @@ class DispatchDomainIT {
         // 无行类型 = 启用缺省
         assertTrue(registrar.isEnabled("grid"))
         assertEquals("grid", registrar.lookup("GRID")?.typeKey)
+    }
+
+    @Test
+    fun `分派器目录 清单三族详情四块引用规则与7日决策`() {
+        // 清单：注册表全量 12 类；三族派生 + CAPACITY seed 停用行（V7）
+        val catalog = catalogService.catalog()
+        assertEquals(12, catalog.size)
+        val byKey = catalog.associateBy { it.typeKey }
+        assertEquals(dev.yidafu.kortex.dispatch.config.core.DispatcherFamilyKind.NARROWING, byKey.getValue("active").family)
+        assertEquals(dev.yidafu.kortex.dispatch.config.core.DispatcherFamilyKind.SPECIAL, byKey.getValue("capacity").family)
+        assertEquals(dev.yidafu.kortex.dispatch.config.core.DispatcherFamilyKind.SPECIAL, byKey.getValue("grid").family)
+        assertEquals(dev.yidafu.kortex.dispatch.config.core.DispatcherFamilyKind.GENERATING, byKey.getValue("org").family)
+        assertTrue(!byKey.getValue("capacity").enabled)
+        assertTrue(byKey.getValue("org").enabled)
+        assertEquals("组织子树圈人", byKey.getValue("org").title)
+        assertEquals(1, byKey.getValue("org").inputVarCount)
+        assertEquals(0, byKey.getValue("initiator-superior").inputVarCount)
+
+        // 详情：mappableKeys = inputSchema ∩ properties 同名键（双通道取参面）；字段级注解透出
+        val detail = catalogService.detail("org")
+        assertEquals(listOf("orgKeys"), detail.mappableKeys)
+        val orgProps = detail.configSchema["properties"] as kotlinx.serialization.json.JsonObject
+        assertEquals(
+            "ORG",
+            (orgProps["orgKeys"] as kotlinx.serialization.json.JsonObject)["x-keyCatalog"]
+                ?.toString()
+                ?.trim('"'),
+        )
+        // 载体全字段断言（详情六面数据形状）
+        assertEquals("org", detail.entry.typeKey)
+        assertEquals("组织子树圈人", detail.entry.title)
+        assertEquals(setOf(DispatchRole.HANDLER, DispatchRole.REVIEWER, DispatchRole.CC), detail.entry.supportedRoles)
+        assertEquals(setOf(StepOp.REPLACE, StepOp.UNION, StepOp.INTERSECT), detail.entry.supportedOps)
+        assertEquals(1, detail.inputVars.size)
+        assertEquals("orgKeys", detail.inputVars.single().varKey)
+
+        // null schema 分派器（安全网）——无 properties = mappableKeys 空（不渲染控件区）
+        val active = catalogService.detail("active")
+        assertTrue(active.mappableKeys.isEmpty())
+        assertEquals(0, active.entry.inputVarCount)
+        assertEquals(dev.yidafu.kortex.dispatch.config.core.DispatcherFamilyKind.NARROWING, active.entry.family)
+
+        // 引用规则 + 步骤序（建一条含 grid+org 两步的草稿——停用影响预览面）
+        val payload =
+            RuleDraftPayload(
+                name = "目录引用样例",
+                steps =
+                    listOf(
+                        DispatchStep(dispatcher = "grid", config = buildJsonObject { put("mode", "GRID_MEMBER") }),
+                        DispatchStep(
+                            dispatcher = "org",
+                            config =
+                                buildJsonObject {
+                                    putJsonArray("orgKeys") { add(JsonPrimitive("dept_ops")) }
+                                },
+                        ),
+                    ),
+                inputVars = emptyList(),
+                condition = null,
+                conditionScript = null,
+                geoListKeys = null,
+            )
+        ruleService.create("it-catalog-ref", payload, "tester")
+        val orgRefDetail = catalogService.detail("org")
+        val ref = orgRefDetail.referencedRules.firstOrNull { it.ruleKey == "it-catalog-ref" }
+        checkNotNull(ref)
+        assertEquals(DispatchRuleStatus.DRAFT, ref.status)
+        assertEquals("目录引用样例", ref.name)
+        assertEquals(1, ref.version)
+        assertEquals(1, ref.stepIndex) // 第 2 步（0 起）
+        assertTrue(orgRefDetail.referencedRules.size >= 1)
+        assertTrue(catalogService.catalog().first { it.typeKey == "org" }.referencedRules >= 1)
+
+        // 7 日决策计数：命中链含 "grid" 的行 +1；词表精确——"grid-x" 形态不命中（闭合引号防前缀误报）
+        val gridBefore = catalogService.detail("grid").recentDecisions7d
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        transactions.shortTx {
+            decisionRepository.insert(
+                DispatchDecisionRow(
+                    id = 0,
+                    traceId = null,
+                    processDefKey = "it-catalog",
+                    processVersion = 1,
+                    processInstanceId = "it-catalog-inst",
+                    nodeKey = "n1",
+                    taskId = null,
+                    businessKey = "it-catalog-biz",
+                    parentDecisionId = null,
+                    dispatchRole = "HANDLER",
+                    triggerType = "WO_CREATED",
+                    manualReason = null,
+                    actorId = null,
+                    actorName = null,
+                    inputSnapshot = null,
+                    matchedRegionKey = null,
+                    matchedRegionLevel = null,
+                    geoIndexVersion = null,
+                    strategyType = null,
+                    applyMode = null,
+                    combineMode = null,
+                    ruleHitChain =
+                        listOf(
+                            RuleHitTrace(
+                                ruleKey = "it-catalog-ref",
+                                version = 1,
+                                conditionMet = true,
+                                resultKeys = emptyList(),
+                                steps = listOf(StepHitTrace(dispatcher = "grid-x"), StepHitTrace(dispatcher = "grid")),
+                            ),
+                        ),
+                    primaryRuleKey = "it-catalog-ref",
+                    primaryRuleVersion = 1,
+                    candidates = emptyList(),
+                    filterTrace = emptyList(),
+                    finalAssignees = null,
+                    finalAssigneeKeys = null,
+                    multiPersonStrategy = null,
+                    writeBack = null,
+                    fallbackReason = null,
+                    fallbackLevel = null,
+                    durationMs = null,
+                    createBy = "tester",
+                    createTime = now,
+                ),
+            )
+        }
+        assertEquals(gridBefore + 1, catalogService.detail("grid").recentDecisions7d)
+
+        // 未注册键 = 40435（SPI 缝键 prev-handler-superior 无实现——目录不可查）
+        val missing =
+            assertThrows<KortexException> {
+                catalogService.detail("prev-handler-superior")
+            }
+        assertEquals(DispatchErrorCodes.DISPATCH_RESOLVER_TYPE_UNAVAILABLE.code, missing.errorCode.code)
     }
 
     // ---------------------------------------------------------------- 表达式/区划映射/兜底细节

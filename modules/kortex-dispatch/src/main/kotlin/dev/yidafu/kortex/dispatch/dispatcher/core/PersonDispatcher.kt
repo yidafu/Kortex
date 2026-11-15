@@ -3,14 +3,14 @@ package dev.yidafu.kortex.dispatch.dispatcher.core
 import dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys
 import dev.yidafu.kortex.dispatch.api.DispatchRole
 import dev.yidafu.kortex.dispatch.api.DispatchStepContext
+import dev.yidafu.kortex.dispatch.api.DispatcherConfigSchemas
+import dev.yidafu.kortex.dispatch.api.DispatcherKeyCatalogs
 import dev.yidafu.kortex.dispatch.api.PersonProfileApi
 import dev.yidafu.kortex.dispatch.api.RuleInputDataType
 import dev.yidafu.kortex.dispatch.api.ScoredTarget
 import dev.yidafu.kortex.dispatch.api.StepOp
 import dev.yidafu.kortex.dispatch.api.VarDecl
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.springframework.stereotype.Component
 
 /*
@@ -23,17 +23,24 @@ class PersonDispatcher(
     private val personProfileApi: PersonProfileApi,
 ) : AbstractAtomicDispatcher() {
     override val typeKey: String = BuiltinDispatcherKeys.PERSON
+    override val title: String = "直接指定人"
     override val supportedRoles: Set<DispatchRole> = setOf(DispatchRole.HANDLER, DispatchRole.REVIEWER, DispatchRole.CC)
     override val inputSchema: List<VarDecl> =
         listOf(
             VarDecl("usernames", "指定人员集", RuleInputDataType.PERSON, required = false),
         )
     override val configSchema: JsonObject =
-        buildJsonObject {
-            put("type", "array")
-            put("title", "指定人员")
-            put("x-keyCatalog", "PERSON")
-        }
+        DispatcherConfigSchemas.objectSchema(
+            "指定人员",
+            mapOf(
+                "usernames" to
+                    DispatcherConfigSchemas.keySet(
+                        "指定人员",
+                        DispatcherKeyCatalogs.PERSON,
+                        alias = "target_username",
+                    ),
+            ),
+        )
 
     override fun resolve(
         ctx: DispatchStepContext,

@@ -112,6 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       groupTitle: t("nav.admin.group"),
       items: [
         { label: t("nav.admin.dicts"), to: "/admin/dicts" },
+        { label: t("nav.admin.dispatchers"), to: "/admin/dispatch/dispatchers" },
         { label: t("nav.admin.org"), disabled: true },
       ],
     },

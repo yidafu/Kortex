@@ -30,6 +30,16 @@ const adminDictsRoute = createRoute({
   component: lazyRouteComponent(() => import("./pages/admin/meta"), "AdminMetaPage"),
 });
 
+// 分派器目录（2026-11-15 自「分派器与网格资产」拆出独立页——分派管理面六入口首项；清单只读 + 启停）
+const adminDispatchersRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/dispatch/dispatchers",
+  component: lazyRouteComponent(
+    () => import("./pages/admin/dispatch/dispatchers"),
+    "DispatcherCatalogPage",
+  ),
+});
+
 const modelingRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/design/modeling",
@@ -125,6 +135,7 @@ export const routeTree = rootRoute.addChildren([
   homeRoute,
   tablesRoute,
   adminDictsRoute,
+  adminDispatchersRoute,
   modelingRoute,
   modelingTypeRoute,
   formsRoute,

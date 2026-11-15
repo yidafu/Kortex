@@ -3,6 +3,8 @@ package dev.yidafu.kortex.dispatch.dispatcher.core
 import dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys
 import dev.yidafu.kortex.dispatch.api.DispatchRole
 import dev.yidafu.kortex.dispatch.api.DispatchStepContext
+import dev.yidafu.kortex.dispatch.api.DispatcherConfigSchemas
+import dev.yidafu.kortex.dispatch.api.DispatcherKeyCatalogs
 import dev.yidafu.kortex.dispatch.api.OrgQueryApi
 import dev.yidafu.kortex.dispatch.api.OrgStatus
 import dev.yidafu.kortex.dispatch.api.RuleInputDataType
@@ -10,8 +12,6 @@ import dev.yidafu.kortex.dispatch.api.ScoredTarget
 import dev.yidafu.kortex.dispatch.api.StepOp
 import dev.yidafu.kortex.dispatch.api.VarDecl
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.springframework.stereotype.Component
 
 /*
@@ -27,6 +27,7 @@ class CrewDispatcher(
     private val targetExpander: TargetExpander,
 ) : AbstractAtomicDispatcher() {
     override val typeKey: String = BuiltinDispatcherKeys.CREW
+    override val title: String = "班组圈人（可限班组树）"
     override val supportedRoles: Set<DispatchRole> = setOf(DispatchRole.HANDLER, DispatchRole.REVIEWER, DispatchRole.CC)
     override val inputSchema: List<VarDecl> =
         listOf(
@@ -34,12 +35,13 @@ class CrewDispatcher(
             VarDecl("crewTreeKeys", "班组树键集（D17 树限定）", RuleInputDataType.TEXT, required = false),
         )
     override val configSchema: JsonObject =
-        buildJsonObject {
-            put("type", "object")
-            put("title", "班组圈人")
-            put("x-keyCatalog", "CREW")
-            put("x-treeKeyCatalog", "CREW_TREE")
-        }
+        DispatcherConfigSchemas.objectSchema(
+            "班组圈人",
+            mapOf(
+                "crewKeys" to DispatcherConfigSchemas.keySet("班组键集", DispatcherKeyCatalogs.CREW),
+                "crewTreeKeys" to DispatcherConfigSchemas.treeKeySet("班组树限定键集", DispatcherKeyCatalogs.CREW_TREE),
+            ),
+        )
 
     /** 有效班组集：直配 crewKeys ∩ 树限定启用班组（树限定空 = 直配全量） */
     private fun effectiveCrews(

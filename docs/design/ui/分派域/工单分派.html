@@ -501,6 +501,55 @@
         #k2-dispatch .dp-duo--wide {
           grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
         }
+        /* L2a 侧栏 + 主区（UI风格与布局规范 §5：左栏 240–280 固定 + 主区 minmax(0,1fr)） */
+        #k2-dispatch .dp-split {
+          display: grid;
+          grid-template-columns: 260px minmax(0, 1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        #k2-dispatch .dp-pick {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 2px 8px;
+          align-items: center;
+          width: 100%;
+          text-align: left;
+          padding: 7px 8px;
+          border: 1px solid transparent;
+          border-radius: 6px;
+          background: transparent;
+          color: var(--dp-text);
+          font-family: inherit;
+          font-size: 12.5px;
+          cursor: pointer;
+        }
+        #k2-dispatch .dp-pick:hover {
+          background: var(--dp-surface2);
+        }
+        #k2-dispatch .dp-pick.is-active {
+          background: var(--dp-primary-soft);
+          border-color: color-mix(in srgb, var(--dp-primary) 30%, transparent);
+          font-weight: 600;
+        }
+        #k2-dispatch .dp-pick.is-off {
+          opacity: 0.55;
+        }
+        #k2-dispatch .dp-pick__meta {
+          grid-column: 1 / -1;
+          font-size: 12px;
+          color: var(--dp-muted);
+          font-weight: 400;
+        }
+        #k2-dispatch .dp-group-title {
+          margin: 10px 0 4px;
+          font-size: 12px;
+          color: var(--dp-muted);
+          letter-spacing: 0.02em;
+        }
+        #k2-dispatch .dp-group-title:first-child {
+          margin-top: 0;
+        }
         #k2-dispatch .dp-stack {
           display: grid;
           gap: 12px;
@@ -888,11 +937,20 @@
         <button
           type="button"
           class="dp-viewtab"
+          data-role="dispatchers"
+          role="tab"
+          aria-selected="false"
+        >
+          <i data-lucide="boxes"></i>分派器
+        </button>
+        <button
+          type="button"
+          class="dp-viewtab"
           data-role="assets"
           role="tab"
           aria-selected="false"
         >
-          <i data-lucide="map"></i>分派器与网格资产
+          <i data-lucide="map"></i>区域与网格资产
         </button>
         <button
           type="button"
@@ -1207,164 +1265,435 @@
         </div>
       </div>
 
-      <!-- ③ 管理员 · 分派器与网格资产（P1 · L3 1:1） -->
+      <!-- ③ 管理员 · 分派器目录（P1 列表 · L2a 左栏 260 + 主区 L1 堆叠） -->
       <div
         class="dp-panel"
-        data-panel="assets"
-        data-crumb="管理 / 工单分派 · 分派器与网格资产"
-        data-proto="P1 列表 · L3 1:1"
+        data-panel="dispatchers"
+        data-crumb="管理 / 工单分派 · 分派器"
+        data-proto="P1 列表 · L2a 左栏260"
         hidden
       >
-        <div class="dp-duo">
+        <div class="dp-filter">
+          <span class="dp-chip"
+            ><i data-lucide="info"></i>清单源 =
+            注册表全量（含停用）；代码新增一类即自动出现——前端零硬编码</span
+          >
+          <span class="dp-chip">只读面：配置由代码定义，本页只做 查看 / 启停 / 试跑</span>
+          <span class="dp-chip dp-chip--green"
+            >契约已补（2026-11-15 目录页落码批）：GET /dispatch-dispatchers（清单）+
+            /{typeKey}（详情）</span
+          >
+        </div>
+        <div class="dp-split">
+          <div class="dp-stack">
+            <div class="dp-block">
+              <h3><i data-lucide="boxes"></i>注册清单 · 12 类</h3>
+              <div class="dp-group-title">生成型（REPLACE / UNION）9</div>
+              <button type="button" class="dp-pick is-active">
+                <span>ORG <span class="dp-mono dp-muted">org</span></span>
+                <span class="dp-chip dp-chip--green">启用</span>
+                <span class="dp-pick__meta">入参 1 · 角色 3 · 引用 6 条</span>
+              </button>
+              <button type="button" class="dp-pick">
+                <span>ROLE <span class="dp-mono dp-muted">role</span></span>
+                <span class="dp-chip dp-chip--green">启用</span>
+                <span class="dp-pick__meta">入参 1 · 角色 3 · 引用 8 条</span>
+              </button>
+              <button type="button" class="dp-pick">
+                <span>CREW <span class="dp-mono dp-muted">crew</span></span>
+                <span class="dp-chip dp-chip--green">启用</span>
+                <span class="dp-pick__meta">入参 2 · 角色 3 · 引用 4 条</span>
+              </button>
+              <button type="button" class="dp-pick">
+                <span>PERSON <span class="dp-mono dp-muted">person</span></span>
+                <span class="dp-chip dp-chip--green">启用</span>
+                <span class="dp-pick__meta">入参 1 · 角色 3 · 引用 2 条</span>
+              </button>
+              <button type="button" class="dp-pick">
+                <span>SKILL <span class="dp-mono dp-muted">skill</span></span>
+                <span class="dp-chip dp-chip--green">启用</span>
+                <span class="dp-pick__meta">入参 3 · 角色 3 · 引用 3 条</span>
+              </button>
+              <button type="button" class="dp-pick">
+                <span>EXPRESSION <span class="dp-mono dp-muted">expression</span></span>
+                <span class="dp-chip dp-chip--green">启用</span>
+                <span class="dp-pick__meta">入参 1 · 角色 3 · 引用 2 条</span>
+              </button>
+              <button type="button" class="dp-pick">
+                <span>REGION_MAPPING <span class="dp-mono dp-muted">region-mapping</span></span>
+                <span class="dp-chip dp-chip--green">启用</span>
+                <span class="dp-pick__meta">入参 1 · 角色 3 · 引用 5 条</span>
+              </button>
+              <button type="button" class="dp-pick">
+                <span>ROSTER_DUTY <span class="dp-mono dp-muted">roster-duty</span></span>
+                <span class="dp-chip dp-chip--green">启用</span>
+                <span class="dp-pick__meta">入参 1 · 角色 1 · 引用 2 条</span>
+              </button>
+              <button type="button" class="dp-pick">
+                <span
+                  >INITIATOR_SUPERIOR <span class="dp-mono dp-muted">initiator-superior</span></span
+                >
+                <span class="dp-chip dp-chip--green">启用</span>
+                <span class="dp-pick__meta">入参 0（免投影）· 角色 2 · 引用 3 条</span>
+              </button>
+              <div class="dp-group-title">收窄型（仅 INTERSECT）1</div>
+              <button type="button" class="dp-pick">
+                <span>ACTIVE <span class="dp-mono dp-muted">active</span></span>
+                <span class="dp-chip dp-chip--green">启用</span>
+                <span class="dp-pick__meta">入参 0 · 安全网 · 管道强制挂载</span>
+              </button>
+              <div class="dp-group-title">特殊（停用 / 随批）2</div>
+              <button type="button" class="dp-pick is-off">
+                <span>CAPACITY <span class="dp-mono dp-muted">capacity</span></span>
+                <span class="dp-chip">停用</span>
+                <span class="dp-pick__meta">入参 3 · 停用行（负载快照未可信）</span>
+              </button>
+              <button type="button" class="dp-pick">
+                <span>GRID <span class="dp-mono dp-muted">grid</span></span>
+                <span class="dp-chip">随 D5</span>
+                <span class="dp-pick__meta">入参 1 · K2 原生第 12 类</span>
+              </button>
+            </div>
+            <div class="dp-note">
+              在册 13 键 / 注册实现 12 类：prev-handler-superior 无实现（R1
+              去流程化后无「上一节点办理人」来源，SPI
+              缝保留，随流程运行时批）。停用条目保留可查，绑定侧下拉按启用过滤。
+            </div>
+          </div>
           <div class="dp-stack">
             <div class="dp-block">
               <h3>
-                <i data-lucide="boxes"></i>分派器注册清单 · 12 类（capabilities 透出 configSchema）
+                <i data-lucide="building-2"></i>ORG · 组织子树圈人
+                <span class="dp-mono dp-muted">org</span>
+              </h3>
+              <div class="dp-kv" style="margin-bottom: 10px">
+                <span>支持角色 <b>HANDLER · REVIEWER · CC</b></span>
+                <span>支持 op <b>REPLACE · UNION · INTERSECT</b></span>
+                <span>声明入参 <b>1</b></span>
+                <span>引用规则 <b>6 条</b></span>
+                <span>近 7 日决策 <b>1,204 条</b></span>
+              </div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center">
+                <span class="dp-chip dp-chip--green">启用</span>
+                <span class="dp-chip dp-chip--blue">生成型 + 可收窄</span>
+                <span class="dp-chip dp-mono">无状态行 = 启用（D25）</span>
+                <button type="button" class="dp-btn dp-btn--sm">
+                  <i data-lucide="power"></i>停用（影响 6 条已发布规则）
+                </button>
+              </div>
+              <div class="dp-note" style="margin-top: 8px">
+                启停 = 类型级单行 upsert + 失效缓存与能力清单；未知注册键 40435。运行期停用步 =
+                空结果留痕不抛错；发布校验拦新引用（42253 聚合）。
+              </div>
+            </div>
+            <div class="dp-block">
+              <h3>
+                <i data-lucide="list-plus"></i>声明入参 inputSchema（代码定义 · 节点侧可映射）
+              </h3>
+              <table class="dp-load">
+                <thead>
+                  <tr>
+                    <th>varKey</th>
+                    <th>名称</th>
+                    <th>类型</th>
+                    <th>字典键</th>
+                    <th>必填</th>
+                    <th>默认值</th>
+                    <th>说明 / 双通道</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="dp-mono">orgKeys</td>
+                    <td>组织键集</td>
+                    <td><span class="dp-chip dp-chip--violet">ORG</span></td>
+                    <td class="dp-muted">—</td>
+                    <td>否</td>
+                    <td class="dp-muted">—</td>
+                    <td>与 config 键同名；config 留空时读投影同名变量</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="dp-note" style="margin-top: 8px">
+                封闭十值：TEXT / NUMBER / BOOLEAN / DATE / DATETIME / DICT / REGION / COORD / PERSON
+                / ORG。声明入参 = 节点侧「入参映射」的可选参数全集；<b
+                  >映射在流程表单工作台 ⑥ 节点分派配置，本页只读</b
+                >。
+              </div>
+            </div>
+            <div class="dp-block">
+              <h3><i data-lucide="sliders-horizontal"></i>配置参数 · 逐键渲染（无 JSON 输入）</h3>
+              <div class="dp-kv" style="margin-bottom: 8px">
+                <span>配置键 <b>1</b></span>
+                <span>可映射键 <b class="dp-mono">orgKeys</b></span>
+                <span>纯配置键 <b class="dp-muted">—</b></span>
+              </div>
+              <div
+                class="dp-pick is-active"
+                style="cursor: default; grid-template-columns: minmax(0, 1fr)"
+              >
+                <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap">
+                  <span class="dp-mono">orgKeys</span>
+                  <span>组织键集</span>
+                  <span class="dp-chip dp-chip--violet">ORG</span>
+                  <span class="dp-chip dp-chip--blue">可映射</span>
+                </div>
+                <div class="dp-pick__meta">
+                  控件 = 组织多选（KeySetSelect · 目录 ORG · 来源 x-keyCatalog）
+                </div>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px">
+                  <span class="dp-chip dp-chip--blue">dept_ops · 配电运检中心</span>
+                  <span class="dp-chip dp-chip--blue">dept_dispatch · 调度中心</span>
+                  <span class="dp-chip">＋ 选择组织</span>
+                </div>
+              </div>
+              <div class="dp-note" style="margin-top: 8px">
+                该键在节点侧已由 <span class="dp-mono">form.dept_org</span>
+                映射供值——<b>静态值与映射二者择一</b>，映射期间控件置灰（保存同填即拦 42201）。
+              </div>
+              <div class="dp-note" style="margin-top: 6px">
+                每键一个控件、无 JSON 编辑入口：<b>渲染不出来的键 = 不可配置</b>——configSchema
+                须字段级自描述（properties），此为落码阻塞项，不做 JSON 兜底。
+              </div>
+            </div>
+            <div class="dp-block">
+              <h3><i data-lucide="git-branch"></i>被引用 · 6 条规则</h3>
+              <table class="dp-load">
+                <thead>
+                  <tr>
+                    <th>rule_key</th>
+                    <th>名称</th>
+                    <th>版本</th>
+                    <th>状态</th>
+                    <th>角色</th>
+                    <th>步骤</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="dp-mono">grid-rescue</td>
+                    <td>网格派单-抢修</td>
+                    <td>2</td>
+                    <td><span class="dp-chip dp-chip--blue">PUBLISHED</span></td>
+                    <td>HANDLER</td>
+                    <td>第 1 步</td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">alarm-skill-org</td>
+                    <td>告警单技能+组织</td>
+                    <td>1</td>
+                    <td><span class="dp-chip dp-chip--draft">DRAFT</span></td>
+                    <td>HANDLER</td>
+                    <td>第 2 步</td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">ff:9a3c…4e21</td>
+                    <td>流程表单 device-change-apply · 主管审批</td>
+                    <td>4</td>
+                    <td><span class="dp-chip dp-chip--blue">PUBLISHED</span></td>
+                    <td>REVIEWER</td>
+                    <td>第 1 步</td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">ff:1b7d…09aa</td>
+                    <td>流程表单 device-change-apply · 运维审批</td>
+                    <td>3</td>
+                    <td><span class="dp-chip dp-chip--blue">PUBLISHED</span></td>
+                    <td>HANDLER</td>
+                    <td>第 1 步</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="dp-note" style="margin-top: 8px">
+                停用前的影响预览，与启停响应 affectedRules 互为印证；流程表单发布过的 ff:*
+                规则不可原地改（改 = 新 release）。
+              </div>
+            </div>
+            <div class="dp-block">
+              <h3>
+                <i data-lucide="wand-2"></i>配置键全集 · 12 类逐键渲染（渲染依据 = 字段级
+                configSchema）
               </h3>
               <table class="dp-load">
                 <thead>
                   <tr>
                     <th>typeKey</th>
-                    <th>产品语义</th>
-                    <th>起步状态</th>
+                    <th>配置键（代码实读）</th>
+                    <th>渲染控件</th>
+                    <th>可映射键</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td class="dp-mono">org / role / crew</td>
-                    <td>组织子树 / 角色 / 班组（可限班组树）展开：成员=处置人、负责人=主管</td>
-                    <td><span class="dp-chip dp-chip--green">启用</span></td>
+                    <td class="dp-mono">org</td>
+                    <td class="dp-mono">orgKeys</td>
+                    <td>组织多选（x-keyCatalog=ORG）</td>
+                    <td class="dp-mono">orgKeys</td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">role</td>
+                    <td class="dp-mono">roleKeys</td>
+                    <td>角色多选（ROLE）</td>
+                    <td class="dp-mono">roleKeys</td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">crew</td>
+                    <td class="dp-mono">crewKeys · crewTreeKeys</td>
+                    <td>班组多选（CREW）+ 班组树多选（CREW_TREE，x-treeKeyCatalog）</td>
+                    <td class="dp-mono">crewKeys · crewTreeKeys</td>
                   </tr>
                   <tr>
                     <td class="dp-mono">person</td>
-                    <td>直接指定人（画像存在性校验，双键回落）</td>
-                    <td><span class="dp-chip dp-chip--green">启用</span></td>
+                    <td class="dp-mono">usernames（别名 target_username）</td>
+                    <td>人员多选（PERSON）</td>
+                    <td class="dp-mono">usernames</td>
                   </tr>
                   <tr>
                     <td class="dp-mono">skill</td>
-                    <td>组织 ∪ 角色候选域内按必需技能收窄（不作全表扫描）</td>
-                    <td><span class="dp-chip dp-chip--green">启用</span></td>
+                    <td class="dp-mono">skillKeys · orgKeys · roleKeys</td>
+                    <td>技能多选（SKILL）+ 组织多选 + 角色多选</td>
+                    <td class="dp-mono">skillKeys · orgKeys · roleKeys</td>
                   </tr>
                   <tr>
                     <td class="dp-mono">expression</td>
-                    <td>QuickJS 表达式 / 有序路由表（首个命中生效）</td>
-                    <td><span class="dp-chip dp-chip--green">启用</span></td>
+                    <td class="dp-mono">expression · routes</td>
+                    <td>多行脚本（带编译态）· 有序路由表（结构化行编辑）</td>
+                    <td class="dp-mono">expression</td>
                   </tr>
                   <tr>
                     <td class="dp-mono">region-mapping</td>
-                    <td>区划码优先 → 坐标回落 → 映射目标展开（可服务区域 covers 收窄）</td>
-                    <td><span class="dp-chip dp-chip--green">启用</span></td>
+                    <td class="dp-mono">regionKey · regionCode · geoListKeys</td>
+                    <td>区域单选（REGION）· 区划码文本 · 区域列表多选（REGION_LIST）</td>
+                    <td class="dp-mono">regionCode</td>
                   </tr>
                   <tr>
                     <td class="dp-mono">roster-duty</td>
-                    <td>班表值班槽位依序产出；全不在班 = 空进兜底</td>
-                    <td><span class="dp-chip dp-chip--green">启用 · 班表缺位跳过</span></td>
-                  </tr>
-                  <tr>
-                    <td class="dp-mono">initiator-superior</td>
-                    <td>发起人直属上级（本人上溯一级防自批）</td>
-                    <td><span class="dp-chip dp-chip--green">启用</span></td>
+                    <td class="dp-mono">rosterKey</td>
+                    <td>班表单选（ROSTER）</td>
+                    <td class="dp-mono">rosterKey</td>
                   </tr>
                   <tr>
                     <td class="dp-mono">capacity</td>
-                    <td>按在办负载选人（全超容豁免放行）</td>
-                    <td><span class="dp-chip">停用行（D25 / §7-9）</span></td>
-                  </tr>
-                  <tr>
-                    <td class="dp-mono">active</td>
-                    <td>在职安全网收窄器（管道强制挂载）</td>
-                    <td><span class="dp-chip dp-chip--green">启用 · 仅 INTERSECT</span></td>
+                    <td class="dp-mono">
+                      usernames · orgKeys · roleKeys · mode · capacityLimit · exempt
+                    </td>
+                    <td>三通道多选 · 选人模式枚举 · 上限数字 · 超容豁免开关</td>
+                    <td class="dp-mono">usernames · orgKeys · roleKeys</td>
                   </tr>
                   <tr>
                     <td class="dp-mono">grid</td>
-                    <td>网格派单：命中网格 → 网格员；DISTRICT_CREW 上溯片区 → 抢修班组</td>
-                    <td><span class="dp-chip">随切片 B（D5）注册启用</span></td>
+                    <td class="dp-mono">mode · regionKey · regionCode · geoListKeys</td>
+                    <td>
+                      模式枚举（GRID_MEMBER/DISTRICT_CREW，x-mode）· 网格单选 · 区划码 · 列表多选
+                    </td>
+                    <td class="dp-mono">regionCode</td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">active</td>
+                    <td class="dp-muted">—（null schema）</td>
+                    <td>不渲染控件区（安全网无入参）</td>
+                    <td class="dp-muted">—</td>
+                  </tr>
+                  <tr>
+                    <td class="dp-mono">initiator-superior</td>
+                    <td class="dp-muted">—（null schema）</td>
+                    <td>不渲染控件区（免投影、免配置）</td>
+                    <td class="dp-muted">—</td>
                   </tr>
                 </tbody>
               </table>
               <div class="dp-note" style="margin-top: 8px">
-                类型级启停 kx_dispatch_dispatcher_state：无行 = 启用（D25 缺省语义）；启停带
-                affectedRules 影响提示，未知注册键 40435；运行期停用步 = 空结果留痕不抛错。
-              </div>
-            </div>
-            <div class="dp-block">
-              <h3>
-                <i data-lucide="wand-2"></i>configSchema 渲染词表（前端核心资产，M06 §4.1 继承）
-              </h3>
-              <div style="display: flex; gap: 6px; flex-wrap: wrap">
-                <span class="dp-chip">string / multiline（脚本字段零表达式引擎）</span>
-                <span class="dp-chip">enum / boolean / integer</span>
-                <span class="dp-chip">array&lt;string&gt; × x-keyCatalog → KeySetSelect</span>
-                <span class="dp-chip">array&lt;object&gt; → 结构化行编辑</span>
-                <span class="dp-chip">x-inputVar = 双通道取参提示</span>
-                <span class="dp-chip">JSON 编辑 = 高级逃生口</span>
+                控件类型由注解唯一决定：array/string + <span class="dp-mono">x-keyCatalog</span> →
+                KeySetSelect（ORG·ROLE·CREW·PERSON·SKILL·ROSTER·REGION 七目录）·
+                <span class="dp-mono">x-treeKeyCatalog</span> → 树键多选 ·
+                <span class="dp-mono">x-listKeyCatalog</span> → REGION_LIST 多选 ·
+                <span class="dp-mono">x-mode</span> → 枚举下拉 · array&lt;object&gt; → 结构化行编辑
+                · integer/boolean → 数字 / 开关。前端零硬编码：键与控件全部来自 configSchema。
               </div>
               <div class="dp-note" style="margin-top: 6px">
-                GRID config 仅剩 mode（GRID_MEMBER 缺省 / DISTRICT_CREW）+ regionKey / regionCode /
-                geoListKeys——网格调整零改规则；九类目录
-                ORG·CREW·CREW_TREE·ROLE·PERSON·SKILL·ROSTER·REGION·REGION_LIST。
-              </div>
-            </div>
-          </div>
-          <div class="dp-stack">
-            <div class="dp-block">
-              <h3><i data-lucide="map"></i>网格资产 = 区域三表（零新表零新列零新端点）</h3>
-              <table class="dp-load">
-                <thead>
-                  <tr>
-                    <th>资产</th>
-                    <th>落位</th>
-                    <th>约定</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>网格列表</td>
-                    <td class="dp-mono">kx_region_list</td>
-                    <td>list_type=BUSINESS · allowed=[JURISDICTION, GRID]</td>
-                  </tr>
-                  <tr>
-                    <td>片区</td>
-                    <td class="dp-mono">kx_geo_region</td>
-                    <td>JURISDICTION 树父层 · 挂抢修班组 CREW 映射</td>
-                  </tr>
-                  <tr>
-                    <td>网格</td>
-                    <td class="dp-mono">kx_geo_region</td>
-                    <td>GRID，parent_key=片区 · 边界 geojson（P1 JTS）或 admin_code（P0）</td>
-                  </tr>
-                  <tr>
-                    <td>网格员 / 班组</td>
-                    <td class="dp-mono">kx_region_org_mapping</td>
-                    <td>网格→ORG/CREW 主形态 · 人员直挂仅个例</td>
-                  </tr>
-                </tbody>
-              </table>
-              <div class="dp-note" style="margin-top: 8px">
-                网格只持引用不复制成员（R7 主数据纪律）；停用列表 = 其下全退匹配；内置 SYSTEM 列表
-                ADMIN 禁改禁停禁删（40930）；删除阻断 40931/40932 · 映射重复 40933 ·
-                类型/父子/区划码/几何 42250–42252/42258。
-              </div>
-            </div>
-            <div class="dp-block">
-              <h3><i data-lucide="radio"></i>geo 契约族 7 path（随 D5）</h3>
-              <div class="dp-mono dp-muted" style="line-height: 2">
-                GET/POST /region-lists · GET/PUT/DELETE /region-lists/{listKey} · GET/POST
-                /geo-regions · GET/PUT/DELETE /geo-regions/{regionKey} · POST
-                /geo-regions/import（区划包 / GeoJSON 双通道）· GET/POST /region-org-mappings ·
-                PUT/DELETE /region-org-mappings/{id}
-              </div>
-              <div class="dp-note" style="margin-top: 6px">
-                匹配口径：区划码优先 matchByAdminCode、坐标回落（归一
-                GCJ02）；命中区域祖先链自细至粗；区域变更事件 geo.region.changed
-                失效缓存即时生效。JTS PreparedGeometry 线性扫，数百多边形 P99&lt;50ms。
+                现状 12 类 configSchema 仅词表级（type + x-* 注解，无
+                properties）——上表键位取自代码实读，须随落码升为字段级 properties
+                才能逐键渲染；在此之前<b>不接受 JSON 输入</b
+                >：该键渲染不出来即不可配置，缺口按落码阻塞项处理。
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- ④ 管理员 · 沙箱试跑（P2 · L3 7:5） -->
+      <!-- ④ 管理员 · 区域与网格资产（P1 列表 · L1 单列） -->
+      <div
+        class="dp-panel"
+        data-panel="assets"
+        data-crumb="管理 / 工单分派 · 区域与网格资产"
+        data-proto="P1 列表 · L1 单列"
+        hidden
+      >
+        <div class="dp-filter">
+          <span class="dp-chip"
+            ><i data-lucide="map"></i>网格资产 = 区域三表承载（零新表零新列零新端点）</span
+          >
+          <span class="dp-chip">分派器清单已拆为独立页（↑ 分派器）</span>
+          <span class="dp-chip dp-chip--amber">停用列表或其下区域 = 全退匹配（即时生效）</span>
+        </div>
+        <div class="dp-stack">
+          <div class="dp-block">
+            <h3><i data-lucide="map"></i>网格资产 = 区域三表（零新表零新列零新端点）</h3>
+            <table class="dp-load">
+              <thead>
+                <tr>
+                  <th>资产</th>
+                  <th>落位</th>
+                  <th>约定</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>网格列表</td>
+                  <td class="dp-mono">kx_region_list</td>
+                  <td>list_type=BUSINESS · allowed=[JURISDICTION, GRID]</td>
+                </tr>
+                <tr>
+                  <td>片区</td>
+                  <td class="dp-mono">kx_geo_region</td>
+                  <td>JURISDICTION 树父层 · 挂抢修班组 CREW 映射</td>
+                </tr>
+                <tr>
+                  <td>网格</td>
+                  <td class="dp-mono">kx_geo_region</td>
+                  <td>GRID，parent_key=片区 · 边界 geojson（P1 JTS）或 admin_code（P0）</td>
+                </tr>
+                <tr>
+                  <td>网格员 / 班组</td>
+                  <td class="dp-mono">kx_region_org_mapping</td>
+                  <td>网格→ORG/CREW 主形态 · 人员直挂仅个例</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="dp-note" style="margin-top: 8px">
+              网格只持引用不复制成员（R7 主数据纪律）；停用列表 = 其下全退匹配；内置 SYSTEM 列表
+              ADMIN 禁改禁停禁删（40930）；删除阻断 40931/40932 · 映射重复 40933 ·
+              类型/父子/区划码/几何 42250–42252/42258。
+            </div>
+          </div>
+          <div class="dp-block">
+            <h3><i data-lucide="radio"></i>geo 契约族 7 path（随 D5）</h3>
+            <div class="dp-mono dp-muted" style="line-height: 2">
+              GET/POST /region-lists · GET/PUT/DELETE /region-lists/{listKey} · GET/POST
+              /geo-regions · GET/PUT/DELETE /geo-regions/{regionKey} · POST
+              /geo-regions/import（区划包 / GeoJSON 双通道）· GET/POST /region-org-mappings ·
+              PUT/DELETE /region-org-mappings/{id}
+            </div>
+            <div class="dp-note" style="margin-top: 6px">
+              匹配口径：区划码优先 matchByAdminCode、坐标回落（归一
+              GCJ02）；命中区域祖先链自细至粗；区域变更事件 geo.region.changed 失效缓存即时生效。JTS
+              PreparedGeometry 线性扫，数百多边形 P99&lt;50ms。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ⑤ 管理员 · 沙箱试跑（P2 · L3 7:5） -->
       <div
         class="dp-panel"
         data-panel="sandbox"
@@ -1466,7 +1795,7 @@
         </div>
       </div>
 
-      <!-- ⑤ 管理员 · 决策台账（P1 · L3 7:5） -->
+      <!-- ⑥ 管理员 · 决策台账（P1 · L3 7:5） -->
       <div
         class="dp-panel"
         data-panel="decisions"

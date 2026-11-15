@@ -3,6 +3,8 @@ package dev.yidafu.kortex.dispatch.dispatcher.core
 import dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys
 import dev.yidafu.kortex.dispatch.api.DispatchRole
 import dev.yidafu.kortex.dispatch.api.DispatchStepContext
+import dev.yidafu.kortex.dispatch.api.DispatcherConfigSchemas
+import dev.yidafu.kortex.dispatch.api.DispatcherKeyCatalogs
 import dev.yidafu.kortex.dispatch.api.OrgQueryApi
 import dev.yidafu.kortex.dispatch.api.PersonProfileApi
 import dev.yidafu.kortex.dispatch.api.RuleInputDataType
@@ -10,8 +12,6 @@ import dev.yidafu.kortex.dispatch.api.ScoredTarget
 import dev.yidafu.kortex.dispatch.api.StepOp
 import dev.yidafu.kortex.dispatch.api.VarDecl
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.springframework.stereotype.Component
 
 /*
@@ -28,6 +28,7 @@ class OrgDispatcher(
     private val personProfileApi: PersonProfileApi,
 ) : AbstractAtomicDispatcher() {
     override val typeKey: String = BuiltinDispatcherKeys.ORG
+    override val title: String = "组织子树圈人"
     override val supportedOps: Set<StepOp> = setOf(StepOp.REPLACE, StepOp.UNION, StepOp.INTERSECT)
     override val supportedRoles: Set<DispatchRole> = setOf(DispatchRole.HANDLER, DispatchRole.REVIEWER, DispatchRole.CC)
     override val inputSchema: List<VarDecl> =
@@ -35,11 +36,12 @@ class OrgDispatcher(
             VarDecl("orgKeys", "组织键集", RuleInputDataType.ORG, required = false),
         )
     override val configSchema: JsonObject =
-        buildJsonObject {
-            put("type", "array")
-            put("title", "组织键集")
-            put("x-keyCatalog", "ORG")
-        }
+        DispatcherConfigSchemas.objectSchema(
+            "组织键集",
+            mapOf(
+                "orgKeys" to DispatcherConfigSchemas.keySet("组织键集", DispatcherKeyCatalogs.ORG),
+            ),
+        )
 
     override fun resolve(
         ctx: DispatchStepContext,
