@@ -66,6 +66,22 @@ const formPreviewRoute = createRoute({
   ),
 });
 
+// 流程表单工作台（R15——清单 P1 主入口 + 七步硬锁工作台，流程表单设计核心设计 §11.1/§11.2）
+const flowFormsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/design/flow-forms",
+  component: lazyRouteComponent(() => import("./pages/design/flow-forms"), "FlowFormsListPage"),
+});
+
+const flowFormWorkbenchRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/design/flow-forms/$formKey",
+  component: lazyRouteComponent(
+    () => import("./pages/design/flow-forms/$formKey"),
+    "FlowFormWorkbenchPage",
+  ),
+});
+
 // 工作台分区（切片 C8：WB3 创建向导两步页 + WB4 数据查询页；orders 列表/详情 = WB5 二期，
 // 详情仅占位路由承接向导成功跳转）
 const workbenchLaunchRoute = createRoute({
@@ -114,6 +130,8 @@ export const routeTree = rootRoute.addChildren([
   formsRoute,
   formDesignerRoute,
   formPreviewRoute,
+  flowFormsRoute,
+  flowFormWorkbenchRoute,
   workbenchLaunchRoute,
   workbenchLaunchFormRoute,
   workbenchDataQueryRoute,

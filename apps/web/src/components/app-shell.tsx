@@ -99,6 +99,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       groupTitle: t("nav.design.group"),
       items: [
         { label: t("nav.design.workbench"), to: "/design/modeling" },
+        { label: t("nav.design.flowForms"), to: "/design/flow-forms" },
         { label: t("nav.design.formCanvas"), to: "/design/forms" },
         { label: t("nav.design.flowCanvas"), disabled: true },
         { label: t("nav.design.tables"), to: "/design/tables" },
