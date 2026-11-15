@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.api.ErrorCode
 import dev.yidafu.kortex.common.api.FieldIssue
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.json.KJson
+import dev.yidafu.kortex.flow.api.CompileIssueValue
 import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
 import dev.yidafu.kortex.flow.core.definition.ir.FormBindingIr
 import dev.yidafu.kortex.flow.core.definition.ir.IrNode
@@ -161,7 +162,30 @@ class FlowDefinitionService(
         actor: String,
     ): PublishResult = tx.inTransaction { publishInTx(defKey, bpmnXml, compilerVersion, actor) }
 
-    private fun publishInTx(
+    /**
+     * 发布档编译只读校验（R15-4 §8.1 #20 流程可编译段——V1–V6 全档 ERROR + V2 跨域族 + IR 生成，
+     * 零落行；与 publishInTx 同源管线禁双源）。issues = CompileIssue 三元直投。
+     */
+    internal fun validateCompile(
+        defKey: String,
+        bpmnXml: String,
+    ): List<CompileIssueValue> {
+        requireDef(defKey)
+        val outcome = compiler.compile(bpmnXml, CompilerOptions(expectedProcessKey = defKey))
+        val issues = outcome.issues + bindingValidator.validate(outcome.ir ?: irStub(defKey))
+        return issues.map { CompileIssueValue(it.rule, it.level.name, it.message) }
+    }
+
+    /** IR 缺位臂的占位 IR（V2 跨域校验仍需 IR 载体——PARSE 失败时 issues 已含 PARSE ERROR，校验结果以此为准） */
+    private fun irStub(defKey: String): dev.yidafu.kortex.flow.core.definition.ir.ProcessIr =
+        dev.yidafu.kortex.flow.core.definition.ir.ProcessIr(
+            dev.yidafu.kortex.flow.core.definition.ir.ProcessIr.CURRENT_VERSION,
+            defKey,
+            emptyList(),
+            emptyList(),
+        )
+
+    internal fun publishInTx(
         defKey: String,
         bpmnXml: String,
         compilerVersion: String,

@@ -43,6 +43,9 @@ object FormErrorCodes {
 
     /** 表单未发布（占用表 42241「留给 requirePublished」预留位——C9 桥接适配器 publishedSnapshot 落码收编） */
     val FORM_NOT_PUBLISHED = ErrorCode(42241, "FORM_NOT_PUBLISHED")
+
+    /** 发布校验 ERROR（R15-4 联合发布——#1–#19 issues 随 data，42271 与 FlowErrorCodes.PUBLISH_VALIDATION 同值行；§12.3 复用统一） */
+    val RELEASE_VALIDATION = ErrorCode(42271, "PROC_PUBLISH_VALIDATION_FAILED")
 }
 
 /**

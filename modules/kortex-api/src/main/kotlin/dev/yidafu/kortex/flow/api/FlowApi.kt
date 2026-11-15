@@ -20,6 +20,9 @@ import kotlinx.serialization.Serializable
 object FlowApiErrorCodes {
     /** 流程定义不存在（40412——流程域 §2.10 段 PROC_DEF_OR_VERSION_NOT_FOUND） */
     val PROCESS_DEF_NOT_FOUND = ErrorCode(40412, "PROC_DEF_OR_VERSION_NOT_FOUND")
+
+    /** 发布快照不存在（40440——R15 §12.3 占用表登记；GET /flow-forms/{formKey}/releases/{v} 查无） */
+    val RELEASE_NOT_FOUND = ErrorCode(40440, "FLOW_FORM_RELEASE_NOT_FOUND")
 }
 
 /** 表单目录引用（V2 三态判定载体——存在性 / 发布态 / 停用态 + 块目录 + 表结构版本集） */

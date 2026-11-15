@@ -368,6 +368,9 @@ internal object BpmnParser {
                 "timeoutAction" -> timeoutAction = slotOf(timeoutAction, attrs, "timeoutAction", nodeId, state)
                 "messageRuleKeys" -> messageRuleKeys = slotOf(messageRuleKeys, attrs, "messageRuleKeys", nodeId, state)
                 "operations" -> operations = slotOf(operations, attrs, "operations", nodeId, state)
+                // kortex:dispatch = 分派 DSL JSON 原文（R15-4 联合发布经 DispatchRuleCompilePort 另路编译——
+                // IR 零承载，入白名单免 SUBSET_ELEMENT 拦发布；R15-4 前设计侧写稿即带此族）
+                "dispatch" -> Unit
                 else -> recordUnknown(child.localName, parentKey, state)
             }
         }

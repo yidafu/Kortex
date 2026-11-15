@@ -88,6 +88,32 @@ class BpmnParserTest {
     }
 
     @Test
+    fun `kortex dispatch 扩展 = R15-4 白名单（free payload 另路编译免 SUBSET_ELEMENT）`() {
+        val dispatchExt =
+            "<kortex:dispatch>{\"nodeKey\":\"t1\",\"steps\":[" +
+                "{\"dispatcher\":\"PERSON\",\"config\":{\"user\":\"a\"}}]}</kortex:dispatch>"
+        val xml =
+            BpmnXml("proc1")
+                .apply {
+                    start("s")
+                    userTask("t1", ext = dispatchExt)
+                    end("e")
+                    flow("f1", "s", "t1")
+                    flow("f2", "t1", "e")
+                }.build()
+        val outcome = BpmnParser.parse(xml)
+        assertTrue(
+            outcome.process
+                ?.unknownElements
+                .orEmpty()
+                .isEmpty(),
+            "dispatch 不入 unknown 清单",
+        )
+        val compiled = compileXml(xml)
+        assertEquals(0, compiled.issues.count { it.rule == "SUBSET_ELEMENT" })
+    }
+
+    @Test
     fun `MI 宿主限定与 loopCardinality 不开放`() {
         val xml =
             BpmnXml("proc1")

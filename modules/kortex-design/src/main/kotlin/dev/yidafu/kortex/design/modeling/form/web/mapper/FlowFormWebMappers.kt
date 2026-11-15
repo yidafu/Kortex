@@ -1,9 +1,12 @@
 package dev.yidafu.kortex.design.modeling.form.web.mapper
 
+import dev.yidafu.kortex.design.api.model.DispatchRef
 import dev.yidafu.kortex.design.api.model.FlowFormBlock
 import dev.yidafu.kortex.design.api.model.FlowFormDetail
 import dev.yidafu.kortex.design.api.model.FlowFormReadinessStep
 import dev.yidafu.kortex.design.api.model.FlowFormSummary
+import dev.yidafu.kortex.design.api.model.NodeBindingBlock
+import dev.yidafu.kortex.design.api.model.NodeBindingView
 import dev.yidafu.kortex.design.api.model.NodeDispatchStep
 import dev.yidafu.kortex.design.api.model.NodeDispatchView
 import dev.yidafu.kortex.design.api.model.ProcessLinkView
@@ -17,7 +20,14 @@ import dev.yidafu.kortex.design.modeling.form.core.flowform.ReadinessStep
 import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
 import java.time.OffsetDateTime
 import kotlinx.datetime.Instant
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /*
  * 流程表单 Wire↔Domain 映射收口（架构规则 5/6：web/mapper 一层收编——R15-1 聚合读投影面；
@@ -95,3 +105,79 @@ fun ProcessLinkProjection.toWire(): ProcessLinkView =
         processVersion = ref.latestVersion,
         status = ref.status,
     )
+
+// ------------------------------------------------------------ R15-4 发布面投影（release manifest jsonb 段 → wire）
+
+/** release manifest tableGroup 数组段 → TableGroupView（快照段无 status/owner——发布闸 #16 已保证 ACTIVE 才发，冻结时点投影） */
+fun releaseTableGroupOf(segment: JsonElement): TableGroupView =
+    TableGroupView(
+        tables =
+            (segment as? JsonArray)
+                ?.map { entry ->
+                    val o = entry.jsonObject
+                    TableGroupEntry(
+                        tableName = requireNotNull(o["tableName"]).jsonPrimitive.content,
+                        role = requireNotNull(o["role"]).jsonPrimitive.content,
+                        sortNo = o["sortNo"]?.jsonPrimitive?.intOrNull ?: 0,
+                        status = STATUS_SNAPSHOT_ACTIVE,
+                        parentTableName = o["parentTableName"]?.jsonPrimitive?.contentOrNull,
+                        joinColumn = o["joinColumn"]?.jsonPrimitive?.contentOrNull,
+                        displayName = o["displayName"]?.jsonPrimitive?.contentOrNull,
+                        structureVersion = o["structureVersion"]?.jsonPrimitive?.intOrNull,
+                        ownerFormKey = o["ownerFormKey"]?.jsonPrimitive?.contentOrNull,
+                    )
+                }.orEmpty(),
+    )
+
+/** release manifest blocks 数组段 → FlowFormBlock 序（title 缺省回落 blockKey——R13 装配恒有 title，防御投影） */
+fun releaseBlocksOf(segment: JsonElement): List<FlowFormBlock> =
+    (segment as? JsonArray)
+        ?.map { entry ->
+            val o = entry.jsonObject
+            val blockKey = requireNotNull(o["blockKey"]).jsonPrimitive.content
+            FlowFormBlock(
+                blockKey = blockKey,
+                title = o["title"]?.jsonPrimitive?.contentOrNull ?: blockKey,
+                sortNo = o["sortNo"]?.jsonPrimitive?.intOrNull ?: 0,
+            )
+        }.orEmpty()
+
+/** release manifest nodeBindings 数组段 → NodeBindingView 序（nodeType 恒 userTask——草稿集锚） */
+fun releaseNodeBindingsOf(segment: JsonElement): List<NodeBindingView> =
+    (segment as? JsonArray)
+        ?.map { entry ->
+            val o = entry.jsonObject
+            NodeBindingView(
+                nodeKey = requireNotNull(o["nodeKey"]).jsonPrimitive.content,
+                nodeType = NODE_TYPE_USER_TASK_WIRE,
+                blocks =
+                    (o["blocks"] as? JsonArray)
+                        ?.map { b ->
+                            val bo = b.jsonObject
+                            NodeBindingBlock(
+                                blockKey = requireNotNull(bo["blockKey"]).jsonPrimitive.content,
+                                mode = requireNotNull(bo["mode"]).jsonPrimitive.content,
+                            )
+                        }.orEmpty(),
+            )
+        }.orEmpty()
+
+/** release manifest dispatchRefs 数组段 → DispatchRef 序（§7.3） */
+fun releaseDispatchRefsOf(segment: JsonElement): List<DispatchRef> =
+    (segment as? JsonArray)
+        ?.map { entry ->
+            val o = entry.jsonObject
+            DispatchRef(
+                nodeKey = requireNotNull(o["nodeKey"]).jsonPrimitive.content,
+                ruleKey = requireNotNull(o["ruleKey"]).jsonPrimitive.content,
+                ruleVersion = requireNotNull(o["ruleVersion"]).jsonPrimitive.int,
+                multiPersonStrategy = o["multiPersonStrategy"]?.jsonPrimitive?.contentOrNull,
+                fallbackChain = (o["fallbackChain"] as? JsonArray)?.map { it.jsonPrimitive.content },
+            )
+        }.orEmpty()
+
+/** 投影节点类型恒值（草稿集锚 = BPMN userTask——与 NodeBindingService 词表值同源） */
+private const val NODE_TYPE_USER_TASK_WIRE = "userTask"
+
+/** manifest 冻结时点 ACTIVE 投影（发布闸 #16 保证——快照段无 status 列） */
+private const val STATUS_SNAPSHOT_ACTIVE = "ACTIVE"

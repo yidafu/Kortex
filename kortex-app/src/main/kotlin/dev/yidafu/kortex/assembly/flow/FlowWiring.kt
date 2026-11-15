@@ -1,6 +1,8 @@
 package dev.yidafu.kortex.assembly.flow
 
+import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.json.KJson
+import dev.yidafu.kortex.design.api.FormReleasePort
 import dev.yidafu.kortex.design.api.model.NodeBindingView
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.FieldNode
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.FormSnapshot
@@ -9,6 +11,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepositor
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
 import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
+import dev.yidafu.kortex.dispatch.api.DispatchRuleCompilePort
 import dev.yidafu.kortex.flow.api.FlowFormAssetReadPort
 import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
 import dev.yidafu.kortex.flow.api.FormDirectoryRef
@@ -23,6 +26,7 @@ import dev.yidafu.kortex.flow.compiler.BpmnCompiler
 import dev.yidafu.kortex.flow.core.definition.DraftBindingPayload
 import dev.yidafu.kortex.flow.core.definition.FlowDefinitionService
 import dev.yidafu.kortex.flow.core.definition.FlowDefinitionSnapshotPort
+import dev.yidafu.kortex.flow.core.definition.FlowFormReleaseService
 import dev.yidafu.kortex.flow.core.definition.ProcessCompilerPort
 import dev.yidafu.kortex.flow.core.definition.ProcessDraftService
 import dev.yidafu.kortex.flow.core.definition.ProcessDraftXml
@@ -264,6 +268,35 @@ class FlowWiring {
         compiler: ProcessCompilerPort,
         tx: TransactionExecutor,
     ): ProcessDraftService = ProcessDraftService(repo, compiler, tx)
+
+    /**
+     * R15-4 联合发布编排（§8.2 单事务——design FormReleasePort / dispatch DispatchRuleCompilePort
+     * 双端口 app 桥注入，flow 本体 definition/draft 服务直连；outbox/audit 同事务入箱）。
+     */
+    @Bean
+    @Suppress("LongParameterList") // 编排依赖束 DI 面（§14.1 双向端口 + 同事务横切四件——参数打包已废止口径同上）
+    fun flowFormReleaseService(
+        releaseRepo: dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository,
+        defRepo: ProcessDefinitionRepository,
+        draftService: ProcessDraftService,
+        definitionService: FlowDefinitionService,
+        formRelease: FormReleasePort,
+        dispatchCompile: DispatchRuleCompilePort,
+        outbox: OutboxPublisher,
+        audit: AuditRecorder,
+        tx: TransactionExecutor,
+    ): FlowFormReleaseService =
+        FlowFormReleaseService(
+            releaseRepo,
+            defRepo,
+            draftService,
+            definitionService,
+            formRelease,
+            dispatchCompile,
+            outbox,
+            audit,
+            tx,
+        )
 
     // ------------------------------------------------------------ 调度器（F4 最小）
 

@@ -93,6 +93,49 @@ object ProcessDraftXml {
         return serialize(doc)
     }
 
+    /**
+     * 草稿扩展族读取（R15-4 release 编排 + 流读桥共用——kortex:formBinding/kortex:dispatch 元素
+     * 解析；blocks CSV = 展示 ∪ 编辑、editableBlocks = 编辑——逆向：edit = editableBlocks，
+     * view = blocks − edit；解析失败原样抛）。族全量替换语义的读侧对偶。
+     */
+    fun readExtensions(xml: String): Pair<List<DraftBinding>, List<DraftDispatch>> {
+        val doc = parse(xml)
+        val bindings = mutableListOf<DraftBinding>()
+        val dispatches = mutableListOf<DraftDispatch>()
+        for (task in userTaskElements(doc)) {
+            val nodeKey = task.attrOf("id").orEmpty()
+            val ext = extensionElementsOf(task) ?: continue
+            ext
+                .childNodes
+                .toList()
+                .filterIsInstance<Element>()
+                .filter { it.namespaceURI == NS_KORTEX }
+                .forEach { el ->
+                    when (el.localName) {
+                        "formBinding" -> {
+                            val edit =
+                                el
+                                    .attrOf("editableBlocks")
+                                    ?.split(',')
+                                    ?.filter { it.isNotBlank() }
+                                    .orEmpty()
+                            val all =
+                                el
+                                    .attrOf("blocks")
+                                    ?.split(',')
+                                    ?.filter { it.isNotBlank() }
+                                    .orEmpty()
+                            val view = all - edit.toSet()
+                            val blocks = view.map { DraftBlockRef(it, "VIEW") } + edit.map { DraftBlockRef(it, MODE_EDIT) }
+                            bindings += DraftBinding(nodeKey, blocks)
+                        }
+                        "dispatch" -> dispatches += DraftDispatch(nodeKey, el.textContent)
+                    }
+                }
+        }
+        return bindings to dispatches
+    }
+
     // ------------------------------------------------------------ 内部装配
 
     private fun parse(xml: String): Document {

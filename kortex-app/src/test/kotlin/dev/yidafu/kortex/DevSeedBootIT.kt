@@ -252,18 +252,34 @@ class DevSeedBootIT {
                 .jsonPrimitive.int,
         )
 
-        // 50101 占位抽样：发布历史（R15-4 批落位——表组保存已随 R15-2 换真，占位探针改抽仍占位端点）
+        // R15-4 落位抽样：发布历史已随联合发布批次换真——无台账表单 = 200 空页诚实投影
         val (stubStatus, stubBody) =
             restClient
                 .get()
                 .uri("/api/flow-forms/ff-seed-demo/releases?page=1&size=20")
                 .header("X-Actor-Id", "demo-alice")
                 .exchange { _, res -> Pair(res.statusCode.value(), String(res.body.readAllBytes())) }
-        assertEquals(501, stubStatus)
+        assertEquals(200, stubStatus)
         assertEquals(
-            50101,
+            0,
             KJson.default
                 .parseToJsonElement(stubBody)
+                .jsonObject["data"]!!
+                .jsonObject["total"]!!
+                .jsonPrimitive.int,
+        )
+        // 查无发布快照 = 40440（RELEASE_NOT_FOUND——web 层 404 语义换算）
+        val (missStatus, missBody) =
+            restClient
+                .get()
+                .uri("/api/flow-forms/ff-seed-demo/releases/99")
+                .header("X-Actor-Id", "demo-alice")
+                .exchange { _, res -> Pair(res.statusCode.value(), String(res.body.readAllBytes())) }
+        assertEquals(404, missStatus)
+        assertEquals(
+            40440,
+            KJson.default
+                .parseToJsonElement(missBody)
                 .jsonObject["code"]!!
                 .jsonPrimitive.int,
         )

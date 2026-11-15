@@ -160,6 +160,56 @@ class ProcessDraftXmlTest {
     }
 
     @Test
+    fun `readExtensions——绑定 CSV 投影与 dispatch DSL 原文 + 缺属性缺扩展降级`() {
+        val xml =
+            """<definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:kortex="http://kortex.dev/bpmn">
+  <process id="p">
+    <bpmn:userTask id="t1">
+      <bpmn:extensionElements>
+        <kortex:formBinding formKey="ff" formVersion="1" blocks="basic,detail," editableBlocks="basic, "/>
+        <kortex:dispatch>{"nodeKey":"t1","steps":[{"dispatcher":"ORG","config":{"orgKey":"d1"}}]}</kortex:dispatch>
+      </bpmn:extensionElements>
+    </bpmn:userTask>
+    <bpmn:userTask id="t2">
+      <bpmn:extensionElements>
+        <kortex:formBinding formKey="ff" formVersion="1"/>
+      </bpmn:extensionElements>
+    </bpmn:userTask>
+    <bpmn:userTask id="t3"/>
+    <bpmn:userTask>
+      <bpmn:extensionElements>
+        <kortex:dispatch>{"nodeKey":"","steps":[]}</kortex:dispatch>
+      </bpmn:extensionElements>
+    </bpmn:userTask>
+  </process>
+</definitions>"""
+        val (bindings, dispatches) = ProcessDraftXml.readExtensions(xml)
+        // t1：blocks CSV 剔空白项 = 展示集，editableBlocks = 编辑集——view = blocks − edit 逆向投影
+        assertEquals(
+            listOf(DraftBlockRef("detail", "VIEW"), DraftBlockRef("basic", "EDIT")),
+            bindings.first { it.nodeKey == "t1" }.blocks,
+        )
+        // t2：blocks / editableBlocks 属性双缺 = 空投影像（解析不炸）
+        assertEquals(emptyList<DraftBlockRef>(), bindings.first { it.nodeKey == "t2" }.blocks)
+        // 无 id 节点 = orEmpty 空键匹配 dispatch 族
+        assertEquals(
+            """{"nodeKey":"","steps":[]}""",
+            dispatches.first { it.nodeKey == "" }.specJson,
+        )
+        assertEquals(
+            """{"nodeKey":"t1","steps":[{"dispatcher":"ORG","config":{"orgKey":"d1"}}]}""",
+            dispatches
+                .first {
+                    it.nodeKey == "t1"
+                }.specJson,
+        )
+        // 无 extensionElements 节点 = 读侧 continue 诚实跳过
+        assertTrue(bindings.none { it.nodeKey == "t3" })
+        assertEquals(2, bindings.size)
+        assertEquals(2, dispatches.size)
+    }
+
+    @Test
     fun `mergeExtensions——无 id 节点空键匹配与 ext 内异族子元素共存剥族`() {
         val xml =
             """<definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:kortex="http://kortex.dev/bpmn">

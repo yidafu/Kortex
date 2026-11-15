@@ -60,6 +60,9 @@ class ProcessDraftService(
     /** 草稿乐观锁版本号（定义不存在 = null——聚合读面空防） */
     fun draftVersionNo(defKey: String): Long? = tx.inTransaction { repo.findDef(defKey)?.draftVersionNo }
 
+    /** 草稿列原文（不回落——脏稿判定专用；定义不存在 / 草稿缺位 = null） */
+    fun draftXmlRaw(defKey: String): String? = tx.inTransaction { repo.findDef(defKey)?.draftXml }
+
     /** 流程图 XML（草稿优先，回落最新已发布版本；两者皆无 / 定义不存在 = null） */
     fun draftXmlOf(defKey: String): String? =
         tx.inTransaction {

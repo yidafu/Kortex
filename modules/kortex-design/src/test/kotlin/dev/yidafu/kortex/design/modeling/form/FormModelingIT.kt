@@ -2,6 +2,7 @@ package dev.yidafu.kortex.design.modeling.form
 
 import dev.yidafu.kortex.common.actor.ActorContext
 import dev.yidafu.kortex.common.actor.ActorSnapshot
+import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
@@ -54,6 +55,11 @@ import dev.yidafu.kortex.design.wotype.core.WoTypeQueryService
 import dev.yidafu.kortex.design.wotype.domain.repository.WoTypeRepository
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeStatus
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeTable
+import dev.yidafu.kortex.flow.api.CompileIssueValue
+import dev.yidafu.kortex.flow.api.FlowFormReleasePort
+import dev.yidafu.kortex.flow.api.ReleaseDetailValue
+import dev.yidafu.kortex.flow.api.ReleaseResultValue
+import dev.yidafu.kortex.flow.api.ReleaseSummaryValue
 import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.PublishConfigView
@@ -104,6 +110,20 @@ class FormModelingIT {
     companion object {
         private val pg = PostgreSQLContainer(DockerImageName.parse("postgres:19-alpine"))
 
+        private val SHARED_SCRIPT_EVALUATOR =
+            dev.yidafu.kortex.design.modeling.form.core.port.QuickJsScriptEvaluatorAdapter(
+                dev.yidafu.kortex.script.BoundScriptEvaluator(
+                    dev.yidafu.kortex.script.ScriptFunctionRegistry(
+                        dev.yidafu.kortex.common.spi
+                            .SpiRegistry(
+                                dev.yidafu.kortex.common.spi
+                                    .PluginStateSource { true },
+                            ),
+                        emptyList(),
+                    ),
+                ),
+            )
+
         @JvmStatic
         @BeforeAll
         fun startContainer() {
@@ -130,6 +150,10 @@ class FormModelingIT {
         FormLayoutService::class,
         FormPublishService::class,
         dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormAssetSourceAdapter::class,
+        dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormReadService::class,
+        dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormListService::class,
+        dev.yidafu.kortex.design.modeling.form.core.flowform.FormReleasePortAdapter::class,
+        dev.yidafu.kortex.design.modeling.form.core.flowform.PreviewService::class,
         dev.yidafu.kortex.design.modeling.form.core.flowform.NodeBindingService::class,
         dev.yidafu.kortex.design.modeling.form.core.flowform.NodeDispatchService::class,
         FormVersionQueryService::class,
@@ -169,6 +193,8 @@ class FormModelingIT {
         Check12Bean::class,
         Check13Bean::class,
         Check09Bean::class,
+        Check18Bean::class,
+        Check19Bean::class,
         DesignWidgetSeeder::class,
     )
     class Cfg {
@@ -192,6 +218,10 @@ class FormModelingIT {
         /** 流程草稿轴端口契约 fake（发布链 userTaskRefs 上下文供源——桥真身归 app 侧 IT/E2E） */
         @Bean
         fun flowFormAssetReadPort(): FakeFlowFormPort = FakeFlowFormPort()
+
+        /** 发布基线端口契约 fake（清单 PUBLISHED 投影供源——台账真身归 flow IT/app） */
+        @Bean
+        fun flowFormReleasePort(): FakeFlowFormReleasePort = FakeFlowFormReleasePort()
 
         @Bean
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
@@ -250,21 +280,11 @@ class FormModelingIT {
 
     class Check13Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check13Blocks()
 
-    class Check09Bean :
-        dev.yidafu.kortex.design.modeling.form.core.publish.Check09Scripts(
-            dev.yidafu.kortex.design.modeling.form.core.port.QuickJsScriptEvaluatorAdapter(
-                dev.yidafu.kortex.script.BoundScriptEvaluator(
-                    dev.yidafu.kortex.script.ScriptFunctionRegistry(
-                        dev.yidafu.kortex.common.spi
-                            .SpiRegistry(
-                                dev.yidafu.kortex.common.spi
-                                    .PluginStateSource { true },
-                            ),
-                        emptyList(),
-                    ),
-                ),
-            ),
-        )
+    class Check09Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check09Scripts(SHARED_SCRIPT_EVALUATOR)
+
+    class Check18Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check18NodeBindings()
+
+    class Check19Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check19NodeDispatch(SHARED_SCRIPT_EVALUATOR, null)
 
     @Autowired lateinit var defService: FormDefService
 
@@ -309,6 +329,14 @@ class FormModelingIT {
     @Autowired lateinit var groupRepo: FormTableGroupRepository
 
     @Autowired lateinit var flowPort: FakeFlowFormPort
+
+    @Autowired lateinit var fakeReleasePort: FakeFlowFormReleasePort
+
+    @Autowired lateinit var releasePortAdapter: dev.yidafu.kortex.design.modeling.form.core.flowform.FormReleasePortAdapter
+
+    @Autowired lateinit var listService: dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormListService
+
+    @Autowired lateinit var previewService: dev.yidafu.kortex.design.modeling.form.core.flowform.PreviewService
 
     @Autowired lateinit var outbox: RecordingOutbox
 
@@ -903,6 +931,31 @@ class FormModelingIT {
                     .ProcessNodeRef("n1", "审批"),
             ),
         )
+        // Check18/Check19 消费面：n1 绑 basic×EDIT + 分派配置（草稿扩展集——mergeForTest 直写；
+        // 缺分派 = #19 ERROR 拦发布）
+        flowPort.mergeForTest(
+            "std-ffnode-flow",
+            bindings =
+                listOf(
+                    dev.yidafu.kortex.flow.api.ProcessNodeBindingRef(
+                        "n1",
+                        "it-ffnode",
+                        0,
+                        listOf(
+                            dev.yidafu.kortex.flow.api
+                                .ProcessBlockModeRef("basic", "EDIT"),
+                        ),
+                    ),
+                ),
+            dispatches =
+                listOf(
+                    dev.yidafu.kortex.flow.api
+                        .ProcessNodeDispatchRef(
+                            "n1",
+                            """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}]}""",
+                        ),
+                ),
+        )
         tx {
             defRepo.updatePublishConfig(
                 tx { defRepo.findByKey("it-ffnode") }!!.id,
@@ -1400,4 +1453,322 @@ class FormModelingIT {
         val ex = assertFailsWith<KortexException> { block() }
         assertEquals(code, ex.errorCode.code)
     }
+
+    @Test
+    fun `发布端口适配——脏稿发布产物段拷贝与无脏稿复用`() {
+        relportFixture("it-relport", "075000", "075100", "wo_it_relport", "FP04")
+        // 适配器 MANDATORY 语义（零自开事务）——测试面以 tx{} 模拟 flow 编排调用方事务
+        val artifact = tx { releasePortAdapter.publishForRelease("it-relport", "it", OffsetDateTime.now(ZoneOffset.UTC)) }
+        assertEquals(1, artifact.formVersion)
+        assertEquals(false, artifact.reused)
+        assertEquals(mapOf("wo_it_relport" to 1), artifact.tableVersions)
+        assertTrue(artifact.tableGroup.toString().contains("wo_it_relport"))
+        assertTrue(artifact.blocks.toString().contains("basic"))
+        assertEquals(null, artifact.processDefKey, "未绑流程 = null 投影（40412 收口归 flow 侧）")
+        // 无脏稿复用（同版本二调）
+        val again = tx { releasePortAdapter.publishForRelease("it-relport", "it", OffsetDateTime.now(ZoneOffset.UTC)) }
+        assertEquals(1, again.formVersion)
+        assertEquals(true, again.reused)
+        // 校验只读面（validate 不落行——再调仍复用 v1）
+        assertTrue(publishService.validate("it-relport").isEmpty())
+        assertEquals(1, again.formVersion)
+        // R15-4 校验/脏稿读面 40425 同错误语义（自包含——查无此行）
+        assertFormError(40425) { publishService.validate("it-ghost") }
+        assertFormError(40425) { publishService.hasDraftChanges("it-ghost") }
+    }
+
+    @Test
+    fun `发布端口适配——校验失败 42271 携 issues 与表单查无 40425`() {
+        woType("076000", "发布端口负", 1, "", null)
+        woType("076100", "发布端口负二级", 2, "076000", "FP02")
+        activeTable("wo_it_relbad", ColumnDef("col_str", PgColumnType.VARCHAR, length = 64))
+        defService.create(FormDefService.CreateCmd("it-relbad", "发布端口负", null, null, "076100"))
+        fieldService.saveFields("it-relbad", listOf(cmd("f_str", groupName = "basic")))
+        // 只落字段不落绑定 → 校验链 #12 ERROR → 42271 携 issues（MANDATORY 语义——tx{} 模拟调用方事务）
+        val ex =
+            assertFailsWith<KortexException> {
+                tx { releasePortAdapter.publishForRelease("it-relbad", "it", OffsetDateTime.now(ZoneOffset.UTC)) }
+            }
+        assertEquals(42271, ex.errorCode.code)
+        assertTrue(ex.issues.orEmpty().isNotEmpty())
+        assertTrue(ex.issues.orEmpty().any { it.field == "12" }, "issues 携 checkId：${ex.issues}")
+        // 查无 40425
+        assertFormError(40425) { tx { releasePortAdapter.publishForRelease("it-ghost", "it", OffsetDateTime.now(ZoneOffset.UTC)) } }
+    }
+
+    @Test
+    fun `WARN 放行与 ERROR 拦发——Check18 接线发布链`() {
+        // ERROR 臂：userTasks n1+n2 只绑 n1 → Check18 ① ERROR → 42271
+        relportFixture("it-relerr", "077000", "077100", "wo_it_relerr", "FP05")
+        flowPort.draft(
+            "std-relerr-flow",
+            listOf(
+                dev.yidafu.kortex.flow.api
+                    .ProcessNodeRef("n1", "审批"),
+                dev.yidafu.kortex.flow.api
+                    .ProcessNodeRef("n2", "复核"),
+            ),
+        )
+        flowPort.mergeForTest(
+            "std-relerr-flow",
+            bindings =
+                listOf(
+                    dev.yidafu.kortex.flow.api.ProcessNodeBindingRef(
+                        "n1",
+                        "it-relerr",
+                        0,
+                        listOf(
+                            dev.yidafu.kortex.flow.api
+                                .ProcessBlockModeRef("basic", "EDIT"),
+                        ),
+                    ),
+                ),
+        )
+        tx {
+            defRepo.updatePublishConfig(
+                tx { defRepo.findByKey("it-relerr") }!!.id,
+                PublishConfigView(approvalKey = "std-relerr-flow"),
+                "it",
+                OffsetDateTime.now(ZoneOffset.UTC),
+            )
+        }
+        assertFormError(42271) { tx { releasePortAdapter.publishForRelease("it-relerr", "it", OffsetDateTime.now(ZoneOffset.UTC)) } }
+
+        // WARN 臂：仅 n1 + 绑 basic + 块目录 basic+detail → detail 未绑 WARN 放行进产物
+        relportFixture("it-relwarn", "078000", "078100", "wo_it_relwarn", "FP06")
+        layoutService.saveLayout("it-relwarn", blocksLayout("basic", "detail"))
+        flowPort.draft(
+            "std-relwarn-flow",
+            listOf(
+                dev.yidafu.kortex.flow.api
+                    .ProcessNodeRef("n1", "审批"),
+            ),
+        )
+        flowPort.mergeForTest(
+            "std-relwarn-flow",
+            bindings =
+                listOf(
+                    dev.yidafu.kortex.flow.api.ProcessNodeBindingRef(
+                        "n1",
+                        "it-relwarn",
+                        0,
+                        listOf(
+                            dev.yidafu.kortex.flow.api
+                                .ProcessBlockModeRef("basic", "EDIT"),
+                        ),
+                    ),
+                ),
+            dispatches =
+                listOf(
+                    dev.yidafu.kortex.flow.api
+                        .ProcessNodeDispatchRef(
+                            "n1",
+                            """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}]}""",
+                        ),
+                ),
+        )
+        tx {
+            defRepo.updatePublishConfig(
+                tx { defRepo.findByKey("it-relwarn") }!!.id,
+                PublishConfigView(approvalKey = "std-relwarn-flow"),
+                "it",
+                OffsetDateTime.now(ZoneOffset.UTC),
+            )
+        }
+        val artifact = tx { releasePortAdapter.publishForRelease("it-relwarn", "it", OffsetDateTime.now(ZoneOffset.UTC)) }
+        assertTrue(artifact.warnings.any { it.contains("detail") }, "WARN 进产物：${artifact.warnings}")
+    }
+
+    @Test
+    fun `流程表单清单——status 三态投影与 woType 或 status 筛选`() {
+        // 自包含夹具（JUnit 无序执行——不依赖其他测试的资产）
+        relportFixture("it-rellist", "079000", "079100", "wo_it_rellist", "FP07")
+        fakeReleasePort.releases["it-rellist"] = 1 // PUBLISHED 基线
+        // READY 形：前六步全就绪（④ 绑流程草稿 + ⑤ 节点绑块 + ⑥ 节点分派）
+        relportFixture("it-relready", "079400", "079500", "wo_it_relready", "FP08")
+        tx {
+            defRepo.updatePublishConfig(
+                tx { defRepo.findByKey("it-relready") }!!.id,
+                PublishConfigView(approvalKey = "std-relready-flow"),
+                "it",
+                OffsetDateTime.now(ZoneOffset.UTC),
+            )
+        }
+        flowPort.draft(
+            "std-relready-flow",
+            listOf(
+                dev.yidafu.kortex.flow.api
+                    .ProcessNodeRef("n1", "审批"),
+            ),
+        )
+        flowPort.mergeForTest(
+            "std-relready-flow",
+            bindings =
+                listOf(
+                    dev.yidafu.kortex.flow.api.ProcessNodeBindingRef(
+                        "n1",
+                        "it-relready",
+                        0,
+                        listOf(
+                            dev.yidafu.kortex.flow.api
+                                .ProcessBlockModeRef("basic", "EDIT"),
+                        ),
+                    ),
+                ),
+            dispatches =
+                listOf(
+                    dev.yidafu.kortex.flow.api
+                        .ProcessNodeDispatchRef(
+                            "n1",
+                            """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}]}""",
+                        ),
+                ),
+        )
+        // DRAFT 形：只建定义（无字段无绑定无表组）→ 前六步未就绪
+        woType("079200", "发布端口清单", 1, "", null)
+        woType("079300", "发布端口清单二级", 2, "079200", "FP03")
+        defService.create(FormDefService.CreateCmd("it-rellist2", "发布端口清单", null, null, "079300"))
+        val all = listService.list(1, 50, null, null)
+        val byKey = all.items.associateBy { it.formKey }
+        assertEquals("PUBLISHED", byKey.getValue("it-rellist").status)
+        assertEquals(1, byKey.getValue("it-rellist").latestReleaseVersion)
+        assertEquals("READY", byKey.getValue("it-relready").status)
+        assertEquals("std-relready-flow", byKey.getValue("it-relready").processDefKey)
+        assertEquals("DRAFT", byKey.getValue("it-rellist2").status)
+        // 投影 getter 面（formName / updatedAt / 分页面）
+        assertEquals("发布端口", byKey.getValue("it-rellist").name)
+        assertNotNull(byKey.getValue("it-rellist").updatedAt)
+        assertEquals(1, all.page)
+        assertEquals(50, all.size)
+        assertTrue(all.total >= 3)
+        assertTrue(all.totalPages >= 1)
+        // status 筛选
+        val publishedOnly = listService.list(1, 50, "PUBLISHED", null)
+        assertTrue(publishedOnly.items.all { it.status == "PUBLISHED" })
+        assertTrue(publishedOnly.items.none { it.formKey == "it-rellist2" })
+        // woType 筛选
+        val byType = listService.list(1, 50, null, "079100")
+        assertTrue(byType.items.all { it.woTypeCode == "079100" })
+        assertTrue(byType.items.any { it.formKey == "it-rellist" })
+    }
+
+    @Test
+    fun `按节点预览——START 与 TASK 与 HISTORY 三态裁剪`() {
+        // 自包含夹具（JUnit 无序执行）：块 basic+detail，n1 绑 basic×EDIT + detail×VIEW（editable 过滤供源）；
+        // 字段 f_str/f_det 归块 + f_free 无归属（schema 裁剪过滤臂供源）
+        relportFixture("it-relprev", "080000", "080100", "wo_it_relprev", "FP09")
+        layoutService.saveLayout("it-relprev", blocksLayout("basic", "detail"))
+        fieldService.saveFields(
+            "it-relprev",
+            listOf(cmd("f_str", groupName = "basic"), cmd("f_det", groupName = "detail"), cmd("f_free")),
+        )
+        flowPort.draft(
+            "std-relprev-flow",
+            listOf(
+                dev.yidafu.kortex.flow.api
+                    .ProcessNodeRef("n1", "审批"),
+            ),
+        )
+        flowPort.mergeForTest(
+            "std-relprev-flow",
+            bindings =
+                listOf(
+                    dev.yidafu.kortex.flow.api.ProcessNodeBindingRef(
+                        "n1",
+                        "it-relprev",
+                        0,
+                        listOf(
+                            dev.yidafu.kortex.flow.api
+                                .ProcessBlockModeRef("basic", "EDIT"),
+                            dev.yidafu.kortex.flow.api
+                                .ProcessBlockModeRef("detail", "VIEW"),
+                        ),
+                    ),
+                ),
+        )
+        // 绑定投影读通道锚 = publishConfig.approvalKey（缺省 = 读恒空）——预览前先绑流程
+        tx {
+            defRepo.updatePublishConfig(
+                tx { defRepo.findByKey("it-relprev") }!!.id,
+                PublishConfigView(approvalKey = "std-relprev-flow"),
+                "it",
+                OffsetDateTime.now(ZoneOffset.UTC),
+            )
+        }
+        val start = previewService.preview("it-relprev", null, null)
+        assertEquals(2, start.visibleBlocks.size)
+        assertEquals(listOf("basic", "detail"), start.editableBlockKeys)
+        // 投影 getter 面（formKey/nodeKey/viewMode/sampleData——发起态 = nodeKey null / START 语义）
+        assertEquals("it-relprev", start.formKey)
+        assertNull(start.nodeKey)
+        assertEquals("START", start.viewMode)
+        assertEquals(JsonObject(emptyMap()), start.sampleData)
+        val task = previewService.preview("it-relprev", "n1", "TASK")
+        assertEquals(listOf("basic", "detail"), task.visibleBlocks.map { it.blockKey })
+        assertEquals(listOf("basic"), task.editableBlockKeys)
+        assertTrue(task.schema.toString().contains("f_str"), "结构段裁剪：${task.schema}")
+        assertEquals("TASK", task.viewMode)
+        val ghost = previewService.preview("it-relprev", "n9", "TASK")
+        assertTrue(ghost.visibleBlocks.isEmpty())
+        assertTrue(ghost.editableBlockKeys.isEmpty())
+        val history = previewService.preview("it-relprev", "n1", "HISTORY")
+        assertEquals(2, history.visibleBlocks.size)
+        assertTrue(history.editableBlockKeys.isEmpty())
+        assertEquals("HISTORY", history.viewMode)
+        // 未知词 = START 发起语义兜底
+        assertEquals(2, previewService.preview("it-relprev", null, "WEIRD").visibleBlocks.size)
+    }
+
+    /** 发布端口负例/正例共用 fixture（表组 + 绑定 + 布局 + 字段定稿——块目录缺省 basic；woType 名随 defKey 派生 + prefix 逐夹具显式——uk_wo_type_parent_name / uk_wo_type_prefix 双唯一约束禁跨夹具撞键） */
+    private fun relportFixture(
+        defKey: String,
+        woType: String,
+        woTypeParent: String,
+        table: String,
+        prefix: String,
+    ) {
+        woType(woType, "发布端口·$defKey", 1, "", null)
+        woType(woTypeParent, "发布端口二级·$defKey", 2, woType, prefix)
+        activeTable(table, ColumnDef("col_str", PgColumnType.VARCHAR, length = 64))
+        defService.create(FormDefService.CreateCmd(defKey, "发布端口", null, null, woTypeParent))
+        fieldService.saveFields(defKey, listOf(cmd("f_str", groupName = "basic")))
+        bindingService.saveBindings(defKey, listOf(FieldBindingService.BindingCmd("f_str", table, "col_str")))
+        layoutService.saveLayout(defKey, blocksLayout("basic"))
+        tx {
+            groupRepo.insert(defKey, table, TableGroupRole.MAIN, null, null, "主表", 0, 0, "it", OffsetDateTime.now(ZoneOffset.UTC))
+        }
+    }
+}
+
+// ============================================================ R15-4 联合发布面（发布端口适配 / 清单 / 预览 / WARN 放行）
+
+/** 发布基线端口契约 fake（内存台账——PUBLISHED 投影供源；release 编排真身归 flow IT/app 桥 IT） */
+class FakeFlowFormReleasePort : FlowFormReleasePort {
+    val releases = mutableMapOf<String, Int>()
+
+    override fun release(
+        formKey: String,
+        idempotencyKey: String?,
+        actor: String,
+    ): ReleaseResultValue = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "设计模块测试面不触发布编排")
+
+    override fun listReleases(
+        formKey: String,
+        page: Int,
+        size: Int,
+    ): Pair<List<ReleaseSummaryValue>, Long> =
+        releases[formKey]
+            ?.let { v ->
+                listOf(
+                    ReleaseSummaryValue(v, 1, 1, "hash-it", "manifest-it", "it", OffsetDateTime.now(ZoneOffset.UTC)),
+                ) to 1L
+            }
+            ?: (emptyList<ReleaseSummaryValue>() to 0L)
+
+    override fun releaseDetail(
+        formKey: String,
+        releaseVersion: Int,
+    ): ReleaseDetailValue? = null
+
+    override fun validateForRelease(formKey: String): List<CompileIssueValue> = emptyList()
 }

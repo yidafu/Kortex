@@ -2,8 +2,11 @@ package dev.yidafu.kortex.design.modeling.form.web
 
 import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.design.api.model.FlowFormBlock
 import dev.yidafu.kortex.design.api.model.FlowFormDetail
+import dev.yidafu.kortex.design.api.model.FlowFormIssue
 import dev.yidafu.kortex.design.api.model.FlowFormPage
+import dev.yidafu.kortex.design.api.model.FlowFormSummary
 import dev.yidafu.kortex.design.api.model.FlowFormValidateRequest
 import dev.yidafu.kortex.design.api.model.FlowFormValidationReport
 import dev.yidafu.kortex.design.api.model.NodeBindingSave
@@ -16,18 +19,30 @@ import dev.yidafu.kortex.design.api.model.ProcessLinkView
 import dev.yidafu.kortex.design.api.model.ReleaseDetail
 import dev.yidafu.kortex.design.api.model.ReleasePage
 import dev.yidafu.kortex.design.api.model.ReleaseResult
+import dev.yidafu.kortex.design.api.model.ReleaseSummary
 import dev.yidafu.kortex.design.api.model.TableGroupSave
 import dev.yidafu.kortex.design.api.model.TableGroupView
 import dev.yidafu.kortex.design.api.rest.FlowFormsApi
+import dev.yidafu.kortex.design.modeling.form.core.FormPublishService
+import dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormListService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormReadService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.NodeBindingService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.NodeDispatchService
+import dev.yidafu.kortex.design.modeling.form.core.flowform.PreviewService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.ProcessLinkService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.TableGroupService
+import dev.yidafu.kortex.design.modeling.form.web.mapper.releaseBlocksOf
+import dev.yidafu.kortex.design.modeling.form.web.mapper.releaseDispatchRefsOf
+import dev.yidafu.kortex.design.modeling.form.web.mapper.releaseNodeBindingsOf
+import dev.yidafu.kortex.design.modeling.form.web.mapper.releaseTableGroupOf
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toDetail
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toNodeDispatchViews
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toTableGroupView
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toWire
+import dev.yidafu.kortex.flow.api.FlowApiErrorCodes
+import dev.yidafu.kortex.flow.api.FlowFormReleasePort
+import kotlinx.datetime.Instant as KInstant
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
@@ -35,17 +50,23 @@ import org.springframework.web.bind.annotation.RestController
  * /flow-forms 族协议适配（R15 §12.1 14 端点；架构规则 1/5：薄控制器委托 core + mapper 收口）。
  * R15-1 批真实现 = 只读聚合两端点（#2 聚合详情 / #3 读表组）；R15-2 增 #4 表组保存；
  * R15-3 增 #5-#9（流程创建/绑定 + 节点绑定/分派读写——草稿轴 CAS 与形态校验归 core 服务）；
- * 其余 5 端点（#1 清单 / #10-#14 校验·发布·历史·快照·预览）50101 占位
- * （#10-#14 随 R15-4 联合发布批；#1 清单随 R15-5 前端批收口）。
+ * R15-4 增 #10-#14（校验/联合发布/历史/快照/预览——发布编排归 FlowFormReleasePort 装配桥，
+ * 校验 = 表单侧链 #1–#19 + flow 侧编译臂 #20 聚合）+ #1 清单（FlowFormListService 投影）。
  */
 
 @RestController
+@Suppress("LongParameterList") // 14 端点协议面直注（§2.3：参数打包躲 detekt 已废止；协作者汇聚 = 控制器面常态）
 class FlowFormsController(
     private val readService: FlowFormReadService,
     private val tableGroupService: TableGroupService,
     private val nodeBindings: NodeBindingService,
     private val nodeDispatchers: NodeDispatchService,
     private val processLinks: ProcessLinkService,
+    private val listService: FlowFormListService,
+    private val previewService: PreviewService,
+    private val publishService: FormPublishService,
+    /** 联合发布编排桥（app 装配——缺位 = 50101 诚实可辨） */
+    @Autowired(required = false) private val releasePort: FlowFormReleasePort?,
 ) : FlowFormsApi {
     override fun getFlowForm(formKey: String): ResponseEntity<FlowFormDetail> = ResponseEntity.ok(readService.getDetail(formKey).toDetail())
 
@@ -80,41 +101,189 @@ class FlowFormsController(
         nodeDispatchSave: NodeDispatchSave,
     ): ResponseEntity<List<NodeDispatchView>> = ResponseEntity.ok(nodeDispatchers.save(formKey, nodeDispatchSave).toNodeDispatchViews())
 
-    // ------------------------------------------------------------ R15-4/5 批落位占位（50101 显式可辨）
+    // ------------------------------------------------------------ R15-4 落位（#1 清单 + #10-#14 校验/发布/历史/快照/预览）
 
     override fun listFlowForms(
         page: Int,
         size: Int,
         status: String?,
         woType: String?,
-    ): ResponseEntity<FlowFormPage> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "流程表单清单随 R15-5 前端批实现（FlowFormListService）")
+    ): ResponseEntity<FlowFormPage> {
+        val value = listService.list(page, size, status, woType)
+        return ResponseEntity.ok(
+            FlowFormPage(
+                items =
+                    value.items.map {
+                        FlowFormSummary(
+                            formKey = it.formKey,
+                            name = it.name,
+                            woTypeCode = it.woTypeCode,
+                            processDefKey = it.processDefKey,
+                            status = it.status,
+                            latestReleaseVersion = it.latestReleaseVersion,
+                            updatedAt = toInstant(it.updatedAt),
+                        )
+                    },
+                page = value.page,
+                propertySize = value.size,
+                total = value.total,
+                totalPages = value.totalPages,
+            ),
+        )
+    }
 
+    /** 校验（只读零落行——表单侧链 #1–#19 + flow 侧编译臂 #20；step "3" 归流程诊断） */
     override fun validateFlowForm(
         formKey: String,
         flowFormValidateRequest: FlowFormValidateRequest,
-    ): ResponseEntity<FlowFormValidationReport> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "发布前校验随 R15-4 批实现（#16–#20 校验链聚合投影）")
+    ): ResponseEntity<FlowFormValidationReport> {
+        val formIssues =
+            publishService.validate(formKey).map {
+                FlowFormIssue(
+                    checkId = it.checkId,
+                    severity = it.level,
+                    step = it.step ?: "2",
+                    nodeKey = it.nodeKey,
+                    blockKey = it.blockKey,
+                    fieldKey = it.fieldKey,
+                    tableName = it.tableName,
+                    message = it.message,
+                )
+            }
+        val flowIssues =
+            releasePort
+                ?.validateForRelease(formKey)
+                ?.map {
+                    FlowFormIssue(
+                        checkId = it.checkId,
+                        severity = it.severity,
+                        step = FLOW_STEP,
+                        nodeKey = null,
+                        blockKey = null,
+                        fieldKey = null,
+                        tableName = null,
+                        message = it.message,
+                    )
+                }.orEmpty()
+        val issues = formIssues + flowIssues
+        val errors = issues.count { it.severity == "ERROR" }
+        val warnings = issues.count { it.severity == "WARN" }
+        return ResponseEntity.ok(
+            FlowFormValidationReport(issues = issues, summary = "$errors errors, $warnings warnings"),
+        )
+    }
 
+    /** 联合发布（§8.2 单事务 + 幂等回放归编排服务；缺装配 50101） */
     override fun publishFlowForm(
         idempotencyKey: String,
         formKey: String,
-    ): ResponseEntity<ReleaseResult> =
-        throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "联合发布随 R15-4 批实现（FlowFormReleaseService——单事务 + 幂等回放）")
+    ): ResponseEntity<ReleaseResult> {
+        val port =
+            releasePort ?: throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "联合发布编排未装配（flow 模块缺位）")
+        val result = port.release(formKey, idempotencyKey.ifBlank { null }, actor())
+        return ResponseEntity.ok(
+            ReleaseResult(
+                releaseVersion = result.releaseVersion,
+                formVersion = result.formVersion,
+                processVersion = result.processVersion,
+                irHash = result.irHash,
+                manifestHash = result.manifestHash,
+                firstPublish = result.firstPublish,
+                warnings = result.warnings,
+            ),
+        )
+    }
 
     override fun listFlowFormReleases(
         formKey: String,
         page: Int,
         size: Int,
-    ): ResponseEntity<ReleasePage> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "发布历史随 R15-4 批实现（release 台账读面）")
+    ): ResponseEntity<ReleasePage> {
+        val port =
+            releasePort ?: throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "联合发布编排未装配（flow 模块缺位）")
+        val (items, total) = port.listReleases(formKey, page, size)
+        return ResponseEntity.ok(
+            ReleasePage(
+                items =
+                    items.map {
+                        ReleaseSummary(
+                            releaseVersion = it.releaseVersion,
+                            formVersion = it.formVersion,
+                            processVersion = it.processVersion,
+                            irHash = it.irHash,
+                            manifestHash = it.manifestHash,
+                            publishedBy = it.publishedBy,
+                            publishedAt = toInstant(it.publishedAt),
+                        )
+                    },
+                page = page.coerceAtLeast(1),
+                propertySize = size.coerceIn(1, 200),
+                total = total,
+                totalPages = ((total + size - 1) / size).toInt(),
+            ),
+        )
+    }
 
     override fun getFlowFormRelease(
         formKey: String,
         releaseVersion: Int,
-    ): ResponseEntity<ReleaseDetail> =
-        throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "发布快照详情随 R15-4 批实现（release manifest 只读投影，40440 收口）")
+    ): ResponseEntity<ReleaseDetail> {
+        val port =
+            releasePort ?: throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "联合发布编排未装配（flow 模块缺位）")
+        val detail =
+            port.releaseDetail(formKey, releaseVersion)
+                ?: throw KortexException(FlowApiErrorCodes.RELEASE_NOT_FOUND, "发布快照不存在：$formKey v$releaseVersion")
+        return ResponseEntity.ok(
+            ReleaseDetail(
+                releaseId = detail.releaseId,
+                releaseVersion = detail.releaseVersion,
+                formKey = detail.formKey,
+                processDefKey = detail.processDefKey,
+                formVersion = detail.formVersion,
+                processVersion = detail.processVersion,
+                tableVersions = detail.tableVersions,
+                tableGroup = releaseTableGroupOf(detail.tableGroup),
+                blocks = releaseBlocksOf(detail.blocks),
+                nodeBindings = releaseNodeBindingsOf(detail.nodeBindings),
+                dispatchRefs = releaseDispatchRefsOf(detail.dispatchRefs),
+                irHash = detail.irHash,
+                manifestHash = detail.manifestHash,
+                publishedBy = detail.publishedBy,
+                publishedAt = toInstant(detail.publishedAt),
+            ),
+        )
+    }
 
     override fun previewFlowForm(
         formKey: String,
         nodeKey: String?,
         viewMode: String?,
-    ): ResponseEntity<PreviewView> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "按节点预览随 R15-5 前端批实现（R15-j §10.4 结构段裁剪 + 样例数据）")
+    ): ResponseEntity<PreviewView> {
+        val value = previewService.preview(formKey, nodeKey, viewMode)
+        return ResponseEntity.ok(
+            PreviewView(
+                formKey = value.formKey,
+                nodeKey = value.nodeKey,
+                viewMode = value.viewMode,
+                visibleBlocks = value.visibleBlocks.map { FlowFormBlock(blockKey = it.blockKey, title = it.title, sortNo = it.sortNo) },
+                editableBlockKeys = value.editableBlockKeys,
+                schema = value.schema,
+                sampleData = value.sampleData,
+            ),
+        )
+    }
 }
+
+/** OffsetDateTime → kotlinx Instant（wire 侧时间载体——生成契约 kotlinx.datetime.Instant） */
+private fun toInstant(value: java.time.OffsetDateTime): KInstant = KInstant.fromEpochMilliseconds(value.toInstant().toEpochMilli())
+
+/** actor 面最小载体（X-Actor-Id 横切回填——缺省匿名透传放行既有语义） */
+private fun actor(): String =
+    runCatching {
+        dev.yidafu.kortex.common.actor.ActorContext
+            .require()
+            .username
+    }.getOrDefault("anonymous")
+
+/** flow 侧编译诊断的 step 定位（§8.1 步序——流程图为第 ③ 步） */
+private const val FLOW_STEP = "3"

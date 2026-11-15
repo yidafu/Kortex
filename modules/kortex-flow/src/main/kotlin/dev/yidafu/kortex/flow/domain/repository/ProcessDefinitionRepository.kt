@@ -139,6 +139,25 @@ class ProcessDefinitionRepository {
             it[updateTime] = now
         } > 0
 
+    /**
+     * 草稿置发布基线（R15-4 §8.2——联合发布消费草稿后清 draft_xml，draft_version_no 计数器保留
+     *〔CAS 连续性〕；CAS expectedDraftVersionNo 防并发 PUT draft 丢稿——0 行 = 并发新草稿在场，
+     * 保留不动（发布钉住的是校验通过的版本，新草稿留待下一轮））
+     */
+    fun clearDraft(
+        defKey: String,
+        expectedDraftVersionNo: Long,
+        actor: String,
+        now: OffsetDateTime,
+    ): Boolean =
+        ProcessDefTable.update(
+            { (ProcessDefTable.processDefKey eq defKey) and (ProcessDefTable.draftVersionNo eq expectedDraftVersionNo) },
+        ) {
+            it[ProcessDefTable.draftXml] = null
+            it[updateBy] = actor
+            it[updateTime] = now
+        } > 0
+
     fun nextVersion(defKey: String): Int =
         (
             ProcessVersionTable

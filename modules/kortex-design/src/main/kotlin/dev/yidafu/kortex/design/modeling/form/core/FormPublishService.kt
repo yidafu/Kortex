@@ -28,6 +28,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FormTableGroupRe
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FieldBindingRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormLayoutRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormTableGroupRow
 import dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryRow
@@ -78,6 +79,7 @@ class FormPublishService(
     /**
      * 发布（切片 D 增声明参数：publishConfig 非空 = 发布时声明锁定——先落 kx_form_def.publish_config
      * 再跑校验链，Check14/Check15 读到的即本次声明值；缺省 null = 沿用库现值，零破坏）。
+     * R15-4 WARN 放行修正（§8.1——ERROR 一票否决 / WARN 放行进结果，不再误拦）。
      */
     @Transactional(rollbackFor = [Exception::class])
     fun publish(
@@ -97,62 +99,30 @@ class FormPublishService(
                     ActorContext.require().username,
                     OffsetDateTime.now(ZoneOffset.UTC),
                 )
-                // 同事务行不消失（L77 已校验在场）——Java 内在非空断言，零 kover 合成分支（L131 同款）
+                // 同事务行不消失（L77 已校验在场）——Java 内在非空断言，零 kover 合成分支
                 Objects.requireNonNull<FormDefRow>(defRepo.findByKey(formKey))
             }
 
-        val rows = fieldRepo.listByFormKey(formKey, includeDeprecated = false)
-        val bindings = bindingService.getBindings(formKey)
-        val tableGroup = groupRepo.listByFormKey(formKey)
-        val tableEntries = tableEntriesOf(bindings, tableGroup)
-        val woType = def.woTypeCode?.let { woTypePort.get(it) } // 缺失 → null → #4 报节点不存在
-        val launchable = def.woTypeCode?.let { woTypePort.ancestryEnabled(it) } ?: false // #4 语义：节点及祖先启用（prefix 属 #3）
-        val previousFields = previousFieldsOf(def)
-        val layoutTree = layoutRepo.findByKey(formKey)?.layoutTree
-        val blocks = LayoutBlocks.parse(layoutTree) // #13 块归属 + 快照 blocks 成员同源（R13）
-        // R15-3 节点扩展草稿集（#18/#19 消费——两服务读通道内部未绑流程 = 空集，独立表单零回归）
-        val nodeBindingViews = nodeBindings.list(formKey)
-        val nodeDispatchSpecs = nodeDispatchers.list(formKey)
-        val userTaskKeys = nodeBindings.userTaskRefs(formKey).map { it.nodeKey }
-
-        val issues =
-            orderedChecks.flatMap {
-                it.check(
-                    PublishContext(
-                        def = effectiveDef,
-                        rows = rows,
-                        bindings = bindings,
-                        tableEntries = tableEntries,
-                        woType = woType,
-                        woTypeLaunchable = launchable,
-                        enabledWidget = { key -> widgetRegistry.findEnabled(key) },
-                        previousFields = previousFields,
-                        blocks = blocks,
-                        tableGroup = tableGroup,
-                        userTasks = userTaskKeys,
-                        nodeBindings = nodeBindingViews,
-                        nodeDispatchSpecs = nodeDispatchSpecs,
-                    ),
-                )
-            }
-        if (issues.isNotEmpty()) return PublishResultValue(false, null, issues)
+        val issues = runChecks(effectiveDef)
+        val blocking = issues.filter { it.level != PublishIssueValue.LEVEL_WARN }
+        if (blocking.isNotEmpty()) return PublishResultValue(false, null, issues)
 
         val nextVersion = def.currentVersion + 1
-        val previousKeys = previousFields?.map { it.fieldKey }?.toSet()
-        val deprecatedKeys = SnapshotAssembler.deprecatedKeysOf(previousKeys, rows)
-        val dictKeys = SnapshotAssembler.dictKeysOf(rows)
-        val tableVersions = tableEntries.associate { it.tableName to it.currentStructureVersion }
+        val previousKeys = previousFieldsOf(def)?.map { it.fieldKey }?.toSet()
+        val deprecatedKeys = SnapshotAssembler.deprecatedKeysOf(previousKeys, rowsOf(effectiveDef))
+        val dictKeys = dictKeysOf(effectiveDef)
+        val tableVersions = tableVersionsOf(effectiveDef)
         val snapshot =
             SnapshotAssembler.assemble(
-                def,
-                rows,
-                layoutTree,
+                effectiveDef,
+                rowsOf(effectiveDef),
+                layoutOf(effectiveDef),
                 nextVersion,
-                Objects.requireNonNull<WoTypeRow>(woType, "校验链通过即绑定节点就绪（#3/#4 已拦）").prefix,
-                bindings.map { BindingEntry(it.fieldKey, it.tableName, it.columnName) },
+                Objects.requireNonNull<WoTypeRow>(woTypeOf(effectiveDef), "校验链通过即绑定节点就绪（#3/#4 已拦）").prefix,
+                bindingService.getBindings(effectiveDef.formKey).map { BindingEntry(it.fieldKey, it.tableName, it.columnName) },
                 tableVersions,
-                blocks,
-                tableGroupSnapshotOf(tableGroup, tableEntries),
+                blocksOf(effectiveDef),
+                tableGroupSnapshotOf(effectiveDef),
             )
         val actor = ActorContext.require().username
         val now = OffsetDateTime.now(ZoneOffset.UTC)
@@ -173,7 +143,7 @@ class FormPublishService(
             "表单已被并发修改，请刷新后重试（version=${def.versionNo}）",
         )
         outbox.publish(
-            FormDomainEvent.FormPublished(formKey, nextVersion, def.woTypeCode, snapshot.bizPrefix, actor).toKEvent(),
+            FormDomainEvent.FormPublished(formKey, nextVersion, effectiveDef.woTypeCode, snapshot.bizPrefix, actor).toKEvent(),
         )
         audit.record(
             AuditEntry(
@@ -182,11 +152,90 @@ class FormPublishService(
                 actor,
                 buildJsonObject {
                     put("version", nextVersion)
-                    put("fieldCount", rows.size)
+                    put("fieldCount", rowsOf(effectiveDef).size)
                 },
             ),
         )
-        return PublishResultValue(true, nextVersion, emptyList())
+        return PublishResultValue(true, nextVersion, issues)
+    }
+
+    /** 校验链只读面（R15-4 §12.1#10——发布前校验不落任何行；声明写面归 publish 专属前置） */
+    @Transactional(readOnly = true)
+    fun validate(formKey: String): List<PublishIssueValue> {
+        val def =
+            defRepo.findByKey(formKey) ?: throw KortexException(FormErrorCodes.FORM_DEF_NOT_FOUND, "表单不存在：$formKey")
+        return runChecks(def)
+    }
+
+    /** 草稿脏稿判定公开面（R15-4 §8.2 复用口径——FormReleasePort 无脏稿复用最新 form_version 判据） */
+    @Transactional(readOnly = true)
+    fun hasDraftChanges(formKey: String): Boolean {
+        val def =
+            defRepo.findByKey(formKey) ?: throw KortexException(FormErrorCodes.FORM_DEF_NOT_FOUND, "表单不存在：$formKey")
+        return hasDraftChanges(def)
+    }
+
+    /** 校验链装配与执行（publish / validate 共用管线——ctx 供源单点，§2.7.3 校验先于事务性写段） */
+    private fun runChecks(def: FormDefRow): List<PublishIssueValue> {
+        val rows = fieldRepo.listByFormKey(def.formKey, includeDeprecated = false)
+        val bindings = bindingService.getBindings(def.formKey)
+        val tableGroup = groupRepo.listByFormKey(def.formKey)
+        val tableEntries = tableEntriesOf(bindings, tableGroup)
+        val woType = def.woTypeCode?.let { woTypePort.get(it) } // 缺失 → null → #4 报节点不存在
+        val launchable = def.woTypeCode?.let { woTypePort.ancestryEnabled(it) } ?: false // #4 语义：节点及祖先启用（prefix 属 #3）
+        val previousFields = previousFieldsOf(def)
+        val layoutTree = layoutRepo.findByKey(def.formKey)?.layoutTree
+        val blocks = LayoutBlocks.parse(layoutTree) // #13 块归属 + 快照 blocks 成员同源（R13）
+        // R15-3 节点扩展草稿集（#18/#19 消费——两服务读通道内部未绑流程 = 空集，独立表单零回归）
+        val nodeBindingViews = nodeBindings.list(def.formKey)
+        val nodeDispatchSpecs = nodeDispatchers.list(def.formKey)
+        val userTaskKeys = nodeBindings.userTaskRefs(def.formKey).map { it.nodeKey }
+
+        return orderedChecks.flatMap {
+            it.check(
+                PublishContext(
+                    def = def,
+                    rows = rows,
+                    bindings = bindings,
+                    tableEntries = tableEntries,
+                    woType = woType,
+                    woTypeLaunchable = launchable,
+                    enabledWidget = { key -> widgetRegistry.findEnabled(key) },
+                    previousFields = previousFields,
+                    blocks = blocks,
+                    tableGroup = tableGroup,
+                    userTasks = userTaskKeys,
+                    nodeBindings = nodeBindingViews,
+                    nodeDispatchSpecs = nodeDispatchSpecs,
+                ),
+            )
+        }
+    }
+
+    // ------------------------------------------------------------ ctx 供源（runChecks 与快照装配共用单点）
+
+    private fun rowsOf(def: FormDefRow) = fieldRepo.listByFormKey(def.formKey, includeDeprecated = false)
+
+    private fun dictKeysOf(def: FormDefRow) = SnapshotAssembler.dictKeysOf(rowsOf(def))
+
+    /** 发布过闸即布局行在场（#13 块目录非空已拦）——JDK 内在断言零 kover 合成分支（L102 同款口径） */
+    private fun layoutOf(def: FormDefRow) = Objects.requireNonNull<FormLayoutRow>(layoutRepo.findByKey(def.formKey)).layoutTree
+
+    private fun blocksOf(def: FormDefRow) = LayoutBlocks.parse(layoutOf(def))
+
+    /** 发布过闸即 woTypeCode 已绑（#3/#4 已拦）——JDK 内在断言零 kover 合成分支（L102 同款口径） */
+    private fun woTypeOf(def: FormDefRow) = woTypePort.get(Objects.requireNonNull<String>(def.woTypeCode))
+
+    private fun tableVersionsOf(def: FormDefRow): Map<String, Int> {
+        val bindings = bindingService.getBindings(def.formKey)
+        val tableGroup = groupRepo.listByFormKey(def.formKey)
+        return tableEntriesOf(bindings, tableGroup).associate { it.tableName to it.currentStructureVersion }
+    }
+
+    private fun tableGroupSnapshotOf(def: FormDefRow): List<SnapshotTableGroupEntry> {
+        val tableGroup = groupRepo.listByFormKey(def.formKey)
+        val tableEntries = tableEntriesOf(bindingService.getBindings(def.formKey), tableGroup)
+        return tableGroupSnapshotOf(tableGroup, tableEntries)
     }
 
     @Transactional
