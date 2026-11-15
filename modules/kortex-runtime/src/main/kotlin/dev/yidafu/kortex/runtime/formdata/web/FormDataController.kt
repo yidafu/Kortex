@@ -300,7 +300,10 @@ class FormDataController(
         xActorId: String,
         businessKey: String,
         docVersion: Int?,
-    ): ResponseEntity<FormDataDetail> = ResponseEntity.ok(toDetail(aggregator.aggregate(businessKey, docVersion, xActorId)))
+        viewMode: String?,
+        taskId: Long?,
+    ): ResponseEntity<FormDataDetail> =
+        ResponseEntity.ok(toDetail(aggregator.aggregate(businessKey, docVersion, xActorId, viewMode, taskId)))
 
     override fun listFormDataVersions(
         xActorId: String,
@@ -648,6 +651,12 @@ class FormDataController(
                     dev.yidafu.kortex.runtime.formdata.core.query.RenderDataSegmentBuilder.ViewMode.EDIT ->
                         dev.yidafu.kortex.runtime.api.model.RenderPackageSegment.ViewMode.EDIT
 
+                    dev.yidafu.kortex.runtime.formdata.core.query.RenderDataSegmentBuilder.ViewMode.START ->
+                        dev.yidafu.kortex.runtime.api.model.RenderPackageSegment.ViewMode.START
+
+                    dev.yidafu.kortex.runtime.formdata.core.query.RenderDataSegmentBuilder.ViewMode.TASK ->
+                        dev.yidafu.kortex.runtime.api.model.RenderPackageSegment.ViewMode.TASK
+
                     dev.yidafu.kortex.runtime.formdata.core.query.RenderDataSegmentBuilder.ViewMode.HISTORY ->
                         dev.yidafu.kortex.runtime.api.model.RenderPackageSegment.ViewMode.HISTORY
                 },
@@ -664,6 +673,10 @@ class FormDataController(
                         put("maskRuleKey", it.maskRuleKey)
                     }
                 },
+            // R15-6 §10.3 块级裁剪段（旧链路 = 空集/nil，前端回落快照三读——零回归）
+            visibleBlocks = pkg.visibleBlocks,
+            editableBlocks = pkg.editableBlocks,
+            form = pkg.form,
             degraded = pkg.degraded,
         )
 

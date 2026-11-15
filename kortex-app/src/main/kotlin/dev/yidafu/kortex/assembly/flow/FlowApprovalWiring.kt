@@ -8,6 +8,7 @@ import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
 import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
 import dev.yidafu.kortex.flow.core.kernel.engine.ExecutionStore
 import dev.yidafu.kortex.flow.core.kernel.ports.EventPublisherPort
+import dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository
 import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.ActorInfo
@@ -35,6 +36,7 @@ class FlowApprovalAdapter(
     private val dispatcher: CommandDispatcher,
     private val snapshotApi: FormSnapshotApi,
     private val orderRepo: WorkOrderRepository,
+    private val releaseRepo: FlowFormReleaseRepository,
 ) : WorkOrderApprovalPort {
     private val log = LoggerFactory.getLogger(FlowApprovalAdapter::class.java)
 
@@ -57,9 +59,20 @@ class FlowApprovalAdapter(
                 businessKey = businessKey,
                 defKey = defKey,
                 actor = initiatorOf(businessKey),
+                releaseId = releaseIdOf(formKey, defKey),
             ),
         )
     }
+
+    /**
+     * 联合发布钉版解析（R15-6 §9.2——本点位是唯一同时握有 formKey + defKey 的装配点，故解析在此而非
+     * 内核 StartHandler：内核零台账依赖保持纯函数纪律）。查无 = null 诚实可空：独立表单 / 纯审批流程 /
+     * 存量定义无联合发布基线均属合法形态，fail-fast 会打死既有全链。
+     */
+    private fun releaseIdOf(
+        formKey: String,
+        defKey: String,
+    ): String? = releaseRepo.findLatestByFormAndProcess(formKey, defKey)?.releaseId
 
     override fun withdraw(businessKey: String) {
         runCatching {

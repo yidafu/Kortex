@@ -41,15 +41,21 @@ data class InstanceSnapshot(
     val hiActivities: List<HiActivityRow> = emptyList(),
     val hiTasks: List<HiTaskRow> = emptyList(),
     val hiJobs: List<HiJobRow> = emptyList(),
+    /** 联合发布快照钉版（R15-6 §9.2——null = 无联合发布基线的存量实例，视图解析回落既有链） */
+    val releaseId: String? = null,
 ) {
     fun root(): ExecutionRow = executions.first { it.isRoot }
 }
 
-/** 新实例绑定（START flush 随变更集落库——store 建 kx_flow_instance 行挂发布版 IR，F2 批） */
+/**
+ * 新实例绑定（START flush 随变更集落库——store 建 kx_flow_instance 行挂发布版 IR，F2 批）。
+ * [releaseId] 与 ir/defKey/version 同位（实例头四列，仅根执行行承载）。
+ */
 data class InstanceBinding(
     val ir: ProcessIr,
     val defKey: String,
     val version: Int,
+    val releaseId: String? = null,
 )
 
 /** CAS 失配 / 唯一约束冲突（§2.5.6 重载纪律——与 CAS 同通道，进有界重试） */

@@ -59,7 +59,8 @@ import org.jetbrains.exposed.v1.jdbc.update
  *   载入时行数（ThreadLocal 快照；loadInstance → apply 同命令事务内成对消费）截尾增量 INSERT；
  * - 根执行行 = 实例头：def_key / process_version / ir_json 三列承载实例钉版 IR（规则 3 在途钉快照；
  *   START 由 InstanceBinding 随根执行行 INSERT 落库；MIGRATE 换钉仅更新 ir_json——def_key 保持，
- *   目标版本列回填随 F7 迁移批挂账）；
+ *   目标版本列回填随 F7 迁移批挂账）；release_id 第四列 = 联合发布快照钉版（R15-6 §9.2，MIGRATE 不动
+ *   ——快照隔离语义，受控迁移 §9.4 另行）；
  * - done_at / created_at：调度器直写面（FL4 认领/完成置时戳）；内核侧 job DONE 经 hi_job.outcome
  *   记账 executed_at 为权威审计时点，本实现不造值。
  */
@@ -93,6 +94,7 @@ class ExposedExecutionStore : ExecutionStore {
             ir = ir,
             defKey = rootDef?.get(FlowExecutionTable.defKey).orEmpty(),
             version = rootDef?.get(FlowExecutionTable.processVersion) ?: 0,
+            releaseId = rootDef?.get(FlowExecutionTable.releaseId),
             executions = executions,
             activityInsts =
                 FlowActivityInstTable
@@ -331,6 +333,7 @@ class ExposedExecutionStore : ExecutionStore {
             it[startedBy] = row.startedBy
             it[defKey] = instanceHead?.defKey
             it[processVersion] = instanceHead?.version
+            it[releaseId] = instanceHead?.releaseId
             it[irJson] = instanceHead?.ir?.let { processIr -> KJson.default.encodeToJsonElement(ProcessIr.serializer(), processIr) }
         }
     }

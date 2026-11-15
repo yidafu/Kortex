@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.BindingEntry
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.FormSnapshot
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotAssembler
+import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotBlock
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FieldBindingRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
@@ -183,7 +184,9 @@ class FormRuntimeBridgeIT {
                 version = 1,
                 woTypeCode = woTypeCode,
                 bizPrefix = "ITSP",
-                fields = listOf(SnapshotField("note", "备注", "string", "input")),
+                // R15-6 §10.3：块目录 + 字段块归属随快照冻结（桥投影回填面）
+                fields = listOf(SnapshotField("note", "备注", "string", "input", groupName = "basic")),
+                blocks = listOf(SnapshotBlock("basic", "基本信息", 1)),
                 bindings = listOf(BindingEntry("note", "biz_$formKey", "note")),
                 tableVersions = mapOf("biz_$formKey" to 3),
             )
@@ -229,6 +232,8 @@ class FormRuntimeBridgeIT {
         assertEquals("ITSP", snapshot.bizPrefix)
         assertEquals(1, snapshot.fields.size)
         assertEquals("note", snapshot.fields.single().fieldKey)
+        assertEquals("basic", snapshot.fields.single().groupName, "字段块归属随快照投影")
+        assertEquals(listOf("basic"), snapshot.blocks.map { it.blockKey }, "块目录随快照投影")
         assertEquals(1, snapshot.bindings.size)
         assertEquals("biz_wf-pub", snapshot.bindings.single().tableName)
         assertEquals(mapOf("biz_wf-pub" to 3), snapshot.tableVersions)

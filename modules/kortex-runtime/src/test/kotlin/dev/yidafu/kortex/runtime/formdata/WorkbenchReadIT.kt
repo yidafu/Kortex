@@ -9,6 +9,9 @@ import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
 import dev.yidafu.kortex.common.spi.PluginStateSource
 import dev.yidafu.kortex.common.spi.SpiRegistry
+import dev.yidafu.kortex.flow.api.FlowViewResolutionApi
+import dev.yidafu.kortex.flow.api.SubmitView
+import dev.yidafu.kortex.flow.api.TaskViewRef
 import dev.yidafu.kortex.intake.core.idempotency.IdempotencyPortImpl
 import dev.yidafu.kortex.intake.domain.repository.IntakeIdempotencyRepository
 import dev.yidafu.kortex.message.api.KEvent
@@ -26,6 +29,7 @@ import dev.yidafu.kortex.runtime.api.PublishConfigView
 import dev.yidafu.kortex.runtime.api.PublishedSnapshot
 import dev.yidafu.kortex.runtime.api.SlaDocumentProjection
 import dev.yidafu.kortex.runtime.api.SlaProjectionPort
+import dev.yidafu.kortex.runtime.api.SnapshotBlockView
 import dev.yidafu.kortex.runtime.api.SnapshotFieldView
 import dev.yidafu.kortex.runtime.api.SubmitFields
 import dev.yidafu.kortex.runtime.api.SubmitPackage
@@ -198,6 +202,9 @@ class WorkbenchReadIT {
         fun flowApi(): FakeFlowApi = FakeFlowApi()
 
         @Bean
+        fun flowViewResolutionApi(): FakeFlowViewApi = FakeFlowViewApi()
+
+        @Bean
         fun orgQueryApi(): FakeOrgQueryApi = FakeOrgQueryApi()
 
         @Bean
@@ -318,6 +325,20 @@ class WorkbenchReadIT {
         }
     }
 
+    /** R15-6 节点视图解析 fake（三级降级链在流程域自测；此处供渲染包裁剪接线断言） */
+    class FakeFlowViewApi : FlowViewResolutionApi {
+        var next: SubmitView? = null
+        val refs = mutableListOf<TaskViewRef>()
+
+        override fun resolve(
+            businessKey: String,
+            nodeKey: String,
+            assignee: String?,
+        ): SubmitView? = next.also { refs += TaskViewRef(businessKey, nodeKey = nodeKey, assignee = assignee) }
+
+        override fun resolve(ref: TaskViewRef): SubmitView? = next.also { refs += ref }
+    }
+
     class FakeOrgQueryApi : dev.yidafu.kortex.workforce.api.OrgQueryApi {
         var subtrees: Map<String, List<String>> = emptyMap()
 
@@ -432,6 +453,8 @@ class WorkbenchReadIT {
     @Autowired private lateinit var slaProjection: FakeSlaProjection
 
     @Autowired private lateinit var flowApi: FakeFlowApi
+
+    @Autowired private lateinit var flowViewApi: FakeFlowViewApi
 
     @Autowired private lateinit var orgQueryApi: FakeOrgQueryApi
 
@@ -1576,6 +1599,133 @@ class WorkbenchReadIT {
             }
         assertEquals("ON", str(pkg.computed["label"])) // 字符串结果臂 + 布尔入参臂
         assertEquals("原值", str(pkg.computed["bad"])) // 求值异常（TypeError）降级原值不阻断
+    }
+
+    @Test
+    fun `R15-6 渲染包裁剪——可见块收窄结构段与可编辑集、旧链路零变化`() {
+        seedOrg()
+        snapshots.register(
+            "render-form5",
+            fields =
+                listOf(
+                    SnapshotFieldView("amount", "金额", "decimal", "number-input", groupName = "basic"),
+                    SnapshotFieldView("note", "备注", "string", "text-input", groupName = "basic"),
+                    SnapshotFieldView("items", "子表", "subtable", "subtable", groupName = "items-block"),
+                    SnapshotFieldView("qty", "数量", "integer", "number-input", parentFieldKey = "items", groupName = "items-block"),
+                ),
+            blocks =
+                listOf(
+                    SnapshotBlockView("basic", "基本信息", 1),
+                    SnapshotBlockView("items-block", "子表块", 2),
+                ),
+        )
+        seedOrder("BK-RP5", startedBy = "alice", handlerActor = "bob")
+        inTx {
+            dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.update({
+                dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.businessKey eq "BK-RP5"
+            }) {
+                it[dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.formKey] = "render-form5"
+            }
+        }
+        val snapshot = snapshots.publishedSnapshot("render-form5")
+        val order = inTx { orderRepo.requireByBusinessKey("BK-RP5") }
+        val tree =
+            buildJsonObject {
+                put("amount", "12")
+                put("note", "原文")
+            }
+        val narrowed =
+            inTx {
+                renderBuilder.build(
+                    snapshot,
+                    order,
+                    tree,
+                    "bob",
+                    RenderDataSegmentBuilder.ViewMode.TASK,
+                    RenderDataSegmentBuilder.BlockProjection(listOf("basic"), listOf("basic")),
+                )
+            }
+        assertEquals(listOf("basic"), narrowed.visibleBlocks)
+        assertEquals(listOf("basic"), narrowed.editableBlocks)
+        assertEquals(listOf("amount", "note"), narrowed.editablePaths, "可编辑集按可编辑块展开")
+        assertEquals(setOf("amount", "note"), narrowed.main.keys, "数据段随可见块收窄")
+        val form = checkNotNull(narrowed.form)
+        assertEquals(2, (form["fields"] as kotlinx.serialization.json.JsonArray).size, "结构段字段仅可见块归属")
+        assertEquals(1, (form["blocks"] as kotlinx.serialization.json.JsonArray).size, "结构段块目录随裁剪")
+        // 绑定全 VIEW = 只读（不回落 handler 自持臂）
+        val readOnly =
+            inTx {
+                renderBuilder.build(
+                    snapshot,
+                    order,
+                    tree,
+                    "bob",
+                    RenderDataSegmentBuilder.ViewMode.TASK,
+                    RenderDataSegmentBuilder.BlockProjection(listOf("basic"), emptyList()),
+                )
+            }
+        assertTrue(readOnly.editablePaths.isEmpty())
+        // 旧链路（projection null）零变化——结构段不下发 + 全主字段
+        val legacy = inTx { renderBuilder.build(snapshot, order, tree, "bob", RenderDataSegmentBuilder.ViewMode.EDIT) }
+        assertNull(legacy.form)
+        assertTrue(legacy.visibleBlocks.isEmpty())
+        assertEquals(setOf("amount", "note", "items"), legacy.main.keys)
+        assertEquals(listOf("amount", "note", "items"), legacy.editablePaths)
+    }
+
+    @Test
+    fun `R15-6 详情视角——TASK 视角接投影、解析落空如实降级、HISTORY 词表只读`() {
+        seedOrg()
+        snapshots.register(
+            "render-form5",
+            fields =
+                listOf(
+                    SnapshotFieldView("amount", "金额", "decimal", "number-input", groupName = "basic"),
+                    SnapshotFieldView("note", "备注", "string", "text-input", groupName = "basic"),
+                ),
+            blocks = listOf(SnapshotBlockView("basic", "基本信息", 1)),
+        )
+        seedOrder("BK-RP6", startedBy = "alice", handlerActor = "bob")
+        inTx {
+            dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.update({
+                dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.businessKey eq "BK-RP6"
+            }) {
+                it[dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.formKey] = "render-form5"
+            }
+        }
+        flowViewApi.next =
+            SubmitView(
+                formKey = "render-form5",
+                formVersion = 1,
+                displayFieldKeys = listOf("amount", "note"),
+                editableFieldKeys = listOf("note"),
+                displayBlocks = listOf("basic"),
+                editableBlocks = listOf("basic"),
+            )
+        val task = inTx { aggregator.aggregate("BK-RP6", null, "bob", "TASK", 7L) }
+        val pkg = checkNotNull(task.renderPackage)
+        assertEquals(RenderDataSegmentBuilder.ViewMode.TASK, pkg.viewMode)
+        assertEquals(listOf("basic"), pkg.visibleBlocks)
+        assertEquals(
+            "7",
+            flowViewApi.refs
+                .last()
+                .taskId
+                .toString(),
+            "taskId 透传流程侧解析",
+        )
+        // 端口解析落空（无 rel / 无实例）→ 不裁剪 + degraded 如实置位
+        flowViewApi.next = null
+        val degraded = inTx { aggregator.aggregate("BK-RP6", null, "bob", "TASK", null) }
+        val degradedPkg = checkNotNull(degraded.renderPackage)
+        assertTrue(degradedPkg.degraded)
+        assertNull(degradedPkg.form)
+        // HISTORY 词表（显式视角）——只读且不查绑定
+        val history = inTx { aggregator.aggregate("BK-RP6", null, "bob", "HISTORY", null) }
+        val historyPkg = checkNotNull(history.renderPackage)
+        assertEquals(RenderDataSegmentBuilder.ViewMode.HISTORY, historyPkg.viewMode)
+        assertTrue(historyPkg.editablePaths.isEmpty())
+        assertTrue(flowViewApi.refs.none { it.viewMode == "HISTORY" }, "历史面不查绑定")
     }
 
     @Autowired

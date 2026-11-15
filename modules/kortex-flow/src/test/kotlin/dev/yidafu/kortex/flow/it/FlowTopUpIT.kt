@@ -122,7 +122,13 @@ class FlowTopUpIT {
             }
         val viewSvc =
             dev.yidafu.kortex.flow.core.task
-                .FlowViewResolutionService(store, relStub, dir)
+                .FlowViewResolutionService(
+                    store,
+                    relStub,
+                    dir,
+                    dev.yidafu.kortex.flow.domain.repository
+                        .FlowFormReleaseRepository(),
+                )
         dispatcherOf(approvalChainIr()).dispatch(FlowCommand.Start("BK-VF", "proc-approval", "alice"))
         // start 节点无 formBinding（approvalChainIr 仅 t1 携绑定）→ 整表单展示退化
         val view = inTx { viewSvc.resolve("BK-VF", "start", null) }

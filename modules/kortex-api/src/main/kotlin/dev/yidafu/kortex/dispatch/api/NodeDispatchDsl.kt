@@ -139,6 +139,7 @@ object NodeDispatchDsl {
         allowedVars: Set<String>,
     ): List<String> {
         val issues = mutableListOf<String>()
+
         fun walk(current: ConditionNode) {
             when (current) {
                 is ConditionNode.And -> current.children.forEach(::walk)

@@ -182,6 +182,21 @@ paths:
             type: integer
             format: int32
           description: 版本快照读入口（缺省读当前；快照读不走读接管）
+        - name: viewMode
+          in: query
+          schema:
+            type: string
+            enum:
+              - START
+              - TASK
+              - HISTORY
+          description: 渲染视角（R15-6 §10.3——START 全块全编辑 / TASK 按节点绑定块裁剪 / HISTORY 快照只读；缺省按 docVersion 推断 EDIT/HISTORY 既有语义）
+        - name: taskId
+          in: query
+          schema:
+            type: integer
+            format: int64
+          description: 任务锚（viewMode=TASK 时按任务反查节点绑定；缺省按 flow 侧当前待办节点解析）
       responses:
         "200":
           description: 详情聚合（order/formData/renderPackage/deadline/operations/flow 六段——§2-4-1 装配表）
@@ -1620,6 +1635,8 @@ components:
           type: string
           enum:
             - EDIT
+            - START
+            - TASK
             - HISTORY
         editablePaths:
           type: array
@@ -1638,9 +1655,22 @@ components:
           description: 中/高敏感非处置人掩码出口（掩码原值不下发）
           items:
             type: object
+        visibleBlocks:
+          type: array
+          description: 可见块集（R15-6 §10.3 裁剪结果——按下发结构段的块目录；缺省空 = 未裁剪旧形态）
+          items:
+            type: string
+        editableBlocks:
+          type: array
+          description: 可编辑块集（TASK 视角 = 绑定 EDIT 块，HISTORY 恒空）
+          items:
+            type: string
+        form:
+          type: object
+          description: 结构段（R15-6 §10.3——fields 已按可见块收窄、blocks 为块目录；前端 coerceRenderPackage 可直接消费，缺省不下发 = 前端回落快照三读）
         degraded:
           type: boolean
-      description: 与 @kortex/form-runtime RenderPackage 的 nodeContext/data/maskPolicy 三段对齐——form 结构由前端快照三读组装（§2-5 联裁口径）
+      description: 与 @kortex/form-runtime RenderPackage 的 nodeContext/data/maskPolicy 三段对齐——R15-6 起增结构段 form（按节点绑定块裁剪），未携带时前端回落快照三读（§2-5 联裁口径）
     FormDataDetail:
       type: object
       required:

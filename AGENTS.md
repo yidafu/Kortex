@@ -267,6 +267,10 @@ pnpm docs:serve       # 预览构建产物（跨构建须重启进程，见当�
 - quickjs-kt（最新即 1.0.15）按 kotlinx-coroutines 1.11 编译（module metadata 硬依赖 `requires 1.11.0`）：运行时 coroutines 供版 <1.11 即 `NoSuchMethodError`（`$default` 合成方法无 ABI 保证，方向性 = 运行时须 ≥ 编译期）；硬规则只有「coroutines ≥ 1.11」。原仓因 dependency-management 插件压过 metadata 约束传播才需要 bom strictly + 插件级覆盖——Kortex2 走 platform() 口径时 Gradle 自动取高版，落地验证后钉版补丁可退役。
 - Kotlin 块注释**可嵌套**：注释内出现 `/*`（如 KDoc 写 `migrations/*.sql`）会开永不闭合的嵌套注释，直到 EOF 才报 Unclosed comment——注释里写路径通配避开 `/` 紧随 `*`（2026-11-05 实证）。
 - Byte 转十六进制：`byte.toString(16)` 负字节出 `-xx`、`String.format("%02x", byte)` 负字节出 8 位符号扩展——必须 `(it.toInt() and 0xFF).toString(16).padStart(2, '0')`（2026-11-05 实证，迁移 runner checksum 踩过）。
+- `NotImplementedError` 继承 `Error` 而非 `Exception`：Spring `@ExceptionHandler` 默认不接（占位端点抛它 = 500 裸崩而非信封错误码）——占位改抛 `KortexException(50101)`（R15-1 全仓 18 处换装实证）。
+- Kotlin `?: Nothing函数` 编译器合成臂不可覆盖：`?: processNotLinked()`（返回 Nothing 的抛异常函数）编出不可达的 `KotlinNothingValueException` 分支，kover 100% 门禁必红且无法测——改「函数返回异常 + 调用点 `?: throw fn()`」形态（R15-3 实证）。
+- kover 门禁陷阱两则：`koverVerify` 可能消费**陈旧 report.xml**（改源后 check 只重跑 verify 不重生报告 → 先强制 `<module>:koverXmlReport`）；解析 report.xml 用 `root.findall('counter')`（`iter` 会把嵌套 counter 双计）且属性名是 `missed/covered`（不是 mi/ci）。
+- kover `useJacoco()` 计数下「结构不可达防御臂」也是缺口：`filter`已保证非空后的二次`as?` 判空、`runCatching` 包同 parser 二次解析、v0 恒真的复用分支——一律直调或摘除，别留「防御性」死臂。
 - 原仓的 `CODE_STATUS*.md` 是巨型状态快照，不是文档，勿当权威读。
 
 ## 工作方式

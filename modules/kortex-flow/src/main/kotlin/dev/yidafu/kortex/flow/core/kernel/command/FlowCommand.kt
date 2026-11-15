@@ -16,12 +16,19 @@ sealed interface FlowCommand {
     /** 幂等键（null = 调度器命令——job DONE 单次语义即幂等） */
     val idemKey: String?
 
-    /** START 启动（§2.5.1 表行 1） */
+    /**
+     * START 启动（§2.5.1 表行 1）。
+     *
+     * [releaseId] = 联合发布快照钉版（R15-6 §9.2——发起入口解析 (formKey, processDefKey) 最新台账行
+     * 产物；null = 无联合发布基线〔独立表单 / 纯审批流程 / 存量实例〕，回落 form_version + process_version
+     * 既有语义）。审计摘要随全字段 toString() 变化——START 幂等键短生命周期，无历史比对依赖。
+     */
     data class Start(
         val businessKey: String,
         val defKey: String,
         override val actor: String,
         override val idemKey: String? = null,
+        val releaseId: String? = null,
     ) : FlowCommand
 
     /** CLAIM 签收（CREATED → CLAIMED + 候选集清空） */

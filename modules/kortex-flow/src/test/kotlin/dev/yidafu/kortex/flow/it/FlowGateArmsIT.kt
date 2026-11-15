@@ -264,6 +264,8 @@ class FlowGateArmsIT {
                 store,
                 rels,
                 directory,
+                dev.yidafu.kortex.flow.domain.repository
+                    .FlowFormReleaseRepository(),
             )
         // rel 缺席 → null
         assertNull(inTx { svc.resolve("BK-NOREL", "t1", "alice") })

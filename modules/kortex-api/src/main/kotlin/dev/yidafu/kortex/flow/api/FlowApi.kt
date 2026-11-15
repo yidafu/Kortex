@@ -135,6 +135,7 @@ interface FlowFormAssetReadPort {
      * draft_version_no。XML 不可解析 / userTask 键不在草稿集 = 调用侧形态校验前置（42201），本端口
      * 防御臂抛 42304 语义异常。
      */
+    @Suppress("LongParameterList") // 草稿合并八元组 = 跨族 CAS 写最小完备形参（键/版本/绑定上下文/双族载荷/审计戳——打包躲 detekt 已废止，协议端口面直注）
     fun mergeNodeExtensions(
         processDefKey: String,
         expectedDraftVersion: Long,
@@ -228,6 +229,20 @@ data class SubmitView(
     val displayFieldKeys: List<String> = emptyList(),
     val editableFieldKeys: List<String> = emptyList(),
     val rowOperationFlags: List<RowOperationFlag> = emptyList(),
+    // R15-6 块级投影（§10.3 渲染包裁剪第一层——字段集已含；缺省空 = 未换轨实现旧形态，消费侧回落全量）
+    val displayBlocks: List<String> = emptyList(),
+    val editableBlocks: List<String> = emptyList(),
+)
+
+/** 任务视图解析引用（R15-6 §10.2——输入从绑定行换为 release + nodeKey；taskId 在场时 nodeKey/assignee 由流程域内解析） */
+@Serializable
+data class TaskViewRef(
+    val businessKey: String,
+    val taskId: Long? = null,
+    val nodeKey: String? = null,
+    val assignee: String? = null,
+    /** START / TASK / HISTORY 词表（§10.4；null = TASK 任务语义） */
+    val viewMode: String? = null,
 )
 
 /**
@@ -246,4 +261,12 @@ interface FlowViewResolutionApi {
         nodeKey: String,
         assignee: String?,
     ): SubmitView?
+
+    /**
+     * R15-6 换轨入口（§10.2——releaseId 钉版实例优先读 release.nodeBindings 快照段，无 release
+     * 回落 (defKey, processVersion) 的 kx_node_binding 行，再缺回落 IR 内嵌 formBinding 存量语义；
+     * viewMode = START 全量可编辑 / HISTORY 全量只读，均不查绑定）。默认实现委托旧三参签名，
+     * 既有实现零破坏渐进换轨。
+     */
+    fun resolve(ref: TaskViewRef): SubmitView? = resolve(ref.businessKey, ref.nodeKey ?: return null, ref.assignee)
 }

@@ -37,23 +37,37 @@ class DocumentDetailAggregator(
     private val renderBuilder: RenderDataSegmentBuilder,
     @Autowired(required = false) private val slaPort: SlaProjectionPort? = null,
     @Autowired(required = false) private val flowApi: FlowExecutionApi? = null,
+    @Autowired(required = false) private val flowViewApi: dev.yidafu.kortex.flow.api.FlowViewResolutionApi? = null,
 ) {
     private val log = LoggerFactory.getLogger(DocumentDetailAggregator::class.java)
 
-    /** 详情聚合（§2-11-⑤ 拼装序单点；[docVersion] 携带 = HISTORY 快照读） */
+    /**
+     * 详情聚合（§2-11-⑤ 拼装序单点；[docVersion] 携带 = HISTORY 快照读）。
+     *
+     * R15-6 §10.3：[viewMode] 显式视角（START/TASK/HISTORY，缺省按 docVersion 推断既有 EDIT/HISTORY）；
+     * [taskId] = 任务锚（TASK 视角按任务反查节点绑定；缺省由流程侧解析当前待办）。视角为 TASK 时
+     * 结构段按节点绑定块裁剪；流程端口缺位 / 解析失败 = 裁剪零执行 + renderPackage.degraded（如实降级）。
+     */
     @Transactional(readOnly = true)
     fun aggregate(
         businessKey: String,
         docVersion: Int?,
         actor: String,
+        viewMode: String? = null,
+        taskId: Long? = null,
     ): DetailAggregate {
         val order = orderRepo.requireByBusinessKey(businessKey) // 首查失败即终止（§2-4-1 order 行）
         val history = docVersion != null
+        val coreMode = viewModeOf(viewMode, history)
         val formData = formDataOf(order, docVersion, actor)
         val snapshot = snapshotApi.snapshotOf(businessKey)
+        val projection = projectionOf(businessKey, actor, viewMode, taskId)
         val renderPackage =
             runCatching {
-                renderBuilder.build(snapshot, order, formData ?: JsonObject(emptyMap()), actor, viewModeOf(history))
+                renderBuilder
+                    .build(snapshot, order, formData ?: JsonObject(emptyMap()), actor, coreMode, projection)
+                    // 裁剪诉求（START/TASK）但投影缺席 = 流程端口缺位 / 解析失败 —— 如实降级标记
+                    .let { if (coreMode != RenderDataSegmentBuilder.ViewMode.EDIT && projection == null) it.copy(degraded = true) else it }
             }.onFailure { log.warn("renderPackage 装配失败降级段 null businessKey={}", businessKey, it) }
                 .getOrNull()
         val pending = extensionRepo.findPendingByBusinessKey(businessKey)
@@ -153,8 +167,50 @@ class DocumentDetailAggregator(
                 )
             }
 
-    private fun viewModeOf(history: Boolean): RenderDataSegmentBuilder.ViewMode =
-        if (history) RenderDataSegmentBuilder.ViewMode.HISTORY else RenderDataSegmentBuilder.ViewMode.EDIT
+    private fun viewModeOf(
+        raw: String?,
+        history: Boolean,
+    ): RenderDataSegmentBuilder.ViewMode =
+        when (raw) {
+            VIEW_START -> RenderDataSegmentBuilder.ViewMode.START
+            VIEW_TASK -> RenderDataSegmentBuilder.ViewMode.TASK
+            VIEW_HISTORY -> RenderDataSegmentBuilder.ViewMode.HISTORY
+            // 缺省/未知词 = 既有推断（docVersion 携带 = 快照读 HISTORY，否则 EDIT）
+            else -> if (history) RenderDataSegmentBuilder.ViewMode.HISTORY else RenderDataSegmentBuilder.ViewMode.EDIT
+        }
+
+    /**
+     * 块级投影（R15-6 §10.3——流程域节点视图解析；端口缺位 / 解析异常 / 无 rel = null 裁剪零执行，
+     * 详情端点不因流程域缺席而失败）。
+     */
+    private fun projectionOf(
+        businessKey: String,
+        actor: String,
+        viewMode: String?,
+        taskId: Long?,
+    ): RenderDataSegmentBuilder.BlockProjection? {
+        if (viewMode != VIEW_START && viewMode != VIEW_TASK) return null
+        val api = flowViewApi ?: return null
+        val view =
+            runCatching {
+                api.resolve(
+                    dev.yidafu.kortex.flow.api.TaskViewRef(
+                        businessKey = businessKey,
+                        taskId = taskId,
+                        assignee = actor,
+                        viewMode = viewMode,
+                    ),
+                )
+            }.onFailure { log.warn("节点视图解析失败降级不裁剪 businessKey={}", businessKey, it) }
+                .getOrNull() ?: return null
+        return RenderDataSegmentBuilder.BlockProjection(view.displayBlocks, view.editableBlocks)
+    }
+
+    private companion object {
+        const val VIEW_START = "START"
+        const val VIEW_TASK = "TASK"
+        const val VIEW_HISTORY = "HISTORY"
+    }
 
     /** 详情聚合 core 载体（web 层 FormDataDetail wire 投影源；段语义见 §2-4-1 装配表） */
     data class DetailAggregate(

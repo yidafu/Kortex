@@ -240,7 +240,13 @@ class FlowTaskFacadeIT {
     fun `视图解析——绑定块两态与 assignee 只读态与缺绑定退化`() {
         val viewSvc =
             dev.yidafu.kortex.flow.core.task
-                .FlowViewResolutionService(store, relStub, directory)
+                .FlowViewResolutionService(
+                    store,
+                    relStub,
+                    directory,
+                    dev.yidafu.kortex.flow.domain.repository
+                        .FlowFormReleaseRepository(),
+                )
         relStub.register("BK-VIEW", "seed-approval-sheet", 1)
         dispatcherOf(approvalIr).dispatch(
             dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
@@ -267,7 +273,13 @@ class FlowTaskFacadeIT {
         relStub.register("BK-GHOSTV", "ghost-form", 9)
         val viewSvc =
             dev.yidafu.kortex.flow.core.task
-                .FlowViewResolutionService(store, relStub, directory)
+                .FlowViewResolutionService(
+                    store,
+                    relStub,
+                    directory,
+                    dev.yidafu.kortex.flow.domain.repository
+                        .FlowFormReleaseRepository(),
+                )
         dispatcherOf(approvalIr).dispatch(
             dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
                 .Start("BK-NB", "proc-approval", "alice"),

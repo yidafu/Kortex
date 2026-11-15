@@ -21,10 +21,20 @@ data class SnapshotFieldView(
     val widget: String,
     val required: Boolean = false,
     val parentFieldKey: String? = null,
+    // R15-6 块归属（§10.3 渲染包裁剪——字段按 groupName 进块；缺省 null = 无归属旧形态零扰动）
+    val groupName: String? = null,
     val dictKey: String? = null,
     val semanticRole: String? = null,
     val sensitivityLevel: String = "NONE",
     val extJson: JsonElement? = null,
+)
+
+/** 快照块视图（R15-6 渲染包结构段成员——kx_form_layout.blocks 平铺目录投影） */
+@Serializable
+data class SnapshotBlockView(
+    val blockKey: String,
+    val title: String,
+    val sortNo: Int,
 )
 
 /** 字段↔列绑定视图（R6 快照成员投影） */
@@ -59,6 +69,8 @@ data class PublishedSnapshot(
     val woTypeCode: String? = null,
     val bizPrefix: String? = null,
     val fields: List<SnapshotFieldView> = emptyList(),
+    // R15-6 块目录（发布快照冻结投影——渲染包结构段裁剪源；缺省空 = 桥未回填旧形态零扰动）
+    val blocks: List<SnapshotBlockView> = emptyList(),
     val bindings: List<BindingView> = emptyList(),
     val tableVersions: Map<String, Int> = emptyMap(),
     val publishConfig: PublishConfigView = PublishConfigView(),

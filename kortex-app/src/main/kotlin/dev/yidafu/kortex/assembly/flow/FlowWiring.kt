@@ -221,15 +221,19 @@ class FlowWiring {
     @Bean
     fun flowTaskQueryRepository(): FlowTaskQueryRepository = FlowTaskQueryRepository()
 
-    /** R12-a 节点视图解析默认实现（E8 PermissionSetProvider 委托源——表单域槽位桥随 E8 批挂账） */
+    /**
+     * R12-a 节点视图解析默认实现（E8 PermissionSetProvider 委托源——R15-6 起以 release 钉版为权威：
+     * 台账仓注入供 §10.2 降级链首臂读）。
+     */
     @Bean
     fun flowViewResolutionApi(
         store: ExposedExecutionStore,
         relApi: dev.yidafu.kortex.runtime.api.DocumentRelApi,
         directory: FlowFormDirectoryPort,
+        releaseRepo: dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository,
     ): dev.yidafu.kortex.flow.api.FlowViewResolutionApi =
         dev.yidafu.kortex.flow.core.task
-            .FlowViewResolutionService(store, relApi, directory)
+            .FlowViewResolutionService(store, relApi, directory, releaseRepo)
 
     @Bean
     fun flowTaskService(

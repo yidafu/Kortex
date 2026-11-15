@@ -46,8 +46,41 @@ data class FlowFormReleaseRow(
     val publishedAt: OffsetDateTime,
 )
 
+/** 节点绑定行载体（kx_node_binding——R15-6 视图解析第二臂；blocks = `[{blockKey, mode}]` 原文） */
+data class NodeBindingRow(
+    val nodeKey: String,
+    val formKey: String,
+    val formVersion: Int,
+    val blocks: JsonElement,
+)
+
 @Component
 class FlowFormReleaseRepository {
+    /**
+     * 节点绑定行读（R15-6 §10.2 降级链第二臂——(processDefKey, processVersion, nodeKey) UK 单行；
+     * 查无 = null 续下一臂）。[NodeBindingRow.blocks] = `[{blockKey, mode}]` JSON 数组原文。
+     */
+    fun findNodeBinding(
+        processDefKey: String,
+        processVersion: Int,
+        nodeKey: String,
+    ): NodeBindingRow? =
+        NodeBindingTable
+            .selectAll()
+            .where {
+                (NodeBindingTable.processDefKey eq processDefKey) and
+                    (NodeBindingTable.processVersion eq processVersion) and
+                    (NodeBindingTable.nodeKey eq nodeKey)
+            }.firstOrNull()
+            ?.let { r ->
+                NodeBindingRow(
+                    nodeKey = r[NodeBindingTable.nodeKey],
+                    formKey = r[NodeBindingTable.formKey],
+                    formVersion = r[NodeBindingTable.formVersion],
+                    blocks = r[NodeBindingTable.blocks],
+                )
+            }
+
     /** 最新发布版本号（INSERT-only 台账 latest = max(release_version)——§8.3；无发布 = null） */
     fun latestReleaseVersion(formKey: String): Int? =
         FlowFormReleaseTable
@@ -81,6 +114,32 @@ class FlowFormReleaseRepository {
         FlowFormReleaseTable
             .selectAll()
             .where { (FlowFormReleaseTable.formKey eq formKey) and (FlowFormReleaseTable.releaseVersion eq releaseVersion) }
+            .firstOrNull()
+            ?.let(::of)
+
+    /**
+     * 钉版解析读（R15-6 §9.2——(formKey, processDefKey) 组合的最新台账行；发起入口写 kx_flow_execution
+     * .release_id 的唯一取值源）。按组合查而非「formKey 最新行」再比 defKey——换绑流程后排他，避免新单
+     * 错钉旧组合。查无 = null（无联合发布基线：独立表单 / 纯审批流程合法形态，不 fail-fast）。
+     */
+    fun findLatestByFormAndProcess(
+        formKey: String,
+        processDefKey: String,
+    ): FlowFormReleaseRow? =
+        FlowFormReleaseTable
+            .selectAll()
+            .where {
+                (FlowFormReleaseTable.formKey eq formKey) and (FlowFormReleaseTable.processDefKey eq processDefKey)
+            }.orderBy(FlowFormReleaseTable.releaseVersion to SortOrder.DESC)
+            .limit(1)
+            .firstOrNull()
+            ?.let(::of)
+
+    /** 按发布 ID 读（R15-6 §10.2——实例头钉版 release_id 反查台账行，视图解析首选臂） */
+    fun findByReleaseId(releaseId: String): FlowFormReleaseRow? =
+        FlowFormReleaseTable
+            .selectAll()
+            .where { FlowFormReleaseTable.releaseId eq releaseId }
             .firstOrNull()
             ?.let(::of)
 

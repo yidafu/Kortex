@@ -20,7 +20,7 @@ object StartHandler : CommandHandler {
         val root = ctx.aggregate.newRootExecution(cmd.businessKey, cmd.actor, startNode.key, ctx.now())
         ctx.aggregate.instanceBinding =
             dev.yidafu.kortex.flow.core.kernel.engine
-                .InstanceBinding(ctx.ir, cmd.defKey, ctx.defVersion)
+                .InstanceBinding(ctx.ir, cmd.defKey, ctx.defVersion, cmd.releaseId)
         ctx.events.transitionLog(ctx.aggregate, Trigger.START, toRef = startNode.key)
         ctx.events.event(FlowEventTypes.INSTANCE_STARTED)
         val outcome = AdvanceEngine.advance(ctx, root)

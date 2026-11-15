@@ -704,10 +704,10 @@ export interface components {
             activities?: components["schemas"]["FlowActivity"][];
             degraded?: boolean;
         };
-        /** @description 与 @kortex/form-runtime RenderPackage 的 nodeContext/data/maskPolicy 三段对齐——form 结构由前端快照三读组装（§2-5 联裁口径） */
+        /** @description 与 @kortex/form-runtime RenderPackage 的 nodeContext/data/maskPolicy 三段对齐——R15-6 起增结构段 form（按节点绑定块裁剪），未携带时前端回落快照三读（§2-5 联裁口径） */
         RenderPackageSegment: {
             /** @enum {string} */
-            viewMode?: "EDIT" | "HISTORY";
+            viewMode?: "EDIT" | "START" | "TASK" | "HISTORY";
             editablePaths?: string[];
             data?: {
                 main?: Record<string, unknown>;
@@ -716,6 +716,12 @@ export interface components {
             };
             /** @description 中/高敏感非处置人掩码出口（掩码原值不下发） */
             maskPolicy?: Record<string, unknown>[];
+            /** @description 可见块集（R15-6 §10.3 裁剪结果——按下发结构段的块目录；缺省空 = 未裁剪旧形态） */
+            visibleBlocks?: string[];
+            /** @description 可编辑块集（TASK 视角 = 绑定 EDIT 块，HISTORY 恒空） */
+            editableBlocks?: string[];
+            /** @description 结构段（R15-6 §10.3——fields 已按可见块收窄、blocks 为块目录；前端 coerceRenderPackage 可直接消费，缺省不下发 = 前端回落快照三读） */
+            form?: Record<string, unknown>;
             degraded?: boolean;
         };
         FormDataDetail: {
@@ -944,6 +950,10 @@ export interface operations {
             query?: {
                 /** @description 版本快照读入口（缺省读当前；快照读不走读接管） */
                 docVersion?: number;
+                /** @description 渲染视角（R15-6 §10.3——START 全块全编辑 / TASK 按节点绑定块裁剪 / HISTORY 快照只读；缺省按 docVersion 推断 EDIT/HISTORY 既有语义） */
+                viewMode?: "START" | "TASK" | "HISTORY";
+                /** @description 任务锚（viewMode=TASK 时按任务反查节点绑定；缺省按 flow 侧当前待办节点解析） */
+                taskId?: number;
             };
             header: {
                 /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102） */

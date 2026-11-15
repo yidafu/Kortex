@@ -353,6 +353,7 @@ class RuntimeFormdataIT {
                     BindingView("qty", "wo_it_item", "qty"),
                     BindingView("memo", "wo_it_item", "memo"),
                 ),
+            blocks: List<dev.yidafu.kortex.runtime.api.SnapshotBlockView> = emptyList(),
         ) {
             snapshots[formKey] =
                 PublishedSnapshot(
@@ -361,6 +362,7 @@ class RuntimeFormdataIT {
                     woTypeCode = "030101",
                     bizPrefix = "IT",
                     fields = fields,
+                    blocks = blocks,
                     bindings = bindings,
                     publishConfig = config,
                 )

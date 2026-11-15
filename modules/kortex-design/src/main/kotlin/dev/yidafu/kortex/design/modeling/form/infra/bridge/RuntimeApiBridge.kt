@@ -16,6 +16,7 @@ import dev.yidafu.kortex.runtime.api.BindingView
 import dev.yidafu.kortex.runtime.api.DocumentRelApi
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
 import dev.yidafu.kortex.runtime.api.PublishedSnapshot
+import dev.yidafu.kortex.runtime.api.SnapshotBlockView
 import dev.yidafu.kortex.runtime.api.SnapshotFieldView
 import dev.yidafu.kortex.runtime.api.WoTypeApi
 import org.springframework.beans.factory.annotation.Autowired
@@ -137,12 +138,15 @@ class FormSnapshotApiBridge(
                         widget = it.widget,
                         required = it.required,
                         parentFieldKey = it.parentFieldKey,
+                        groupName = it.groupName,
                         dictKey = it.dictKey,
                         semanticRole = it.semanticRole,
                         sensitivityLevel = it.sensitivityLevel,
                         extJson = it.extJson,
                     )
                 },
+            // R15-6 §10.3 渲染包结构段——块目录随 form_version 冻结（发布快照 blocks 段投影）
+            blocks = snapshot.blocks.map { SnapshotBlockView(it.blockKey, it.title, it.sortNo) },
             bindings = snapshot.bindings.map { BindingView(it.fieldKey, it.tableName, it.columnName) },
             tableVersions = snapshot.tableVersions,
             publishConfig = def.publishConfig,

@@ -145,7 +145,14 @@ class FlowResidualArmsIT {
             blocks = listOf("apply-info", "approval-opinion"),
             fieldsByBlock = mapOf("apply-info" to listOf("apply-title"), "approval-opinion" to listOf("approval-opinion")),
         )
-        val svc = FlowViewResolutionService(store, rels, directory)
+        val svc =
+            FlowViewResolutionService(
+                store,
+                rels,
+                directory,
+                dev.yidafu.kortex.flow.domain.repository
+                    .FlowFormReleaseRepository(),
+            )
         // editable 过滤臂：assignee 非空 + 绑定块 editable 标记（approval-opinion editable=true）
         val dispatcher = dispatcherOf(approvalChainIr())
         dispatcher.dispatch(FlowCommand.Start("BK-VIEW", "proc-approval", "alice"))
