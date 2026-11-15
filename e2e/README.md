@@ -175,6 +175,11 @@ CI（`.github/workflows/gate.yml`）把 `pnpm gate`、`./gradlew clean build --n
   渲染 spec 的类型按运行标识自增分配，不占窗口码）+ 表 ×3（ACTIVE 不可删）+ 块/绑定/工单行。
   窗口键（`windowKey` = 分钟级滚动 10..99 两数字段）保证 90 个窗口内无冲突；同窗重跑或跨窗
   残留冲突时：`DROP DATABASE kortex2` 重建（见前置）后重启后端即可。
+- **半成品残留会让收养断言红**：若某窗口的表单是上一次运行「建了但没发出去」留下的（status=DRAFT，如 ① 步
+  中途失败），收养分支的 `status=PUBLISHED` 断言会直接红——这是诚实失败，不是 flaky。恢复方式 = 按前置
+  「`DROP DATABASE kortex2` 重建」或按 key 清理该表单行（`kx_form_def` / `kx_form_field` / `kx_form_layout` /
+  `kx_form_field_binding` / `kx_form_table_group` / `kx_form_version` 六表）；spec 不自动换窗（换窗连带换表名
+  与工单类型码，等于整链重算）。
 - **同窗重跑**（2026-11-16 修）：主链路/全链 spec 的**表单键由窗口键派生**（`e2e-flow-${windowKey}`
   / `e2e-main-${windowKey}`），同窗第二跑命中残留表单走「幂等收养」——① 读回断言状态/版本/类型
   绑定后不再 UI 重建（类型单值绑定 + DDL 只增不删使重建不可行），② 容忍发布态机 40927（已
