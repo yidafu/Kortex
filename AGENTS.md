@@ -271,6 +271,7 @@ pnpm docs:serve       # 预览构建产物（跨构建须重启进程，见当�
 - Kotlin `?: Nothing函数` 编译器合成臂不可覆盖：`?: processNotLinked()`（返回 Nothing 的抛异常函数）编出不可达的 `KotlinNothingValueException` 分支，kover 100% 门禁必红且无法测——改「函数返回异常 + 调用点 `?: throw fn()`」形态（R15-3 实证）。
 - kover 门禁陷阱两则：`koverVerify` 可能消费**陈旧 report.xml**（改源后 check 只重跑 verify 不重生报告 → 先强制 `<module>:koverXmlReport`）；解析 report.xml 用 `root.findall('counter')`（`iter` 会把嵌套 counter 双计）且属性名是 `missed/covered`（不是 mi/ci）。
 - kover `useJacoco()` 计数下「结构不可达防御臂」也是缺口：`filter`已保证非空后的二次`as?` 判空、`runCatching` 包同 parser 二次解析、v0 恒真的复用分支——一律直调或摘除，别留「防御性」死臂。
+- 宿主环境变量 `SERVER__PORT` 会经 Spring relaxed binding 覆盖 `server.port`（本机 IDE/代理会注入，实测把 bootRun 顶到 60688 而非 8080 → playwright 双 webServer 与非 8080 端口失配、E2E 假红）——跑 bootRun/E2E 前先 `unset SERVER__PORT`（或显式 `--args='--server.port=8080'`）；同理 `HTTP_PROXY/HTTPS_PROXY` 指向本地代理时 `curl 127.0.0.1:8080` 回 502 而非 connection refused，探测本机服务一律加 `--noproxy '*'`。
 - 原仓的 `CODE_STATUS*.md` 是巨型状态快照，不是文档，勿当权威读。
 
 ## 工作方式
