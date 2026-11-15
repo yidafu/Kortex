@@ -41,9 +41,11 @@ class KJsonTest {
 
     @Test
     fun `已知键缺失仍抛——kotlinx 必填语义不因容忍开关放宽`() {
-        assertFailsWith<SerializationException> {
-            KJson.default.decodeFromString(SampleDto.serializer(), """{"extra":1}""")
-        }
+        val ex =
+            assertFailsWith<SerializationException> {
+                KJson.default.decodeFromString(SampleDto.serializer(), """{"extra":1}""")
+            }
+        assertTrue(ex.message.orEmpty().contains("known"), "缺键异常须点名必填字段 known：${ex.message}")
     }
 
     @Test

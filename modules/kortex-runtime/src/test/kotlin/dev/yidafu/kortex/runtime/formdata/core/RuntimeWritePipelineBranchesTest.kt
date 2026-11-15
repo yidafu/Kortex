@@ -1,5 +1,8 @@
 package dev.yidafu.kortex.runtime.formdata.core
 
+// 行为域：运行态写管线分支族（三态环 / rowId / 子表定位 / 行操作）。
+// 本文件含三个测试类，按被测面归并；原名按「覆盖率补测轮次」编号，已重命名。
+
 import dev.yidafu.kortex.runtime.api.BindingView
 import dev.yidafu.kortex.runtime.api.FormDataWriteTrigger
 import dev.yidafu.kortex.runtime.api.PublishConfigView

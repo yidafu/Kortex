@@ -8,6 +8,19 @@ import { stubFetch } from "@kortex/test-utils/stub-fetch";
 import { runtimeClient } from "../runtime-client";
 import { WorkbenchDataQueryPage } from "./index";
 
+/** 请求桩统一在 afterEach 恢复——旧实现把 restore 放在 it 末尾，断言先失败会污染后续用例。 */
+const activeStubs: Array<ReturnType<typeof stubFetch>> = [];
+
+function trackedStub(): ReturnType<typeof stubFetch> {
+  const stub = stubFetch();
+  activeStubs.push(stub);
+  return stub;
+}
+
+afterEach(() => {
+  activeStubs.splice(0).forEach((stub) => stub.restore());
+});
+
 const envelope = (data: unknown, status = 200) => ({
   status,
   body: { code: 0, message: "OK", data, traceId: "t" },
@@ -176,7 +189,7 @@ async function selectTableAndQuery(
 
 describe("数据查询页", () => {
   it("表族树分组（MAIN 根 + 从表组）+ schema 动态列与单元格格式化", async () => {
-    const stub = stubFetch();
+    const stub = trackedStub();
     await selectTableAndQuery(stub, ROWS_PAGE);
     // 表树分组
     expect(screen.getByText("主表 / 工单表")).toBeTruthy();
@@ -190,11 +203,10 @@ describe("数据查询页", () => {
     expect(screen.getByText("2026-11-14 08:30")).toBeTruthy();
     expect(screen.getByText("a")).toBeTruthy();
     expect(screen.getByText("b")).toBeTruthy();
-    stub.restore();
   });
 
   it("条件条 draft/applied 分离：编辑不触发查询、应用快照提交（page → 1）", async () => {
-    const stub = stubFetch();
+    const stub = trackedStub();
     const posts = captureRowsPosts();
     await selectTableAndQuery(stub, ROWS_PAGE);
     // 选中表 = 无条件全集查询（POST#1）；apply 快照提交 = POST#2
@@ -217,11 +229,10 @@ describe("数据查询页", () => {
         { field: "title", op: "EQ", values: ["y"] },
       ]);
     });
-    stub.restore();
   });
 
   it("服务端分页：total/totalPages 驱动翻页（page=2 换键）", async () => {
-    const stub = stubFetch();
+    const stub = trackedStub();
     const posts = captureRowsPosts();
     await selectTableAndQuery(stub, ROWS_PAGE);
     expect(screen.getByText("共 45 行")).toBeTruthy();
@@ -233,11 +244,10 @@ describe("数据查询页", () => {
     await waitFor(() => {
       expect(posts.some((post) => post.url.includes("page=2"))).toBe(true);
     });
-    stub.restore();
   });
 
   it("422 熔断错误呈现（信封 message 直显）", async () => {
-    const stub = stubFetch();
+    const stub = trackedStub();
     stub.on("GET", /\/api\/tables/, () =>
       envelope({ items: TABLES, page: 1, size: 200, total: 3, totalPages: 1 }),
     );
@@ -258,11 +268,10 @@ describe("数据查询页", () => {
     await waitFor(() => {
       expect(screen.getByText(/条件数超限/)).toBeTruthy();
     });
-    stub.restore();
   });
 
   it("条件行未完成 → apply 阻断（矩阵前置校验）", async () => {
-    const stub = stubFetch();
+    const stub = trackedStub();
     stub.on("GET", /\/api\/tables/, () =>
       envelope({ items: TABLES, page: 1, size: 200, total: 3, totalPages: 1 }),
     );
@@ -285,6 +294,5 @@ describe("数据查询页", () => {
     fireEvent.click(apply);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(queryCalls).toBe(1);
-    stub.restore();
   });
 });

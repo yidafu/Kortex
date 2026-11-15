@@ -14,6 +14,10 @@ import dev.yidafu.kortex.flow.core.scheduler.FlowSchedulerConfig
 import dev.yidafu.kortex.flow.domain.repository.FlowJobOpsRepository
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -89,13 +93,42 @@ class FlowSchedulerIT {
     fun `双调度器并发认领——SKIP LOCKED 至多一执行`() {
         val harness = PgHarness(boundaryIr(), store = store)
         harness.start("BK-CLAIM")
-        // FIXED_CLOCK 钉版 due = 双作业恒已到期——顺序认领拿全集，认领集互斥（SKIP LOCKED 语义面）
+        // 真并发（2026-11-15 审查修复）：原先是同一线程里顺序两次 claimDue，
+        // 第二次永远看到第一次已提交的状态，根本没检验 SKIP LOCKED 的并发互斥。
+        // 两线程各自开事务、由同一起跑门同时放行；断言不同线程 + 认领集互斥 + 锁归属一致。
         val now = OffsetDateTime.now(ZoneOffset.UTC)
-        val first = repo.claimDue("scheduler-a", now, now.plusSeconds(60), 20)
-        val second = repo.claimDue("scheduler-b", now, now.plusSeconds(60), 20)
-        assertEquals(2, first.size + second.size)
-        assertTrue(second.toSet().intersect(first.toSet()).isEmpty())
-        assertEquals("scheduler-a", inTx { repo.loadJob(first.first()) }!!.lockOwner)
+        val leaseUntil = now.plusSeconds(60)
+        val ready = CountDownLatch(2)
+        val startGate = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        val futures =
+            listOf("scheduler-a", "scheduler-b").map { owner ->
+                pool.submit(
+                    Callable {
+                        ready.countDown()
+                        startGate.await(10, TimeUnit.SECONDS)
+                        Triple(owner, Thread.currentThread().name, repo.claimDue(owner, now, leaseUntil, 20))
+                    },
+                )
+            }
+        val results =
+            try {
+                assertTrue(ready.await(10, TimeUnit.SECONDS), "两调度线程未在超时内抵达起跑门")
+                startGate.countDown()
+                futures.map { it.get(30, TimeUnit.SECONDS) }
+            } finally {
+                pool.shutdownNow()
+            }
+        assertEquals(2, results.size, "两个调度器都必须返回认领结果")
+        assertEquals(2, results.map { it.second }.toSet().size, "两次 claimDue 必须来自两个不同线程（真并发）")
+        val all = results.flatMap { it.third }
+        assertEquals(2, all.size, "SKIP LOCKED 下两作业必须各被认领一次（不重不漏）")
+        assertEquals(2, all.toSet().size, "并发认领集不得重复或交叉")
+        results.forEach { (owner, _, ids) ->
+            ids.forEach { id ->
+                assertEquals(owner, inTx { repo.loadJob(id) }!!.lockOwner, "锁归属必须与发起认领的调度器一致")
+            }
+        }
     }
 
     @Test

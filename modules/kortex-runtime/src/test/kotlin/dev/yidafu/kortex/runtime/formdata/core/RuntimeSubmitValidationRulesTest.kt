@@ -25,10 +25,13 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /*
- * 提交校验规则补臂（kover 钉版收敛——C8 读面新增代码摊薄既有规则族覆盖后的守卫臂全测；
- * DeadlineLock 30 / RequiredField 70 / TamperDetect 90 / RowOperation 100 未覆盖臂收口）。
+ * 提交校验规则族的行为契约（2026-11-15 审查重写口径）：
+ * DeadlineLock 截止锁（CREATE/UPDATE 未触碰/主值/清值）、RequiredField 必填、
+ * TamperDetect 篡改、RowOperation 行操作、normalizedEquals 归一化相等。
+ * 每条用例锚定具体业务错误码与副作用，不以「命中未覆盖分支」为目标；
+ * 文件名曾按「覆盖率补测第 N 轮」编号，现按被测面命名。
  */
-class RuntimeRulesGapTest {
+class RuntimeSubmitValidationRulesTest {
     private val snapshot =
         PublishedSnapshot(
             formKey = "gap-form",

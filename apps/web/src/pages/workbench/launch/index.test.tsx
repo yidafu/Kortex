@@ -7,6 +7,19 @@ import { stubFetch } from "@kortex/test-utils/stub-fetch";
 import { renderWithRouter } from "../../../test/render-with-router";
 import { WorkbenchLaunchPage } from "./index";
 
+/** 请求桩统一在 afterEach 恢复——旧实现把 restore 放在 it 末尾，断言先失败会污染后续用例。 */
+const activeStubs: Array<ReturnType<typeof stubFetch>> = [];
+
+function trackedStub(): ReturnType<typeof stubFetch> {
+  const stub = stubFetch();
+  activeStubs.push(stub);
+  return stub;
+}
+
+afterEach(() => {
+  activeStubs.splice(0).forEach((stub) => stub.restore());
+});
+
 const envelope = (data: unknown, status = 200) => ({
   status,
   body: { code: 0, message: "OK", data, traceId: "t" },
@@ -83,7 +96,7 @@ const errorBody = (status: number) => ({
 });
 
 function stubLaunchBase(opts?: { treeFail?: boolean; draftsFail?: boolean }) {
-  const stub = stubFetch();
+  const stub = trackedStub();
   stub.on("GET", /\/api\/wo-types\/tree/, () =>
     opts?.treeFail === true ? errorBody(500) : envelope(fullTree),
   );
@@ -104,7 +117,7 @@ afterEach(() => {
 
 describe("发起向导第一步", () => {
   it("类型树剪枝渲染：一级分组头 + 禁用卡置灰不可进第二步", async () => {
-    const stub = stubLaunchBase();
+    stubLaunchBase();
     const { router } = renderWithRouter({
       initialPath: "/workbench/launch",
       mounts: {
@@ -124,11 +137,10 @@ describe("发起向导第一步", () => {
     const noPrefix = screen.getByRole("button", { name: /无前缀类型/ }) as HTMLButtonElement;
     expect(noPrefix.disabled).toBe(true);
     expect(router.state.location.pathname).toBe("/workbench/launch");
-    stub.restore();
   });
 
   it("搜索本地过滤：未命中卡剔除", async () => {
-    const stub = stubLaunchBase();
+    stubLaunchBase();
     renderWithRouter({
       initialPath: "/workbench/launch",
       mounts: { "/workbench/launch": <WorkbenchLaunchPage /> },
@@ -139,22 +151,20 @@ describe("发起向导第一步", () => {
       expect(screen.queryByText("通用建单")).toBeNull();
     });
     expect(screen.getByText("一网统管告警")).toBeTruthy();
-    stub.restore();
   });
 
   it("树加载失败 = 错误态可重试", async () => {
-    const stub = stubLaunchBase({ treeFail: true });
+    stubLaunchBase({ treeFail: true });
     renderWithRouter({
       initialPath: "/workbench/launch",
       mounts: { "/workbench/launch": <WorkbenchLaunchPage /> },
     });
     await waitFor(() => expect(screen.getByText("类型树加载失败")).toBeTruthy());
     expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
-    stub.restore();
   });
 
   it("草稿箱角标失败静默：入口可点且不冒泡", async () => {
-    const stub = stubLaunchBase({ draftsFail: true });
+    stubLaunchBase({ draftsFail: true });
     renderWithRouter({
       initialPath: "/workbench/launch",
       mounts: { "/workbench/launch": <WorkbenchLaunchPage /> },
@@ -162,7 +172,6 @@ describe("发起向导第一步", () => {
     await waitFor(() => expect(screen.getByText("一网统管告警")).toBeTruthy());
     const draftsButton = screen.getByRole("button", { name: "草稿箱" }) as HTMLButtonElement;
     expect(draftsButton.textContent).toBe("草稿箱");
-    stub.restore();
   });
 
   it("反查 data null → 卡「未配置表单」禁用态（§2-5-1 失败路径）", async () => {
@@ -182,7 +191,6 @@ describe("发起向导第一步", () => {
       expect(card.disabled).toBe(true);
     });
     expect(screen.getAllByText("未配置表单").length).toBeGreaterThanOrEqual(1);
-    stub.restore();
   });
 
   it("反查 404 → 同「未配置表单」禁用态", async () => {
@@ -204,7 +212,6 @@ describe("发起向导第一步", () => {
       const card = screen.getByRole("button", { name: /通用建单/ }) as HTMLButtonElement;
       expect(card.disabled).toBe(true);
     });
-    stub.restore();
   });
 
   it("反查成功 → 导航第二步（携 typeCode/typeName 上下文）", async () => {
@@ -225,7 +232,6 @@ describe("发起向导第一步", () => {
       expect(router.state.location.pathname).toBe("/workbench/launch/w1");
     });
     expect(router.state.location.search).toEqual({ typeCode: "60100", typeName: "一网统管告警" });
-    stub.restore();
   });
 
   it("我发起的速览弹框：startedBy=mine 列表复用", async () => {
@@ -254,6 +260,5 @@ describe("发起向导第一步", () => {
       expect(screen.getByText("机房告警")).toBeTruthy();
       expect(screen.getByText("PROCESSING")).toBeTruthy();
     });
-    stub.restore();
   });
 });

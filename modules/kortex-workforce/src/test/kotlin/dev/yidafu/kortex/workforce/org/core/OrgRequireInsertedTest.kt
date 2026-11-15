@@ -4,8 +4,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-/** 提取算子直测（hoist 面同 runtime requireCas 先例——throw 臂单点覆盖，调用点零分支） */
-class OrgServiceArmsTest {
+/**
+ * 行为域：人员组织 requireInserted 提取算子双臂（行在库直返 / 缺行 error 显式可辨）。
+ * 原文件名按「覆盖率补测第 N 轮」编号，无业务语义，已按被测面重命名。
+ */
+class OrgRequireInsertedTest {
     @Test
     fun `requireInserted 双臂（行在库直返·缺行 error 显式可辨）`() {
         assertEquals("row", requireInserted("row", 1L))

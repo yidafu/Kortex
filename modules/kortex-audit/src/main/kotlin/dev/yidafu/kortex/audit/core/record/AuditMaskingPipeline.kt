@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.audit.core.record
 
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 
 /**
@@ -18,19 +19,19 @@ import org.springframework.stereotype.Component
  * （kortex.audit.write.masked.count / mask.failsafe.count）随观测面落码另议（§2-1-3——actuator 未引入）。
  */
 @Component
-open class AuditMaskingPipeline {
+class AuditMaskingPipeline internal constructor(
+    /** 规则表在构造期绑定、此后只读（2026-11-15 审查：替代 protected open 的可覆写后门）。 */
+    private val builtinRules: Map<String, (String) -> AuditMaskedValue>,
+) {
     private val log = LoggerFactory.getLogger(AuditMaskingPipeline::class.java)
 
     /**
-     * 内建规则求值面（键集封闭 = [BuiltinMaskKeys.ALL_KEYS]）。protected open = fail-safe 防御臂
-     * 测试缝：内建正则纯函数现实不抛，防御面朝未来规则扩展（§2-3 判定序 4 异常分支 IT 覆盖位）。
+     * Spring 生产装配口：封闭内建规则表（键集 = [BuiltinMaskKeys.ALL_KEYS]）。
+     * 显式 @Autowired 消歧——本类两个构造器，若让 Spring 去解析 Map 型主构造器，
+     * `Map<String, X>` 会被当作「按 bean 名收集所有 X」而注入空表，掩码将全线失效。
      */
-    protected open val builtinRules: Map<String, (String) -> AuditMaskedValue> =
-        mapOf(
-            BuiltinMaskKeys.PHONE to ::maskPhone,
-            BuiltinMaskKeys.EMAIL to ::maskEmail,
-            BuiltinMaskKeys.ALL to { AuditMaskedValue(ALL_PLACEHOLDER, masked = true) },
-        )
+    @Autowired
+    constructor() : this(defaultBuiltinRules())
 
     /** 单值掩码入口（§2-13-① 判定序执行体） */
     fun apply(
@@ -60,30 +61,6 @@ open class AuditMaskingPipeline {
             AuditMaskedValue(ALL_PLACEHOLDER, masked = true)
         }
 
-    /** 手机号：`1[3-9]\d{9}` 串内逐处命中替换，保前 3 后 4（`(\d{3})\d{4}(\d{4})` → `$1****$2`） */
-    private fun maskPhone(value: String): AuditMaskedValue {
-        var masked = false
-        val output =
-            PHONE_HIT_REGEX.replace(value) { hit ->
-                masked = true
-                PHONE_MASK_REGEX.replace(hit.value, "$1****$2")
-            }
-        return AuditMaskedValue(output, masked)
-    }
-
-    /** 邮箱：本地部分首字符 + `***` + 域名完整；本地单字符 → 全掩码占位（不裸露唯一字符） */
-    private fun maskEmail(value: String): AuditMaskedValue {
-        var masked = false
-        val output =
-            EMAIL_HIT_REGEX.replace(value) { hit ->
-                masked = true
-                val at = hit.value.indexOf('@')
-                val local = hit.value.substring(0, at)
-                if (local.length <= SINGLE_CHAR_LOCAL) ALL_PLACEHOLDER else local.first() + MASK_SEGMENT + hit.value.substring(at)
-            }
-        return AuditMaskedValue(output, masked)
-    }
-
     companion object {
         /** 全掩码占位（§2-3 内建 `all` 规则与 fail-safe 共用形态） */
         const val ALL_PLACEHOLDER = "***"
@@ -98,6 +75,42 @@ open class AuditMaskingPipeline {
         private val PHONE_MASK_REGEX = Regex("""(\d{3})\d{4}(\d{4})""")
 
         private val EMAIL_HIT_REGEX = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
+
+        /** 手机号：`1[3-9]\d{9}` 串内逐处命中替换，保前 3 后 4（`(\d{3})\d{4}(\d{4})` → `$1****$2`） */
+        private fun maskPhone(value: String): AuditMaskedValue {
+            var masked = false
+            val output =
+                PHONE_HIT_REGEX.replace(value) { hit ->
+                    masked = true
+                    PHONE_MASK_REGEX.replace(hit.value, "$1****$2")
+                }
+            return AuditMaskedValue(output, masked)
+        }
+
+        /** 邮箱：本地部分首字符 + `***` + 域名完整；本地单字符 → 全掩码占位（不裸露唯一字符） */
+        private fun maskEmail(value: String): AuditMaskedValue {
+            var masked = false
+            val output =
+                EMAIL_HIT_REGEX.replace(value) { hit ->
+                    masked = true
+                    val at = hit.value.indexOf('@')
+                    val local = hit.value.substring(0, at)
+                    if (local.length <= SINGLE_CHAR_LOCAL) ALL_PLACEHOLDER else local.first() + MASK_SEGMENT + hit.value.substring(at)
+                }
+            return AuditMaskedValue(output, masked)
+        }
+
+        /**
+         * 封闭内建规则表 = 生产缺省（键集 = [BuiltinMaskKeys.ALL_KEYS]）。
+         * internal 主构造器允许 IT 注入异常规则验证 fail-safe 分支，但生产 bean 固定走本表。
+         * 用工厂函数而非 val：val 会生成一个构造器不调用的 getter，成为零覆盖死指令。
+         */
+        internal fun defaultBuiltinRules(): Map<String, (String) -> AuditMaskedValue> =
+            mapOf(
+                BuiltinMaskKeys.PHONE to { value: String -> maskPhone(value) },
+                BuiltinMaskKeys.EMAIL to { value: String -> maskEmail(value) },
+                BuiltinMaskKeys.ALL to { _: String -> AuditMaskedValue(ALL_PLACEHOLDER, masked = true) },
+            )
     }
 }
 

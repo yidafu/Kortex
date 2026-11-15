@@ -9,11 +9,15 @@ export interface StubRequestRecord {
   method: string;
   url: string;
   body?: unknown;
+  /** 请求头（键统一小写，Headers 归一化口径）——幂等键 / 身份头等契约头可断言 */
+  headers: Record<string, string>;
 }
 
 export interface StubResponse {
   status?: number;
   body?: unknown;
+  /** 附加响应头（默认 content-type: application/json） */
+  headers?: Record<string, string>;
 }
 
 export type StubHandler = (
@@ -28,6 +32,22 @@ export interface StubFetchHandle {
   on(method: string, path: string | RegExp, handler: StubHandler): void;
   /** 恢复真实 fetch（afterEach 调用） */
   restore(): void;
+}
+
+/** 归一化请求头：优先取 init.headers，其次取 Request 对象自带 headers（openapi-fetch 通道） */
+function headersOf(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+): Record<string, string> {
+  const source =
+    init?.headers ??
+    (typeof input !== "string" && !(input instanceof URL) ? input.headers : undefined);
+  if (source === undefined) return {};
+  const result: Record<string, string> = {};
+  new Headers(source).forEach((value, key) => {
+    result[key] = value;
+  });
+  return result;
 }
 
 export function stubFetch(): StubFetchHandle {
@@ -60,7 +80,7 @@ export function stubFetch(): StubFetchHandle {
         }
       }
     }
-    calls.push({ method, url, body });
+    calls.push({ method, url, body, headers: headersOf(input, init) });
 
     const route = routes.find((r) => r.method === method && r.match(url));
     if (route === undefined) {
@@ -71,7 +91,7 @@ export function stubFetch(): StubFetchHandle {
     const payload = result.body === undefined ? "null" : JSON.stringify(result.body);
     return new Response(payload, {
       status,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...result.headers },
     });
   }) as typeof globalThis.fetch;
 

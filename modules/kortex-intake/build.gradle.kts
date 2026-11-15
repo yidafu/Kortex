@@ -84,7 +84,9 @@ kover {
                 bound {
                     coverageUnits = CoverageUnit.INSTRUCTION
                     aggregationForGroup = AggregationType.COVERED_PERCENTAGE
-                    minValue = 95
+                    // 2026-11-15 覆盖率棘轮：实测 98.38%，95 → 97（留 1.38pt 余量，不贴实测值钉）。
+                    // 门槛只许升不许降；tools/check-kover-ratchet.mjs 在 pnpm gate 里守此基线。
+                    minValue = 97
                 }
                 bound {
                     coverageUnits = CoverageUnit.BRANCH

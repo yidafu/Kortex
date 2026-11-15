@@ -23,8 +23,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** 覆盖收口第六轮：join 记账预检迭代 + 边界防御 + 白名单独立组合臂 */
-class KernelGapRound6Test {
+/** 行为域：边界中断与预检族：join 记账、宿主锚防御、超时回执。原文件名按「覆盖率补测第 N 轮」编号，无业务语义，已按被测面重命名。 */
+class KernelBoundaryAndPrecheckTest {
     private fun ctxOf(
         h: Harness,
         command: FlowCommand,
@@ -125,7 +125,9 @@ class KernelGapRound6Test {
         val h = Harness(ir)
         h.start()
         val boundaryJob = h.store.jobsOf("BK-1").single { it.type == JobType.TIMER }
-        assertTrue(!boundaryJob.cancelActivity || true)
+        // boundary 节点 cancelActivity 声明为 null 时，NodeBehaviors 落库归一为 true（中断档）。
+        // 旧断言 `!x || true` 恒真，改为校验该归一结果。
+        assertTrue(boundaryJob.cancelActivity)
         h.dispatcher.dispatch(FlowCommand.BoundaryTimerFire(h.store.lockJob("BK-1").id))
         assertEquals(ExecutionState.COMPLETED, h.store.root("BK-1").state)
     }

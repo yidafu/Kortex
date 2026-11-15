@@ -230,13 +230,19 @@ class IdempotencyPortIT {
 
     @Test
     fun `清理失败仅 warn 不抛（runCatching 吞没仓储异常）`() {
+        var attempts = 0
         val throwingRepo =
             object : IntakeIdempotencyRepository() {
-                override fun deleteExpired(before: OffsetDateTime): Int = error("清理通道故障注入")
+                override fun deleteExpired(before: OffsetDateTime): Int {
+                    attempts++
+                    error("清理通道故障注入")
+                }
             }
         val job = IdempotencyCleanupJob(throwingRepo, transactionManager, enabled = true)
         job.markReady()
-        job.cleanup() // 不抛 = 通过（onFailure warn 分支）
+        assertNull(runCatching { job.cleanup() }.exceptionOrNull(), "清理失败只告警，不向调度线程抛")
+        assertNull(runCatching { job.cleanup() }.exceptionOrNull(), "连续失败仍被吞没，状态机未半途锁死")
+        assertEquals(2, attempts, "两次 cleanup 都真实走到了仓储删除臂（故障路径确被执行）")
     }
 
     // ------------------------------------------------------------------ 辅助

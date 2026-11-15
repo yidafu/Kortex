@@ -29,8 +29,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** 覆盖收口第三轮：终态/幂等组合臂、迁移回退臂、守卫/防御直连、求值包裹臂 */
-class KernelGapRound3Test {
+/** 行为域：治理命令防御族：终态幂等、reject/transfer 缺行、迁移预检。原文件名按「覆盖率补测第 N 轮」编号，无业务语义，已按被测面重命名。 */
+class KernelGovernanceDefensiveTest {
     private fun assertCode(
         code: Int,
         block: () -> Unit,
@@ -277,8 +277,12 @@ class KernelGapRound3Test {
 
     @Test
     fun `UEL 未闭合包裹拒收`() {
-        assertFailsWith<IllegalConditionException> { UelTranslator.translate("\${a == true") }
-        assertFailsWith<IllegalConditionException> { UelTranslator.translate("x} tail") }
+        val unclosed = assertFailsWith<IllegalConditionException> { UelTranslator.translate("\${a == true") }
+        assertTrue(unclosed.message.orEmpty().contains("包裹形态"), "实际：${unclosed.message}")
+        assertTrue(unclosed.message.orEmpty().contains("a == true"), "异常须回显源条件")
+        val stray = assertFailsWith<IllegalConditionException> { UelTranslator.translate("x} tail") }
+        assertTrue(stray.message.orEmpty().contains("包裹形态"), "实际：${stray.message}")
+        assertTrue(stray.message.orEmpty().contains("x} tail"), "异常须回显源条件")
     }
 
     // ---- 聚合查询面过滤组合臂 ----

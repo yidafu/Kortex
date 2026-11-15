@@ -22,6 +22,16 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class UelTranslatorTest {
+    /** 拒收臂逐项校验异常文案中的原因 + 源条件回显，避免只断言异常类型 */
+    private fun assertRejected(
+        source: String,
+        vararg reasons: String,
+    ) {
+        val ex = assertFailsWith<IllegalConditionException> { UelTranslator.translate(source) }
+        reasons.forEach { assertTrue(ex.message.orEmpty().contains(it), "实际：${ex.message}") }
+        assertTrue(ex.message.orEmpty().contains(source), "异常须回显源条件：$source")
+    }
+
     @Test
     fun `比较子集直译`() {
         assertEquals("a == true", UelTranslator.translate("\${a == true}"))
@@ -44,35 +54,34 @@ class UelTranslatorTest {
 
     @Test
     fun `非包裹形态拒收`() {
-        assertFailsWith<IllegalConditionException> { UelTranslator.translate("a == true") }
+        assertRejected("a == true", "包裹形态")
     }
 
     @Test
     fun `空条件体拒收`() {
-        assertFailsWith<IllegalConditionException> { UelTranslator.translate("\${ }") }
+        assertRejected("\${ }", "条件体为空")
     }
 
     @Test
     fun `嵌套插值拒收`() {
-        assertFailsWith<IllegalConditionException> { UelTranslator.translate("\${a == \${b}}") }
+        assertRejected("\${a == \${b}}", "嵌套插值")
     }
 
     @Test
     fun `裸右花括号拒收`() {
-        assertFailsWith<IllegalConditionException> { UelTranslator.translate("\${a == }x}") }
+        assertRejected("\${a == }x}", "嵌套插值")
     }
 
     @Test
     fun `超子集运算符拒收`() {
-        assertFailsWith<IllegalConditionException> { UelTranslator.translate("\${a empty b}") }
-        assertFailsWith<IllegalConditionException> { UelTranslator.translate("\${a instanceof B}") }
-        assertFailsWith<IllegalConditionException> { UelTranslator.translate("\${a matches b}") }
-        assertFailsWith<IllegalConditionException> { UelTranslator.translate("\${a contains b}") }
+        listOf("empty", "instanceof", "matches", "contains").forEach { op ->
+            assertRejected("\${a $op b}", "T0 UEL 子集不含该运算符")
+        }
     }
 
     @Test
     fun `非法字符集拒收`() {
-        assertFailsWith<IllegalConditionException> { UelTranslator.translate("\${call(a)}") }
+        assertRejected("\${call(a)}", "条件语法超出 T0 UEL 比较子集")
     }
 }
 
@@ -162,8 +171,10 @@ class ExecutionAggregateTest {
     @Test
     fun `空聚合 rootOrNull 为空`() {
         assertNull(newAggregate().rootOrNull())
-        assertFailsWith<IllegalArgumentException> { newAggregate().root() }
-        assertFailsWith<IllegalArgumentException> { newAggregate().businessKey() }
+        val rootEx = assertFailsWith<IllegalArgumentException> { newAggregate().root() }
+        assertTrue(rootEx.message.orEmpty().contains("根执行"), "实际：${rootEx.message}")
+        val bkEx = assertFailsWith<IllegalArgumentException> { newAggregate().businessKey() }
+        assertTrue(bkEx.message.orEmpty().contains("根执行"), "businessKey 走 root 同一防御：${bkEx.message}")
     }
 
     @Test

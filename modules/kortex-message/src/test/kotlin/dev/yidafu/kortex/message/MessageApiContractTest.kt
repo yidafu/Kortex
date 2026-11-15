@@ -19,21 +19,26 @@ import kotlinx.datetime.Instant
 class MessageApiContractTest {
     @Test
     fun `eventType 小写点分合法`() {
-        KEvent(eventId = "e1", eventType = "task.created", occurredAt = INSTANT)
-        KEvent(eventId = "e2", eventType = "a", occurredAt = INSTANT)
-        KEvent(eventId = "e3", eventType = "wo.sla.overdue", occurredAt = INSTANT)
+        // 旧实现只构造三个 KEvent、零断言（靠「构造不抛」通过）；现在逐项读回 wire 值。
+        val single = KEvent(eventId = "e1", eventType = "task.created", occurredAt = INSTANT)
+        val bare = KEvent(eventId = "e2", eventType = "a", occurredAt = INSTANT)
+        val dotted = KEvent(eventId = "e3", eventType = "wo.sla.overdue", occurredAt = INSTANT)
+        assertEquals("task.created", single.eventType)
+        assertEquals("e1", single.eventId)
+        assertEquals("a", bare.eventType)
+        assertEquals("wo.sla.overdue", dotted.eventType)
+        assertEquals(INSTANT, dotted.occurredAt)
     }
 
     @Test
     fun `eventType 禁连字符与大写`() {
-        assertFailsWith<IllegalArgumentException> {
-            KEvent(eventId = "e1", eventType = "task-created", occurredAt = INSTANT)
-        }
-        assertFailsWith<IllegalArgumentException> {
-            KEvent(eventId = "e1", eventType = "Task.Created", occurredAt = INSTANT)
-        }
-        assertFailsWith<IllegalArgumentException> {
-            KEvent(eventId = "e1", eventType = "task..created", occurredAt = INSTANT)
+        listOf("task-created", "Task.Created", "task..created").forEach { bad ->
+            val ex =
+                assertFailsWith<IllegalArgumentException> {
+                    KEvent(eventId = "e1", eventType = bad, occurredAt = INSTANT)
+                }
+            assertTrue(ex.message.orEmpty().contains("小写点分"), "异常须说明命名约定：${ex.message}")
+            assertTrue(ex.message.orEmpty().contains(bad), "异常须回显非法 eventType：$bad")
         }
     }
 
@@ -46,7 +51,46 @@ class MessageApiContractTest {
 
     @Test
     fun `注册表全集与常量逐项一致`() {
-        assertEquals(MessageEvents.ALL.size, MessageEvents.ALL.distinct().size)
+        // 期望值 = wire 词表字面量，与生产常量解耦——漏登记 / 值漂移 / 误加前缀都会红。
+        // 旧断言 `ALL.size == ALL.distinct().size` 对 Set 恒真，什么都没测到。
+        assertEquals(
+            setOf(
+                "document.created",
+                "document.concluded",
+                "dispatch.completed",
+                "dispatch.cc",
+                "dispatch.reassigned",
+                "workorder.deadline.urge",
+                "workorder.overdue",
+                "sla.tto.breach",
+                "sla.ttr.breach",
+                "escalation.tier.fired",
+                "task.urged",
+                "extension.request.pending",
+                "extension.request.result",
+                "duty.handover.created",
+                "duty.handover.signed",
+                "duty.handover.refused",
+                "duty.handover.overdue",
+                "roster.period.published",
+                "roster.period.unpublished",
+                "roster.entry.declined",
+                "form.published",
+                "form.disabled",
+                "form.enabled",
+                "form.widget.changed",
+                "ddl.changed",
+                "task.created",
+                "task.claimed",
+                "task.completed",
+                "task.reassigned",
+                "task.delegated",
+                "task.add.signed",
+                "task.cc",
+                "task.timeout",
+            ),
+            MessageEvents.ALL,
+        )
         MessageEvents.ALL.forEach { wire -> assertTrue(wire.matches(Regex("^[a-z0-9]+(\\.[a-z0-9]+)*$"))) }
     }
 

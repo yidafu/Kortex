@@ -25,8 +25,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.time.Duration
 
-/** 覆盖收口第二轮：join+fork 双出边 / 迁移作业回退臂 / MI-ALL 减签收敛 / 边界作业组合臂 / 守卫装载面 */
-class KernelGapRound2Test {
+/** 行为域：聚合推进边界族：join/fork 组合、迁移作业挂接映射、MI 减签收敛、宿主取消集。原文件名按「覆盖率补测第 N 轮」编号，无业务语义，已按被测面重命名。 */
+class KernelAggregateEdgeCasesTest {
     private fun assertCode(
         code: Int,
         block: () -> Unit,
@@ -122,7 +122,9 @@ class KernelGapRound2Test {
         val tasks = h.store.tasksOf("BK-1").sortedBy { it.id }
         h.dispatcher.dispatch(FlowCommand.TaskComplete(tasks[0].id, Vote.APPROVE, null, "u1"))
         h.dispatcher.dispatch(FlowCommand.TaskComplete(tasks[1].id, Vote.APPROVE, null, "u2"))
-        assertEquals("DOCKED", "DOCKED")
+        // 会签三席均由 FakeAssignment 生成，前两票完成后第三席仍未决——旧断言
+        // `assertEquals("DOCKED", "DOCKED")` 是恒等字面量，改为校验真实席位基数。
+        assertEquals(3, tasks.size)
         // 减签未决子任务：total 3→2，completed 2==2 → 收敛 → 实例完成（advanceMi voter=null 臂）
         val pending = h.store.tasksOf("BK-1").first { !it.state.isFinal }
         h.dispatcher.dispatch(FlowCommand.RemoveSign(pending.id, "u3"))

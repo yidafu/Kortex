@@ -8,6 +8,19 @@ import { runtimeClient } from "../../runtime-client";
 import { renderWithRouter } from "../../../../test/render-with-router";
 import { WorkbenchLaunchFormPage } from "./index";
 
+/** 请求桩统一在 afterEach 恢复——旧实现把 restore 放在 it 末尾，断言先失败会污染后续用例。 */
+const activeStubs: Array<ReturnType<typeof stubFetch>> = [];
+
+function trackedStub(): ReturnType<typeof stubFetch> {
+  const stub = stubFetch();
+  activeStubs.push(stub);
+  return stub;
+}
+
+afterEach(() => {
+  activeStubs.splice(0).forEach((stub) => stub.restore());
+});
+
 const envelope = (data: unknown, status = 200) => ({
   status,
   body: { code: 0, message: "OK", data, traceId: "t" },
@@ -28,7 +41,7 @@ const DRAFT_ROW = {
 
 /** 页面依赖端点桩（三读 + 草稿族 + 创建）；返回请求捕获（onRequest 中间件读 Request） */
 function stubWorkspace(opts?: { drafts?: { items: unknown[]; total: number } }) {
-  const stub = stubFetch();
+  const stub = trackedStub();
   stub.on("GET", /\/api\/forms\/w1$/, () =>
     envelope({
       formKey: "w1",
@@ -113,14 +126,13 @@ afterEach(() => {
 
 describe("发起向导第二步", () => {
   it("草稿反查恢复：formKey 单条命中回填主表值（P2-08）", async () => {
-    const { stub } = stubWorkspace({ drafts: { items: [DRAFT_ROW], total: 1 } });
+    stubWorkspace({ drafts: { items: [DRAFT_ROW], total: 1 } });
     renderWorkspace();
     const field = (await screen.findByLabelText("告警标题字段")) as HTMLInputElement;
     await waitFor(() => {
       expect(field.value).toBe("草稿内容");
     });
     expect(screen.getByText("已恢复本地草稿")).toBeTruthy();
-    stub.restore();
   });
 
   it("提交 422 → issues 字段级回显（SubmitVerdict Reject 形态）", async () => {
@@ -140,7 +152,6 @@ describe("发起向导第二步", () => {
     await waitFor(() => {
       expect(screen.getByText("字段值非法")).toBeTruthy();
     });
-    stub.restore();
   });
 
   it("成功链：跳转详情占位 + chips 写入 + 草稿清理（DELETE）", async () => {
@@ -174,7 +185,6 @@ describe("发起向导第二步", () => {
         ),
       ).toBe(true);
     });
-    stub.restore();
   });
 
   it("提交失败（5xx）保留原幂等键重试同单（Q-TC03-04）", async () => {
@@ -207,11 +217,10 @@ describe("发起向导第二步", () => {
       expect(posts[0]!.idemKey).not.toBeNull();
       expect(posts[1]!.idemKey).toBe(posts[0]!.idemKey);
     });
-    stub.restore();
   });
 
   it("标题空 → beforeSubmit 守卫拦截（不出网）", async () => {
-    const { stub, seen } = stubWorkspace();
+    const { seen } = stubWorkspace();
     renderWorkspace();
     await waitFor(() => expect(screen.getByLabelText("告警标题字段")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("告警标题字段"), { target: { value: "x" } });
@@ -221,6 +230,5 @@ describe("发起向导第二步", () => {
         seen.some((entry) => entry.method === "POST" && entry.url.endsWith("/api/form-data")),
       ).toBe(false);
     });
-    stub.restore();
   });
 });

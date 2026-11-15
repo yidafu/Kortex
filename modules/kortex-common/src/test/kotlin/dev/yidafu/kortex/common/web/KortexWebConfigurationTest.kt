@@ -7,6 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
+import org.springframework.http.MediaType
 import org.springframework.web.servlet.config.annotation.PathMatchConfigurer
 
 /*
@@ -24,10 +25,37 @@ class KortexWebConfigurationTest {
     }
 
     @Test
-    fun `信封 converter 顶槽装配——customizer 构建自带平台信封 converter（Boot 41 通道）`() {
+    fun `信封 converter 顶槽装配——customizer 向 Builder 注册平台信封 converter（Boot 41 通道）`() {
         val customizer = configuration.envelopeConvertersCustomizer()
-        // Builder 消费面 = Boot 装配链（EnvelopeWireIT 全链承载）；此处锚定 bean 可构造且非空
-        assertTrue(customizer.toString().isNotEmpty())
+        // ServerBuilder 是 spring-web 7 的接口——动态代理记录 customizer 的注册动作。
+        // 旧断言 `customizer.toString().isNotEmpty()` 对任何对象恒真，证明不了顶槽装配。
+        val customize = customizer::class.java.methods.first { it.name == "customize" && !it.isBridge }
+        val builderType = customize.parameterTypes.single()
+        val registered = mutableListOf<Any?>()
+        val builder =
+            java.lang.reflect.Proxy.newProxyInstance(
+                builderType.classLoader,
+                arrayOf(builderType),
+            ) { _, method, args ->
+                if (method.name == "withKotlinSerializationJsonConverter") {
+                    registered += args?.firstOrNull()
+                }
+                null
+            }
+        customize.invoke(customizer, builder)
+        assertEquals(1, registered.size, "customizer 必须恰好顶一次 kotlin-serialization 槽")
+        val converter =
+            requireNotNull(registered.single() as? EnvelopeKotlinSerializationHttpMessageConverter) {
+                "顶槽的必须是平台信封 converter，实际 ${registered.single()?.javaClass?.name}"
+            }
+        // 平台 Json 单例同源（与 platformJson bean 断言互证）；Spring 7 构造器不再自带媒体类型
+        val jsonField = EnvelopeKotlinSerializationHttpMessageConverter::class.java.getDeclaredField("platformJson")
+        jsonField.isAccessible = true
+        assertSame(KJson.default, jsonField.get(converter), "信封 converter 须复用平台 Json 单例")
+        assertTrue(
+            converter.supportedMediaTypes.contains(MediaType.APPLICATION_JSON),
+            "顶槽 converter 必须声明 application/json",
+        )
     }
 
     @Test

@@ -575,6 +575,74 @@ class RuntimeFormdataIT {
         assertTrue(rows.map { it.seq }.sorted() == rows.map { it.seq })
     }
 
+    /*
+     * 事务原子性（2026-11-15 审查批次 3）。四件套写入顺序 =
+     * 主表 CAS UPDATE → kx_wo_transition INSERT → SLA 时钟 → outbox.publish → audit.record。
+     * 用真 PG 触发器在第二件（迁移日志 INSERT）注入失败，验证第一件随事务回滚、后三件零留痕；
+     * 撤掉注入后同一单据可正常迁移（阳性对照，证明失败来自注入而非单据本身不可迁移）。
+     *
+     * 覆盖边界（不得冒称）：本 IT 上下文里 outbox = 进程内 RecordingOutbox、audit = NoOp，
+     * 都不是真表，故「kx_outbox_event / kx_op_log 同事务零残留」不在本用例证明范围；
+     * 生产实现的事务一致性须由 message / audit 模块各自的真表 IT 覆盖。
+     */
+    @Test
+    fun `事务原子性（迁移日志写失败注入：状态版本回滚 + 日志零行 + 后续副作用零留痕）`() {
+        seedOrg()
+        snapshots.register("it-form")
+        // 用建单返回的真实 businessKey 作注入锚（不假定 cmd.businessKey 会被采纳为落库主键）
+        val bk = createDefault().businessKey
+        val orderSql = "SELECT status || '|' || version_no FROM kx_work_order WHERE business_key = ?"
+        val before = scalar(orderSql, bk)
+        assertNotNull(before)
+        val outboxBefore = outbox.events.size
+        val clockBefore = slaClock.calls.size
+
+        // 真库级故障注入：只针对本单据的迁移日志 INSERT 抛异常，其余测试的单据不受影响
+        val dollar = "${'$'}${'$'}"
+        execSql(
+            """
+            CREATE OR REPLACE FUNCTION kortex_it_fail_transition() RETURNS trigger AS $dollar
+            BEGIN
+              IF NEW.business_key = '$bk' THEN
+                RAISE EXCEPTION 'INJECTED_TRANSITION_FAILURE';
+              END IF;
+              RETURN NEW;
+            END;
+            $dollar LANGUAGE plpgsql
+            """.trimIndent(),
+        )
+        execSql(
+            """
+            CREATE TRIGGER trg_it_fail_transition
+            BEFORE INSERT ON kx_wo_transition
+            FOR EACH ROW EXECUTE FUNCTION kortex_it_fail_transition()
+            """.trimIndent(),
+        )
+        try {
+            assertThrows<Exception> {
+                commandService.execute(WorkOrderCommand(bk, WoAction.DISPATCH, ActorInfo("boss"), targetHandlerActor = "bob"))
+            }
+            assertEquals(before, scalar(orderSql, bk), "注入失败后主表状态与版本必须回到执行前（事务回滚生效）")
+            assertEquals(
+                0,
+                countRows("SELECT COUNT(*)::text FROM kx_wo_transition WHERE business_key = ?", bk),
+                "注入失败后迁移日志必须零行（阳性对照：触发器确实在 INSERT 前拦下）",
+            )
+            assertEquals(outboxBefore, outbox.events.size, "故障点之后的 outbox 不得留事件")
+            assertEquals(clockBefore, slaClock.calls.size, "故障点之后的 SLA 时钟不得接线")
+        } finally {
+            execSql("DROP TRIGGER IF EXISTS trg_it_fail_transition ON kx_wo_transition")
+            execSql("DROP FUNCTION IF EXISTS kortex_it_fail_transition()")
+        }
+
+        // 阳性对照：撤掉注入，同一单据、同一命令成功，四件套按序落位
+        val recovered = commandService.execute(WorkOrderCommand(bk, WoAction.DISPATCH, ActorInfo("boss"), targetHandlerActor = "bob"))
+        assertEquals("PENDING_ACCEPT", recovered.toStatus)
+        assertEquals("bob", recovered.assigneeKey)
+        assertEquals(1, countRows("SELECT COUNT(*)::text FROM kx_wo_transition WHERE business_key = ?", bk), "恢复后迁移日志恰 1 行")
+        assertEquals(outboxBefore + 1, outbox.events.size, "恢复后 outbox 恰多 1 个事件")
+    }
+
     @Test
     fun `审批族迁移（PENDING_APPROVAL 三出边——直插行构造前置态）`() {
         seedOrg()
@@ -995,6 +1063,29 @@ class RuntimeFormdataIT {
         val degradedDetail = queryService.detail(degraded.businessKey, null, "alice")
         assertEquals(JsonNull, degradedDetail.payload["broken"])
         assertEquals("降级单", (degradedDetail.payload["note"] as JsonPrimitive).content)
+    }
+
+    /** 绕过服务面直接读 PG 真值（事务回滚取证用——不能用仓储，仓储自身可能参与同一事务） */
+    private fun scalar(
+        sql: String,
+        vararg args: String,
+    ): String? =
+        dataSource.connection.use { conn ->
+            conn.prepareStatement(sql).use { ps ->
+                args.forEachIndexed { i, v -> ps.setString(i + 1, v) }
+                ps.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
+            }
+        }
+
+    private fun countRows(
+        sql: String,
+        vararg args: String,
+    ): Int = scalar(sql, *args)?.toInt() ?: 0
+
+    private fun execSql(sql: String) {
+        dataSource.connection.use { conn ->
+            conn.createStatement().use { stmt -> stmt.execute(sql) }
+        }
     }
 
     /** 测试体直用 Exposed 读的事务包装（服务面自带 @Transactional——测试面直读需自开） */

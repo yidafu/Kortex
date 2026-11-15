@@ -25,8 +25,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** 覆盖收口第五轮：过滤器组合穷举 + 直连微探针 */
-class KernelGapRound5Test {
+/** 行为域：会签收敛族：M-OF-N、spawnNext 递产、聚合查询面。原文件名按「覆盖率补测第 N 轮」编号，无业务语义，已按被测面重命名。 */
+class KernelMultiInstanceConvergenceTest {
     private fun ctxOf(
         h: Harness,
         aggregate: ExecutionAggregate,
@@ -386,7 +386,8 @@ class KernelGapRound5Test {
         val ctx = ctxOf(h, aggregate, FlowCommand.Start("BK-1", "proc", Harness.ACTOR, null))
         val scopeExec = aggregate.executions.values.single { it.scope == ScopeType.SUBPROCESS }
         val orphan = scopeExec.copy(parentExecutionId = null)
-        assertFailsWith<IllegalArgumentException> { ScopeResolver.finishSubprocess(ctx, orphan) }
+        val ex = assertFailsWith<IllegalArgumentException> { ScopeResolver.finishSubprocess(ctx, orphan) }
+        assertTrue(ex.message.orEmpty().contains("父执行"), "实际：${ex.message}")
     }
 
     // ---- scopeOf 游离子执行（parent 缺失——?: -1 臂）----

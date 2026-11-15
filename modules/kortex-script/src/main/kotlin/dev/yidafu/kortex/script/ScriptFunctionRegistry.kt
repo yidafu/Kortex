@@ -60,7 +60,25 @@ class ScriptFunctionRegistry(
         /** JS 标识符（宽松面：$ 允许——宿主命名约定仍走评审） */
         val JS_IDENTIFIER = Regex("^[a-zA-Z_$][a-zA-Z0-9_$]*$")
 
-        /** 保留键（契约⑥）：ctx 求值上下文 / payload JSON 通道（namespace 与 name 双面禁占） */
-        val RESERVED_KEYS = setOf("ctx", "payload")
+        /**
+         * 保留键（契约⑥）：ctx 求值上下文 / payload JSON 通道 + JS 原型链与内建成员危险键
+         * （namespace 与 name 双面禁占）。2026-11-15 审查批次 3 补后者：宿主函数若命名成
+         * `__proto__` / `constructor` 等，会在 `js.define(namespace)` 装配时污染命名空间对象或
+         * 遮蔽内建成员，脚本侧可借此越出「已注册函数白名单」。全集由
+         * `ScriptFunctionAllowlistGuardTest` 的离线黄金向量冻结，增删都须显式评审。
+         */
+        val RESERVED_KEYS =
+            setOf(
+                "ctx",
+                "payload",
+                "__proto__",
+                "constructor",
+                "prototype",
+                "__defineGetter__",
+                "__defineSetter__",
+                "hasOwnProperty",
+                "toString",
+                "valueOf",
+            )
     }
 }

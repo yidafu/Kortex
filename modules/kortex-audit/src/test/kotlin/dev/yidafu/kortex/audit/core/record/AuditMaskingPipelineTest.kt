@@ -86,14 +86,47 @@ class AuditMaskingPipelineTest {
     }
 
     @Test
+    fun `生产缺省规则表键集封闭且三规则行为正确`() {
+        // 黄金向量用字面量，不引用 BuiltinMaskKeys.ALL_KEYS（否则又变成「拿生产常量测自己」）。
+        val rules = AuditMaskingPipeline.defaultBuiltinRules()
+        assertEquals(setOf("phone", "email", "all"), rules.keys.toSet(), "生产缺省规则表必须是封闭三键集")
+        assertEquals(
+            AuditMaskedValue("138****5678", masked = true),
+            rules.getValue("phone")("13812345678"),
+        )
+        assertEquals(
+            AuditMaskedValue("z***@example.com", masked = true),
+            rules.getValue("email")("zhang.san@example.com"),
+        )
+        assertEquals(
+            AuditMaskedValue("***", masked = true),
+            rules.getValue("all")("任意原文"),
+        )
+    }
+
+    @Test
     fun `判定序 4 异常臂 - 求值异常 fail-safe 全掩不回滚`() {
+        // 阳性对照：先注入一条可观测规则并断言它确实被求值，证明构造器注入生效
+        // （否则「全掩占位」也可能只是走了未知键分支，注入是否生效无从判断）。
+        var invoked = false
+        val observable =
+            AuditMaskingPipeline(
+                mapOf(
+                    BuiltinMaskKeys.PHONE to { value: String ->
+                        invoked = true
+                        AuditMaskedValue(value, masked = false)
+                    },
+                ),
+            )
+        assertEquals(AuditMaskedValue("13812345678", masked = false), observable.apply("13812345678", BuiltinMaskKeys.PHONE))
+        assertTrue(invoked, "注入规则必须被 apply 求值（阳性对照）")
+
         val throwing =
-            object : AuditMaskingPipeline() {
-                override val builtinRules: Map<String, (String) -> AuditMaskedValue> =
-                    mapOf(
-                        BuiltinMaskKeys.PHONE to { _ -> error("规则求值崩溃（防御臂模拟）") },
-                    )
-            }
+            AuditMaskingPipeline(
+                mapOf(
+                    BuiltinMaskKeys.PHONE to { _: String -> error("规则求值崩溃（防御臂模拟）") },
+                ),
+            )
         val masked = throwing.apply("13812345678", BuiltinMaskKeys.PHONE)
         assertEquals(AuditMaskingPipeline.ALL_PLACEHOLDER, masked.value)
         assertTrue(masked.masked)

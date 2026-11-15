@@ -9,15 +9,31 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 /** S1 编辑期校验全分支（42248 字段级明细） */
 private fun dev.yidafu.kortex.common.api.KortexException.issueText(): String = issues!!.joinToString { it.message }
 
 class TableValidatorTest {
+    /** 拒绝臂统一校验 42248 + 字段级明细，避免只断言异常类型 */
+    private fun assertInvalid(
+        block: () -> Unit,
+        vararg fragments: String,
+    ) {
+        val ex = assertFailsWith<KortexException> { block() }
+        assertEquals(42248, ex.errorCode.code)
+        fragments.forEach { assertContains(ex.issueText(), it) }
+    }
+
     @Test
     fun `validateTableName 合法 snake_case`() {
-        TableValidator.validateTableName("wo_alarm_record")
-        TableValidator.validateTableName("a")
+        // 合法臂逐项断言「不抛 42248」——原实现只调用、零断言
+        listOf("wo_alarm_record", "a", "a_1", "x9_y", "v" + "x".repeat(62)).forEach { name ->
+            assertNull(
+                runCatching { TableValidator.validateTableName(name) }.exceptionOrNull(),
+                "合法 snake_case 表名不应被拒：$name",
+            )
+        }
     }
 
     @Test
@@ -30,8 +46,8 @@ class TableValidatorTest {
 
     @Test
     fun `validateTableName 拒保留字`() {
-        assertFailsWith<KortexException> { TableValidator.validateTableName("table") }
-        assertFailsWith<KortexException> { TableValidator.validateTableName("select") }
+        assertInvalid({ TableValidator.validateTableName("table") }, "保留字", "table")
+        assertInvalid({ TableValidator.validateTableName("select") }, "保留字", "select")
     }
 
     private fun structureOf(
@@ -83,25 +99,28 @@ class TableValidatorTest {
     @Test
     fun `validateStructure 拒 varchar 缺 length 与越界`() {
         val noLen = structureOf(ColumnDef("a", PgColumnType.VARCHAR, nullable = true))
-        assertFailsWith<KortexException> { TableValidator.validateStructure(noLen) }
+        assertInvalid({ TableValidator.validateStructure(noLen) }, "varchar 须带 length")
         val over = structureOf(ColumnDef("a", PgColumnType.VARCHAR, length = 2000, nullable = true))
-        assertFailsWith<KortexException> { TableValidator.validateStructure(over) }
+        assertInvalid({ TableValidator.validateStructure(over) }, "varchar length 须 ∈ 1..1024")
     }
 
     @Test
     fun `validateStructure 拒 decimal precision 与 scale 越界`() {
         val noPrecision = structureOf(ColumnDef("a", PgColumnType.DECIMAL, nullable = true))
-        assertFailsWith<KortexException> { TableValidator.validateStructure(noPrecision) }
+        assertInvalid({ TableValidator.validateStructure(noPrecision) }, "decimal 须带 precision")
         val scaleOver =
             structureOf(
                 ColumnDef("a", PgColumnType.DECIMAL, precision = 10, scale = 11, nullable = true),
             )
-        assertFailsWith<KortexException> { TableValidator.validateStructure(scaleOver) }
+        assertInvalid({ TableValidator.validateStructure(scaleOver) }, "0 ≤ scale ≤ precision")
         val precisionOk =
             structureOf(
                 ColumnDef("a", PgColumnType.DECIMAL, precision = 38, scale = 6, nullable = true),
             )
-        TableValidator.validateStructure(precisionOk)
+        assertNull(
+            runCatching { TableValidator.validateStructure(precisionOk) }.exceptionOrNull(),
+            "precision=38 / scale=6 为合法边界",
+        )
     }
 
     @Test

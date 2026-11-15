@@ -4,6 +4,7 @@ import dev.yidafu.kortex.workforce.api.PersonDelta
 import dev.yidafu.kortex.workforce.api.WorkloadCounterApi
 import dev.yidafu.kortex.workforce.org.core.WorkforceProperties
 import dev.yidafu.kortex.workforce.org.domain.repository.PersonRepository
+import dev.yidafu.kortex.workforce.org.domain.table.PersonRow
 import dev.yidafu.kortex.workforce.workload.domain.repository.WorkloadDeltas
 import dev.yidafu.kortex.workforce.workload.domain.repository.WorkloadRepository
 import dev.yidafu.kortex.workforce.workload.domain.repository.WorkloadWeight
@@ -22,12 +23,30 @@ import org.springframework.transaction.support.TransactionTemplate
  * 事务形态例外于域定式：@Transactional 不挂本服务——短事务由构造期 TransactionTemplate 显式
  * REQUIRES_NEW 传播承载（core 唯一事务层仍成立，形态为模板显式档）。
  */
+
+/** 人员反查端口（构造器注入点——单测传 fake，生产走 readTx + personRepo 默认实现） */
+fun interface PersonLookupPort {
+    fun find(usernames: Collection<String>): List<PersonRow>
+}
+
+/** 负载写入端口（构造器注入点——生产走 REQUIRES_NEW 短事务 + workloadRepo 默认实现） */
+fun interface WorkloadAdjustPort {
+    fun adjust(
+        personId: Long,
+        delta: PersonDelta,
+    )
+}
+
 @Service
 class WorkloadCounterService(
     private val workloadRepo: WorkloadRepository,
     private val personRepo: PersonRepository,
     private val properties: WorkforceProperties,
     txManager: PlatformTransactionManager,
+    // 端口走构造器注入（nullable + Kotlin 默认值：Spring 装配时无对应 bean 即用默认实现，
+    // 单测显式传 fake）。旧实现用 `internal var` 可写后门，生产对象在测试里可被任意改写。
+    personLookupPort: PersonLookupPort? = null,
+    adjustPort: WorkloadAdjustPort? = null,
 ) : WorkloadCounterApi {
     private val log = LoggerFactory.getLogger(WorkloadCounterService::class.java)
 
@@ -38,24 +57,23 @@ class WorkloadCounterService(
     /** 逐人读事务模板（REQUIRED——反查并入调用方事务有则搭车、无则自起，端口独立可用语义） */
     private val readTx: TransactionTemplate = TransactionTemplate(txManager)
 
-    /** 反查算子缝（internal 直测位——尽力而为档两 warn 臂的纯 JVM 直测锚，requireInserted 先例同款） */
-    internal var personLookup: (Collection<String>) -> List<dev.yidafu.kortex.workforce.org.domain.table.PersonRow> =
-        { usernames -> lookupRows(usernames) }
+    private val lookup: PersonLookupPort =
+        personLookupPort ?: PersonLookupPort { usernames -> lookupRows(usernames) }
 
-    private fun lookupRows(usernames: Collection<String>): List<dev.yidafu.kortex.workforce.org.domain.table.PersonRow> {
-        val rows = mutableListOf<dev.yidafu.kortex.workforce.org.domain.table.PersonRow>()
+    private val adjust: WorkloadAdjustPort =
+        adjustPort ?: WorkloadAdjustPort { personId, delta -> shortTxExecute(personId, delta) }
+
+    private fun lookupRows(usernames: Collection<String>): List<PersonRow> {
+        val rows = mutableListOf<PersonRow>()
         readTx.executeWithoutResult { rows += personRepo.findByUsernames(usernames) }
         return rows
     }
-
-    /** 写入算子缝（同上——REQUIRES_NEW adjust 直测锚） */
-    internal var adjustOp: (Long, PersonDelta) -> Unit = { personId, delta -> shortTxExecute(personId, delta) }
 
     override fun applyDeltas(deltas: List<PersonDelta>) {
         val meaningful = deltas.filterNot { it.isEmpty }
         if (meaningful.isEmpty()) return
         val idByName =
-            runCatching { personLookup(meaningful.map { it.username }) }
+            runCatching { lookup.find(meaningful.map { it.username }) }
                 .onFailure { log.warn("负载计数人员反查失败（尽力而为档跳过）：{}", it.message) }
                 .getOrNull()
                 ?: return
@@ -63,7 +81,7 @@ class WorkloadCounterService(
         for (delta in meaningful) {
             val person = idByUsername[delta.username] ?: continue // 查不到静默跳过（username 键纪律 D23）
             runCatching {
-                adjustOp(person.id, delta)
+                adjust.adjust(person.id, delta)
             }.onFailure { log.warn("负载计数写入失败（每日校准自愈）person={}：{}", person.username, it.message) }
         }
     }

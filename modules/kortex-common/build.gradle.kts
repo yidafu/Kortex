@@ -89,7 +89,8 @@ kover {
                 bound {
                     coverageUnits = CoverageUnit.INSTRUCTION
                     aggregationForGroup = AggregationType.COVERED_PERCENTAGE
-                    // P3 收口批（2026-11-14 残余修复批——§12.4 单元级全数落位后重实测钉版 95/86）：
+                    // P3 收口批（2026-11-14 残余修复批——§12.4 单元级全数落位后重实测钉版 95/85；
+                    // 2026-11-15 复核：实测 95.66/86.05，BRANCH 余量仅 1.05pt 故不上调，原注「95/86」是笔误）：
                     // 行为面 = KJson 三开关与 carrier 往返 + GlobalExceptionHandler 七 handler 矩阵
                     // + MigrationRunner（数值序回归锚 IT 七例 / 版本号纯函数）+ 健康探针纯函数面
                     // + converter 写路径五例（运行时包装/信封透传 walker/Unit 臂/多态/媒体类型）

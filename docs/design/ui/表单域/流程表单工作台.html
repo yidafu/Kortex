@@ -4239,9 +4239,9 @@
                       </button>
                     </div>
                     <div class="ff-pipestep__cfg">
-                      <span>orgKey <b class="ff-mono">dept_ops</b></span>
+                      <span>orgKeys ← <b class="ff-mono">form.dept_org</b></span>
+                      <span class="ff-chip ff-chip--violet">映射</span>
                       <span>includeChildren <b>是</b></span>
-                      <span>level <b>2</b></span>
                     </div>
                   </div>
                   <div class="ff-pipestep">
@@ -4260,6 +4260,7 @@
                     </div>
                     <div class="ff-pipestep__cfg">
                       <span>roleKeys <b class="ff-mono">["leader", "duty_manager"]</b></span>
+                      <span class="ff-chip">静态值 · 未映射</span>
                     </div>
                   </div>
                   <div class="ff-pipestep">
@@ -4356,8 +4357,9 @@
                   </div>
                 </div>
                 <div class="ff-note">
-                  校验：空管道 / 未注册分派器 / 非法 op·runIf / 条件编译失败 / 首步 INTERSECT →
-                  行内红标 + 发布拦截；兜底链全空 = WARN（运行时落「未分配」队列）。
+                  校验：空管道 / 未注册分派器 / 非法 op·runIf / 条件编译失败 / 首步 INTERSECT /
+                  映射字段缺失或类型不相容 → 行内红标 + 发布拦截；兜底链全空 =
+                  WARN（运行时落「未分配」队列）。
                 </div>
               </div>
             </div>
@@ -4374,11 +4376,14 @@
                   configSchema 来自分派器注册表（分派域 §4.2），前端<b>不硬编码</b>。
                 </div>
                 <div class="ff-field" style="margin-top: 8px">
-                  <label>组织 键 <b>*</b></label>
-                  <select>
-                    <option>dept_ops · 配电运检中心</option>
-                    <option>dept_dispatch · 调度中心</option>
+                  <label>orgKeys · 组织键集（来源 = 映射）</label>
+                  <select disabled>
+                    <option>form.dept_org · 配电运检中心（映射提供）</option>
                   </select>
+                </div>
+                <div class="ff-note" style="margin-top: 6px">
+                  该参数已由映射提供，静态值禁用——<b>静态值与映射二者择一</b>（同填会静默覆盖，保存即拦
+                  42201）。
                 </div>
                 <div class="ff-formgrid" style="margin-top: 8px">
                   <div class="ff-field">
@@ -4427,6 +4432,80 @@
 
             <div class="ff-card">
               <div class="ff-card__head">
+                <span class="ff-card__title">第 1 步 · 入参映射</span>
+                <span class="ff-card__hint">声明入参 1 · 组织键集</span>
+              </div>
+              <div class="ff-card__body">
+                <div class="ff-note">
+                  把<b>已有表单字段</b>接到声明入参——只做取数，不改表单结构。未进声明的配置键（mode
+                  / geoListKeys）走左侧「参数取值」静态配置。
+                </div>
+                <div class="ff-field" style="margin-top: 8px">
+                  <label
+                    >orgKeys · 组织键集 <span class="ff-chip ff-chip--cyan">ORG</span> 非必填</label
+                  >
+                  <select>
+                    <option>表单字段 · dept_org（配电运检中心）</option>
+                    <option>表单字段 · repair_org</option>
+                    <option>子表聚合 · 明细.org_key（去重首值）</option>
+                    <option>流程变量 · approvedOrg</option>
+                    <option>固定值 · dept_ops</option>
+                  </select>
+                </div>
+                <div class="ff-inline" style="gap: 6px; margin-top: 6px">
+                  <span class="ff-chip ff-chip--green"
+                    ><i data-lucide="check"></i>类型相符 ORG ← 组织字段</span
+                  >
+                  <span class="ff-chip">来源 FORM_FIELD</span>
+                </div>
+
+                <div class="ff-subhead" style="margin-top: 12px">
+                  <i data-lucide="sparkles"></i>默认参数（系统注入，可直接选）
+                </div>
+                <div class="ff-inline" style="gap: 6px; flex-wrap: wrap">
+                  <span class="ff-chip ff-chip--violet ff-mono">kx:initiator</span>
+                  <span class="ff-chip ff-chip--violet ff-mono">kx:businessKey</span>
+                  <span class="ff-chip ff-chip--violet ff-mono">kx:dispatchTime</span>
+                  <span class="ff-chip ff-chip--violet ff-mono">kx:coordinate</span>
+                  <span class="ff-chip ff-chip--violet ff-mono">kx:dateType</span>
+                  <span class="ff-chip ff-chip--violet ff-mono">kx:slotType</span>
+                  <span class="ff-chip ff-chip--violet ff-mono">kx:prevHandler</span>
+                  <span class="ff-chip ff-chip--cyan ff-mono">role</span>
+                  <span class="ff-chip ff-chip--cyan ff-mono">triggerType</span>
+                </div>
+                <div class="ff-note" style="margin-top: 6px">
+                  前七项为 kx:* 上下文（可映射，生成投影）；<b>role / triggerType</b>
+                  为变量可引用项——条件与表达式里可用，<b>不生成投影</b>。GRID / REGION_MAPPING
+                  的坐标参数 = 直选 <span class="ff-mono">kx:coordinate</span>，不必建表单字段。
+                </div>
+
+                <div class="ff-subhead" style="margin-top: 12px">
+                  <i data-lucide="triangle-alert"></i>映射校验（进 #19）
+                </div>
+                <div class="ff-issue">
+                  <span class="ff-sev ff-sev--e">E</span>
+                  <div class="ff-issue__main">
+                    <strong>字段已删</strong>
+                    <span>映射源 repair_org 不存在 → 阻断发布</span>
+                  </div>
+                </div>
+                <div class="ff-issue">
+                  <span class="ff-sev ff-sev--w">W</span>
+                  <div class="ff-issue__main">
+                    <strong>类型不相容</strong>
+                    <span>ORG 参数接普通文本字段 → 运行期按码解析，可能空</span>
+                  </div>
+                </div>
+                <div class="ff-note" style="margin-top: 6px">
+                  声明入参现全为
+                  <span class="ff-mono">required=false</span>（代码核对）；规则能力预留
+                  required：一旦某类声明必填而既未静态填也未映射，即 #19 ERROR 阻断发布。
+                </div>
+              </div>
+            </div>
+
+            <div class="ff-card">
+              <div class="ff-card__head">
                 <span class="ff-card__title">编译预览</span>
                 <span class="ff-card__hint">发布期生成</span>
               </div>
@@ -4437,7 +4516,10 @@
                   ).hex.take(32)<br />
                   → ff:9a3c1d70…4e21<br />
                   version = 4（未变复用）<br />
-                  steps&nbsp;&nbsp; = [ORG, ROLE, EXP]
+                  steps&nbsp;&nbsp; = [ORG, ROLE, EXP]<br />
+                  input_vars = [orgKeys:ORG ← dept_org]<br />
+                  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                  [roleKeys:TEXT 静态]
                 </div>
                 <div class="ff-note" style="margin-top: 8px">
                   规则资产可在分派域管理页查看/复制/沙箱；<b
@@ -4492,7 +4574,7 @@
                   <span class="ff-sev ff-sev--e">E</span>
                   <div class="ff-issue__main">
                     <strong>节点分派 · #19</strong>
-                    <span>1 项 · 首步 INTERSECT</span>
+                    <span>2 项 · 首步 INTERSECT · 映射字段 repair_org 已删</span>
                   </div>
                 </div>
                 <div class="ff-issue">
@@ -5241,7 +5323,7 @@
                       </tr>
                       <tr>
                         <td>⑥ 节点分派</td>
-                        <td>原子分派器步骤 + 组合规则</td>
+                        <td>原子分派器步骤 + 步骤入参映射 + 组合规则</td>
                         <td>
                           <span class="ff-mono">PUT /flow-forms/{formKey}/node-dispatchers</span>
                         </td>
@@ -5350,7 +5432,7 @@
                         <td class="ff-mono">Check19NodeDispatch</td>
                         <td>
                           有步骤 / 分派器已注册 / op·runIf 合法 / 条件可编译 / 首步非 INTERSECT /
-                          config 必填
+                          config 必填 / 映射字段存在 / 映射类型相容 / 静态值与映射不同填
                         </td>
                       </tr>
                       <tr>

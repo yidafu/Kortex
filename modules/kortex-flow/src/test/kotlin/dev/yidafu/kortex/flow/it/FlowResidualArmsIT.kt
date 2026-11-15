@@ -242,9 +242,19 @@ class FlowResidualArmsIT {
             )
         }
         job.expectedRev = 1
+
+        // 逐表 CAS 失配须精确命中对应行族，而不是「任意冲突异常即通过」
+        fun assertCas(
+            table: String,
+            block: () -> Unit,
+        ) {
+            val ex = assertFailsWith<OptimisticConflictException>(block = block)
+            assertTrue(ex.message.orEmpty().contains("$table CAS 失配"), "实际：${ex.message}")
+        }
+
         // 旁路推 rev → 四行 CAS 全失配
         rawUpdate("UPDATE kx_flow_execution SET rev = rev + 7 WHERE id = ${snap.root().id}")
-        assertFailsWith<OptimisticConflictException> {
+        assertCas("execution") {
             inTx {
                 store.apply(
                     dev.yidafu.kortex.flow.core.kernel.engine
@@ -254,7 +264,7 @@ class FlowResidualArmsIT {
         }
         val task = snap.tasks.single()
         rawUpdate("UPDATE kx_flow_task SET rev = rev + 7 WHERE id = ${task.id}")
-        assertFailsWith<OptimisticConflictException> {
+        assertCas("task") {
             inTx {
                 store.apply(
                     dev.yidafu.kortex.flow.core.kernel.engine
@@ -264,7 +274,7 @@ class FlowResidualArmsIT {
         }
         val activity = snap.activityInsts.first()
         rawUpdate("UPDATE kx_flow_activity_inst SET rev = rev + 7 WHERE id = ${activity.id}")
-        assertFailsWith<OptimisticConflictException> {
+        assertCas("activity_inst") {
             inTx {
                 store.apply(
                     dev.yidafu.kortex.flow.core.kernel.engine
@@ -273,7 +283,7 @@ class FlowResidualArmsIT {
             }
         }
         rawUpdate("UPDATE kx_flow_job SET rev = rev + 7 WHERE id = ${job.id}")
-        assertFailsWith<OptimisticConflictException> {
+        assertCas("job") {
             inTx {
                 store.apply(
                     dev.yidafu.kortex.flow.core.kernel.engine

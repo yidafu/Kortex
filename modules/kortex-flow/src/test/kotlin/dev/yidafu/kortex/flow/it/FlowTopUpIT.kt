@@ -14,6 +14,7 @@ import dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook
 import dev.yidafu.kortex.flow.core.kernel.ports.TaskHookContext
 import dev.yidafu.kortex.flow.core.scheduler.FlowJobScheduler
 import dev.yidafu.kortex.flow.core.scheduler.FlowSchedulerConfig
+import dev.yidafu.kortex.flow.core.scheduler.PollOutcome
 import dev.yidafu.kortex.flow.core.task.FlowTaskService
 import dev.yidafu.kortex.flow.core.task.TaskActionCommand
 import dev.yidafu.kortex.flow.domain.repository.FlowJobOpsRepository
@@ -23,6 +24,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -147,12 +149,13 @@ class FlowTopUpIT {
                 ExposedTx,
                 FlowSchedulerConfig(enabled = true, pollIntervalMs = 20),
             )
+        assertFalse(scheduler.isRunning(), "初始应为未启动态")
         scheduler.start()
-        // 单轮轮询空库（无到期作业）——线程活性证词
-        Thread.sleep(120)
+        assertTrue(scheduler.isRunning(), "start() 应置运行态")
+        // 空库单轮：四计数全零（旧实现只 Thread.sleep + assertTrue(true)，什么都没验证）
+        assertEquals(PollOutcome(0, 0, 0, 0), scheduler.pollOnce())
         scheduler.stop()
-        Thread.sleep(60)
-        assertTrue(true)
+        assertFalse(scheduler.isRunning(), "stop() 应退出运行态")
     }
 
     // ------------------------------------------------------------ 载荷全字段投影

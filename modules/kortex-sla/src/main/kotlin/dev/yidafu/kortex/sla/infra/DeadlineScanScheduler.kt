@@ -27,6 +27,15 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
+/**
+ * 段级失败注入端口（2026-11-15 测试可信度审查：原 `internal var segmentFailure` 是生产类上
+ * 运行时可写的测试后门，改为构造期绑定的只读端口）。生产 Spring 上下文不注册该 bean，
+ * ObjectProvider.ifAvailable 恒 null，行为与原「恒 null」等价；IT 用 FixedProvider 显式装配。
+ */
+fun interface SegmentFailureHook {
+    fun beforeSegment(segment: Int)
+}
+
 /*
  * 单据时钟扫描器（§2.5.1 四段前三——① 催办 / ② 超期 / ③ TTR 越限两分支；④ TTO 随 S6、
  * ⑤ 首响随 C9 P6.6）。段间独立 runCatching（单段失败不拖整轮——原仓 DeadlineScanner.scanOnce
@@ -38,7 +47,7 @@ import org.springframework.transaction.support.TransactionTemplate
  * （预滤上界仍在，接线批生效），挂账 C9 P6.4。
  */
 @Component
-@Suppress("LongParameterList") // 扫描器装配面九参 = 段间协作定式（仓×2/日历/出站/审计/读端口/配置/钟/事务）——拆桩反而割裂，WorkforceApiImpl 先例
+@Suppress("LongParameterList") // 扫描器装配面十参 = 段间协作定式（仓×2/日历/出站/审计/读端口/配置/钟/事务/失败注入端口）——拆桩反而割裂，WorkforceApiImpl 先例
 class DeadlineScanScheduler(
     private val repository: WoDeadlineRepository,
     private val policyRepository: SlaPolicyRepository,
@@ -49,6 +58,7 @@ class DeadlineScanScheduler(
     private val properties: SlaProperties,
     private val clock: Clock,
     transactionManager: PlatformTransactionManager,
+    private val segmentFailureHookProvider: ObjectProvider<SegmentFailureHook>? = null,
 ) {
     private val log = LoggerFactory.getLogger(DeadlineScanScheduler::class.java)
 
@@ -88,21 +98,18 @@ class DeadlineScanScheduler(
 
     /**
      * 段级执行（段间独立 runCatching——单段失败不拖整轮，§2.5.1 合并保留语义）。
-     * [segmentFailure] = internal 测试缝（workload personLookup/adjustOp 先例）：段失败注入臂，
-     * 生产路径恒 null——段间隔离语义（前段失败后段照扫）由此直测。
+     * [segmentFailureHookProvider] = 构造器注入的段失败端口（生产无 bean → 恒 null）；
+     * 段间隔离语义（前段失败后段照扫）由 IT 注入钩子直测，生产面不暴露任何可写状态。
      */
     private fun runSegment(
         segment: Int,
         block: () -> Unit,
     ) {
         runCatching {
-            segmentFailure?.invoke(segment)
+            segmentFailureHookProvider?.ifAvailable?.beforeSegment(segment)
             block()
         }.onFailure { log.warn("SLA 扫描段 {} 失败", segment, it) }
     }
-
-    /** 段失败注入缝（internal——测试专用；生产路径恒 null） */
-    internal var segmentFailure: ((Int) -> Unit)? = null
 
     // ============ ① 催办：提前量窗口 + 截止值防重（idx_wo_deadline_scan） ============
     private fun scanUrges(now: OffsetDateTime) {

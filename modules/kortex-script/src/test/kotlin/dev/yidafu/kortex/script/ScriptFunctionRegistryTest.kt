@@ -23,7 +23,22 @@ class ScriptFunctionRegistryTest {
     fun `伴生常量直断言（词表单一出处）`() {
         assertTrue(ScriptFunctionRegistry.JS_IDENTIFIER.matches("abc_1"))
         assertTrue(!ScriptFunctionRegistry.JS_IDENTIFIER.matches("9x"))
-        assertEquals(setOf("ctx", "payload"), ScriptFunctionRegistry.RESERVED_KEYS)
+        // 2026-11-15 批次 3：保留键全集扩到原型链危险键，字面量黄金向量见 ScriptFunctionAllowlistGuardTest
+        assertEquals(
+            setOf(
+                "ctx",
+                "payload",
+                "__proto__",
+                "constructor",
+                "prototype",
+                "__defineGetter__",
+                "__defineSetter__",
+                "hasOwnProperty",
+                "toString",
+                "valueOf",
+            ),
+            ScriptFunctionRegistry.RESERVED_KEYS,
+        )
     }
 
     @Test
@@ -44,11 +59,28 @@ class ScriptFunctionRegistryTest {
 
     @Test
     fun `校验六条逐项拒绝`() {
-        assertFailsWith<IllegalArgumentException> { registry(listOf(ScriptFunctionContributor { listOf(fn(name = "9bad")) })) }
-        assertFailsWith<IllegalArgumentException> { registry(listOf(ScriptFunctionContributor { listOf(fn(namespace = "9bad")) })) }
-        assertFailsWith<IllegalArgumentException> { registry(listOf(ScriptFunctionContributor { listOf(fn(namespace = "ctx")) })) }
-        assertFailsWith<IllegalArgumentException> { registry(listOf(ScriptFunctionContributor { listOf(fn(name = "payload")) })) }
-        assertFailsWith<IllegalArgumentException> { registry(listOf(ScriptFunctionContributor { listOf(fn(arity = -1)) })) }
+        fun assertRejected(
+            reason: String,
+            block: () -> Unit,
+        ) {
+            val ex = assertFailsWith<IllegalArgumentException>(block = block)
+            assertTrue(ex.message.orEmpty().contains(reason), "实际：${ex.message}")
+        }
+        assertRejected("宿主函数名须为 JS 标识符") {
+            registry(listOf(ScriptFunctionContributor { listOf(fn(name = "9bad")) }))
+        }
+        assertRejected("宿主函数命名空间须为 JS 标识符") {
+            registry(listOf(ScriptFunctionContributor { listOf(fn(namespace = "9bad")) }))
+        }
+        assertRejected("命名空间为保留键") {
+            registry(listOf(ScriptFunctionContributor { listOf(fn(namespace = "ctx")) }))
+        }
+        assertRejected("函数名为保留键") {
+            registry(listOf(ScriptFunctionContributor { listOf(fn(name = "payload")) }))
+        }
+        assertRejected("arity 须 ≥ 0") {
+            registry(listOf(ScriptFunctionContributor { listOf(fn(arity = -1)) }))
+        }
     }
 
     @Test
@@ -67,10 +99,15 @@ class ScriptFunctionRegistryTest {
 
     @Test
     fun `同型贡献方两实例注册键撞车由 SpiRegistry 拒绝`() {
-        class Dup : ScriptFunctionContributor {
-            override fun functions(): List<ScriptFunction> = listOf(fn(name = "a"))
+        // 两实例函数名必须不同：同名会被更前面的 seenKeys 检查拦下，SpiRegistry 分支根本到不了
+        class Dup(
+            private val fnName: String,
+        ) : ScriptFunctionContributor {
+            override fun functions(): List<ScriptFunction> = listOf(fn(name = fnName))
         }
-        assertFailsWith<IllegalStateException> { registry(listOf(Dup(), Dup())) }
+        val ex = assertFailsWith<IllegalStateException> { registry(listOf(Dup("a"), Dup("b"))) }
+        assertTrue(ex.message.orEmpty().contains("重复注册"), "实际：${ex.message}")
+        assertTrue(ex.message.orEmpty().contains("key=dup"), "异常须回显撞车的注册键：${ex.message}")
     }
 
     @Test

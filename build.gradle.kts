@@ -77,4 +77,21 @@ subprojects {
         // 须 override 成 VM 内规范路径（承原仓定式；缺省容器启动恒红）
         environment("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.sock")
     }
+
+    // 覆盖率门禁与报告同源（2026-11-15 测试可信度审查修复）：
+    // koverVerify 消费二进制 .kover artifact，而 XML 报告在任务 UP-TO-DATE 时不刷新——实测磁盘
+    // report.xml 早于源码改动、停在 99.95%（design 阈值 100）却仍判绿，强制 --rerun-tasks 后才是
+    // 100.00%。令 koverXmlReport 每次重生成并挂入 check 链，且排在 verify 之前，保证「人读报告」
+    // 与「门禁结论」基于同一次测试产物；CI 另以干净构建消除 test 任务的 UP-TO-DATE 缓存。
+    plugins.withId("org.jetbrains.kotlinx.kover") {
+        tasks.matching { it.name == "koverXmlReport" }.configureEach {
+            outputs.upToDateWhen { false }
+        }
+        tasks.matching { it.name == "koverVerify" }.configureEach {
+            mustRunAfter("koverXmlReport")
+        }
+        tasks.named("check") {
+            dependsOn("koverXmlReport")
+        }
+    }
 }

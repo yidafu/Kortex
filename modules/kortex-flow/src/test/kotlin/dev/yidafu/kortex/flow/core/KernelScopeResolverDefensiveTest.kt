@@ -13,8 +13,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** 覆盖收口第七轮：scopeOf 游走空节点臂 + 子执行锚过滤臂 */
-class KernelGapRound7Test {
+/** 行为域：作用域解析防御族：幽灵父回退、锚过滤。原文件名按「覆盖率补测第 N 轮」编号，无业务语义，已按被测面重命名。 */
+class KernelScopeResolverDefensiveTest {
     private fun ctxOf(
         h: Harness,
         aggregate: ExecutionAggregate,

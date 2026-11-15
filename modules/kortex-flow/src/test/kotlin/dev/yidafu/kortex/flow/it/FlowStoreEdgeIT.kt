@@ -62,7 +62,9 @@ class FlowStoreEdgeIT {
             "INSERT INTO kx_flow_execution (id, instance_id, business_key, activity_id, scope, state, is_active, " +
                 "started_at, rev, started_by) VALUES (9001, 'BK-BARE', 'BK-BARE', 'x', 'PROCESS', 'RUNNING', TRUE, now(), 1, 'sys')",
         )
-        assertFailsWith<OptimisticConflictException> { inTx { store.loadInstance("BK-BARE") } }
+        val ex = assertFailsWith<OptimisticConflictException> { inTx { store.loadInstance("BK-BARE") } }
+        assertTrue(ex.message.orEmpty().contains("ir_json"), "实际：${ex.message}")
+        assertTrue(ex.message.orEmpty().contains("BK-BARE"), "防御异常须带上业务键")
     }
 
     @Test

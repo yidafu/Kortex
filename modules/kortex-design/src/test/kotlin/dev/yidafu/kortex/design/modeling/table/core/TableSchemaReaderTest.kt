@@ -11,8 +11,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 覆盖缺口收口轮：LiveVerifier 纯函数 + CurrentSchemaReader.parseType 全枚举 + isWidening 参数空位分支 */
-class CoverageGapsTest {
+/**
+ * 表结构读取纯函数族的行为契约（2026-11-15 审查重写口径）：
+ * ① live 再比对的缺表 / 缺列 / 缺索引三类差异描述必须逐字稳定（SchemaExecutionService 依赖其文案）；
+ * ② parseType 的 PG 类型映射全集与调色板外回落；③ isWidening 的 length / precision / scale 空位语义。
+ * 文件名曾按「覆盖率补测第 N 轮」编号，现按被测面命名；断言一律锚内容，不以覆盖率命中为目标。
+ */
+class TableSchemaReaderTest {
     // ── LiveVerifier（S4 再比对差异三类） ──
 
     @Test
@@ -57,10 +62,8 @@ class CoverageGapsTest {
                 columns = listOf(LiveColumn("a", PgColumnType.BIGINT, nullable = false)),
                 indexes = listOf(LiveIndex("idx_a", unique = false, columns = listOf("a"))),
             )
-        val failures = LiveVerifier.failures(def, live)
-        assertEquals(2, failures.size)
-        assertTrue(failures.any { it.startsWith("缺列") })
-        assertTrue(failures.any { it.startsWith("缺索引") })
+        // 内容锚而非「两条 + 前缀匹配」：缺的具体列名/索引名、顺序、文案都要稳定
+        assertEquals(listOf("缺列：[b]", "缺索引：[idx_b]"), LiveVerifier.failures(def, live))
     }
 
     // ── parseType 全枚举（internal 纯函数） ──

@@ -6,8 +6,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 边界形态分支补面：空白属性 / 缺 id / 白名单外命名空间 / 值域空缺省（覆盖门禁差分清单） */
-class CompilerGapBranchesTest {
+/** 行为域：BPMN 边界形态族：NCName、缺 id、命名空间、作用域与缺省值。原文件名按「覆盖率补测第 N 轮」编号，无业务语义，已按被测面重命名。 */
+class BpmnCompilerEdgeFormsTest {
     // ---- 解析与校验：引用与键的空白 / 缺失形态 ----
 
     @Test

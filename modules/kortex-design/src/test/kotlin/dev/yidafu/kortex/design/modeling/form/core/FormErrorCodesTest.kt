@@ -4,13 +4,18 @@ import dev.yidafu.kortex.common.api.KortexException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** CAS 收口助手双臂（内读版本草稿锁的失配分支单线程不可构造——此处直测） */
 class FormErrorCodesTest {
     @Test
     fun `成功臂透传`() {
-        requireCas(true, FormErrorCodes.FORM_VERSION_CONFLICT, "不应抛出")
+        // 显式断言「不抛」——原实现只调用生产代码，靠不炸通过（零断言）
+        assertNull(
+            runCatching { requireCas(true, FormErrorCodes.FORM_VERSION_CONFLICT, "不应抛出") }.exceptionOrNull(),
+            "updated=true 不得抛 40922 版本冲突",
+        )
     }
 
     @Test

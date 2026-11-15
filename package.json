@@ -14,12 +14,14 @@
     "contract:gen": "bash tools/contract-gen/scripts/gen.sh",
     "contract:check": "pnpm run contract:gen && git diff --exit-code -- packages/api-client/src/gen",
     "contract:breaking": "bash tools/contract-gen/scripts/check-breaking.sh",
+    "kover:ratchet": "node tools/check-kover-ratchet.mjs",
     "docs:dev": "npm --prefix website run dev",
     "docs:build": "npm --prefix website run build",
     "docs:serve": "npm --prefix website run serve",
     "docs:clear": "npm --prefix website run clear",
-    "e2e": "playwright test",
-    "gate": "pnpm typecheck && pnpm lint && pnpm fmt:check && pnpm test && pnpm contract:check && pnpm contract:breaking && pnpm smoke:web"
+    "e2e": "node tools/prepare-e2e-out.mjs && playwright test",
+    "gate": "pnpm typecheck && pnpm lint && pnpm fmt:check && pnpm test && pnpm kover:ratchet && pnpm contract:check && pnpm contract:breaking && pnpm smoke:web",
+    "gate:full": "pnpm gate && pnpm e2e"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

@@ -56,13 +56,20 @@ class WorkforceApiPureTest {
     }
 
     @Test
-    fun `actor 桥三态投影——三态同语义映射（入参透传）`() {
-        val snapshot = ActorSnapshot(username = "demo-alice", personId = "1", name = "甲", orgId = "kortex2-demo-company")
+    fun `actor 桥三态投影——规范快照全字段直传与入参透传`() {
+        // 用四字段互异的黄金快照：原测试只断言「自己刚塞进去的 username」，
+        // 桥若把 personId / name / orgId 丢掉或串位，测试照样绿（测试自证）。
+        val snapshot =
+            ActorSnapshot(username = "actor-7", personId = "P-7001", name = "张甲", orgId = "ORG-42")
 
         val resolvedStub = StubResolution(ActorResolution.ResolvedActor(snapshot))
-        val resolvedOutcome = ActorResolutionBridge(resolvedStub).resolve("demo-alice") as ActorResolutionOutcome.Resolved
-        assertEquals("demo-alice", resolvedOutcome.snapshot.username)
-        assertEquals("demo-alice", resolvedStub.lastActorId)
+        val resolvedOutcome = ActorResolutionBridge(resolvedStub).resolve("actor-7") as ActorResolutionOutcome.Resolved
+        assertEquals(
+            ActorSnapshot(username = "actor-7", personId = "P-7001", name = "张甲", orgId = "ORG-42"),
+            resolvedOutcome.snapshot,
+            "ResolvedActor 必须把规范快照全字段原样投影到 common 出口",
+        )
+        assertEquals("actor-7", resolvedStub.lastActorId, "actorId 必须原样透传到域解析服务")
 
         val notFoundStub = StubResolution(ActorResolution.NotFound)
         assertEquals(ActorResolutionOutcome.NotFound, ActorResolutionBridge(notFoundStub).resolve("ghost"))
@@ -70,18 +77,30 @@ class WorkforceApiPureTest {
 
         val resignedStub = StubResolution(ActorResolution.Resigned)
         assertEquals(ActorResolutionOutcome.Resigned, ActorResolutionBridge(resignedStub).resolve("demo-carol"))
+        assertEquals("demo-carol", resignedStub.lastActorId)
+    }
+
+    @Test
+    fun `桥每次 resolve 恰好委托一次且不做隐式缓存`() {
+        // 替代原「快照载体」自证用例（只断言自己刚构造的 data class 字段，零信息量）。
+        val counting =
+            object : ActorResolutionService {
+                var calls = 0
+
+                override fun resolve(actorId: String): ActorResolution {
+                    calls++
+                    return ActorResolution.NotFound
+                }
+            }
+        val bridge = ActorResolutionBridge(counting)
+        assertEquals(ActorResolutionOutcome.NotFound, bridge.resolve("a"))
+        assertEquals(ActorResolutionOutcome.NotFound, bridge.resolve("b"))
+        assertEquals(2, counting.calls, "每次 resolve 必须恰好委托一次")
     }
 
     @Test
     fun `排他 SQLState 常量对齐 PG exclusion_violation`() {
         assertEquals("23P01", ProxyService.SQLSTATE_EXCLUSION)
-    }
-
-    @Test
-    fun `快照载体——规范出口组装锚（username 出口 + orgKey 位）`() {
-        val snapshot = ActorSnapshot(username = "demo-alice", personId = "1", name = "甲", orgId = "kortex2-demo-company")
-        assertEquals("demo-alice", snapshot.username)
-        assertEquals("kortex2-demo-company", snapshot.orgId)
     }
 }
 

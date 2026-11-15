@@ -9,6 +9,30 @@ import { stubFetch } from "@kortex/test-utils/stub-fetch";
 import { runtimeClient } from "../runtime-client";
 import { AUTO_SAVE_INTERVAL_MS, useLaunchSession } from "./use-launch-session";
 
+/** 请求桩与请求捕获统一在 afterEach 恢复——断言先失败也不会污染后续用例。 */
+const activeStubs: Array<ReturnType<typeof stubFetch>> = [];
+
+type CapturedRequest = {
+  method: string;
+  url: string;
+  idemKey: string | null;
+  body: unknown;
+};
+
+/** 当前捕获目标：openapi-fetch 的 use() 不可注销，只能用可重置引用切换（见 captureRequests）。 */
+let activeCapture: { seen: CapturedRequest[] } | null = null;
+
+function trackedStub(): ReturnType<typeof stubFetch> {
+  const stub = stubFetch();
+  activeStubs.push(stub);
+  return stub;
+}
+
+afterEach(() => {
+  activeCapture = null;
+  activeStubs.splice(0).forEach((stub) => stub.restore());
+});
+
 const envelope = (data: unknown, status = 200) => ({
   status,
   body: { code: 0, message: "OK", data, traceId: "t" },
@@ -20,40 +44,55 @@ const errorEnvelope = (code: number, message: string, status: number) => ({
 
 /**
  * 请求捕获（openapi-fetch 经 Request 对象调 fetch——init 为 undefined，stubFetch 记不到
- * body / headers；经 runtimeClient onRequest 中间件从 request.clone() 读，测试本地收口。
- * 中间件不可注销——跨用例残留仅向各自已关闭的 seen 数组追加，无害。）
+ * body / headers；经 runtimeClient onRequest 中间件从 request.clone() 读）。
+ * 中间件不可注销，因此**全程只注册一次**，写入目标由 activeCapture 指定；afterEach 统一清空。
+ * 旧实现每个用例都注册一个中间件 + `restore: () => undefined` 空实现，断言先失败时单例
+ * client 上的中间件永久累积，会改变后续用例的请求捕获行为。
  */
+let captureMiddlewareRegistered = false;
+
 function captureRequests(): {
-  seen: { method: string; url: string; idemKey: string | null; body: unknown }[];
+  seen: CapturedRequest[];
   restore: () => void;
 } {
-  const seen: { method: string; url: string; idemKey: string | null; body: unknown }[] = [];
-  runtimeClient.use({
-    onRequest({ request }: { request: Request }) {
-      const entry = {
-        method: request.method,
-        url: request.url,
-        idemKey: request.headers.get("Idempotency-Key"),
-        body: undefined as unknown,
-      };
-      if (request.method !== "GET" && request.method !== "HEAD") {
-        void request
-          .clone()
-          .text()
-          .then((raw) => {
-            entry.body = raw === "" ? undefined : JSON.parse(raw);
-          })
-          .catch(() => undefined);
-      }
-      seen.push(entry);
-      return undefined;
+  const seen: CapturedRequest[] = [];
+  if (!captureMiddlewareRegistered) {
+    runtimeClient.use({
+      onRequest({ request }: { request: Request }) {
+        const sink = activeCapture?.seen;
+        if (!sink) return undefined;
+        const entry: CapturedRequest = {
+          method: request.method,
+          url: request.url,
+          idemKey: request.headers.get("Idempotency-Key"),
+          body: undefined,
+        };
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          void request
+            .clone()
+            .text()
+            .then((raw) => {
+              entry.body = raw === "" ? undefined : JSON.parse(raw);
+            })
+            .catch(() => undefined);
+        }
+        sink.push(entry);
+        return undefined;
+      },
+    });
+    captureMiddlewareRegistered = true;
+  }
+  activeCapture = { seen };
+  return {
+    seen,
+    restore: () => {
+      if (activeCapture?.seen === seen) activeCapture = null;
     },
-  });
-  return { seen, restore: () => undefined };
+  };
 }
 
 const FORMS_STUBS = () => {
-  const stub = stubFetch();
+  const stub = trackedStub();
   stub.on("GET", /\/api\/forms\/w1$/, () =>
     envelope({
       formKey: "w1",
@@ -132,7 +171,6 @@ describe("幂等键绑表单会话", () => {
     await waitFor(() => expect(second.result.current.pkg).not.toBeNull());
     expect(second.result.current.sessionKey).not.toBe(keyBefore);
     second.unmount();
-    stub.restore();
   });
 });
 
@@ -178,7 +216,6 @@ describe("30s 自动暂存定时器（fake timers）", () => {
     expect(harness.result.current.dirty).toBe(false);
     expect(harness.result.current.savedAt).not.toBeNull();
     harness.unmount();
-    stub.restore();
     capture.restore();
   });
 
@@ -198,7 +235,6 @@ describe("30s 自动暂存定时器（fake timers）", () => {
     });
     expect(draftPosts).toBe(0);
     harness.unmount();
-    stub.restore();
   });
 
   it("CAS 40902（PUT 更新面）：反查服务端最新版本重试一次后成功", async () => {
@@ -242,7 +278,6 @@ describe("30s 自动暂存定时器（fake timers）", () => {
     expect(putCount).toBe(2);
     expect(harness.result.current.savedAt).not.toBeNull();
     harness.unmount();
-    stub.restore();
   });
 });
 
@@ -266,7 +301,6 @@ describe("草稿反查恢复（P2-08）", () => {
     });
     expect(harness.result.current.dirty).toBe(true);
     harness.unmount();
-    stub.restore();
   });
 
   it("多条命中不自动恢复（restored 恒 false）", async () => {
@@ -279,6 +313,5 @@ describe("草稿反查恢复（P2-08）", () => {
     await waitFor(() => expect(harness.result.current.pkg).not.toBeNull());
     expect(harness.result.current.restored).toBe(false);
     harness.unmount();
-    stub.restore();
   });
 });

@@ -150,9 +150,16 @@ class OutboxN1IT {
     class FixedProvider<T : Any>(
         private val value: T?,
     ) : ObjectProvider<T> {
+        /** 构造期注册表探测次数——「注册表缺席臂」的可观测证据 */
+        var lookups = 0
+            private set
+
         override fun getObject(): T = value ?: throw NoSuchBeanDefinitionException(OutboxScanWaker::class.java)
 
-        override fun getIfAvailable(): T? = value
+        override fun getIfAvailable(): T? {
+            lookups++
+            return value
+        }
     }
 
     class RecordingWaker : OutboxScanWaker {
@@ -170,7 +177,14 @@ class OutboxN1IT {
 
     /** 恒失败事务管理器（调度段 runCatching 容错臂与 markFailed 落痕容错臂驱动——单段异常不塌 tick） */
     class ExplodingTxManager : PlatformTransactionManager {
-        override fun getTransaction(definition: TransactionDefinition?): TransactionStatus = error("事务面故障注入")
+        /** 进入事务面的次数——证明容错臂的每一段故障路径都真的被走到，而非「什么都没发生」 */
+        var attempts = 0
+            private set
+
+        override fun getTransaction(definition: TransactionDefinition?): TransactionStatus {
+            attempts++
+            error("事务面故障注入")
+        }
 
         override fun commit(status: TransactionStatus) = Unit
 
@@ -378,9 +392,12 @@ class OutboxN1IT {
         assertTrue(firstRead >= 1.0, "FAILED 滞留量进 Gauge：$firstRead")
         assertEquals(firstRead, failedGauge.value())
 
-        // backlog Gauge 采样读（待匹配量——⑤ 用例运行时点其余事件均终态/独立 event_id，≥0 恒真即可）
+        // backlog Gauge：旧断言 `value() >= 0.0` 恒真（计数型 Gauge 不可能为负）。
+        // 换成与发件箱真值对齐的首采样断言 + TTL 窗口内复用同值（采样器两臂的真实约束）。
         val backlogGauge = meterRegistry.get("kortex.message.outbox.event.backlog").gauge()
-        assertTrue(backlogGauge.value() >= 0.0)
+        val expectedBacklog = transactions.readOnly { repository.countBacklog() }.toDouble()
+        assertEquals(expectedBacklog, backlogGauge.value(), "backlog Gauge 必须等于待匹配行数")
+        assertEquals(expectedBacklog, backlogGauge.value(), "TTL 窗口内二次读取复用同一采样值")
     }
 
     // ------------------------------------------------------------------ ⑥ afterCommit wakeUp
@@ -470,11 +487,12 @@ class OutboxN1IT {
 
     @Test
     fun `单 tick 段异常不塌（两段 runCatching 容错）与补偿落痕失败只告警`() {
+        val explodingTx = ExplodingTxManager()
         val explodingMatcher =
             OutboxMatcher(
                 repository,
                 EmptyRuleSetRouter(),
-                MessageTransactions(ExplodingTxManager()),
+                MessageTransactions(explodingTx),
                 MessageClock(clock),
             )
         val tolerant =
@@ -487,11 +505,18 @@ class OutboxN1IT {
             )
         tolerant.markReady()
         // 两段（补偿重扫/匹配）均恒抛——runCatching 逐段吞掉，scan 不向调度线程外传
-        tolerant.scan()
+        assertNull(runCatching { tolerant.scan() }.exceptionOrNull(), "两段恒抛仍不得向调度线程外传")
+        assertEquals(2, explodingTx.attempts, "补偿重扫与匹配扫描两段都进入了故障事务面")
         tolerant.shutdown()
 
         // markFailed 落痕写入失败（事务面故障）：只告警不抛——补偿链不因落痕失败而中断
-        explodingMatcher.markFailed("n1-any", RuntimeException("补偿落痕失败注入"))
+        assertNull(
+            runCatching {
+                explodingMatcher.markFailed("n1-any", RuntimeException("补偿落痕失败注入"))
+            }.exceptionOrNull(),
+            "落痕写入失败只告警不抛",
+        )
+        assertEquals(3, explodingTx.attempts, "markFailed 落痕同样走到了故障事务面")
     }
 
     @Test
@@ -514,16 +539,40 @@ class OutboxN1IT {
 
     @Test
     fun `调度器无 MeterRegistry 注册表缺席臂不装配 Gauge`() {
+        val absent = FixedProvider<MeterRegistry>(null)
         val bare =
             MessageScanScheduler(
                 contextMatcher,
                 repository,
                 transactions,
                 MessageProperties(),
-                FixedProvider<MeterRegistry>(null),
+                absent,
             )
-        bare.markReady()
-        bare.shutdown()
+        assertEquals(1, absent.lookups, "构造期只探测一次注册表，缺席即短路 registerGauges")
+        assertNull(
+            runCatching {
+                bare.wakeUp() // 未就绪期 no-op
+                bare.markReady()
+                bare.shutdown()
+            }.exceptionOrNull(),
+            "注册表缺席时调度器启停仍可用",
+        )
+
+        // 阳性对照：同一构造路径挂上真注册表会装配两条 Gauge——证明缺席臂确实没有走装配
+        val registry = SimpleMeterRegistry()
+        val wired =
+            MessageScanScheduler(
+                contextMatcher,
+                repository,
+                transactions,
+                MessageProperties(),
+                FixedProvider<MeterRegistry>(registry),
+            )
+        assertEquals(
+            setOf("kortex.message.outbox.event.backlog", "kortex.message.outbox.event.failed"),
+            registry.meters.map { it.id.name }.toSet(),
+        )
+        wired.shutdown()
     }
 
     // ------------------------------------------------------------------ fixtures

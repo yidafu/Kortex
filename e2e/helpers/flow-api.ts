@@ -12,6 +12,7 @@
 //   （FormPublishRequest 发布时声明锁定——契约面批铸造 + 主会话落写入口，design.yaml 既有）
 // - POST /sla-policies                         → SlaPolicyUpsert（sla.yaml S0；键冲突 40993）
 import type { APIRequestContext } from "@playwright/test";
+import { e2eKey } from "./seed";
 
 const API = "http://127.0.0.1:8080/api";
 
@@ -122,9 +123,10 @@ export async function tryGet<T>(
     : null;
 }
 
-/** 幂等键生成（发起/complete 等写命令头；UUID 形态，格式不限——maxLength 64） */
+/** 幂等键生成（发起/complete 等写命令头；格式不限——maxLength 64） */
+// 2026-11-15 审查批次 3：改用确定性种子，去掉 Math.random 使同类失败可按 E2E_RUN_ID 复现。
 export function idemKey(tag: string): string {
-  return `e2e-${tag}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return e2eKey(tag);
 }
 
 /* ---------- 工单命令面（runtime.yaml /form-data 族） ---------- */
@@ -260,26 +262,18 @@ export interface FlowTaskEntry {
   [key: string]: unknown;
 }
 
-/** 流程域就绪探测（待合流闸门）：GET /flow/tasks/todo 信封 code=0 → 已就绪。
- * SYSTEM 身份恒可解析（豁免主数据——ActorResolutionFilter 固定系统快照），无任务 = 空页 code 0；
- * 路由未挂 = 404/非 JSON → 未就绪。 */
-export async function probeFlowReadiness(request: APIRequestContext): Promise<{
-  ready: boolean;
-  reason: string;
-}> {
-  try {
-    const response = await request.fetch(`${API}/flow/tasks/todo?page=1&size=1`, {
-      headers: { "X-Actor-Id": "SYSTEM" },
-    });
-    const body = await parseEnvelope<unknown>(response);
-    return body.code === 0
-      ? { ready: true, reason: "flow todo 端点在服" }
-      : { ready: false, reason: `flow todo 信封 code=${body.code}（端点挂载但返回非零）` };
-  } catch (err) {
-    return {
-      ready: false,
-      reason: `flow todo 不可达：${err instanceof Error ? err.message : String(err)}`,
-    };
+/** 流程域就绪断言（BE-FLOW 已合流）：GET /flow/tasks/todo 信封必须 code=0。
+ * 旧实现把 404 / 非 JSON / 网络异常一律折叠成 ready:false，供 beforeAll 整组 test.skip——
+ * 任何单点抖动都会让全链 9 段「N skipped / exit 0」假绿，违反 AGENTS.md「无静默跳过」。
+ * 现在异常直接冒泡、非零信封显式抛错：前置不成立即让门禁红。
+ * SYSTEM 身份恒可解析（豁免主数据——ActorResolutionFilter 固定系统快照），无任务 = 合法空页 code 0。 */
+export async function probeFlowReadiness(request: APIRequestContext): Promise<void> {
+  const response = await request.fetch(`${API}/flow/tasks/todo?page=1&size=1`, {
+    headers: { "X-Actor-Id": "SYSTEM" },
+  });
+  const body = await parseEnvelope<unknown>(response);
+  if (body.code !== 0) {
+    throw new Error(`flow todo 端点已挂载但信封 code=${body.code}（全链 E2E 前置失败）`);
   }
 }
 

@@ -7,22 +7,72 @@ import kotlin.test.assertEquals
 class WidgetSeedCatalogTest {
     @Test
     fun `二十四条且键唯一`() {
-        assertEquals(24, WidgetSeedCatalog.seeds.size)
-        assertEquals(
-            WidgetSeedCatalog.seeds.size,
-            WidgetSeedCatalog.seeds
-                .map { it.widgetKey }
-                .distinct()
-                .size,
-        )
+        // 固定黄金向量（2026-11-15 审查修复）：原断言只查 24 + distinct，
+        // 删掉一个真实组件、补一个同名占位键照样绿。这里钉死全表键与顺序。
+        val golden =
+            listOf(
+                "input",
+                "textarea",
+                "number-input",
+                "amount-input",
+                "switch",
+                "date-picker",
+                "datetime-picker",
+                "radio-group",
+                "radio-button",
+                "select",
+                "multi-select",
+                "checkbox-group",
+                "tree-select",
+                "cascade-select",
+                "multi-tree-select",
+                "uploader",
+                "rich-editor",
+                "person-picker",
+                "org-picker",
+                "map-picker",
+                "geolocation",
+                "address-input",
+                "region-cascader",
+                "table-editor",
+            )
+        assertEquals(24, golden.size)
+        assertEquals(golden.size, golden.toSet().size, "黄金向量自身不得重复")
+        assertEquals(golden, WidgetSeedCatalog.seeds.map { it.widgetKey })
     }
 
     @Test
     fun `dataType 封闭集二十值（与 CompatMatrix 键集同源）`() {
-        assertEquals(20, WidgetSeedCatalog.closedDataTypeSet.size)
+        // 期望值写死，不引用 CompatMatrix.entries.keys 当「期望」——那等于拿生产常量测自己。
+        val golden =
+            setOf(
+                "string",
+                "text",
+                "integer",
+                "decimal",
+                "money",
+                "boolean",
+                "date",
+                "datetime",
+                "enum",
+                "enum_multi",
+                "attachment",
+                "richtext",
+                "person",
+                "person_multi",
+                "org",
+                "org_multi",
+                "geo_point",
+                "address",
+                "region",
+                "subtable",
+            )
+        assertEquals(20, golden.size)
+        assertEquals(golden, WidgetSeedCatalog.closedDataTypeSet)
         assertEquals(
+            golden,
             dev.yidafu.kortex.design.modeling.table.core.CompatMatrix.entries.keys,
-            WidgetSeedCatalog.closedDataTypeSet,
+            "种子目录与相容矩阵必须同一封闭集",
         )
     }
 
@@ -35,7 +85,8 @@ class WidgetSeedCatalogTest {
     @Test
     fun `configSchema 均 object 形态`() {
         val withSchema = WidgetSeedCatalog.seeds.filter { it.configSchema != null }
-        assertEquals(4, withSchema.size)
+        // 内容锚：四个带 schema 的组件键要钉死，不能只数 4 个
+        assertEquals(listOf("textarea", "amount-input", "switch", "address-input"), withSchema.map { it.widgetKey })
         withSchema.forEach { seed ->
             val obj = seed.configSchema as kotlinx.serialization.json.JsonObject
             assertEquals("object", (obj["type"] as kotlinx.serialization.json.JsonPrimitive).content)

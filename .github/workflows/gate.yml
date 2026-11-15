@@ -1,0 +1,179 @@
+# 门禁 CI（2026-11-15 测试可信度审查修复）：此前门禁只在 AGENTS.md / README 里定义，
+# 全仓无任何 CI 配置，「全绿」仅靠人工本地跑，无可复核的历史报告。
+# 三条权威门禁在这里强制并归档产物：
+#   前端全链 pnpm gate / 后端全链 ./gradlew clean build / Playwright E2E pnpm e2e
+# 后端用干净构建（clean + --no-build-cache）消除 test 任务 UP-TO-DATE 缓存导致的「测试没重跑」。
+#
+# 前置依赖加固（2026-11-15 批次 1）：pnpm gate 的 contract:breaking 需 PATH 内 oasdiff CLI、
+# smoke:web 需本机 Chrome/Chromium；干净 ubuntu runner 两者都不保证存在，故显式安装并钉版。
+# 基线 tag 缺失时 check-breaking.sh 会回落到 main，push 到 main 的 job 将「自己比自己」恒绿，
+# 因此这里强制 tag 存在（缺失即红，不静默降级）。
+# JDK 钉 21：本地 clean build 实测 21.0.11 + Gradle 9.8.2 全绿，25 未验证。
+#
+# 真机验证（待维护者执行；本仓当前未配置 git remote，助手不擅自推远端）：
+#   git remote add origin <url> && git push -u origin main && git push origin contract-baseline
+#   → Actions/gate 三个 job 全绿；backend-reports（JUnit+Kover）与 e2e-traces 产物可下载。
+name: gate
+
+env:
+  # 与本地开发机 `oasdiff --version` = 1.32.1 钉齐，避免 CI/本地规则集版本漂移
+  OASDIFF_VERSION: "1.32.1"
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: 前端全链 gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # contract:breaking 需要基线 tag contract-baseline
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 安装 oasdiff CLI（contract:breaking 前置，钉版）
+        # tools/contract-gen/scripts/check-breaking.sh 显式 `command -v oasdiff` 否则 exit 1；
+        # install.sh 支持 INSTALL_DIR / version 覆写，避免写 /usr/local/bin 需要 sudo。
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL https://raw.githubusercontent.com/oasdiff/oasdiff/main/install.sh \
+            | INSTALL_DIR="$RUNNER_TEMP/bin" version="$OASDIFF_VERSION" sh
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/oasdiff" --version
+      - name: 校验契约基线 tag 已随仓库推送
+        run: |
+          set -euo pipefail
+          git cat-file -e refs/tags/contract-baseline || {
+            echo "缺少 contract-baseline tag（缺失会让基线回落到 main 而恒绿）" >&2
+            echo "修复：git push origin contract-baseline" >&2
+            exit 1
+          }
+          echo "baseline=$(git rev-parse --short refs/tags/contract-baseline)"
+      - name: 准备产物冒烟用 Chromium（smoke:web 前置）
+        # tools/verify-web-build.mjs 用 puppeteer-core 复用本机浏览器，找不到即 exit 1；
+        # 用 workspace 已声明的 Playwright 装 Chromium，并把绝对路径喂给 CHROME_BIN。
+        run: |
+          set -euo pipefail
+          pnpm exec playwright install --with-deps chromium
+          CHROME_BIN="$(find "$HOME/.cache/ms-playwright" -type f -name chrome -perm -u+x | head -n 1)"
+          test -n "$CHROME_BIN" || { echo "未找到 Chromium 可执行文件" >&2; exit 1; }
+          echo "CHROME_BIN=$CHROME_BIN" >> "$GITHUB_ENV"
+          echo "CHROME_BIN=$CHROME_BIN"
+      - run: pnpm gate
+
+  backend:
+    name: 后端全链 build（含 IT / koverVerify）
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      # ubuntu-latest 自带 Docker；Testcontainers 走标准 /var/run/docker.sock
+      # （根 build.gradle.kts 已把 TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE 钉成该路径）
+      - name: 前置检查（wrapper 分发可达 + Docker 可用）
+        # wrapper 指向 mirrors.cloud.tencent.com；境外 runner 若不可达，在这里早失败并留清晰证据，
+        # 不要等 60 分钟后埋在 build 日志里。
+        run: |
+          set -euo pipefail
+          ./gradlew --version
+          docker info >/dev/null || { echo "Testcontainers 需要可用的 Docker daemon" >&2; exit 1; }
+      - name: 干净构建（禁用任务/构建缓存）
+        run: ./gradlew clean build --no-build-cache --console=plain
+      - name: 归档测试报告与覆盖率报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-reports
+          path: |
+            **/build/test-results/test/*.xml
+            **/build/reports/kover/report.xml
+          if-no-files-found: warn
+
+  e2e:
+    name: Playwright E2E（真后端 + 真 PG）
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: admin123
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # 与 application.yaml 缺省一致；禁止代理变量干扰 127.0.0.1 直连（AGENTS.md 环境坑）
+      KORTEX_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:5432/kortex2
+      KORTEX_DATASOURCE_USERNAME: postgres
+      KORTEX_DATASOURCE_PASSWORD: admin123
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      ALL_PROXY: ""
+      NO_PROXY: "127.0.0.1,localhost"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: pnpm install --frozen-lockfile
+      - name: 前置检查（psql / wrapper 分发 / PG 就绪）
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || { echo "缺少 postgresql-client（psql）" >&2; exit 1; }
+          ./gradlew --version
+          PGPASSWORD=admin123 psql -h 127.0.0.1 -U postgres -c "SELECT 1" >/dev/null
+      - name: 创建 UTF8 / C collation 的 kortex2 库
+        # 迁移脚本含中文正文；继承集群缺省编码会报 EUC_CN 类错误（e2e/README.md 前置）
+        run: |
+          PGPASSWORD=admin123 psql -h 127.0.0.1 -U postgres -c \
+            "CREATE DATABASE kortex2 ENCODING 'UTF8' TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C';"
+      - name: 安装 Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: E2E 门禁
+        # 密钥由 playwright.config.ts 的 webServer.env 注入测试专用占位值（S5 fail-fast 约束）
+        run: pnpm e2e
+      - name: 归档 E2E 失败留证
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-traces
+          path: e2e/out/
+          if-no-files-found: ignore

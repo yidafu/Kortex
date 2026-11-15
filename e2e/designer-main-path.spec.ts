@@ -9,20 +9,24 @@
 // 表单↔类型绑定无 UI 入口（可测性缺口，见 e2e/README.md）→ 建单后经
 // PUT /forms/{key}/binding 补位；发布校验链 Check01–13 全真。
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { E2E_RUN_ID, e2eWindowKey } from "./helpers/seed";
 
 const API = "http://127.0.0.1:8080/api";
 
 /** 主链路运行窗口键（10..99 两数字段）：wo_type 段值语法 + 前缀 4 位 UQ + 分钟级滚动——
- * 90 个窗口循环复用；同窗重跑 / 跨窗残留数据冲突时清 kortex2 库重启后端即可（见 README） */
-const windowKey = String(10 + (Math.floor(Date.now() / 60_000) % 90));
+ * 90 个窗口循环复用；同窗重跑 / 跨窗残留数据冲突时清 kortex2 库重启后端即可（见 README）。
+ * 2026-11-15 批次 3：窗口计算收口到 helpers/seed，CI 可设 E2E_WINDOW_KEY 钉死窗口做回归对照；
+ * 本地不设时行为不变（仍按真实分钟滚动，以保留同窗幂等收养语义）。 */
+const windowKey = e2eWindowKey();
 const woRootCode = `${windowKey}0000`;
 const woChildCode = `${windowKey}0100`;
 const woPrefix = `E${windowKey}`;
 const tableName = `k2_e2e_main_${windowKey}`;
 // 幂等收养（2026-11-14）：类型绑定守卫 40422 实证——90 分钟窗循环重访时类型仍绑上一轮表单，
 // DDL 只增不删 + 类型单值绑定 → 新表单永不可绑。收养语义 = 反查 /wo-types/{code}/form 命中即
-// 采纳既有表单（上一轮本 spec 已建块/绑列/发布——资产态自洽），①-⑥ 步守卫跳过直跳回填提交。
-let formKey = `e2e-main-${Date.now()}`;
+// 采纳既有表单；①-⑥ 跳过的是「UI 重建步骤」（类型已绑、DDL 只增不删，重建不可行），
+// **不是免检**：⓪ 与 ⑥ 会读回断言发布态/版本/绑定，避免主链路在重跑时空跑成假绿。
+let formKey = `e2e-main-${E2E_RUN_ID}`;
 let adopted = false;
 const formName = "E2E 主链路表单";
 
@@ -135,6 +139,18 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
   if (boundForm?.formKey) {
     formKey = boundForm.formKey;
     adopted = true;
+    // 收养态资产完整性读回：被采纳的既有表单必须已发布、有版本号、且仍绑定本窗口工单类型。
+    // 旧实现命中收养后 ①-⑥ 全部 early-return，仅剩预览 + toast 仍算 1 passed（P6.1 基线空跑）。
+    const def = await api<{
+      formKey: string;
+      status: string;
+      currentVersion: number;
+      woTypeCode: string | null;
+    }>(request, "GET", `/forms/${formKey}`);
+    expect(def.formKey).toBe(formKey);
+    expect(def.status).toBe("PUBLISHED");
+    expect(def.currentVersion).toBeGreaterThan(0);
+    expect(def.woTypeCode).toBe(woChildCode);
   }
 
   // ---------- ① 表单清单页：创建表单（POST /forms + Idempotency-Key 走真后端） ----------
@@ -216,7 +232,19 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
 
   // ---------- ⑥ 发布（200 载荷 {published, version} → PublishResultDialog） ----------
   await test.step("发布", async () => {
-    if (adopted) return;
+    if (adopted) {
+      // 收养态不重走 UI 发布（表单已发布且类型单值绑定），但必须读回断言发布产物在案：
+      // 版本列表非空且最新版本号与 FormDef.currentVersion 对齐，否则 ⑥ 仍是空跑。
+      const def = await api<{ currentVersion: number }>(request, "GET", `/forms/${formKey}`);
+      const versions = await api<Array<{ version: number }>>(
+        request,
+        "GET",
+        `/forms/${formKey}/versions`,
+      );
+      expect(versions.length).toBeGreaterThan(0);
+      expect(Math.max(...versions.map((v) => v.version))).toBe(def.currentVersion);
+      return;
+    }
     await page.getByRole("button", { name: "发布" }).click();
     const resultDialog = page.getByRole("dialog");
     // 校验不过时标题为「发布校验未过」+ issues 分组——直接断言成功标题使失败可辨

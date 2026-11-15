@@ -13,6 +13,7 @@ import dev.yidafu.kortex.sla.core.SlaEvent
 import dev.yidafu.kortex.sla.core.SlaEventPublisher
 import dev.yidafu.kortex.sla.core.SlaFacade
 import dev.yidafu.kortex.sla.infra.DeadlineScanScheduler
+import dev.yidafu.kortex.sla.infra.SegmentFailureHook
 import dev.yidafu.kortex.sla.infra.SlaProperties
 import dev.yidafu.kortex.sla.policy.core.EscalationPolicyService
 import dev.yidafu.kortex.sla.policy.core.EscalationPolicyUpsertCommand
@@ -301,6 +302,7 @@ class SlaCoreIT {
         enabled: Boolean = true,
         readPort: FakeDocumentRead? = documentRead,
         withAudit: Boolean = true,
+        segmentFailureHook: SegmentFailureHook? = null,
     ): DeadlineScanScheduler =
         DeadlineScanScheduler(
             deadlineRepo,
@@ -313,6 +315,7 @@ class SlaCoreIT {
             SlaProperties(60, "09:00-18:00", batch, enabled),
             clock,
             txManager,
+            segmentFailureHook?.let { FixedProvider<SegmentFailureHook>(it) } ?: NullProvider(),
         )
 
     /** 测试内直读仓储的事务壳（Exposed DSL 需事务上下文——Spring 桥 TransactionTemplate 短事务） */
@@ -1153,10 +1156,28 @@ class SlaCoreIT {
         newDoc("iso-over", deadlineAt = inMinutes(5))
         setDeadlinePast("iso-over")
         clearEvents()
-        val broken = scheduler()
-        broken.segmentFailure = { if (it == DeadlineScanScheduler.URGE_SEGMENT) error("inject failure") }
+        // 失败端口在构造期绑定（替代原运行时可写的 internal var）；逐段记录命中作阳性对照，
+        // 证明注入确实生效、三段都被扫描，而不是「恰好没走到注入点」。
+        val injectedSegments = Collections.synchronizedList(mutableListOf<Int>())
+        val broken =
+            scheduler(
+                segmentFailureHook =
+                    SegmentFailureHook { segment ->
+                        injectedSegments += segment
+                        if (segment == DeadlineScanScheduler.URGE_SEGMENT) error("inject failure")
+                    },
+            )
         broken.markReady()
         broken.scanOnce()
+        assertEquals(
+            listOf(
+                DeadlineScanScheduler.URGE_SEGMENT,
+                DeadlineScanScheduler.OVERDUE_SEGMENT,
+                DeadlineScanScheduler.TTR_SEGMENT,
+            ),
+            injectedSegments.toList(),
+            "段失败注入端口必须逐段生效（阳性对照）",
+        )
         // ① 段注入失败 → 催办段零事件（该段被 runCatching 吸收）；② 段照扫照发（段间独立）
         assertEquals(0, eventsOf(dev.yidafu.kortex.sla.core.SlaEvents.DEADLINE_URGE, "iso-urge").size)
         assertEquals(1, eventsOf(dev.yidafu.kortex.sla.core.SlaEvents.DEADLINE_OVERDUE, "iso-over").size)

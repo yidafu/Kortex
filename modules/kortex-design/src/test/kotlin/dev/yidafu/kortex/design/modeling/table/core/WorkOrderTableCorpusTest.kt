@@ -15,6 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -34,9 +35,21 @@ class WorkOrderTableCorpusTest {
     /** 五族语料投影全部通过表名与建模定义校验（42248 门在业务语料上零误伤） */
     @Test
     fun `语料全族通过表名与建模定义校验`() {
-        WoFlowTables.all().forEach { (table, structure) ->
-            TableValidator.validateTableName(table)
-            TableValidator.validateStructure(structure)
+        val corpus = WoFlowTables.all()
+        assertEquals(
+            setOf(WoFlowTables.ALARM, WoFlowTables.JLJZ, WoFlowTables.YZ, WoFlowTables.EXC, WoFlowTables.HT),
+            corpus.keys.toSet(),
+            "五族语料齐备——缺族会让后续 DDL / diff 断言失去覆盖",
+        )
+        corpus.forEach { (table, structure) ->
+            assertNull(
+                runCatching { TableValidator.validateTableName(table) }.exceptionOrNull(),
+                "语料表名合法：$table",
+            )
+            assertNull(
+                runCatching { TableValidator.validateStructure(structure) }.exceptionOrNull(),
+                "语料建模定义合法：$table",
+            )
         }
     }
 

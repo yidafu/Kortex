@@ -66,8 +66,10 @@ class HierarchyMatrixTest {
 
     @Test
     fun `parse 非法枚举段 fail-fast`() {
-        assertFailsWith<IllegalArgumentException> { HierarchyMatrix.parse("roots=NOT_A_TYPE") }
-        assertFailsWith<IllegalArgumentException> { HierarchyMatrix.parse("DEPT=COMPANY,BOGUS") }
+        val badRoot = assertFailsWith<IllegalArgumentException> { HierarchyMatrix.parse("roots=NOT_A_TYPE") }
+        assertTrue(badRoot.message.orEmpty().contains("NOT_A_TYPE"), "实际：${badRoot.message}")
+        val badParent = assertFailsWith<IllegalArgumentException> { HierarchyMatrix.parse("DEPT=COMPANY,BOGUS") }
+        assertTrue(badParent.message.orEmpty().contains("BOGUS"), "实际：${badParent.message}")
     }
 
     @Test

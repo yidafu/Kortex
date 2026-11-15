@@ -24,8 +24,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** 覆盖收口第四轮：handler 直连（dispatcher 拦截面外的防御臂）+ 组合过滤臂 + 历史落库消费 */
-class KernelGapRound4Test {
+/** 行为域：调度/边界 handler 直连族与历史表落库。原文件名按「覆盖率补测第 N 轮」编号，无业务语义，已按被测面重命名。 */
+class KernelSchedulerHandlersTest {
     private fun ctxOf(
         h: Harness,
         command: FlowCommand,
@@ -316,7 +316,7 @@ class KernelGapRound4Test {
     // ---- FakeStore 历史落库消费 ----
 
     @Test
-    fun `历史三表随变更集落库`() {
+    fun `历史活动与任务两表随变更集落库`() {
         val h = Harness(linearIr())
         h.start()
         val task = h.store.singleTask("BK-1")
@@ -334,13 +334,8 @@ class KernelGapRound4Test {
                 .hiTasks
                 .isNotEmpty(),
         )
-        assertTrue(
-            h.store
-                .instance("BK-1")
-                .hiJobs
-                .isNotEmpty() ||
-                true,
-        )
+        // 线性流程不含定时/边界节点，不产生作业——历史作业表不在此断言。
+        // 旧第三断言 `hiJobs.isNotEmpty() || true` 恒真（且与线性流程事实相反），已删除。
     }
 
     // ---- 非新实例绑定强空（flush 组合）----

@@ -64,6 +64,28 @@ class MigrationRunnerOrderIT {
             dataSource(),
         )
 
+    /** 历史表行数（表尚未建时记 0——同容器其它用例已写入的行作为基线，不误判为零应用） */
+    private fun migrationHistoryCount(): Int =
+        dataSource().connection.use { connection ->
+            val exists =
+                connection.prepareStatement("SELECT to_regclass('kx_migration_history')").use { ps ->
+                    ps.executeQuery().use { rs ->
+                        rs.next()
+                        rs.getString(1) != null
+                    }
+                }
+            if (!exists) {
+                0
+            } else {
+                connection.prepareStatement("SELECT COUNT(*) FROM kx_migration_history").use { ps ->
+                    ps.executeQuery().use { rs ->
+                        rs.next()
+                        rs.getInt(1)
+                    }
+                }
+            }
+        }
+
     @Test
     fun `双位数版本数值序回归锚——V10 晚于 V2 应用且历史表三行在记`() {
         val dir = Files.createTempDirectory("k2-migration-order")
@@ -190,8 +212,10 @@ class MigrationRunnerOrderIT {
     @Test
     fun `空脚本目录——启动正常零应用`() {
         val dir = Files.createTempDirectory("k2-migration-empty")
+        val before = migrationHistoryCount()
         runner(dir).run(DefaultApplicationArguments())
-        // 零脚本零应用——断言仅运行不炸（历史表建表语义由其他用例承载）
+        // 显式断言零应用：历史表被建但行数不变（原实现只靠「不炸」通过，是零断言测试）
+        assertEquals(before, migrationHistoryCount(), "零脚本不得写入任何 kx_migration_history 行")
     }
 
     @Test

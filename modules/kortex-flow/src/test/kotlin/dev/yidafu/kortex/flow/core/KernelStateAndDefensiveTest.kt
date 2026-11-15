@@ -3,7 +3,6 @@ package dev.yidafu.kortex.flow.core
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.flow.core.definition.ir.ApprovalIr
 import dev.yidafu.kortex.flow.core.definition.ir.ApprovalPolicyIr
-import dev.yidafu.kortex.flow.core.definition.ir.ConditionIr
 import dev.yidafu.kortex.flow.core.definition.ir.NodeType
 import dev.yidafu.kortex.flow.core.definition.ir.TimeoutActionIr
 import dev.yidafu.kortex.flow.core.definition.ir.TimeoutIr
@@ -36,22 +35,58 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 覆盖缺口收口：防御臂直连 + 枚举属性 + 变更集场景 + 作用域/重入边界 */
-class KernelCoverageGapsTest {
+/**
+ * 内核态属性、变更集与 handler 防御臂的行为契约（2026-11-15 审查重写口径）：
+ * 枚举终态语义走固定黄金向量、变更集 isEmpty 逐字段、handler 防御出口锚错误码。
+ * 文件名曾按「覆盖率补测第 N 轮」编号，现按被测面命名；断言不以覆盖率命中为目标。
+ */
+class KernelStateAndDefensiveTest {
     // ---- 枚举属性分支 ----
 
     @Test
     fun `内核态枚举属性全分支`() {
-        assertTrue(
-            dev.yidafu.kortex.flow.core.kernel.ExecutionState.TERMINATED != dev.yidafu.kortex.flow.core.kernel.ExecutionState.COMPLETED,
+        // 固定黄金向量（2026-11-15 审查修复）：原断言直接照抄生产实现
+        // `name.startsWith("CANCELLED_")` / `this == COMPLETED || isCancelled`，实现改错测试也跟着绿。
+        // 这里逐常量写死业务口径，并锁定枚举全集（新增取消分码必须显式登记才不红）。
+        assertEquals(
+            listOf("RUNNING", "SUSPENDED", "COMPLETED", "TERMINATED"),
+            ExecutionState.entries.map { it.name },
+            "执行行状态词表只增不改",
         )
-        for (state in TaskState.entries) {
-            assertEquals(state.name.startsWith("CANCELLED_"), state.isCancelled)
-            assertEquals(state == TaskState.COMPLETED || state.isCancelled, state.isFinal)
+        val taskExpected =
+            mapOf(
+                TaskState.CREATED to (false to false),
+                TaskState.CLAIMED to (false to false),
+                TaskState.COMPLETED to (false to true),
+                TaskState.CANCELLED_BY_SHORT_CIRCUIT to (true to true),
+                TaskState.CANCELLED_BY_REJECT_SCOPE to (true to true),
+                TaskState.CANCELLED_BY_TIMEOUT to (true to true),
+                TaskState.CANCELLED_BY_TERMINATE to (true to true),
+                TaskState.CANCELLED_BY_SKIP to (true to true),
+                TaskState.CANCELLED_BY_MIGRATE to (true to true),
+            )
+        assertEquals(TaskState.entries.toSet(), taskExpected.keys, "TaskState 全集必须与黄金向量一一对应")
+        taskExpected.forEach { (state, expected) ->
+            assertEquals(expected.first, state.isCancelled, "${state.name}.isCancelled")
+            assertEquals(expected.second, state.isFinal, "${state.name}.isFinal")
         }
-        for (state in ActivityInstState.entries) {
-            assertEquals(state.name.startsWith("CANCELLED_"), state.isCancelled)
-            assertEquals(state == ActivityInstState.COMPLETED || state.isCancelled, state.isFinal)
+
+        val activityExpected =
+            mapOf(
+                ActivityInstState.ACTIVE to (false to false),
+                ActivityInstState.COMPLETED to (false to true),
+                ActivityInstState.READY to (false to false),
+                ActivityInstState.CANCELLED_BY_SHORT_CIRCUIT to (true to true),
+                ActivityInstState.CANCELLED_BY_REJECT_SCOPE to (true to true),
+                ActivityInstState.CANCELLED_BY_TIMEOUT to (true to true),
+                ActivityInstState.CANCELLED_BY_TERMINATE to (true to true),
+                ActivityInstState.CANCELLED_BY_SKIP to (true to true),
+                ActivityInstState.CANCELLED_BY_MIGRATE to (true to true),
+            )
+        assertEquals(ActivityInstState.entries.toSet(), activityExpected.keys, "ActivityInstState 全集必须与黄金向量一一对应")
+        activityExpected.forEach { (state, expected) ->
+            assertEquals(expected.first, state.isCancelled, "${state.name}.isCancelled")
+            assertEquals(expected.second, state.isFinal, "${state.name}.isFinal")
         }
     }
 
@@ -662,11 +697,11 @@ private object KernelEngineStartedBridge {
     }
 }
 
-/** activeInScope 探针（作业终态过滤分支消费） */
+/** activeInScope 探针（作用域过滤语义 —— 四个集合都只收活跃对象） */
 private fun ExecutionAggregate.cancelSetProbe(scopeId: Long) {
     val set = activeInScope(scopeId)
-    assertTrue(set.jobs.none { it.state == JobState.DEAD })
-    assertTrue(set.activityInsts.isNotEmpty() || true)
-    ConditionIr(source = "x") // 保 import 占位（编译期引用）
-    ScopeResolver::class.simpleName
+    assertTrue(set.jobs.none { it.state == JobState.DEAD }, "作用域作业集排除 DEAD")
+    assertTrue(set.activityInsts.none { it.state.isFinal }, "activeInScope 只收非终态活动实例")
+    assertTrue(set.tasks.none { it.state.isFinal }, "activeInScope 只收非终态任务")
+    assertTrue(set.executions.none { it.isTerminal }, "activeInScope 只收非终态执行行")
 }

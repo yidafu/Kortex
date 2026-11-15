@@ -1984,11 +1984,31 @@ class WorkforceCoreIT {
         val real = newPerson("wl-real")
         outbox.published.clear()
 
-        // 写入失败臂：算子缝换故障注入（IT 级真仓不动——纯 JVM ArmsTest 主覆盖，此处端到端防回归）
+        // 写入失败臂：故障端口经构造器注入（旧实现改写 internal var 后门，生产对象在测试里可被任意改写）。
+        // 非故障分支委托给走默认端口的实例，保留 REQUIRES_NEW 真事务写入路径。
         val boom = newPerson("wl-boom")
-        val originalAdjust = counter.adjustOp
-        counter.adjustOp = { personId, delta -> if (personId == boom) error("boom") else originalAdjust(personId, delta) }
-        counter.applyDeltas(
+
+        // TransactionTemplate#transactionManager 在 Kotlin 侧是可空平台类型；IT 上下文里必有真事务管理器。
+        val txManager = requireNotNull(tx.transactionManager)
+        val realCounter =
+            dev.yidafu.kortex.workforce.workload.core.WorkloadCounterService(
+                workloadRepo,
+                personRepo,
+                WorkforceProperties("", 0.5),
+                txManager,
+            )
+        val failingCounter =
+            dev.yidafu.kortex.workforce.workload.core.WorkloadCounterService(
+                workloadRepo,
+                personRepo,
+                WorkforceProperties("", 0.5),
+                txManager,
+                adjustPort =
+                    dev.yidafu.kortex.workforce.workload.core.WorkloadAdjustPort { personId, delta ->
+                        if (personId == boom) error("boom") else realCounter.applyDeltas(listOf(delta))
+                    },
+            )
+        failingCounter.applyDeltas(
             listOf(
                 dev.yidafu.kortex.workforce.api
                     .PersonDelta("wl-boom", 1, 0, 0, 0),
@@ -2000,7 +2020,6 @@ class WorkforceCoreIT {
                     .PersonDelta("wl-zero", 0, 0, 0, 0),
             ),
         )
-        counter.adjustOp = originalAdjust
 
         val snaps = workloadRead.snapshots(listOf(real, boom))
         // boom 失败无快照（warn 自愈面）；ghost/zero 无快照不出现——不落假 0（D31）

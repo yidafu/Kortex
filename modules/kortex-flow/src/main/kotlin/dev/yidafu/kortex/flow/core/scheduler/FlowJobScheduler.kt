@@ -125,6 +125,9 @@ class FlowJobScheduler(
         running = false
     }
 
+    /** 轮询运行态（只读）——启停语义的可观测位：IT 断言与运维探针共用，不触碰线程句柄。 */
+    fun isRunning(): Boolean = running
+
     // ------------------------------------------------------------ 内部装配
 
     private fun dispatchJob(job: dev.yidafu.kortex.flow.domain.repository.FlowJobOpsRepository.ClaimedJob) {

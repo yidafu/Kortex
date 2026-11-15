@@ -33,6 +33,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -218,6 +219,10 @@ class FlowGateArmsIT {
         dispatcher.dispatch(FlowCommand.Start("BK-ORPHAN", "proc-approval", "alice"))
         val snapshot = inTx { store.loadInstance("BK-ORPHAN") }!!
         val task = snapshot.tasks.single()
+        // 阳性对照（2026-11-15 审查修复）：注入前后用 DB 真值取证，证明故障注入确实生效、
+        // 且降级路径（实例缺席 / 任务行仍在）真实进入，而不是「SQL 没删到 / 恰好同码」。
+        assertTrue(countOf("kx_flow_execution", "business_key", "BK-ORPHAN") >= 1, "注入前实例头执行行必须在场")
+        assertTrue(countOf("kx_flow_task", "business_key", "BK-ORPHAN") >= 1, "注入前任务行必须在场")
         // 旁路抹掉执行行族（task 行在场、实例缺席）→ rejectTargetsOf 内 loadInstance null →
         // 白名单 emptySet 降级臂（FlowTaskService.kt:162）→ rejectTarget 淘汰 → 退化投票命令
         // → 命令上下文构造 loadInstance null → 40413 INSTANCE_NOT_FOUND（降级臂与命令侧 40413
@@ -225,6 +230,9 @@ class FlowGateArmsIT {
         // activity_inst 以 instance_id 寻址（无 business_key 列——FlowTables.kt:126）
         rawUpdate("DELETE FROM kx_flow_activity_inst WHERE instance_id = 'BK-ORPHAN'")
         rawUpdate("DELETE FROM kx_flow_execution WHERE business_key = 'BK-ORPHAN'")
+        assertEquals(0, countOf("kx_flow_execution", "business_key", "BK-ORPHAN"), "执行行必须被真的删掉（阳性对照）")
+        assertEquals(1, countOf("kx_flow_task", "business_key", "BK-ORPHAN"), "任务行仍在场 = 孤儿态成立（阳性对照）")
+        assertNull(inTx { store.loadInstance("BK-ORPHAN") }, "loadInstance 必须落到 null 降级臂（阳性对照）")
         val svc = FlowTaskService(dispatcher, FlowTaskQueryRepository(), store)
         val ex =
             assertFailsWith<KortexException> {
@@ -285,17 +293,26 @@ class FlowGateArmsIT {
     fun `调度器生命周期——禁用门与重复启动与停止幂等`() {
         val repo = FlowJobOpsRepository(FlowPgInfra.dataSource)
         // 缺省 config 构造臂（默认参合成构造体——kover 合成物消解）
-        FlowJobScheduler(repo, dispatcherOf(approvalChainIr()), ExposedTx)
+        val defaulted = FlowJobScheduler(repo, dispatcherOf(approvalChainIr()), ExposedTx)
+        assertFalse(defaulted.isRunning(), "构造后应为未启动态，不得擅自起轮询线程")
+
         val scheduler =
             FlowJobScheduler(repo, dispatcherOf(approvalChainIr()), ExposedTx, FlowSchedulerConfig(enabled = false))
         scheduler.start() // enabled=false 门臂——不启动线程
+        assertFalse(scheduler.isRunning(), "enabled=false 必须拦住 start()")
         scheduler.stop()
+        assertFalse(scheduler.isRunning(), "禁用态 stop 后仍为非运行态")
+
         val live =
             FlowJobScheduler(repo, dispatcherOf(approvalChainIr()), ExposedTx, FlowSchedulerConfig(pollIntervalMs = 60_000))
         live.start()
+        assertTrue(live.isRunning(), "start() 置运行态")
         live.start() // running=true 重复启动门臂
+        assertTrue(live.isRunning(), "重复 start() 幂等——不重置、不二次起线程")
         live.stop()
+        assertFalse(live.isRunning(), "stop() 退出运行态")
         live.stop() // 停止幂等
+        assertFalse(live.isRunning(), "重复 stop() 幂等")
     }
 
     // ------------------------------------------------------------ 发布校验 FIXED 缺版本防御臂

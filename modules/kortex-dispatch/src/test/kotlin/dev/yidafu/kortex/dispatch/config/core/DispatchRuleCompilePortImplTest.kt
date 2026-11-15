@@ -14,7 +14,6 @@ import dev.yidafu.kortex.dispatch.config.domain.table.DispatchRuleRow
 import dev.yidafu.kortex.dispatch.config.domain.table.DispatchRuleSource
 import dev.yidafu.kortex.dispatch.config.domain.table.DispatchRuleStatus
 import dev.yidafu.kortex.dispatch.core.DispatchErrorCodes
-import java.security.MessageDigest
 import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -43,18 +42,18 @@ class DispatchRuleCompilePortImplTest {
 
     @Test
     fun `rule_key 确定性生成 sha256 hex 前 32 位带 ff 前缀`() {
+        // 固定黄金向量（2026-11-15 审查修复）：原 expectedKey() 把生产的 SHA-256 公式原样抄进测试，
+        // 两边一起改错仍会绿。这里钉死离线算好的三组值（sha256("<form>:<node>") hex 前 32 位）。
         val key = DispatchRuleCompilePortImpl.ruleKeyOf("form-a", "task_1")
+        assertEquals("ff:ca56f9b488826641d2c49f547a312ac1", key)
         assertEquals(key, DispatchRuleCompilePortImpl.ruleKeyOf("form-a", "task_1"))
         assertEquals(35, key.length)
         assertTrue(key.startsWith("ff:"))
-        assertEquals(expectedKey("form-a", "task_1"), key)
-        val distinct =
-            setOf(
-                key,
-                DispatchRuleCompilePortImpl.ruleKeyOf("form-b", "task_1"),
-                DispatchRuleCompilePortImpl.ruleKeyOf("form-a", "task_2"),
-            ).size
-        assertEquals(3, distinct)
+        val otherForm = DispatchRuleCompilePortImpl.ruleKeyOf("form-b", "task_1")
+        val otherNode = DispatchRuleCompilePortImpl.ruleKeyOf("form-a", "task_2")
+        assertEquals("ff:106f67ec60e16ef43c20a79b2e04455d", otherForm, "换 formKey 必须换指纹")
+        assertEquals("ff:ca53c383d4cd711092fcb15ce3fae6ae", otherNode, "换 nodeKey 必须换指纹")
+        assertEquals(3, setOf(key, otherForm, otherNode).size)
     }
 
     // ---------------------------------------------------------------- 编译插入与 ref 携带
@@ -295,14 +294,6 @@ class DispatchRuleCompilePortImplTest {
     private fun conditionTreeJson(node: ConditionNode): JsonElement = KJson.default.encodeToJsonElement(ConditionNode.serializer(), node)
 
     private fun scriptCondition(script: String): JsonElement = buildJsonObject { put("script", script) }
-
-    private fun expectedKey(
-        formKey: String,
-        nodeKey: String,
-    ): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest("$formKey:$nodeKey".toByteArray(Charsets.UTF_8))
-        return "ff:" + digest.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }.take(32)
-    }
 
     /** 仓缝 fake（指纹复用/推进/CAS 失败编排臂直测位——真实持久化由 IT 实证） */
     private class FakeRuleStore : DispatchRuleStore {
