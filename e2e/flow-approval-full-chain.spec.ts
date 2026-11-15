@@ -33,16 +33,21 @@ import {
   tryGet,
   waitForOrderStatus,
 } from "./helpers/flow-api";
+import { e2eWindowKey } from "./helpers/seed";
 
 /* ---------- 运行窗口键（与 designer-main-path 同式独立取材——90 窗口循环，见 README） ---------- */
 // +1 错窗（一次性避让：43 窗遗留缺 business_key 列的旧表 ACTIVE——DDL 只增不删无法补列，
 // 2026-11-14 起本 spec 与主链路错一窗；新窗首跑建表即携 business_key，后续循回复用自洽）
-const windowKey = String(10 + ((Math.floor(Date.now() / 60_000) + 1) % 90));
+// 2026-11-15 批次 3：+1 错窗逻辑不变，但时间源收口到 helpers/seed（E2E_WINDOW_KEY 可钉死）
+const windowKey = e2eWindowKey(1);
 const woRootCode = `${windowKey}0000`; // 一级容器（与主链路同窗复用——存在性探测真幂等）
 const woChildCode = `${windowKey}0200`; // 二级业务节点（主链路用 0100——错开避免 R10 单值绑定互斥）
 const woPrefix = `F${windowKey}`; // 主链路用 E——prefix 4 位 UQ 错开
 const tableName = `k2_e2e_flow_${windowKey}`;
-const formKey = `e2e-flow-${Date.now()}`;
+// 表单键按窗口派生（非运行标识）：同窗重跑命中残留表单走「幂等收养」——类型单值绑定 + DDL 只增不删
+// 使 UI 重建不可行，收养口径见 ① 步与 README（2026-11-15 批次 3 改用 E2E_RUN_ID 后收养分支失效，
+// 同窗第二次运行必挂「类型已被上一轮表单绑定」40422；此处恢复窗口键语义）
+const formKey = `e2e-flow-${windowKey}`;
 const formName = "E2E 全链审批表单";
 const slaKey = `e2e-flow-sla-${windowKey}`;
 
@@ -57,11 +62,10 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
   let businessKeyOverdue: string; // 超期支单（⑧ 消费）
 
   test.beforeAll(async ({ request }) => {
-    // ---- 就绪探测（待合流闸门）：/flow 族未挂载时整组 skip——门禁不红，合流后自动真跑 ----
-    const readiness = await probeFlowReadiness(request);
-    // eslint-disable-next-line no-console
-    console.log(`[flow-approval-full-chain] 就绪探测：${readiness.reason}`);
-    test.skip(!readiness.ready, `BE-FLOW 未合流，全链 spec 挂起待合流（${readiness.reason}）`);
+    // ---- 就绪断言（BE-FLOW 已合流）：探测失败直接抛错让整组红，不再以 test.skip 静默放过 ----
+    // AGENTS.md「门禁是退出码语义——非零即红，无静默跳过」；旧闸门是预合流期的临时通道，
+    // 合流后保留会让路由 404 / DB 抖动 / 非 JSON 500 全部变成「9 skipped / exit 0」假绿。
+    await probeFlowReadiness(request);
 
     // ---- 工单类型（真幂等：存在性探测先行——窗口键 90 分钟循环重跑同键复用，42236 兜底） ----
     if ((await tryGet(request, `/wo-types/${woRootCode}`)) === null) {
@@ -133,7 +137,24 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
     });
   });
 
-  test("① 设计器搭审批表单：双块 + 三字段 + storage 绑定 + 保存三写", async ({ page }) => {
+  test("① 设计器搭审批表单：双块 + 三字段 + storage 绑定 + 保存三写", async ({ page, request }) => {
+    // 同窗幂等收养（README「主链路幂等收养不免检」）：残留表单不重建，改走读回断言
+    const existing = await tryGet<{
+      status: string;
+      currentVersion?: number | null;
+      woTypeCode?: string | null;
+    }>(request, `/forms/${formKey}`);
+    if (existing !== null) {
+      await test.step("收养残留表单：读回断言（状态/版本/类型绑定）", async () => {
+        expect(existing.status, "残留表单未处于 PUBLISHED").toBe("PUBLISHED");
+        expect(existing.currentVersion ?? 0, "残留表单无已发布版本").toBeGreaterThan(0);
+        expect(existing.woTypeCode, "残留表单类型绑定已漂移（窗口键复用前提被破坏）").toBe(
+          woChildCode,
+        );
+      });
+      return;
+    }
+
     await test.step("创建表单", async () => {
       await page.goto("/design/forms");
       await page.getByRole("button", { name: "新建表单" }).first().click();
@@ -216,21 +237,27 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
   });
 
   test("② 发布携 approvalKey + slaKey（API 直调——UI 无审批配置卡）", async ({ request }) => {
+    // 同窗收养面：表单已 PUBLISHED 时发布态机拒重发（40927）——容忍后走读回断言；
+    // 首次运行仍断言发布返回体（published/version），发布配置生效由 ③ 的 PENDING_APPROVAL 反证。
     const result = await apiCall<{
       published: boolean;
       version: number | null;
       issues?: unknown[];
-    }>(request, "POST", `/forms/${formKey}/publish`, {
+    } | null>(request, "POST", `/forms/${formKey}/publish`, {
       // 契约合流形态：FormPublishRequest {publishConfig} ——publish 时声明锁定
       // （kx_form_def.publish_config 随发布落列，Check15/审批绑定判定读列值）。
       data: { publishConfig: { approvalKey: SEED_APPROVAL_DEF_KEY, slaKey } },
       idempotencyKey: `e2e-publish-${formKey}`,
+      tolerate: [40927],
     });
-    const issuesText = JSON.stringify(result.issues ?? []);
-    expect(result.published, `发布校验未过：${issuesText}`).toBe(true);
-    expect(result.version ?? 0).toBeGreaterThanOrEqual(1);
-    const def = await tryGet<{ status: string }>(request, `/forms/${formKey}`);
+    const issuesText = JSON.stringify(result?.issues ?? []);
+    expect(result?.published ?? true, `发布校验未过：${issuesText}`).toBe(true);
+    const def = await tryGet<{ status: string; currentVersion?: number | null }>(
+      request,
+      `/forms/${formKey}`,
+    );
     expect(def?.status, "发布后表单状态未转 PUBLISHED").toBe("PUBLISHED");
+    expect(def?.currentVersion ?? 0, "已发布版本号缺位").toBeGreaterThanOrEqual(1);
   });
 
   test("③ 工作台发起建单（WB3 向导）→ PENDING_APPROVAL", async ({ page, request }) => {
@@ -443,14 +470,50 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
   });
 
   test("⑨ 流程轨迹 timeline：审批任务活动明细在案", async ({ request }) => {
+    // 契约见 openapi/design.yaml:5194 TimelineEntry（entryType/occurredAt 必填 + 服务端重编号 seq）
+    type TimelineItem = {
+      entryType: string;
+      occurredAt: string;
+      seq: number;
+      nodeKey?: string | null;
+      vote?: string | null;
+      actor?: string | null;
+    };
     const timeline = await flowTimeline(request, businessKeyApproved);
-    const items = timeline.items ?? [];
+    const items = (timeline.items ?? []) as TimelineItem[];
     expect(items.length, "主链单轨迹为空（活动/任务明细未落）").toBeGreaterThan(0);
-    // TimelinePage 条目形态以合流契约为准——宽松断言：轨迹 JSON 含任务/节点痕迹 + 审批人主体
-    const dump = JSON.stringify(items);
-    expect(dump.length).toBeGreaterThan(0);
+    // 旧断言 `expect(JSON.stringify(items).length).toBeGreaterThan(0)` 恒真（空数组也得到 "[]"）——
+    // 换成契约字段级校验 + 审批/驳回任务留痕，真正约束轨迹内容而非「能序列化」。
+    for (const item of items) {
+      expect(
+        ["ACTIVITY", "TASK", "APPROVAL", "OPERATION"],
+        `非法 entryType：${item.entryType}`,
+      ).toContain(item.entryType);
+      expect(typeof item.occurredAt, "轨迹条目缺 occurredAt").toBe("string");
+      expect(typeof item.seq, "轨迹条目缺服务端重编号 seq").toBe("number");
+    }
+    const seqs = items.map((item) => item.seq);
+    expect(seqs, "轨迹 seq 必须按服务端时间序递增").toEqual([...seqs].sort((a, b) => a - b));
+    // 审批任务留痕（2026-11-15 库值取证：kx_flow_hi_task.vote=APPROVE/REJECT、node_key=approve）。
+    // 已知缺口：assignee 未回填 → timeline.actor 恒空，登记在 e2e/README.md「已知限制」；
+    // 本档不把空缺写成期望值，也不因此退回「只验非空」的宽松断言。
+    expect(
+      items.some(
+        (item) =>
+          item.entryType === "TASK" && item.vote === "APPROVE" && item.nodeKey === "approve",
+      ),
+      "主链单轨迹缺「审批节点 APPROVE」任务明细",
+    ).toBe(true);
+
     const rejected = await flowTimeline(request, businessKeyRejected);
-    expect((rejected.items ?? []).length, "驳回支单轨迹为空").toBeGreaterThan(0);
+    const rejectedItems = (rejected.items ?? []) as TimelineItem[];
+    expect(rejectedItems.length, "驳回支单轨迹为空").toBeGreaterThan(0);
+    expect(
+      rejectedItems.some(
+        (item) => item.entryType === "TASK" && item.vote === "REJECT" && item.nodeKey === "approve",
+      ),
+      "驳回支单轨迹缺「审批节点 REJECT」任务明细",
+    ).toBe(true);
   });
 
   /** 双态等待（审批→派单异步链——PENDING_ACCEPT 直达或 PENDING_DISPATCH 落池均合法） */

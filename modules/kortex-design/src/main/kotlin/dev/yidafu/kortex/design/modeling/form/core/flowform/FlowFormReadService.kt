@@ -28,14 +28,13 @@ import org.springframework.transaction.annotation.Transactional
  * - summary.processDefKey = kx_form_def.publish_config.approvalKey（R11-f 单值绑定声明投影）；
  * - latestReleaseVersion = kx_flow_form_release max(release_version) 经 FlowFormAssetReadPort 取
  *   （flow 模块缺位 = null 降级——@Autowired(required=false)，RuntimeApiBridge relApi 同款空防）；
- * - status：PUBLISHED 当且仅当有 release；READY 判据需 ⑦ 联合发布链（R15-4 批）——本批不可达，
- *   恒 DRAFT/PUBLISHED 两态诚实投影；
+ * - status：PUBLISHED 当且仅当有 release（READY 判据随 ⑦ 就绪链全真，投影仍取 DRAFT/PUBLISHED 两态）；
  * - processDraft：草稿优先（draft_xml 非空取草稿，否则回落最新已发布版本 bpmn_xml——R15-3 真草稿源）；
  * - processDraftVersionNo：节点绑定/分派保存 PUT 的 CAS 期望值源（定义无草稿 = null）；
  * - nodeBindings / nodeDispatchers：两服务读通道接入（R15-3 真投影——未绑流程 / flow 端口缺位 =
  *   空数组诚实降级）；
  * - readiness：① ACTIVE 表 ≥1 / ② 表组主表恰 1 / ③ 块目录非空 / ④ 流程已绑 ∧ 草稿图在场 /
- *   ⑤ 每用户任务 ≥1 块 / ⑥ 每用户任务 ≥1 分派配置 为真判据；⑦ 联合发布恒 false（R15-4 批解锁）。
+ *   ⑤ 每用户任务 ≥1 块 / ⑥ 每用户任务 ≥1 分派配置 / ⑦ 已联合发布（台账 latest 非空，R15-4 落地后换真）。
  */
 
 /** 表组成员投影（草稿行 + 注册中心现状富化——registry 查无 = 悬空引用，发布 #16 拦） */
@@ -130,6 +129,7 @@ class FlowFormReadService(
                 .filter { it.enabled && it.steps.isNotEmpty() }
                 .map { it.nodeKey }
                 .toSet()
+        val latestReleaseVersion = flowAssets?.latestReleaseVersion(formKey)
         val readiness =
             readinessOf(
                 activeTables = tableRegistry.countActiveTables(),
@@ -140,11 +140,12 @@ class FlowFormReadService(
                 processDraftReady = processDefKey != null && flowAssets?.processDraftXml(processDefKey) != null,
                 unboundNodes = taskKeys.filter { it !in boundKeys },
                 undispatchedNodes = taskKeys.filter { it !in dispatchedKeys },
+                latestReleaseVersion = latestReleaseVersion,
             )
         return FlowFormAggregate(
             def = def,
             processDefKey = processDefKey,
-            latestReleaseVersion = flowAssets?.latestReleaseVersion(formKey),
+            latestReleaseVersion = latestReleaseVersion,
             tableGroup = group,
             blocks = blocks,
             processDraft = processDefKey?.let { flowAssets?.processDraftXml(it) },
@@ -174,7 +175,7 @@ class FlowFormReadService(
         const val REASON_STEP4 = "未绑定流程定义（先在④创建/绑定流程）"
         const val REASON_STEP5 = "流程未就绪（先在④完成流程绑定，再配节点×块绑定）"
         const val REASON_STEP6 = "流程未就绪（先在④完成流程绑定，再配节点分派）"
-        const val REASON_STEP7 = "联合发布随 R15-4 批解锁"
+        const val REASON_STEP7 = "尚未联合发布（在⑦完成发布）"
 
         /** summary.status（READY 需 ⑦ 联合发布链——本批不可达，DRAFT/PUBLISHED 两态诚实投影） */
         fun statusOf(latestReleaseVersion: Int?): String = if (latestReleaseVersion != null) "PUBLISHED" else "DRAFT"
@@ -184,7 +185,7 @@ class FlowFormReadService(
 
         /**
          * 七步就绪态推导（纯函数；① ACTIVE 表 ≥1 / ② 主表恰 1 / ③ 块目录非空 / ④ 流程已绑 ∧ 草稿图
-         * 在场 / ⑤ 每用户任务 ≥1 块 / ⑥ 每用户任务 ≥1 分派配置；⑦ 恒 false——诚实降级口径见类头注）。
+         * 在场 / ⑤ 每用户任务 ≥1 块 / ⑥ 每用户任务 ≥1 分派配置 / ⑦ 已联合发布（台账 latest 非空））。
          */
         @Suppress("LongParameterList") // 七步判据输入平铺 = 纯函数参数面（步骤④⑤⑥ 真判据扩展后 8 参；打包参数对象只加解包噪音，表组保存仓缝同款口径）
         fun readinessOf(
@@ -196,6 +197,7 @@ class FlowFormReadService(
             processDraftReady: Boolean,
             unboundNodes: List<String>,
             undispatchedNodes: List<String>,
+            latestReleaseVersion: Int? = null,
         ): List<ReadinessStep> {
             val step1Ready = activeTables >= 1
             val step2Ready = mainCount == 1
@@ -204,6 +206,8 @@ class FlowFormReadService(
             // ⑤⑥ 以 ④ 为前置（草稿图缺位 = userTask 集不可知，不得空真）——processDraftReady 蕴含 processLinked
             val step5Ready = processDraftReady && unboundNodes.isEmpty()
             val step6Ready = processDraftReady && undispatchedNodes.isEmpty()
+            // ⑦ 联合发布（R15-4 落地后换真——台账 latest 非空即已发版；此前为「随 R15-4 批解锁」恒 false 占位）
+            val step7Ready = latestReleaseVersion != null
             return listOf(
                 ReadinessStep(
                     1,
@@ -252,7 +256,7 @@ class FlowFormReadService(
                         else -> "用户任务未配分派：${undispatchedNodes.take(3).joinToString("、")}"
                     },
                 ),
-                ReadinessStep(7, false, REASON_STEP7),
+                ReadinessStep(7, step7Ready, if (step7Ready) "" else REASON_STEP7),
             )
         }
     }

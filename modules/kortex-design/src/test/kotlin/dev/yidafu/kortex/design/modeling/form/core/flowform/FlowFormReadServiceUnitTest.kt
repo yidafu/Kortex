@@ -226,7 +226,7 @@ class FlowFormReadServiceUnitTest {
     }
 
     @Test
-    fun `flow 端口在场——latest version + processDraft 投影 + status PUBLISHED + ①–⑥ true`() {
+    fun `flow 端口在场——latest version + processDraft 投影 + status PUBLISHED + ①–⑦ true`() {
         val layout =
             buildJsonObject {
                 putJsonObject("root") { put("kind", "div") }
@@ -274,10 +274,11 @@ class FlowFormReadServiceUnitTest {
         assertEquals("<bpmn/>", agg.processDraft)
         assertEquals(4, agg.processDraftVersionNo)
         assertEquals("PUBLISHED", FlowFormReadService.statusOf(agg.latestReleaseVersion))
-        assertEquals(listOf(true, true, true, true, true, true, false), agg.readiness.map { it.ready })
+        assertEquals(List(7) { true }, agg.readiness.map { it.ready })
         assertEquals("", agg.readiness[3].reason)
         assertEquals("", agg.readiness[4].reason)
         assertEquals("", agg.readiness[5].reason)
+        assertEquals("", agg.readiness[6].reason)
         assertEquals(listOf(SnapshotBlock("basic", "基本信息", 0)), agg.blocks)
         // 节点扩展真投影（R15-3——绑定含 nodeName 对齐 + 分派 DSL 解码）
         assertEquals(1, agg.nodeBindings.size)
@@ -397,6 +398,37 @@ class FlowFormReadServiceUnitTest {
         assertTrue(!steps[4].reason.contains("n4"), "take(3) 截断：${steps[4].reason}")
         assertTrue(steps[5].reason.contains("未配分派"))
         assertTrue(steps[6].reason == FlowFormReadService.REASON_STEP7)
+    }
+
+    @Test
+    fun `readiness ⑦——已联合发布（台账 latest 非空）就绪，未发布给定位文案`() {
+        val released =
+            FlowFormReadService.readinessOf(
+                activeTables = 1,
+                mainCount = 1,
+                groupSize = 1,
+                blocksCount = 1,
+                processLinked = true,
+                processDraftReady = true,
+                unboundNodes = emptyList(),
+                undispatchedNodes = emptyList(),
+                latestReleaseVersion = 2,
+            )
+        assertTrue(released[6].ready, "台账 latest 非空应判 ⑦ 就绪")
+        assertEquals("", released[6].reason)
+        val unreleased =
+            FlowFormReadService.readinessOf(
+                activeTables = 1,
+                mainCount = 1,
+                groupSize = 1,
+                blocksCount = 1,
+                processLinked = true,
+                processDraftReady = true,
+                unboundNodes = emptyList(),
+                undispatchedNodes = emptyList(),
+            )
+        assertTrue(!unreleased[6].ready)
+        assertEquals(FlowFormReadService.REASON_STEP7, unreleased[6].reason)
     }
 
     @Test
