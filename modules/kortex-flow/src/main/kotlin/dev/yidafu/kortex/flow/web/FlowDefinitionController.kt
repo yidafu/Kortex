@@ -6,6 +6,8 @@ import dev.yidafu.kortex.design.api.model.BpmnPublishRequest
 import dev.yidafu.kortex.design.api.model.BpmnValidateRequest
 import dev.yidafu.kortex.design.api.model.DefinitionDetail
 import dev.yidafu.kortex.design.api.model.DefinitionPage
+import dev.yidafu.kortex.design.api.model.DraftSaveRequest
+import dev.yidafu.kortex.design.api.model.DraftSaveView
 import dev.yidafu.kortex.design.api.model.ProcessDefinition
 import dev.yidafu.kortex.design.api.model.ProcessDefinitionStatusRequest
 import dev.yidafu.kortex.design.api.model.PublishIssue
@@ -20,6 +22,7 @@ import dev.yidafu.kortex.flow.core.definition.CompileIssueLevel
 import dev.yidafu.kortex.flow.core.definition.CompilerOptions
 import dev.yidafu.kortex.flow.core.definition.FlowDefinitionService
 import dev.yidafu.kortex.flow.core.definition.ProcessCompilerPort
+import dev.yidafu.kortex.flow.core.definition.ProcessDraftService
 import dev.yidafu.kortex.flow.core.definition.PublishBindingValidator
 import dev.yidafu.kortex.flow.core.definition.PublishResult as CorePublishResult
 import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
@@ -32,8 +35,9 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * F1 定义面 web 薄层（流程域 §2.10 契约——定义面随 F1 进 design.yaml；一期 = BPMN XML 直发，
- * 无画布无草稿轴：POST 创建 / PUT draft / versions diff 三端点裁二期，spec 清单已注记）。
+ * F1 定义面 web 薄层（流程域 §2.10 契约——定义面随 F1 进 design.yaml；R15-3 起 PUT draft 草稿轴
+ * 在场〔流程表单设计核心设计 §5——绑定/分派 moddle 扩展唯一草稿源〕；POST 创建 / versions diff
+ * 仍裁二期，spec 清单已注记）。
  * actor 面：定义面端点无 X-Actor-Id 头形参——ActorContext 过滤器装配位取用，缺省机器主体。
  * IR 不进契约（§2.10 明文）：VersionDetail 只回 XML / irHash / snapshotRef。
  */
@@ -41,6 +45,7 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 class FlowDefinitionController(
     private val definitions: FlowDefinitionService,
+    private val drafts: ProcessDraftService,
     private val compiler: ProcessCompilerPort,
     private val bindingValidator: PublishBindingValidator,
     private val repo: ProcessDefinitionRepository,
@@ -186,11 +191,20 @@ class FlowDefinitionController(
                 status = enumOf(def.status, ProcessDefinition.Status::valueOf),
                 source = enumOf(def.source, ProcessDefinition.Source::valueOf),
                 latestVersion = tx.inTransaction { repo.latestPublishedVersion(defKey)?.version },
-                draftVersionNo = null,
+                draftVersionNo = def.draftVersionNo,
                 createTime = null,
                 updateTime = null,
             ),
         )
+    }
+
+    /** 草稿保存（R15 §5——编译保存档 PARSE 恒 ERROR 拒存 + draft_version_no CAS 40980；42304/40980/40412） */
+    override fun saveProcessDefinitionDraft(
+        defKey: String,
+        draftSaveRequest: DraftSaveRequest,
+    ): ResponseEntity<DraftSaveView> {
+        val nextVersion = drafts.saveDraft(defKey, draftSaveRequest.bpmnXml, draftSaveRequest.draftVersionNo, actorOf())
+        return ResponseEntity.ok(DraftSaveView(draftVersionNo = nextVersion))
     }
 
     // ------------------------------------------------------------ 内部装配
@@ -208,7 +222,7 @@ class FlowDefinitionController(
             status = enumOf(status, ProcessDefinition.Status::valueOf),
             source = enumOf(source, ProcessDefinition.Source::valueOf),
             latestVersion = latestVersion,
-            draftVersionNo = null,
+            draftVersionNo = draftVersionNo,
             createTime = null,
             updateTime = null,
         )

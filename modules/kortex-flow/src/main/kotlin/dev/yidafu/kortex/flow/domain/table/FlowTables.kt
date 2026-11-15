@@ -14,8 +14,9 @@ import org.jetbrains.exposed.v1.json.jsonb
 /*
  * 流程域自有表全集（切片 D / F1+F2——流程引擎核心设计 §2.6 列集的一期 11 表落位；
  * R15-1 批增 2 表——kx_node_binding / kx_flow_form_release〔流程表单设计核心设计 §13.1，
- * V18__flow_form_release.sql 同批〕）。
- * 与 V17/V18 迁移 SQL 逐列人工对照一致（Exposed Migrations diff 工具挂账基建批，
+ * V18__flow_form_release.sql 同批〕；R15-3 批 kx_process_def 增草稿两列——draft_xml/draft_version_no，
+ * V19__process_draft.sql）。
+ * 与 V17/V18/V19 迁移 SQL 逐列人工对照一致（Exposed Migrations diff 工具挂账基建批，
  * 手写 SQL 人工审核即权威——规则 7 Table 对象 = schema 唯一权威源，迁移 SQL 为其投影）。
  *
  * 定式差异（SQL 头注同源注记）：
@@ -41,6 +42,12 @@ object ProcessDefTable : LongIdTable("kx_process_def"), AuditColumns {
     val status = varchar("status", 16).default("EDITING")
     val deleted = bool("deleted").default(false)
     val versionNo = long("version_no").default(0)
+
+    /** 草稿 BPMN XML 全文（R15-3 V19——NULL = 无草稿，读通道回落最新已发布版本 bpmn_xml） */
+    val draftXml = text("draft_xml").nullable()
+
+    /** 草稿乐观锁 CAS 计数器（R15-3 V19——首存携 0 失配 40980；与定义态 version_no 正交不互扰） */
+    val draftVersionNo = long("draft_version_no").default(0)
     override val createBy = varchar("create_by", 64)
     override val createTime = timestampWithTimeZone("create_time")
     override val updateBy = varchar("update_by", 64)

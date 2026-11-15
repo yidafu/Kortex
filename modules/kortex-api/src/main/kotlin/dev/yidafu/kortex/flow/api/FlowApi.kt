@@ -1,5 +1,7 @@
 package dev.yidafu.kortex.flow.api
 
+import dev.yidafu.kortex.common.api.ErrorCode
+import java.time.OffsetDateTime
 import kotlinx.serialization.Serializable
 
 /*
@@ -8,7 +10,17 @@ import kotlinx.serialization.Serializable
  * 切片 D 落位：FlowFormDirectoryPort（V2 绑定引用校验 + formVersion 发布回填的表单目录源）/
  * ApprovalDecisionPort（R11-f 反向接线——审批终态回传工单执行器）/ FlowViewResolutionApi
  * （R12-a 节点视图解析默认实现对外面——E8 槽位委托源）。
+ * R15-3 增：FlowFormAssetReadPort 草稿轴四面（draftVersionNo / listUserTasks / mergeNodeExtensions /
+ * ensureDefinition）——流程表单工作台绑定/分派写缝（流程表单设计核心设计 §5/§11.4/§12.1#5-#9）；
+ * 同批追加读面 listNodeExtensions（§12.1#6/#8 投影源——kortex:formBinding/kortex:dispatch 扩展
+ * 解析归 flow 装配桥，design 零 XML 依赖；本文件由 R15-3 design 段代理按例外条款增改一处）。
  */
+
+/** 流程域跨域共享错误码（design 侧端口消费同码同义声明；权威 = kortex-flow FlowErrorCodes 同值行） */
+object FlowApiErrorCodes {
+    /** 流程定义不存在（40412——流程域 §2.10 段 PROC_DEF_OR_VERSION_NOT_FOUND） */
+    val PROCESS_DEF_NOT_FOUND = ErrorCode(40412, "PROC_DEF_OR_VERSION_NOT_FOUND")
+}
 
 /** 表单目录引用（V2 三态判定载体——存在性 / 发布态 / 停用态 + 块目录 + 表结构版本集） */
 data class FormDirectoryRef(
@@ -95,11 +107,105 @@ interface FlowFormAssetReadPort {
     fun latestReleaseVersion(formKey: String): Int?
 
     /**
-     * 绑定流程定义的流程图 XML（一期流程域无草稿轴——投影最新已发布版本 bpmn_xml；
-     * 定义/版本不存在 = null。R15-3/4 草稿轴落地后切真草稿源，接口面不变）。
+     * 绑定流程定义的流程图 XML（R15-3 草稿优先：draft_xml 非空取草稿，否则回落最新已发布版本
+     * bpmn_xml——既有行为基线；定义 / 两者皆无 = null）。
      */
     fun processDraftXml(processDefKey: String): String?
+
+    /**
+     * 草稿乐观锁版本号（R15-3——kx_process_def.draft_version_no；节点绑定/分派 PUT 的 CAS 期望值源；
+     * 定义不存在 = null）。
+     */
+    fun processDraftVersionNo(processDefKey: String): Long?
+
+    /**
+     * 草稿（草稿优先，回落最新已发布版本）userTask 节点序（R15 §12.1#6/#8 读面锚——nodeKey 按画布
+     * 文档序稳定；解析失败 / 定义无 XML = 空集）。
+     */
+    fun listUserTasks(processDefKey: String): List<ProcessNodeRef>
+
+    /**
+     * 节点扩展合并写入草稿（R15 §6.3/§7.2——kortex:formBinding〔块集合 × 模式〕与 kortex:dispatch
+     * 〔§7.2 DSL〕moddle 扩展的唯一草稿源；全量替换语义 = 每族按 [bindingsJson]/[dispatchSpecsJson]
+     * 在场节点整族重写（未提及节点族零扰动，另一族原文保留）。CAS：[expectedDraftVersion] ≠ 当前
+     * draft_version_no 时抛 40980（PROC_DRAFT_CONFLICT——KortexException 即可）；保存成功返回新
+     * draft_version_no。XML 不可解析 / userTask 键不在草稿集 = 调用侧形态校验前置（42201），本端口
+     * 防御臂抛 42304 语义异常。
+     */
+    fun mergeNodeExtensions(
+        processDefKey: String,
+        expectedDraftVersion: Long,
+        formKey: String,
+        formVersion: Int,
+        bindingsJson: String,
+        dispatchSpecsJson: String,
+        actor: String,
+        now: OffsetDateTime,
+    ): Long
+
+    /**
+     * 流程定义就位（R15 §12.1#5——createIfAbsent 通道：定义在 = 原样返回引用不创建；查无且请求创建 =
+     * kx_process_def 插行 status=EDITING 后返回；查无且未请求创建 = null，消费侧 40412 收口）。
+     */
+    fun ensureDefinition(
+        processDefKey: String,
+        name: String?,
+        createIfAbsent: Boolean,
+        actor: String,
+        now: OffsetDateTime,
+    ): ProcessDefRef?
+
+    /**
+     * 草稿节点扩展读投影（R15-3——§12.1#6/#8 读侧：kortex:formBinding〔块 × 模式〕与 kortex:dispatch
+     * 〔DSL JSON 原文〕扩展经 flow 装配侧解析（design 零 XML 依赖——域边界纪律）；草稿优先回落已发布
+     * 版本与 [processDraftXml] 同源。定义不存在 / XML 不可解析 = null（消费侧诚实降级空数组投影，
+     * 不抛）；无扩展 = 空集字段非 null 快照）。
+     */
+    fun listNodeExtensions(processDefKey: String): NodeExtensionSnapshot?
 }
+
+/** 草稿节点块绑定投影（kortex:formBinding 展开形——blocks CSV ∪ editableBlocks CSV 按模式归位） */
+data class ProcessNodeBindingRef(
+    val nodeKey: String,
+    /** 扩展元素属性原文（绑定声明的表单锚——formKey/formVersion） */
+    val formKey: String,
+    val formVersion: Int,
+    /** 块 × 模式对（mode = VIEW/EDIT 词表原值——editableBlocks CSV 命中 = EDIT，其余 = VIEW） */
+    val blocks: List<ProcessBlockModeRef>,
+)
+
+/** 块 × 模式引用（NodeBindingView.blocks 投影同构——kortex-api 载体零 wire 依赖） */
+data class ProcessBlockModeRef(
+    val blockKey: String,
+    val mode: String,
+)
+
+/** 草稿节点分派投影（kortex:dispatch 元素文本 = §7.2 DSL JSON 原文透传——解析单源 DispatchDslSpec） */
+data class ProcessNodeDispatchRef(
+    val nodeKey: String,
+    val specJson: String,
+)
+
+/** 草稿节点扩展快照（[FlowFormAssetReadPort.listNodeExtensions] 产物——两族按 nodeKey 分族承载） */
+data class NodeExtensionSnapshot(
+    val bindings: List<ProcessNodeBindingRef> = emptyList(),
+    val dispatchSpecs: List<ProcessNodeDispatchRef> = emptyList(),
+)
+
+/** 草稿 userTask 节点引用（R15 §12.1#6/#8 读面——nodeKey = BPMN element id；name 可空） */
+data class ProcessNodeRef(
+    val nodeKey: String,
+    val nodeName: String?,
+)
+
+/** 流程定义引用（#5 ProcessLinkView 投影源——status = EDITING/PUBLISHED/SUSPENDED 词表原值） */
+data class ProcessDefRef(
+    val processDefKey: String,
+    val name: String,
+    val status: String,
+    /** 最新已发布版本号（从未发布 = null） */
+    val latestVersion: Int?,
+)
 
 /** 可编辑行操作旗标（块展开产物——R12-a SubmitView 成员；值域 = 前端 rowOperation 词表） */
 @Serializable

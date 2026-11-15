@@ -1,5 +1,6 @@
 package dev.yidafu.kortex.design.modeling.form.core.publish
 
+import dev.yidafu.kortex.design.api.model.NodeBindingView
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotBlock
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
 import dev.yidafu.kortex.design.modeling.form.domain.table.FieldBindingRow
@@ -9,6 +10,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.table.FormTableGroupRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormWidgetRow
 import dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryRow
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
+import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
 
 /*
  * 发布校验链 SPI（表单域 §2.4-5 责任链 + §2.7.3 链表）：
@@ -17,7 +19,7 @@ import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
  * A2 落 #1/#2/#3·4/#5/#7/#8/#10/#11/#12；#6 字典引用随 C1（dict 子域）、#9 脚本试算随 A3（P3.1）。
  */
 
-/** 发布校验 issue（与线格式 PublishIssue 同构；checkId = M03 §4.6 编号字符串；step/tableName/blockKey = R15 §8.1 issue 定位扩展——线格式契约面零变更，定位面随 R15-5 前端消费） */
+/** 发布校验 issue（与线格式 PublishIssue 同构；checkId = M03 §4.6 编号字符串；step/tableName/blockKey/nodeKey = R15 §8.1 issue 定位扩展——定位面随 R15-5 前端消费） */
 data class PublishIssueValue(
     val checkId: String,
     val level: String,
@@ -26,6 +28,7 @@ data class PublishIssueValue(
     val step: String? = null,
     val tableName: String? = null,
     val blockKey: String? = null,
+    val nodeKey: String? = null,
 ) {
     companion object {
         fun error(
@@ -52,6 +55,12 @@ class PublishContext(
     val blocks: List<SnapshotBlock>,
     /** 表组草稿行（R15-2——#16/#17 消费；空 = 独立表单零回归口径，两检查同跳过） */
     val tableGroup: List<FormTableGroupRow> = emptyList(),
+    /** 流程草稿 userTask 键序（R15-3——#18/#19 未绑臂判定锚；未绑流程 = 空集） */
+    val userTasks: List<String> = emptyList(),
+    /** 节点绑定草稿集（R15-3——#18 消费；未绑流程 = 空集） */
+    val nodeBindings: List<NodeBindingView> = emptyList(),
+    /** 节点分派草稿集（R15-3——#19 消费，DispatchDslSpec 单源载体；未绑流程 = 空集） */
+    val nodeDispatchSpecs: List<DispatchDslSpec> = emptyList(),
 )
 
 interface FormPublishCheck {

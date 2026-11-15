@@ -1,19 +1,31 @@
 package dev.yidafu.kortex.assembly.flow
 
 import dev.yidafu.kortex.common.json.KJson
+import dev.yidafu.kortex.design.api.model.NodeBindingView
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.FieldNode
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.FormSnapshot
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotAssembler
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
+import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
+import dev.yidafu.kortex.flow.api.FlowFormAssetReadPort
 import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
 import dev.yidafu.kortex.flow.api.FormDirectoryRef
 import dev.yidafu.kortex.flow.api.FormVersionStructure
+import dev.yidafu.kortex.flow.api.NodeExtensionSnapshot
+import dev.yidafu.kortex.flow.api.ProcessBlockModeRef
+import dev.yidafu.kortex.flow.api.ProcessDefRef
+import dev.yidafu.kortex.flow.api.ProcessNodeBindingRef
+import dev.yidafu.kortex.flow.api.ProcessNodeDispatchRef
+import dev.yidafu.kortex.flow.api.ProcessNodeRef
 import dev.yidafu.kortex.flow.compiler.BpmnCompiler
+import dev.yidafu.kortex.flow.core.definition.DraftBindingPayload
 import dev.yidafu.kortex.flow.core.definition.FlowDefinitionService
 import dev.yidafu.kortex.flow.core.definition.FlowDefinitionSnapshotPort
 import dev.yidafu.kortex.flow.core.definition.ProcessCompilerPort
+import dev.yidafu.kortex.flow.core.definition.ProcessDraftService
+import dev.yidafu.kortex.flow.core.definition.ProcessDraftXml
 import dev.yidafu.kortex.flow.core.definition.PublishBindingValidator
 import dev.yidafu.kortex.flow.core.definition.ir.IrNode
 import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
@@ -29,6 +41,7 @@ import dev.yidafu.kortex.flow.core.kernel.ports.SnapshotProjectionPort
 import dev.yidafu.kortex.flow.core.scheduler.FlowJobScheduler
 import dev.yidafu.kortex.flow.core.scheduler.FlowSchedulerConfig
 import dev.yidafu.kortex.flow.core.task.FlowTaskService
+import dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository
 import dev.yidafu.kortex.flow.domain.repository.FlowJobOpsRepository
 import dev.yidafu.kortex.flow.domain.repository.FlowTaskQueryRepository
 import dev.yidafu.kortex.flow.domain.repository.ProcessDefinitionRepository
@@ -38,7 +51,9 @@ import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepos
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptLimits
+import java.time.OffsetDateTime
 import javax.sql.DataSource
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -137,12 +152,12 @@ class FlowWiring {
         versionRepo: FormVersionRepository,
     ): FlowFormDirectoryPort = FlowFormDirectoryBridge(defRepo, versionRepo)
 
-    /** R15-1 流程表单设计态读桥（design 聚合端点消费 flow 侧资产——release 台账 latest + 流程 XML 投影） */
+    /** R15-1 流程表单设计态读桥（design 聚合端点消费 flow 侧资产——release 台账 latest + 流程 XML 投影）；R15-3 扩草稿轴四面（draftVersionNo/listUserTasks/mergeNodeExtensions/ensureDefinition） */
     @Bean
     fun flowFormAssetReadBridge(
-        repo: ProcessDefinitionRepository,
-        releaseRepo: dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository,
-    ): dev.yidafu.kortex.flow.api.FlowFormAssetReadPort = FlowFormAssetReadBridge(repo, releaseRepo)
+        drafts: ProcessDraftService,
+        releaseRepo: FlowFormReleaseRepository,
+    ): FlowFormAssetReadPort = FlowFormAssetReadBridge(drafts, releaseRepo)
 
     @Bean
     fun flowSnapshotProjectionBridge(dataVersionRepo: FormDataVersionRepository): SnapshotProjectionPort =
@@ -241,6 +256,14 @@ class FlowWiring {
         clock: FlowClock,
         tx: TransactionExecutor,
     ): FlowDefinitionService = FlowDefinitionService(repo, compiler, directory, validator, clock, tx)
+
+    /** R15-3 流程图草稿轴服务（PUT draft + 节点扩展合并 + ensureDefinition——FlowDefinitionService 同款装配形） */
+    @Bean
+    fun processDraftService(
+        repo: ProcessDefinitionRepository,
+        compiler: ProcessCompilerPort,
+        tx: TransactionExecutor,
+    ): ProcessDraftService = ProcessDraftService(repo, compiler, tx)
 
     // ------------------------------------------------------------ 调度器（F4 最小）
 
@@ -376,17 +399,126 @@ class FlowSnapshotProjectionBridge(
 
 /**
  * 流程表单设计态读桥（R15-1——FlowFormAssetReadPort 生产实现；事务上下文随调用方 design 聚合服务
- * readOnly 事务进入，桥本体零事务注解——FlowFormDirectoryBridge 同款口径）。
+ * readOnly 事务进入，桥本体零事务注解——FlowFormDirectoryBridge 同款口径）。R15-3 委托
+ * [ProcessDraftService]：processDraftXml 草稿优先 + 草稿轴四面（draftVersionNo / listUserTasks /
+ * mergeNodeExtensions / ensureDefinition——actor/now 由调用方透传）。
  */
 class FlowFormAssetReadBridge(
-    private val repo: ProcessDefinitionRepository,
-    private val releaseRepo: dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository,
-) : dev.yidafu.kortex.flow.api.FlowFormAssetReadPort {
+    private val drafts: ProcessDraftService,
+    private val releaseRepo: FlowFormReleaseRepository,
+) : FlowFormAssetReadPort {
     /** kx_flow_form_release max(release_version)——INSERT-only 台账 latest 语义 */
     override fun latestReleaseVersion(formKey: String): Int? = releaseRepo.latestReleaseVersion(formKey)
 
-    /** 一期流程域无草稿轴——投影最新已发布版本 bpmn_xml（R15-3/4 草稿轴落地后切真草稿源） */
-    override fun processDraftXml(processDefKey: String): String? = repo.latestPublishedVersion(processDefKey)?.bpmnXml
+    /** R15-3 草稿优先——draft_xml 非空取草稿，否则回落最新已发布版本 bpmn_xml */
+    override fun processDraftXml(processDefKey: String): String? = drafts.draftXmlOf(processDefKey)
+
+    override fun processDraftVersionNo(processDefKey: String): Long? = drafts.draftVersionNo(processDefKey)
+
+    override fun listUserTasks(processDefKey: String): List<ProcessNodeRef> = drafts.listUserTasks(processDefKey)
+
+    override fun mergeNodeExtensions(
+        processDefKey: String,
+        expectedDraftVersion: Long,
+        formKey: String,
+        formVersion: Int,
+        bindingsJson: String,
+        dispatchSpecsJson: String,
+        actor: String,
+        now: OffsetDateTime,
+    ): Long =
+        drafts.mergeNodeExtensions(
+            defKey = processDefKey,
+            expectedDraftVersion = expectedDraftVersion,
+            formKey = formKey,
+            formVersion = formVersion,
+            bindings = decodeBindings(bindingsJson),
+            dispatchSpecs = decodeDispatchSpecs(dispatchSpecsJson),
+            actor = actor,
+            now = now,
+        )
+
+    override fun ensureDefinition(
+        processDefKey: String,
+        name: String?,
+        createIfAbsent: Boolean,
+        actor: String,
+        now: OffsetDateTime,
+    ): ProcessDefRef? = drafts.ensureDefinition(processDefKey, name, createIfAbsent, actor, now)
+
+    /**
+     * 草稿节点扩展读投影（R15-3——design 端 #6/#8 GET 投影源）：kortex-flow ProcessDraftXml 只开
+     * merge 写通道（读通道未暴露），本桥以最小安全 DOM 解析读形（kortex-flow-compiler 安全口径同款：
+     * DOCTYPE 禁收 + secure processing + 外部实体禁用；assembly 层聚合位——design 域零 XML 依赖边界
+     * 不破）。定义无 XML = null；解析失败降 null（读面诚实降级，消费侧空数组投影）。
+     */
+    override fun listNodeExtensions(processDefKey: String): NodeExtensionSnapshot? {
+        val xml = drafts.draftXmlOf(processDefKey) ?: return null
+        return runCatching { parseNodeExtensions(xml) }.getOrNull()
+    }
+
+    /** 最小 DOM 读形：userTask 文档序 → kortex:formBinding 属性展开（blocks/editableBlocks CSV）+ kortex:dispatch 文本 */
+    private fun parseNodeExtensions(xml: String): NodeExtensionSnapshot {
+        val factory =
+            javax.xml.parsers.DocumentBuilderFactory
+                .newInstance()
+        factory.isNamespaceAware = true
+        factory.isXIncludeAware = false
+        factory.isExpandEntityReferences = false
+        factory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
+        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        val doc = factory.newDocumentBuilder().parse(xml.byteInputStream())
+        val tasks =
+            doc.getElementsByTagNameNS(ProcessDraftXml.NS_BPMN, "userTask").toList().filterIsInstance<org.w3c.dom.Element>()
+        val bindings = mutableListOf<ProcessNodeBindingRef>()
+        val dispatchSpecs = mutableListOf<ProcessNodeDispatchRef>()
+        for (task in tasks) {
+            val nodeKey = task.getAttributeNode("id")?.value.orEmpty()
+            val ext =
+                task.childNodes.toList().filterIsInstance<org.w3c.dom.Element>().firstOrNull {
+                    it.namespaceURI == ProcessDraftXml.NS_BPMN && it.localName == "extensionElements"
+                } ?: continue
+            for (el in ext.childNodes.toList().filterIsInstance<org.w3c.dom.Element>()) {
+                if (el.namespaceURI != ProcessDraftXml.NS_KORTEX) continue
+                when (el.localName) {
+                    "formBinding" -> {
+                        val formKey = el.getAttributeNode("formKey")?.value ?: continue
+                        val blocksCsv = el.getAttributeNode("blocks")?.value.orEmpty()
+                        val editCsv = el.getAttributeNode("editableBlocks")?.value.orEmpty()
+                        val editSet = csvOf(editCsv).toSet()
+                        val blocks = csvOf(blocksCsv).map { ProcessBlockModeRef(it, if (it in editSet) "EDIT" else "VIEW") }
+                        bindings +=
+                            ProcessNodeBindingRef(nodeKey, formKey, el.getAttributeNode("formVersion")?.value?.toIntOrNull() ?: 0, blocks)
+                    }
+
+                    "dispatch" ->
+                        el.textContent?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                            dispatchSpecs +=
+                                ProcessNodeDispatchRef(nodeKey, it)
+                        }
+                }
+            }
+        }
+        return NodeExtensionSnapshot(bindings, dispatchSpecs)
+    }
+
+    private fun csvOf(csv: String): List<String> = csv.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+    private fun org.w3c.dom.NodeList.toList(): List<org.w3c.dom.Node> = List(length) { index -> item(index) }
+
+    /** bindingsJson（design NodeBindingView wire 数组——未知键容忍随 KJson 单例）→ 载荷（nodeKey + blocks×mode） */
+    private fun decodeBindings(json: String): List<DraftBindingPayload> =
+        KJson.default
+            .decodeFromString(ListSerializer(NodeBindingView.serializer()), json)
+            .map { wire -> DraftBindingPayload(wire.nodeKey, wire.blocks.map { it.blockKey to it.mode }) }
+
+    /** dispatchSpecsJson（DispatchDslSpec 数组）→ (nodeKey, specJson 原文) 对——原文规范化为 DSL 结构再编码 */
+    private fun decodeDispatchSpecs(json: String): List<Pair<String, String>> =
+        KJson.default
+            .decodeFromString(ListSerializer(DispatchDslSpec.serializer()), json)
+            .map { it.nodeKey to KJson.default.encodeToString(DispatchDslSpec.serializer(), it) }
 }
 
 /** 条件求值适配（FL2 单栈——UEL 翻译后的 JS 表达式进 QuickJS 沙箱；异常/超时按假 + 告警 §2.4） */

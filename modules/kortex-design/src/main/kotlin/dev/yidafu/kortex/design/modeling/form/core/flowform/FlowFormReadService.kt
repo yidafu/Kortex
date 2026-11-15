@@ -2,6 +2,7 @@ package dev.yidafu.kortex.design.modeling.form.core.flowform
 
 import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.design.api.model.NodeBindingView
 import dev.yidafu.kortex.design.modeling.form.core.LayoutBlocks
 import dev.yidafu.kortex.design.modeling.form.core.port.TableRegistryReadPort
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotBlock
@@ -11,6 +12,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FormTableGroupRe
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormTableGroupRow
 import dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryRow
+import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
 import dev.yidafu.kortex.flow.api.FlowFormAssetReadPort
 import kotlinx.serialization.json.JsonElement
 import org.springframework.beans.factory.annotation.Autowired
@@ -19,22 +21,21 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 流程表单聚合读服务（R15-1——流程表单设计核心设计 §14.1「readiness 聚合读归 kortex-design」；
- * GET /flow-forms/{formKey} 与 GET /flow-forms/{formKey}/table-group 两端点的 core 面）。
+ * 流程表单聚合读服务（R15-1 起底、R15-3 换真——流程表单设计核心设计 §14.1「readiness 聚合读归
+ * kortex-design」；GET /flow-forms/{formKey} 与 GET /flow-forms/{formKey}/table-group 两端点的 core 面）。
  *
  * 聚合口径（R15 §12.2 + 本批诚实推导）：
  * - summary.processDefKey = kx_form_def.publish_config.approvalKey（R11-f 单值绑定声明投影）；
  * - latestReleaseVersion = kx_flow_form_release max(release_version) 经 FlowFormAssetReadPort 取
  *   （flow 模块缺位 = null 降级——@Autowired(required=false)，RuntimeApiBridge relApi 同款空防）；
- * - status：PUBLISHED 当且仅当有 release；READY 判据需 ④–⑦ 校验链（R15-3/4 批）——本批不可达，
+ * - status：PUBLISHED 当且仅当有 release；READY 判据需 ⑦ 联合发布链（R15-4 批）——本批不可达，
  *   恒 DRAFT/PUBLISHED 两态诚实投影；
- * - processDraft：一期流程域无草稿轴——经端口投影最新已发布版本 bpmn_xml（R15-3/4 切真草稿源）；
- * - nodeBindings / nodeDispatchers：R15-3 才有写面，本批聚合恒空数组（控制器面同）；
- * - readiness：① ACTIVE 表 ≥1（注册中心读）/ ② 表组主表恰 1（草稿行）/ ③ 块目录非空（草稿
- *   layout blocks 段）为真判据；④⑤⑥⑦ 恒 false + 「随 R15-3/4 批解锁」原因（诚实降级——
- *   流程草稿 / 绑定 / 分派 / 联合发布资产面尚未接入）。
- *
- * 写面（表组保存 / 绑定 / 分派 / 校验 / 发布）随 R15-2/3/4 批落位——控制器占位 50101。
+ * - processDraft：草稿优先（draft_xml 非空取草稿，否则回落最新已发布版本 bpmn_xml——R15-3 真草稿源）；
+ * - processDraftVersionNo：节点绑定/分派保存 PUT 的 CAS 期望值源（定义无草稿 = null）；
+ * - nodeBindings / nodeDispatchers：两服务读通道接入（R15-3 真投影——未绑流程 / flow 端口缺位 =
+ *   空数组诚实降级）；
+ * - readiness：① ACTIVE 表 ≥1 / ② 表组主表恰 1 / ③ 块目录非空 / ④ 流程已绑 ∧ 草稿图在场 /
+ *   ⑤ 每用户任务 ≥1 块 / ⑥ 每用户任务 ≥1 分派配置 为真判据；⑦ 联合发布恒 false（R15-4 批解锁）。
  */
 
 /** 表组成员投影（草稿行 + 注册中心现状富化——registry 查无 = 悬空引用，发布 #16 拦） */
@@ -58,6 +59,9 @@ data class FlowFormAggregate(
     val tableGroup: List<GroupEntryProjection>,
     val blocks: List<SnapshotBlock>,
     val processDraft: String?,
+    val processDraftVersionNo: Long?,
+    val nodeBindings: List<NodeBindingView>,
+    val nodeDispatchers: List<DispatchDslSpec>,
     val readiness: List<ReadinessStep>,
 )
 
@@ -105,7 +109,9 @@ class FlowFormAssetSourceAdapter(
 class FlowFormReadService(
     private val assets: FlowFormAssetSource,
     private val tableRegistry: TableRegistryReadPort,
-    /** 流程域模块缺位（独立 design 运行面）= null：latestRelease/processDraft 空防降级 */
+    private val nodeBindings: NodeBindingService,
+    private val nodeDispatchers: NodeDispatchService,
+    /** 流程域模块缺位（独立 design 运行面）= null：latestRelease/processDraft/versionNo 空防降级 */
     @Autowired(required = false) private val flowAssets: FlowFormAssetReadPort?,
 ) {
     /** 聚合详情（40439 = formKey 权威查无此行——FLOW_FORM_NOT_FOUND） */
@@ -115,12 +121,25 @@ class FlowFormReadService(
         val processDefKey = def.publishConfig.approvalKey
         val group = loadGroup(formKey)
         val blocks = LayoutBlocks.parse(assets.layoutOf(formKey))
+        val bindings = nodeBindings.list(formKey)
+        val dispatches = nodeDispatchers.list(formKey)
+        val taskKeys = nodeBindings.userTaskRefs(formKey).map { it.nodeKey }
+        val boundKeys = bindings.filter { it.blocks.isNotEmpty() }.map { it.nodeKey }.toSet()
+        val dispatchedKeys =
+            dispatches
+                .filter { it.enabled && it.steps.isNotEmpty() }
+                .map { it.nodeKey }
+                .toSet()
         val readiness =
             readinessOf(
                 activeTables = tableRegistry.countActiveTables(),
                 mainCount = mainCountOf(group),
                 groupSize = group.size,
                 blocksCount = blocks.size,
+                processLinked = processDefKey != null,
+                processDraftReady = processDefKey != null && flowAssets?.processDraftXml(processDefKey) != null,
+                unboundNodes = taskKeys.filter { it !in boundKeys },
+                undispatchedNodes = taskKeys.filter { it !in dispatchedKeys },
             )
         return FlowFormAggregate(
             def = def,
@@ -129,6 +148,9 @@ class FlowFormReadService(
             tableGroup = group,
             blocks = blocks,
             processDraft = processDefKey?.let { flowAssets?.processDraftXml(it) },
+            processDraftVersionNo = processDefKey?.let { flowAssets?.processDraftVersionNo(it) },
+            nodeBindings = bindings,
+            nodeDispatchers = dispatches,
             readiness = readiness,
         )
     }
@@ -148,31 +170,40 @@ class FlowFormReadService(
     private fun loadGroup(formKey: String): List<GroupEntryProjection> = projectGroupEntries(assets.tableGroupRows(formKey), tableRegistry)
 
     companion object {
-        /** 就绪原因词（R15-1 诚实推导——④–⑦ 资产面随 R15-3/4 批解锁） */
-        const val REASON_STEP4 = "流程图草稿编辑随 R15-3 批解锁"
-        const val REASON_STEP5 = "节点×块绑定随 R15-3 批解锁"
-        const val REASON_STEP6 = "节点分派随 R15-3 批解锁"
+        /** 就绪原因词（④–⑥ 前置未就绪通用面；定位面 = 真判据动态文案，见 [readinessOf]） */
+        const val REASON_STEP4 = "未绑定流程定义（先在④创建/绑定流程）"
+        const val REASON_STEP5 = "流程未就绪（先在④完成流程绑定，再配节点×块绑定）"
+        const val REASON_STEP6 = "流程未就绪（先在④完成流程绑定，再配节点分派）"
         const val REASON_STEP7 = "联合发布随 R15-4 批解锁"
 
-        /** summary.status（READY 需 ④–⑦ 校验链——本批不可达，DRAFT/PUBLISHED 两态诚实投影） */
+        /** summary.status（READY 需 ⑦ 联合发布链——本批不可达，DRAFT/PUBLISHED 两态诚实投影） */
         fun statusOf(latestReleaseVersion: Int?): String = if (latestReleaseVersion != null) "PUBLISHED" else "DRAFT"
 
         /** 表组主表计数（readiness 步②判据源） */
         fun mainCountOf(group: List<GroupEntryProjection>): Int = group.count { it.row.role.name == "MAIN" }
 
         /**
-         * 七步就绪态推导（纯函数；① ACTIVE 表 ≥1 / ② 主表恰 1 / ③ 块目录非空为真判据，
-         * ④–⑦ 恒 false——诚实降级口径见类头注）。
+         * 七步就绪态推导（纯函数；① ACTIVE 表 ≥1 / ② 主表恰 1 / ③ 块目录非空 / ④ 流程已绑 ∧ 草稿图
+         * 在场 / ⑤ 每用户任务 ≥1 块 / ⑥ 每用户任务 ≥1 分派配置；⑦ 恒 false——诚实降级口径见类头注）。
          */
+        @Suppress("LongParameterList") // 七步判据输入平铺 = 纯函数参数面（步骤④⑤⑥ 真判据扩展后 8 参；打包参数对象只加解包噪音，表组保存仓缝同款口径）
         fun readinessOf(
             activeTables: Int,
             mainCount: Int,
             groupSize: Int,
             blocksCount: Int,
+            processLinked: Boolean,
+            processDraftReady: Boolean,
+            unboundNodes: List<String>,
+            undispatchedNodes: List<String>,
         ): List<ReadinessStep> {
             val step1Ready = activeTables >= 1
             val step2Ready = mainCount == 1
             val step3Ready = blocksCount > 0
+            val step4Ready = processLinked && processDraftReady
+            // ⑤⑥ 以 ④ 为前置（草稿图缺位 = userTask 集不可知，不得空真）——processDraftReady 蕴含 processLinked
+            val step5Ready = processDraftReady && unboundNodes.isEmpty()
+            val step6Ready = processDraftReady && undispatchedNodes.isEmpty()
             return listOf(
                 ReadinessStep(
                     1,
@@ -194,9 +225,33 @@ class FlowFormReadService(
                     step3Ready,
                     if (step3Ready) "" else "块目录为空，从表列生成或手工建块",
                 ),
-                ReadinessStep(4, false, REASON_STEP4),
-                ReadinessStep(5, false, REASON_STEP5),
-                ReadinessStep(6, false, REASON_STEP6),
+                ReadinessStep(
+                    4,
+                    step4Ready,
+                    when {
+                        step4Ready -> ""
+                        !processLinked -> REASON_STEP4
+                        else -> "流程图草稿为空（先在④保存流程图）"
+                    },
+                ),
+                ReadinessStep(
+                    5,
+                    step5Ready,
+                    when {
+                        step5Ready -> ""
+                        !processDraftReady -> REASON_STEP5
+                        else -> "用户任务未绑块：${unboundNodes.take(3).joinToString("、")}"
+                    },
+                ),
+                ReadinessStep(
+                    6,
+                    step6Ready,
+                    when {
+                        step6Ready -> ""
+                        !processDraftReady -> REASON_STEP6
+                        else -> "用户任务未配分派：${undispatchedNodes.take(3).joinToString("、")}"
+                    },
+                ),
                 ReadinessStep(7, false, REASON_STEP7),
             )
         }

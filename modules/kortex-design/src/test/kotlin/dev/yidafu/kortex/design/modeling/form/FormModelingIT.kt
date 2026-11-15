@@ -15,6 +15,7 @@ import dev.yidafu.kortex.design.modeling.form.core.FormPublishService
 import dev.yidafu.kortex.design.modeling.form.core.FormReferenceAnalyzer
 import dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService
 import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
+import dev.yidafu.kortex.design.modeling.form.core.flowform.FakeFlowFormPort
 import dev.yidafu.kortex.design.modeling.form.core.port.TableRegistryReadAdapter
 import dev.yidafu.kortex.design.modeling.form.core.port.WoTypeQueryAdapter
 import dev.yidafu.kortex.design.modeling.form.core.spec.FieldSaveCmd
@@ -128,6 +129,9 @@ class FormModelingIT {
         FormFieldService::class,
         FormLayoutService::class,
         FormPublishService::class,
+        dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormAssetSourceAdapter::class,
+        dev.yidafu.kortex.design.modeling.form.core.flowform.NodeBindingService::class,
+        dev.yidafu.kortex.design.modeling.form.core.flowform.NodeDispatchService::class,
         FormVersionQueryService::class,
         WidgetRegistryService::class,
         FieldBindingService::class,
@@ -184,6 +188,10 @@ class FormModelingIT {
 
         @Bean
         fun auditRecorder(): AuditRecorder = NoOpAuditRecorder
+
+        /** 流程草稿轴端口契约 fake（发布链 userTaskRefs 上下文供源——桥真身归 app 侧 IT/E2E） */
+        @Bean
+        fun flowFormAssetReadPort(): FakeFlowFormPort = FakeFlowFormPort()
 
         @Bean
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
@@ -299,6 +307,8 @@ class FormModelingIT {
     @Autowired lateinit var woTypeRepo: WoTypeRepository
 
     @Autowired lateinit var groupRepo: FormTableGroupRepository
+
+    @Autowired lateinit var flowPort: FakeFlowFormPort
 
     @Autowired lateinit var outbox: RecordingOutbox
 
@@ -861,6 +871,49 @@ class FormModelingIT {
         assertEquals("主表", (entry["displayName"] as JsonPrimitive).content)
         assertEquals("1", (entry["structureVersion"] as JsonPrimitive).content)
         assertEquals(1, (snapshotJson["tableVersions"] as JsonObject).size)
+    }
+
+    @Test
+    fun `发布链节点上下文——绑定流程草稿节点集随发布上下文携带`() {
+        woType("072000", "发布链节点", 1, "", null)
+        woType("072100", "发布链节点二级", 2, "072000", "FB02")
+        activeTable("wo_it_ffnode", ColumnDef("col_str", PgColumnType.VARCHAR, length = 64))
+        defService.create(FormDefService.CreateCmd("it-ffnode", "发布链节点", null, null, "072100"))
+        fieldService.saveFields("it-ffnode", listOf(cmd("f_str", groupName = "basic")))
+        bindingService.saveBindings("it-ffnode", listOf(FieldBindingService.BindingCmd("f_str", "wo_it_ffnode", "col_str")))
+        layoutService.saveLayout("it-ffnode", blocksLayout("basic"))
+        tx {
+            groupRepo.insert(
+                "it-ffnode",
+                "wo_it_ffnode",
+                TableGroupRole.MAIN,
+                null,
+                null,
+                "主表",
+                0,
+                0,
+                "it",
+                OffsetDateTime.now(ZoneOffset.UTC),
+            )
+        }
+        flowPort.draft(
+            "std-ffnode-flow",
+            listOf(
+                dev.yidafu.kortex.flow.api
+                    .ProcessNodeRef("n1", "审批"),
+            ),
+        )
+        tx {
+            defRepo.updatePublishConfig(
+                tx { defRepo.findByKey("it-ffnode") }!!.id,
+                PublishConfigView(approvalKey = "std-ffnode-flow"),
+                "it",
+                OffsetDateTime.now(ZoneOffset.UTC),
+            )
+        }
+        val result = publishService.publish("it-ffnode")
+        assertTrue(result.published, "issues=${result.issues}")
+        assertEquals(1, result.version)
     }
 
     @Test

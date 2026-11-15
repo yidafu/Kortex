@@ -82,8 +82,9 @@ class DevSeedBootIT {
             // 门控开的上下文 V13 已入历史表（关时零记录——ScaffoldBootIT 面互补；V6 号位空缺；
             // V14 SLA 三表 + V15 工单草稿 + V16 首响钟随 C4/C8/C9 入链——实有 15 文件；
             // V17 流程域核心 11 表随切片 D 入链——16 文件；
-            // V18 流程表单三表 + execution 增列随 R15-1 入链——17 文件）
-            assertEquals(17, count("kx_migration_history"))
+            // V18 流程表单三表 + execution 增列随 R15-1 入链——17 文件；
+            // V19 流程定义草稿轴两列随 R15-3 入链——18 文件）
+            assertEquals(18, count("kx_migration_history"))
         }
     }
 

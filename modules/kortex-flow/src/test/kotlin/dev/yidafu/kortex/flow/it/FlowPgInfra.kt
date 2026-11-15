@@ -38,7 +38,7 @@ object FlowPgInfra {
     @Volatile
     private var database: Database? = null
 
-    /** Exposed 连接（幂等——多 IT 共享容器单连接注册面；V17+V18 应用后注册） */
+    /** Exposed 连接（幂等——多 IT 共享容器单连接注册面；V17+V18+V19 应用后注册） */
     fun db(): Database =
         database
             ?: synchronized(this) {
@@ -46,6 +46,7 @@ object FlowPgInfra {
                     ?: run {
                         applyScript("V17__flow_core_tables.sql")
                         applyScript("V18__flow_form_release.sql")
+                        applyScript("V19__process_draft.sql")
                         Database.connect(dataSource).also { database = it }
                     }
             }

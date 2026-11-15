@@ -6,6 +6,8 @@ import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
 import dev.yidafu.kortex.design.modeling.form.core.event.FormDomainEvent
+import dev.yidafu.kortex.design.modeling.form.core.flowform.NodeBindingService
+import dev.yidafu.kortex.design.modeling.form.core.flowform.NodeDispatchService
 import dev.yidafu.kortex.design.modeling.form.core.port.TableRegistryReadPort
 import dev.yidafu.kortex.design.modeling.form.core.port.WoTypeQueryPort
 import dev.yidafu.kortex.design.modeling.form.core.publish.FormPublishCheck
@@ -61,6 +63,8 @@ class FormPublishService(
     private val widgetRegistry: WidgetRegistryService,
     private val outbox: OutboxPublisher,
     private val audit: AuditRecorder,
+    private val nodeBindings: NodeBindingService,
+    private val nodeDispatchers: NodeDispatchService,
     checks: List<FormPublishCheck>,
 ) {
     private val orderedChecks: List<FormPublishCheck> = checks.sortedBy { it.order }
@@ -106,6 +110,10 @@ class FormPublishService(
         val previousFields = previousFieldsOf(def)
         val layoutTree = layoutRepo.findByKey(formKey)?.layoutTree
         val blocks = LayoutBlocks.parse(layoutTree) // #13 块归属 + 快照 blocks 成员同源（R13）
+        // R15-3 节点扩展草稿集（#18/#19 消费——两服务读通道内部未绑流程 = 空集，独立表单零回归）
+        val nodeBindingViews = nodeBindings.list(formKey)
+        val nodeDispatchSpecs = nodeDispatchers.list(formKey)
+        val userTaskKeys = nodeBindings.userTaskRefs(formKey).map { it.nodeKey }
 
         val issues =
             orderedChecks.flatMap {
@@ -121,6 +129,9 @@ class FormPublishService(
                         previousFields = previousFields,
                         blocks = blocks,
                         tableGroup = tableGroup,
+                        userTasks = userTaskKeys,
+                        nodeBindings = nodeBindingViews,
+                        nodeDispatchSpecs = nodeDispatchSpecs,
                     ),
                 )
             }

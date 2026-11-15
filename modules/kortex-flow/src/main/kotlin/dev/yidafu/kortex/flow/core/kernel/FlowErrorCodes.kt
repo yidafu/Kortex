@@ -50,6 +50,9 @@ object FlowErrorCodes {
     /** BPMN 解析失败（DOCTYPE 禁收 / XSD / 结构，42304——§2.10 提案值，原仓 PROC_BPMN_INVALID 同码） */
     val BPMN_INVALID: ErrorCode = ErrorCode(42304, "PROC_BPMN_INVALID")
 
+    /** 流程图草稿乐观锁冲突（40980——R15 §5/§11.4 草稿轴 draft_version_no CAS 失配；错误码占用表「流程域」行 §2.10 同源登记） */
+    val PROC_DRAFT_CONFLICT: ErrorCode = ErrorCode(40980, "PROC_DRAFT_CONFLICT")
+
     /** 运行期防御出口（复用平台公共段 50001——无真无默认边残余 / IR 引用缺失等 V1 拦截面外纵深） */
     val KERNEL_DEFENSIVE: ErrorCode = ErrorCodes.INTERNAL_ERROR
 }

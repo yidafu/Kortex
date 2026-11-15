@@ -107,9 +107,15 @@ fun FormVersionQueryService.VersionSummary.toWire(): FormVersionSummary =
 fun PublishIssueValue.toWire(): PublishIssue =
     PublishIssue(
         checkId = checkId,
-        level = PublishIssue.Level.ERROR,
+        level =
+            if (level == "WARN") {
+                PublishIssue.Level.WARN
+            } else {
+                PublishIssue.Level.ERROR
+            },
         message = message,
         fieldKey = fieldKey,
+        nodeKey = nodeKey,
     )
 
 fun FormPublishService.PublishResultValue.toWire(): PublishResult =

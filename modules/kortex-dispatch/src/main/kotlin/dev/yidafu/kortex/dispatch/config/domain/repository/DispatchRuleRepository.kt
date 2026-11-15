@@ -26,8 +26,8 @@ import org.springframework.stereotype.Repository
  */
 
 @Repository
-class DispatchRuleRepository {
-    fun insert(row: DispatchRuleRow): Long =
+class DispatchRuleRepository : DispatchRuleStore {
+    override fun insert(row: DispatchRuleRow): Long =
         DispatchRuleTable
             .insert {
                 it[ruleKey] = row.ruleKey
@@ -67,7 +67,7 @@ class DispatchRuleRepository {
             }.firstOrNull()
             ?.let(DispatchRuleRow::of)
 
-    fun listVersions(ruleKey: String): List<DispatchRuleRow> =
+    override fun listVersions(ruleKey: String): List<DispatchRuleRow> =
         DispatchRuleTable
             .selectAll()
             .where { (DispatchRuleTable.ruleKey eq ruleKey) and DispatchRuleTable.deleted.eq(false) }
@@ -75,7 +75,7 @@ class DispatchRuleRepository {
             .map(DispatchRuleRow::of)
 
     /** 全版本最大号（含逻辑删除行——§7-15：取号统计含 deleted，删后重建不复用版本号） */
-    fun maxVersionIncludingDeleted(ruleKey: String): Int =
+    override fun maxVersionIncludingDeleted(ruleKey: String): Int =
         DispatchRuleTable
             .selectAll()
             .where { DispatchRuleTable.ruleKey eq ruleKey }
@@ -162,7 +162,7 @@ class DispatchRuleRepository {
         } > 0
 
     /** 状态迁移 CAS（publish/disable/enable——version 不动：一行一版本，新版本 = 另存新草稿） */
-    fun casTransition(
+    override fun casTransition(
         id: Long,
         expectedVersionNo: Long,
         newStatus: DispatchRuleStatus,

@@ -1728,7 +1728,7 @@ paths:
       tags:
         - ProcessDefinitions
       operationId: listProcessDefinitions
-      summary: 流程定义清单（分页 + source/categoryKey/status 筛选；一期无创建/草稿/diff 端点——POST 创建、PUT draft、GET versions/diff 裁二期随画布，§2.10）
+      summary: 流程定义清单（分页 + source/categoryKey/status 筛选；R15-3 起 PUT draft 草稿轴在场——POST 创建、GET versions/diff 仍裁二期随画布，§2.10）
       parameters:
         - "$ref": "./common.yaml#/components/parameters/PageParam"
         - "$ref": "./common.yaml#/components/parameters/SizeParam"
@@ -1786,6 +1786,48 @@ paths:
           "$ref": "./common.yaml#/components/responses/Unauthorized"
         "404":
           "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
+  "/process-definitions/{defKey}/draft":
+    parameters:
+      - name: defKey
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags:
+        - ProcessDefinitions
+      operationId: saveProcessDefinitionDraft
+      summary: >
+        保存流程图草稿（R15 §5/§11.4——BPMN XML + DI 全量，节点绑定/分派 kortex:formBinding·kortex:dispatch
+        moddle 扩展的唯一草稿源；乐观锁 draft_version_no CAS 失配 40980；40412 定义不存在；42304 XML 不可解析
+        〔PARSE 恒 ERROR——不可解析的草稿无从保存〕；规则级 V1–V6 保存档 = 告警不阻断）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DraftSaveRequest"
+      responses:
+        "200":
+          description: 保存后的草稿版本号（下一次保存携带作 CAS 期望值）
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DraftSaveView"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "423":
+          description: BPMN 解析失败（42304 PROC_BPMN_INVALID——DOCTYPE 禁收/不可解析）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
         "500":
           "$ref": "./common.yaml#/components/responses/ServerError"
   "/process-definitions/{defKey}/versions":
@@ -2536,7 +2578,7 @@ paths:
       tags:
         - FlowForms
       operationId: linkFlowFormProcess
-      summary: 创建/绑定流程定义（R15 §12.1#5——1:1 绑定 + createIfAbsent 建定义；实现随 R15-3）
+      summary: 创建/绑定流程定义（R15 §12.1#5——1:1 绑定 + createIfAbsent 建定义；R15-3 落码）
       requestBody:
         required: true
         content:
@@ -2573,7 +2615,7 @@ paths:
       tags:
         - FlowForms
       operationId: listFlowFormNodeBindings
-      summary: 读节点绑定（R15 §12.1#6——设计态草稿绑定集；实现随 R15-3）
+      summary: 读节点绑定（R15 §12.1#6——设计态草稿绑定集；R15-3 落码）
       responses:
         "200":
           description: 节点绑定清单
@@ -2594,7 +2636,7 @@ paths:
       tags:
         - FlowForms
       operationId: saveFlowFormNodeBindings
-      summary: 批量保存节点绑定（R15 §12.1#7——块集合 × 两态全量替换；实现随 R15-3）
+      summary: 批量保存节点绑定（R15 §12.1#7——块集合 × 两态全量替换；R15-3 落码）
       requestBody:
         required: true
         content:
@@ -2634,7 +2676,7 @@ paths:
       tags:
         - FlowForms
       operationId: listFlowFormNodeDispatchers
-      summary: 读节点分派（R15 §12.1#8——原子分派器步骤管道 + 组合规则草稿；实现随 R15-3）
+      summary: 读节点分派（R15 §12.1#8——原子分派器步骤管道 + 组合规则草稿；R15-3 落码）
       responses:
         "200":
           description: 节点分派清单
@@ -2655,7 +2697,7 @@ paths:
       tags:
         - FlowForms
       operationId: saveFlowFormNodeDispatchers
-      summary: 批量保存节点分派（R15 §12.1#9——步骤管道 + 多人策略 + 兜底链 + 条件；实现随 R15-3）
+      summary: 批量保存节点分派（R15 §12.1#9——步骤管道 + 多人策略 + 兜底链 + 条件；R15-3 落码）
       requestBody:
         required: true
         content:
@@ -3754,13 +3796,36 @@ components:
           type: integer
           format: int64
           nullable: true
-          description: 草稿乐观锁版本号（草稿侧 CAS 携带值）
+          description: 草稿乐观锁版本号（草稿侧 CAS 携带值；R15-3 起真实投影——kx_process_def.draft_version_no）
         createTime:
           type: string
           format: date-time
         updateTime:
           type: string
           format: date-time
+    DraftSaveRequest:
+      type: object
+      description: 流程图草稿保存载荷（R15 §5——BPMN 2.0 XML + DI 全量；kortex:formBinding/kortex:dispatch 扩展随文）
+      required:
+        - bpmnXml
+        - draftVersionNo
+      properties:
+        bpmnXml:
+          type: string
+          description: BPMN 2.0 XML 全文（bpmn-js 画布原生产物）
+        draftVersionNo:
+          type: integer
+          format: int64
+          description: 草稿乐观锁期望值（首存 0；失配 40980 提示刷新合入）
+    DraftSaveView:
+      type: object
+      description: 草稿保存结果（下一次保存的 CAS 期望值载体）
+      required:
+        - draftVersionNo
+      properties:
+        draftVersionNo:
+          type: integer
+          format: int64
     PublishIssue:
       type: object
       description:
@@ -3782,6 +3847,10 @@ components:
           type: string
           nullable: true
           description: 表单字段键（流程域复用 = BPMN 节点键）
+        nodeKey:
+          type: string
+          nullable: true
+          description: 流程节点键（R15 §8.1 issue 定位扩展——#18/#19 节点绑定/分派臂；独立表单发布恒 null）
         message:
           type: string
     PublishResult:
@@ -5559,7 +5628,7 @@ components:
           description: 未就绪原因（就绪时为空串）
     FlowFormDetail:
       type: object
-      description: 工作台聚合详情（R15 §12.2——summary + tableGroup + blocks + processDraft + bindings + dispatch + readiness 七步；R15-1 只读聚合——nodeBindings/nodeDispatchers 恒空数组随 R15-3 写面接入）
+      description: 工作台聚合详情（R15 §12.2——summary + tableGroup + blocks + processDraft + bindings + dispatch + readiness 七步；R15-3 起 nodeBindings/nodeDispatchers 投影流程草稿扩展）
       required:
         - summary
         - tableGroup
@@ -5580,7 +5649,12 @@ components:
         processDraft:
           type: string
           nullable: true
-          description: 流程图草稿 BPMN XML（未绑流程定义 / 定义无版本 = null；一期流程域无草稿轴——投影最新已发布版本 XML）
+          description: 流程图 XML（R15-3 草稿优先——draft_xml 非空取草稿，否则回落最新已发布版本 bpmn_xml；未绑流程定义 / 两者皆无 = null）
+        processDraftVersionNo:
+          type: integer
+          format: int64
+          nullable: true
+          description: 草稿乐观锁版本号（节点绑定/分派保存 PUT 的 versionNo CAS 期望值源；未绑流程 / 定义无草稿 = null）
         nodeBindings:
           type: array
           items:

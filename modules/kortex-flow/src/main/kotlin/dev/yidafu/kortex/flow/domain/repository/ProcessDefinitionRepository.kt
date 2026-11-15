@@ -20,7 +20,7 @@ import org.jetbrains.exposed.v1.jdbc.update
  * 仓不发起新事务，事务边界在 core 服务层——平台定式）。行载体纯数据 + 唯一持久化接触点 = 伴生 of。
  */
 
-/** 定义资产行（kx_process_def） */
+/** 定义资产行（kx_process_def；R15-3 增草稿两列——draftXml/draftVersionNo 草稿轴投影） */
 data class ProcessDefRow(
     val id: Long,
     val processDefKey: String,
@@ -31,6 +31,8 @@ data class ProcessDefRow(
     val status: String,
     val deleted: Boolean,
     val versionNo: Long,
+    val draftXml: String?,
+    val draftVersionNo: Long,
 ) {
     val suspended: Boolean get() = status == STATUS_SUSPENDED
 
@@ -51,6 +53,8 @@ data class ProcessDefRow(
                 status = r[ProcessDefTable.status],
                 deleted = r[ProcessDefTable.deleted],
                 versionNo = r[ProcessDefTable.versionNo],
+                draftXml = r[ProcessDefTable.draftXml],
+                draftVersionNo = r[ProcessDefTable.draftVersionNo],
             )
     }
 }
@@ -111,6 +115,26 @@ class ProcessDefinitionRepository {
         ) {
             it[status] = toStatus
             it[versionNo] = expectedVersionNo + 1
+            it[updateBy] = actor
+            it[updateTime] = now
+        } > 0
+
+    /**
+     * 草稿保存 CAS（R15-3——draft_version_no 计数器；0 行 = 失配/查无，调用面收口 40980/40412。
+     * 与定义态 version_no 正交：草稿保存不推进 version_no、状态变更不动 draft_version_no）
+     */
+    fun casSaveDraft(
+        defKey: String,
+        expectedDraftVersionNo: Long,
+        draftXml: String,
+        actor: String,
+        now: OffsetDateTime,
+    ): Boolean =
+        ProcessDefTable.update(
+            { (ProcessDefTable.processDefKey eq defKey) and (ProcessDefTable.draftVersionNo eq expectedDraftVersionNo) },
+        ) {
+            it[ProcessDefTable.draftXml] = draftXml
+            it[ProcessDefTable.draftVersionNo] = expectedDraftVersionNo + 1
             it[updateBy] = actor
             it[updateTime] = now
         } > 0

@@ -29,9 +29,10 @@ import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 
 /*
- * 流程表单聚合读 IT（R15-1——真 PG + V1/V2/V18 迁移 SQL 真身；适配器/仓读链/registry 富化真库走查——
- * 单测 fake 面之外的事务面）。flow 端口（FlowFormAssetReadPort）本上下文不装——缺位降级臂即
- * prod 独立 design 运行面同形；装配桥真身（flow 在场）由 kortex-app 侧 IT/冒烟承载。
+ * 流程表单聚合读 IT（R15-1 起底、R15-3 扩展服务装配——真 PG + V1/V2/V4/V17/V18 迁移 SQL 真身；
+ * 适配器/仓读链/registry 富化真库走查——单测 fake 面之外的事务面）。flow 端口（FlowFormAssetReadPort）
+ * 本上下文不装——缺位降级臂即 prod 独立 design 运行面同形；装配桥真判据（④⑤⑥ 真值 + 扩展投影）
+ * 由 FlowFormNodeIT（端口契约 fake 在场）+ kortex-app 侧 IT/冒烟承载。
  */
 
 @Testcontainers
@@ -56,6 +57,8 @@ class FlowFormReadIT {
         TableRegistryService::class,
         TableRegistryReadAdapter::class,
         FlowFormAssetSourceAdapter::class,
+        NodeBindingService::class,
+        NodeDispatchService::class,
         FlowFormReadService::class,
     )
     class Cfg {
@@ -67,6 +70,10 @@ class FlowFormReadIT {
                 password = pg.password
             }
 
+        @Bean
+        fun auditRecorder(): dev.yidafu.kortex.common.api.audit.AuditRecorder = dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
+
+        /** flow 端口缺位上下文（prod 独立 design 运行面同形——空防降级臂 IT 走查；在场装配真判据归 FlowFormNodeIT） */
         @Bean
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
     }

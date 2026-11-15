@@ -926,7 +926,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 流程定义清单（分页 + source/categoryKey/status 筛选；一期无创建/草稿/diff 端点——POST 创建、PUT draft、GET versions/diff 裁二期随画布，§2.10） */
+        /** 流程定义清单（分页 + source/categoryKey/status 筛选；R15-3 起 PUT draft 草稿轴在场——POST 创建、GET versions/diff 仍裁二期随画布，§2.10） */
         get: operations["listProcessDefinitions"];
         put?: never;
         post?: never;
@@ -948,6 +948,25 @@ export interface paths {
         /** 定义详情（含最新已发布版本指针 latestVersion/latestIrHash/publishedAt；40412 定义不存在） */
         get: operations["getProcessDefinition"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/process-definitions/{defKey}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 保存流程图草稿（R15 §5/§11.4——BPMN XML + DI 全量，节点绑定/分派 kortex:formBinding·kortex:dispatch moddle 扩展的唯一草稿源；乐观锁 draft_version_no CAS 失配 40980；40412 定义不存在；42304 XML 不可解析 〔PARSE 恒 ERROR——不可解析的草稿无从保存〕；规则级 V1–V6 保存档 = 告警不阻断） */
+        put: operations["saveProcessDefinitionDraft"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1339,7 +1358,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 创建/绑定流程定义（R15 §12.1#5——1:1 绑定 + createIfAbsent 建定义；实现随 R15-3） */
+        /** 创建/绑定流程定义（R15 §12.1#5——1:1 绑定 + createIfAbsent 建定义；R15-3 落码） */
         put: operations["linkFlowFormProcess"];
         post?: never;
         delete?: never;
@@ -1357,9 +1376,9 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 读节点绑定（R15 §12.1#6——设计态草稿绑定集；实现随 R15-3） */
+        /** 读节点绑定（R15 §12.1#6——设计态草稿绑定集；R15-3 落码） */
         get: operations["listFlowFormNodeBindings"];
-        /** 批量保存节点绑定（R15 §12.1#7——块集合 × 两态全量替换；实现随 R15-3） */
+        /** 批量保存节点绑定（R15 §12.1#7——块集合 × 两态全量替换；R15-3 落码） */
         put: operations["saveFlowFormNodeBindings"];
         post?: never;
         delete?: never;
@@ -1377,9 +1396,9 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 读节点分派（R15 §12.1#8——原子分派器步骤管道 + 组合规则草稿；实现随 R15-3） */
+        /** 读节点分派（R15 §12.1#8——原子分派器步骤管道 + 组合规则草稿；R15-3 落码） */
         get: operations["listFlowFormNodeDispatchers"];
-        /** 批量保存节点分派（R15 §12.1#9——步骤管道 + 多人策略 + 兜底链 + 条件；实现随 R15-3） */
+        /** 批量保存节点分派（R15 §12.1#9——步骤管道 + 多人策略 + 兜底链 + 条件；R15-3 落码） */
         put: operations["saveFlowFormNodeDispatchers"];
         post?: never;
         delete?: never;
@@ -1858,13 +1877,28 @@ export interface components {
             latestVersion?: number;
             /**
              * Format: int64
-             * @description 草稿乐观锁版本号（草稿侧 CAS 携带值）
+             * @description 草稿乐观锁版本号（草稿侧 CAS 携带值；R15-3 起真实投影——kx_process_def.draft_version_no）
              */
             draftVersionNo?: number | null;
             /** Format: date-time */
             createTime?: string;
             /** Format: date-time */
             updateTime?: string;
+        };
+        /** @description 流程图草稿保存载荷（R15 §5——BPMN 2.0 XML + DI 全量；kortex:formBinding/kortex:dispatch 扩展随文） */
+        DraftSaveRequest: {
+            /** @description BPMN 2.0 XML 全文（bpmn-js 画布原生产物） */
+            bpmnXml: string;
+            /**
+             * Format: int64
+             * @description 草稿乐观锁期望值（首存 0；失配 40980 提示刷新合入）
+             */
+            draftVersionNo: number;
+        };
+        /** @description 草稿保存结果（下一次保存的 CAS 期望值载体） */
+        DraftSaveView: {
+            /** Format: int64 */
+            draftVersionNo: number;
         };
         /** @description 发布校验明细（tech M03 §4.6 流水线项，checkId 1–10；流程域发布校验链 V1–V6 同构复用——checkId = V1..V6，fieldKey = 问题节点键〔XML/DI 级问题 null〕；§2.10） */
         PublishIssue: {
@@ -1873,6 +1907,8 @@ export interface components {
             level: "ERROR" | "WARN";
             /** @description 表单字段键（流程域复用 = BPMN 节点键） */
             fieldKey?: string | null;
+            /** @description 流程节点键（R15 §8.1 issue 定位扩展——#18/#19 节点绑定/分派臂；独立表单发布恒 null） */
+            nodeKey?: string | null;
             message: string;
         };
         /** @description 发布结果（校验未通过 = published:false + issues 全量明细；全部通过才产生版本号） */
@@ -2679,14 +2715,19 @@ export interface components {
             /** @description 未就绪原因（就绪时为空串） */
             reason: string;
         };
-        /** @description 工作台聚合详情（R15 §12.2——summary + tableGroup + blocks + processDraft + bindings + dispatch + readiness 七步；R15-1 只读聚合——nodeBindings/nodeDispatchers 恒空数组随 R15-3 写面接入） */
+        /** @description 工作台聚合详情（R15 §12.2——summary + tableGroup + blocks + processDraft + bindings + dispatch + readiness 七步；R15-3 起 nodeBindings/nodeDispatchers 投影流程草稿扩展） */
         FlowFormDetail: {
             summary: components["schemas"]["FlowFormSummary"];
             tableGroup: components["schemas"]["TableGroupView"];
             /** @description 块目录（草稿 layout blocks 段投影——空表单为空数组） */
             blocks: components["schemas"]["FlowFormBlock"][];
-            /** @description 流程图草稿 BPMN XML（未绑流程定义 / 定义无版本 = null；一期流程域无草稿轴——投影最新已发布版本 XML） */
+            /** @description 流程图 XML（R15-3 草稿优先——draft_xml 非空取草稿，否则回落最新已发布版本 bpmn_xml；未绑流程定义 / 两者皆无 = null） */
             processDraft?: string | null;
+            /**
+             * Format: int64
+             * @description 草稿乐观锁版本号（节点绑定/分派保存 PUT 的 versionNo CAS 期望值源；未绑流程 / 定义无草稿 = null）
+             */
+            processDraftVersionNo?: number | null;
             nodeBindings: components["schemas"]["NodeBindingView"][];
             nodeDispatchers: components["schemas"]["NodeDispatchView"][];
             /** @description 七步就绪态（①–⑦ 逐项） */
@@ -4790,6 +4831,45 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    saveProcessDefinitionDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description 保存后的草稿版本号（下一次保存携带作 CAS 期望值） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftSaveView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description BPMN 解析失败（42304 PROC_BPMN_INVALID——DOCTYPE 禁收/不可解析） */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             500: components["responses"]["ServerError"];
         };
     };
