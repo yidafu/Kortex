@@ -46,6 +46,23 @@ object FormErrorCodes {
 
     /** 发布校验 ERROR（R15-4 联合发布——#1–#19 issues 随 data，42271 与 FlowErrorCodes.PUBLISH_VALIDATION 同值行；§12.3 复用统一） */
     val RELEASE_VALIDATION = ErrorCode(42271, "PROC_PUBLISH_VALIDATION_FAILED")
+
+    // ---- widget 写面（D20 注册表；错误码占用表表单域行 40920/40921/42238/42239/42240 既有登记，C1 批落码收编）----
+
+    /** 来源锁定列越界（BUILTIN 结构列 / PLUGIN 结构列+元数据出现即拒——M03 §3.7 三分支，40920） */
+    val WIDGET_SOURCE_FIELD_LOCKED = ErrorCode(40920, "WIDGET_SOURCE_FIELD_LOCKED")
+
+    /** 默认组件停用拒（default_for 非空——渲染降级链终点必须可用，40921） */
+    val WIDGET_DEFAULT_DISABLE_DENIED = ErrorCode(40921, "WIDGET_DEFAULT_DISABLE_DENIED")
+
+    /** dataType 封闭集拒注册（20 值封闭，D20 封闭集不开放注册——42238） */
+    val WIDGET_DATATYPE_INVALID = ErrorCode(42238, "WIDGET_DATATYPE_INVALID")
+
+    /** 默认组件声明冲突（声明 ∈ dataTypes 违背 / dataType×字典形态全表唯一——42239） */
+    val WIDGET_DEFAULT_CONFLICT = ErrorCode(42239, "WIDGET_DEFAULT_CONFLICT")
+
+    /** configSchema 非 JSON 对象（42240） */
+    val WIDGET_CONFIG_SCHEMA_INVALID = ErrorCode(42240, "WIDGET_CONFIG_SCHEMA_INVALID")
 }
 
 /**

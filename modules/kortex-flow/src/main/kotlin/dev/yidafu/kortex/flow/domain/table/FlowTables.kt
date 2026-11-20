@@ -369,6 +369,20 @@ object FlowFormReleaseTable : Table("kx_flow_form_release") {
     }
 }
 
+/**
+ * kx_flow_variable 流程实例变量面（D2 写回真实化批——TaskAssignmentPort.setVariables 落点，
+ * 分派写回四通道之①流程变量）：实例作用域键值对，upsert 覆盖写（同键重写 = 分派重解析语义）。
+ * 值 = JSONB（标量 / List<String>〔dispatch_<role>_assignees〕/ 嵌套结构通用载体）。
+ */
+object FlowVariableTable : Table("kx_flow_variable") {
+    val instanceId = varchar("instance_id", 64)
+    val varKey = varchar("var_key", 128)
+    val varValue = jsonb("var_value", JsonElementCarrier::serialize, JsonElementCarrier::deserialize)
+    val updatedAt = timestampWithTimeZone("updated_at")
+
+    override val primaryKey = PrimaryKey(instanceId, varKey)
+}
+
 /** 全部流程域表清单（迁移记账 / 巡检共用） */
 val flowTables: List<Table> =
     listOf(
@@ -378,6 +392,7 @@ val flowTables: List<Table> =
         FlowExecutionTable,
         FlowActivityInstTable,
         FlowTaskTable,
+        FlowVariableTable,
         FlowJobTable,
         FlowHiActivityTable,
         FlowHiTaskTable,

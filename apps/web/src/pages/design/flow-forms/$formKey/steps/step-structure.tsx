@@ -14,7 +14,7 @@ const styles = stylex.create({
   right: { flex: "0 0 320px", minWidth: 0 },
   banner: {
     borderColor: "var(--kx-warning)",
-    borderRadius: 8,
+    borderRadius: 10,
     borderStyle: "solid",
     borderWidth: 1,
     fontSize: 12.5,

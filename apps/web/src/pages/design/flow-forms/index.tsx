@@ -1,8 +1,9 @@
 // 流程表单清单页（R15 §11.1 P1——流程表单新主入口；旧 /design/forms 保留表单资产维度，两者不合并）。
 // GET /flow-forms 501 占位期：页面框架照常落码，查询失败降级横幅「随 R15-4 批解锁」。
 // 新建 = 复用表单资产创建（POST /forms 既有端点）后深链七步工作台（选表起手在步②）。
+// 分页：GET /flow-forms 契约带 page/size → 服务端分页，Pagination 统一承载（原手搓前后页条退役）。
 import { ApiError, createKortexClient } from "@kortex/api-client";
-import { Button, Dialog, Empty, Input, Panel, Select, Tag, toast } from "@kortex/ui";
+import { Button, Dialog, Empty, Input, Pagination, Panel, Select, Tag, toast } from "@kortex/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
@@ -17,11 +18,11 @@ const idemKey = (): string =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}`;
 
 const styles = stylex.create({
-  page: { display: "flex", flexDirection: "column", gap: 12, minHeight: 0, padding: 16 },
+  page: { display: "flex", flexDirection: "column", gap: 12, minHeight: 0, padding: "16px 24px" },
   banner: {
     backgroundColor: "var(--kx-warning-soft, var(--kx-surface-2))",
     borderColor: "var(--kx-warning)",
-    borderRadius: 8,
+    borderRadius: 10,
     borderStyle: "solid",
     borderWidth: 1,
     color: "var(--kx-fg)",
@@ -31,7 +32,7 @@ const styles = stylex.create({
   errorBanner: {
     backgroundColor: "var(--kx-surface)",
     borderColor: "var(--kx-danger)",
-    borderRadius: 8,
+    borderRadius: 10,
     borderStyle: "solid",
     borderWidth: 1,
     color: "var(--kx-danger)",
@@ -66,13 +67,6 @@ const styles = stylex.create({
     padding: 0,
     textDecoration: "underline",
   },
-  pager: {
-    alignItems: "center",
-    color: "var(--kx-fg-muted)",
-    display: "flex",
-    fontSize: 12,
-    gap: 8,
-  },
   formRow: { display: "flex", flexDirection: "column", gap: 4 },
   fieldError: { color: "var(--kx-danger)", fontSize: 12 },
 });
@@ -90,6 +84,7 @@ export function FlowFormsListPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [status, setStatus] = useState("");
   const [woType, setWoType] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -99,6 +94,7 @@ export function FlowFormsListPage() {
 
   const flowForms = useFlowForms({
     page,
+    pageSize,
     status: status || undefined,
     woType: woType || undefined,
   });
@@ -156,7 +152,10 @@ export function FlowFormsListPage() {
           <div {...stylex.props(styles.filterSelect)}>
             <Select
               value={status}
-              onChange={setStatus}
+              onChange={(value) => {
+                setStatus(value);
+                setPage(1);
+              }}
               ariaLabel={t("flowForms.filterStatus")}
               options={[
                 { value: "", label: t("flowForms.filterAll") },
@@ -170,7 +169,10 @@ export function FlowFormsListPage() {
           <div {...stylex.props(styles.filterInput)}>
             <Input
               value={woType}
-              onChange={setWoType}
+              onChange={(value) => {
+                setWoType(value);
+                setPage(1);
+              }}
               ariaLabel={t("flowForms.filterWoType")}
               placeholder="010204"
             />
@@ -237,33 +239,18 @@ export function FlowFormsListPage() {
           </tbody>
         </table>
         {items.length === 0 && !degraded && !failed && <Empty text={t("flowForms.empty")} />}
-        <div {...stylex.props(styles.pager)}>
-          <span>
-            {t("flowForms.totalRows", { total: flowForms.data?.total ?? 0 })} ·{" "}
-            {t("flowForms.pageOf", {
-              page: flowForms.data?.page ?? page,
-              totalPages: flowForms.data?.totalPages ?? 1,
-            })}
-          </span>
-          <Button
-            size="sm"
-            disabled={page <= 1}
-            onClick={() => {
-              setPage((p) => Math.max(1, p - 1));
+        {(flowForms.data?.total ?? 0) > 0 && (
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={flowForms.data?.total ?? 0}
+            onChange={(nextPage, nextPageSize) => {
+              setPage(nextPage);
+              setPageSize(nextPageSize);
             }}
-          >
-            {t("flowForms.prevPage")}
-          </Button>
-          <Button
-            size="sm"
-            disabled={(flowForms.data?.totalPages ?? 1) <= page}
-            onClick={() => {
-              setPage((p) => p + 1);
-            }}
-          >
-            {t("flowForms.nextPage")}
-          </Button>
-        </div>
+            ariaLabel="流程表单清单分页"
+          />
+        )}
       </Panel>
 
       <Dialog

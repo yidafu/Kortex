@@ -33,7 +33,10 @@ const BASELINE = {
   "kortex-flow-compiler": { min: [100, 100], excludes: 6 },
   // 2026-11-15 棘轮：INSTRUCTION 95 → 97（实测 98.38%，留 1.38pt 余量）；BRANCH 90 不动（实测 91.04% 余量偏薄）
   "kortex-intake": { min: [97, 90], excludes: 10 },
-  "kortex-message": { min: [100, 100], excludes: 4 },
+  // 2026-11-18 N2/N3/N4 批：6 子域 domain 包排除（Table/Row/仓协议层同口径——持久化接触点仅伴生
+  // of(ResultRow)/DSL 组装，行为面由 N1-N4 IT 真库断言承载）+ N2 值对象 5 条（路由值对象/配置载体/
+  // 单行包装按数据载体口径排除）；core/infra 行为面全量覆盖不扩
+  "kortex-message": { min: [100, 100], excludes: 11 },
   "kortex-runtime": { min: [95, 85], excludes: 23 },
   "kortex-script": { min: [100, 100], excludes: 0 },
   "kortex-sla": { min: [97, 89], excludes: 8 },

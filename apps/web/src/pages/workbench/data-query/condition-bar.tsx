@@ -177,7 +177,7 @@ export function ConditionBar(props: {
           {t("workbench.dataQuery.resetting")}
         </Button>
         {props.applied.length > 0 ? (
-          <span style={{ color: "var(--kx-fg-muted)", fontSize: 11 }}>
+          <span style={{ color: "var(--kx-fg-muted)", fontSize: 12 }}>
             {t("workbench.dataQuery.conditionTitle")}: {props.applied.length}
           </span>
         ) : null}

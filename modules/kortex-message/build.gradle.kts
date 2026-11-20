@@ -2,9 +2,13 @@
 // 包基 dev.yidafu.kortex.message，outbox/rule/template/channel/delivery/notification 子域 + core + infra。
 // 切片 C2 范围 = N1 发件箱底座（OutboxPublisher 契约 + KEvent 载体落 kortex-api message.api 手写包、
 // kx_outbox_event Table 对象收编本域 outbox/domain〔建表 V3 + 匹配状态机列 V11——零新表 ALTER〕、
-// 入箱 MANDATORY + insertIgnore 幂等 + MessageScanScheduler 补偿退避 + afterCommit wakeUp）；
-// N2-N5 一期顺延。
-// 依赖方向 message → {kortex-api, kortex-common} 单向；common 旧 outbox 包的物理迁移由集线批统一执行。
+// 入箱 MANDATORY + insertIgnore 幂等 + MessageScanScheduler 补偿退避 + afterCommit wakeUp）。
+// N2 批（2026-11-17）= rule/template 子域 + channel 数据面：kx_msg_rule/kx_msg_template/kx_msg_channel
+// （建表 + 种子 = kortex-app V22）、RuleService CRUD/发布锁版本/启停（version_no CAS）+ TemplateService
+// 版本资产 + TemplateRenderer render/renderStrict（C-36 三级回退链）+ RouteKernel/RuleMatcher 决策内核
+// （QuickJS 100ms fail-closed）+ RecipientResolver 六类（七分支）+ 活跃规则 TTL 缓存 + 种子 17+17 对账。
+// N3 投递管道 / N4 管理端与留存 / N5 前端一期顺延。
+// 依赖方向 message → {kortex-api, kortex-common, kortex-script} 单向；common 旧 outbox 包的物理迁移由集线批统一执行。
 import kotlinx.kover.gradle.plugin.dsl.AggregationType
 import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
 
@@ -22,6 +26,9 @@ dependencies {
     implementation(project(":kortex-api"))
     // DomainCache / KJson / ActorSnapshot 等平台横切；@Scheduled 配置面随 common SchedulingConfiguration
     implementation(project(":kortex-common"))
+    // 表达式单栈（D2）：condition_script / EXPRESSION 接收人共用 kortex-script 求值底座
+    // （N2 依赖 P3——消息通知域核心设计 §2.5.7 端口表 ExpressionEvaluator 行；分派域 §2.4.5 同款直依）
+    implementation(project(":kortex-script"))
     // D21：Exposed 仅运行时映射/查询 DSL（禁运行期 SchemaUtils）；starter 桥接 Spring @Transactional
     implementation(libs.exposed.spring.boot4.starter)
     implementation(libs.exposed.json)
@@ -52,10 +59,14 @@ sourceSets {
 
 // 覆盖门禁（目标双 100%——flow/script/design 同款；排除口径承 runtime/design 批注释）：
 // domain 协议层（Table 对象 + Row 纯映射声明 + 仓——持久化接触点仅伴生 of(ResultRow)/DSL 组装，
-// 行为面由 N1 IT 真库断言承载：SKIP LOCKED 认领 / 子查询置回 / 退避序列 / 幂等 / Gauge 计数）；
-// core/infra（入箱 MANDATORY / afterCommit 唤醒 / 匹配编排 / 调度段序 / TTL 采样器）全量覆盖；
-// 数据载体（OutboxRouteOutcome 合成物 / MessageProperties 配置载体）与 MessageClock（单行包装）
-// 按值对象同口径排除（行为面 = 消费方测试覆盖）。
+// 行为面由 N1/N2/N3/N4 IT 真库断言承载：SKIP LOCKED 认领 / 子查询置回 / 退避序列 / 幂等 /
+// Gauge 计数 / N2 规则模板 CRUD-CAS / 匹配矩阵 / 渲染回退链 / N3 认领-回写 CAS-死信 UPSERT /
+// N4 审计-死信-留存批界）；core/infra（入箱 MANDATORY / afterCommit 唤醒 / 匹配编排 / 调度段序 /
+// TTL 采样器 / N2 决策内核 RouteKernel-RuleMatcher / RecipientResolver 六类 / TemplateRenderer
+// 三级回退 / RuleService CAS / 缓存 / N3 投递管线租约心跳-回写 CAS-退避死信 / 合并窗口 /
+// InSiteChannelAdapter / N4 管理面五服务）全量覆盖；
+// 数据载体（MessageRoutingEvent/Outcome/RoutedMessage 路由值对象 / MessageProperties 配置载体）
+// 与 MessageClock（单行包装）按值对象同口径排除（行为面 = 消费方测试覆盖）。
 kover {
     useJacoco()
 
@@ -64,11 +75,18 @@ kover {
             excludes {
                 packages(
                     "dev.yidafu.kortex.message.outbox.domain",
+                    "dev.yidafu.kortex.message.rule.domain",
+                    "dev.yidafu.kortex.message.template.domain",
+                    "dev.yidafu.kortex.message.channel.domain",
+                    "dev.yidafu.kortex.message.delivery.domain",
+                    "dev.yidafu.kortex.message.notification.domain",
                 )
                 classes(
-                    "dev.yidafu.kortex.message.outbox.core.OutboxRouteOutcome",
                     "dev.yidafu.kortex.message.outbox.core.MessageClock",
                     "dev.yidafu.kortex.message.infra.MessageProperties",
+                    "dev.yidafu.kortex.message.rule.core.MessageRoutingEvent",
+                    "dev.yidafu.kortex.message.rule.core.MessageRoutingOutcome",
+                    "dev.yidafu.kortex.message.rule.core.RoutedMessage",
                 )
             }
         }

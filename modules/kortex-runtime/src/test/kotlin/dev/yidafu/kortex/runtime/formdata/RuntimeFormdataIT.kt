@@ -35,11 +35,13 @@ import dev.yidafu.kortex.runtime.formdata.core.query.DocumentQueryService
 import dev.yidafu.kortex.runtime.formdata.core.query.WorkOrderVisibilityService
 import dev.yidafu.kortex.runtime.formdata.core.takeover.WriteTakeoverDispatcher
 import dev.yidafu.kortex.runtime.formdata.core.validation.RuntimeScriptKeys
+import dev.yidafu.kortex.runtime.formdata.core.workorder.GateService
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoAction
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommand
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService
 import dev.yidafu.kortex.runtime.formdata.domain.repository.ExtensionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
+import dev.yidafu.kortex.runtime.formdata.domain.repository.WoGateRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderPoolRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderTransitionRepository
@@ -94,6 +96,8 @@ class RuntimeFormdataIT {
     @Import(
         DocumentSubmitService::class,
         WorkOrderCommandService::class,
+        GateService::class,
+        WoGateRepository::class,
         DocumentQueryService::class,
         WorkOrderVisibilityService::class,
         ExtensionService::class,
@@ -171,13 +175,12 @@ class RuntimeFormdataIT {
         @Bean
         fun approvalPort(): WorkOrderApprovalPort =
             object : WorkOrderApprovalPort {
-                override fun start(
-                    businessKey: String,
-                    formKey: String,
-                    formVersion: Int,
-                ) = Unit
+                override fun start(request: dev.yidafu.kortex.runtime.api.GateStartApproval) = Unit
 
-                override fun withdraw(businessKey: String) = Unit
+                override fun withdrawGate(
+                    approvalInstanceId: String,
+                    actor: String,
+                ) = Unit
             }
 
         @Bean
@@ -193,7 +196,7 @@ class RuntimeFormdataIT {
     ) {
         fun createAll() {
             val migrations =
-                listOf("V2__design_modeling_form.sql", "V3__platform_core.sql", "V4__runtime_work_order.sql")
+                listOf("V2__design_modeling_form.sql", "V3__platform_core.sql", "V4__runtime_work_order.sql", "V24__runtime_wo_gate.sql")
                     .joinToString("\n") {
                         SchemaBoot::class.java.classLoader
                             .getResource(it)!!

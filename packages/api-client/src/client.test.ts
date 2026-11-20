@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { ApiError, createKortexClient } from "./client";
+import { afterEach, describe, expect, it } from "vitest";
+import { ApiError, createKortexClient, setActorIdProvider } from "./client";
+
+// 身份供给器为包级模块态——每用例后撤销，防跨文件泄漏（各 describe 亦可显式设缺省）
+afterEach(() => {
+  setActorIdProvider(undefined);
+});
 
 // 信封解包中间件的直测（此前 packages/api-client 无 vitest project → 该公共面零直测）：
 // 用注入的 fetchImpl 造线格式响应，断言解包后的 data / 错误字段 / 不解包支路。
@@ -91,5 +96,48 @@ describe("createKortexClient 统一信封解包", () => {
     expect((thrown as ApiError).messageKey).toBeUndefined();
     expect((thrown as ApiError).code).toBe(40401);
     expect((thrown as ApiError).httpStatus).toBe(401);
+  });
+});
+
+describe("X-Actor-Id 集中注入", () => {
+  /** 捕获请求头探针：fetchImpl 记下 openapi-fetch 构造的 Request 头（onRequest 改头后） */
+  function headerProbe(): {
+    client: { GET(url: string, init?: unknown): Promise<unknown> };
+    seen: () => Headers | undefined;
+  } {
+    let captured: Headers | undefined;
+    const client = createKortexClient("http://local.test", async (input) => {
+      captured = input instanceof Request ? input.headers : new Headers();
+      return envelope({ code: 0, message: "OK", data: null, traceId: "t" });
+    }) as unknown as { GET(url: string, init?: unknown): Promise<unknown> };
+    return { client, seen: () => captured };
+  }
+
+  it("供给器缺位 = 不加头（匿名档，行为与历史一致）", async () => {
+    const { client, seen } = headerProbe();
+    setActorIdProvider(undefined);
+    await client.GET("/probe");
+    expect(seen()?.get("X-Actor-Id")).toBeNull();
+  });
+
+  it("供给器就位 = 全部请求携带 X-Actor-Id（每次实时求值，切身份即生效）", async () => {
+    const { client, seen } = headerProbe();
+    let id = "wang-wei";
+    setActorIdProvider(() => id);
+    await client.GET("/probe");
+    expect(seen()?.get("X-Actor-Id")).toBe("wang-wei");
+    id = "sys:alarm-gateway";
+    await client.GET("/probe");
+    expect(seen()?.get("X-Actor-Id")).toBe("sys:alarm-gateway");
+  });
+
+  it("供给器空串/空白 = 不加头；显式 per-request 头优先不覆写", async () => {
+    const { client, seen } = headerProbe();
+    setActorIdProvider(() => "  ");
+    await client.GET("/probe");
+    expect(seen()?.get("X-Actor-Id")).toBeNull();
+    setActorIdProvider(() => "wang-wei");
+    await client.GET("/probe", { params: { header: { "X-Actor-Id": "explicit" } } });
+    expect(seen()?.get("X-Actor-Id")).toBe("explicit");
   });
 });

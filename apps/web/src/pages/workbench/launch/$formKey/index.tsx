@@ -17,7 +17,13 @@ const dictLoader = createHttpDictLoader({ baseUrl: "/api" });
 const dictBatchLoader = createBatchDictLoader({ baseUrl: "/api" });
 
 const styles = stylex.create({
-  wrap: { display: "flex", justifyContent: "center", minHeight: 0, overflowY: "auto", padding: 16 },
+  wrap: {
+    display: "flex",
+    justifyContent: "center",
+    minHeight: 0,
+    overflowY: "auto",
+    padding: "16px 24px",
+  },
   card: { width: 720, maxWidth: "100%", display: "flex", flexDirection: "column", gap: 12 },
   basicRow: { alignItems: "flex-end", display: "flex", gap: 8 },
   basicField: { display: "flex", flexDirection: "column", flex: 1, gap: 4 },

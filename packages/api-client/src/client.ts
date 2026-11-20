@@ -22,7 +22,23 @@ export class ApiError extends Error {
 }
 
 /**
- * 契约客户端：openapi-fetch + 统一信封解包。
+ * 操作人身份供给器（X-Actor-Id 头集中注入——auth 面落码前开发档载体；登录态接入后收编）。
+ * 宿主（apps/web）装配一次 `setActorIdProvider(currentActorId)`，本包所有域客户端全量生效——
+ * 此前只有 workbench runtime-client 逐请求带身份头，design/admin 各页客户端匿名请求，
+ * 后端 ActorContext.require() 端点一律 40101/HTTP 401（2026-11-16 头像设置 actor-id 批实证）。
+ * 包级模块态而非 createKortexClient 形参：17 个调用点零改动全量覆盖（form-runtime 渲染器
+ * 包内客户端同受益）；每次请求实时求值（头像切换后既有客户端实例无需重建）。
+ */
+type ActorIdProvider = () => string | null | undefined;
+let actorIdProvider: ActorIdProvider | undefined;
+
+/** 登记身份供给器（传 undefined 撤销——回到匿名缺省；测试隔离用） */
+export function setActorIdProvider(provider: ActorIdProvider | undefined): void {
+  actorIdProvider = provider;
+}
+
+/**
+ * 契约客户端：openapi-fetch + 统一信封解包 + X-Actor-Id 集中注入。
  * 线格式 {code,message,data,traceId}（成功信封由后端信封 converter 平台级包装，spec 不逐端点包裹）——
  * onResponse 中间件解包：code≠0 抛 ApiError；code=0 以 data 重写响应体，调用侧类型即 spec "数据面"。
  */
@@ -41,6 +57,14 @@ export function createKortexClient<
     fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   const client = createClient<DomainPaths>({ baseUrl: resolvedBaseUrl, fetch: runtimeFetch });
   client.use({
+    onRequest({ request }) {
+      // 身份头注入：供给器缺位/空白不加头（匿名档——空白经 fetch 规范裁剪会落成空值头）；
+      // 显式携带的 per-request 头优先不覆写
+      const actorId = actorIdProvider?.()?.trim() ?? "";
+      if (actorId !== "" && !request.headers.has("X-Actor-Id")) {
+        request.headers.set("X-Actor-Id", actorId);
+      }
+    },
     async onResponse({ response }) {
       const contentType = response.headers.get("content-type") ?? "";
       if (!contentType.includes("application/json")) return undefined;

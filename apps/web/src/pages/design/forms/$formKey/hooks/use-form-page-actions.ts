@@ -23,6 +23,16 @@ export interface PublishResult {
   issues?: PublishIssue[] | null;
 }
 
+/** 发布声明载体（design.yaml PublishConfigView 同构——发布时声明锁定；宿主合并下发） */
+export interface PublishConfigDeclaration {
+  dataWriteKey?: string | null;
+  dataWriteScript?: string | null;
+  dataReadKey?: string | null;
+  slaKey?: string | null;
+  escalationKey?: string | null;
+  approvalKey?: string | null;
+}
+
 export function useFormPageActions(
   formKey: string,
   _schema: FormDesignSchema | null,
@@ -32,10 +42,12 @@ export function useFormPageActions(
   const navigate = useNavigate();
 
   const publish = useMutation({
-    mutationFn: async (): Promise<PublishResult> => {
+    mutationFn: async (publishConfig?: PublishConfigDeclaration): Promise<PublishResult> => {
       await flushDraft();
+      // publishConfig 缺省 = 沿用库现值（后端零破坏语义）；非空 = 声明锁定整视图落库
       const { data } = await client.POST("/forms/{formKey}/publish", {
         params: { path: { formKey } },
+        ...(publishConfig === undefined ? {} : { body: { publishConfig } }),
       });
       return (data ?? { published: false, issues: [] }) as PublishResult;
     },

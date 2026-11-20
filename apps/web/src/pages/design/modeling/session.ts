@@ -21,9 +21,11 @@ export interface ModelingAssets {
   leafTotal: number;
   /** 已绑定叶子数 */
   leafBound: number;
+  /** 流程定义已绑定（GET /flow-forms/{formKey} summary.processDefKey 非空；流程步判据） */
+  hasFlowProcess: boolean;
 }
 
-export type StepKey = "type" | "table" | "form" | "release";
+export type StepKey = "type" | "table" | "form" | "flow" | "release";
 
 export interface DerivedStep {
   key: StepKey;
@@ -38,13 +40,13 @@ const typeReady = (a: ModelingAssets): boolean =>
   a.hasType && a.typeEnabled && a.hasPrefix && a.hasForm;
 
 /**
- * 资产态步骤推导（四步一期降级——FR7 无审批类型无流程面；流程步④随流程域接入插回）。
+ * 资产态步骤推导（五步——流程步④随 packages/bpmn 批插回，2026-11-18 todo-list 任务 10）。
  * done 判据 = §2-11-1 资产态口径；current 由页面按活动 tab 叠加（跟随画布）。
  */
 export function deriveBaseSteps(a: ModelingAssets): DerivedStep[] {
   const tableBlocked = !a.hasForm;
   const formBlocked = !a.hasForm || !a.schemaReady;
-  const prevDone = typeReady(a) && a.schemaReady && a.publishedVersion > 0;
+  const prevDone = typeReady(a) && a.schemaReady && a.publishedVersion > 0 && a.hasFlowProcess;
   const anyBlocked = tableBlocked || formBlocked || !typeReady(a);
   return [
     {
@@ -76,6 +78,16 @@ export function deriveBaseSteps(a: ModelingAssets): DerivedStep[] {
             : "modeling.hintFormPublish",
     },
     {
+      key: "flow",
+      labelKey: "modeling.stepFlow",
+      state: !a.hasForm ? "blocked" : a.hasFlowProcess ? "done" : "todo",
+      hintKey: !a.hasForm
+        ? "modeling.hintNoForm"
+        : a.hasFlowProcess
+          ? undefined
+          : "modeling.hintFlow",
+    },
+    {
       key: "release",
       labelKey: "modeling.stepRelease",
       state: prevDone ? "done" : anyBlocked ? "blocked" : "todo",
@@ -85,10 +97,11 @@ export function deriveBaseSteps(a: ModelingAssets): DerivedStep[] {
 }
 
 /**
- * 搭建向导「当前就绪」连续解锁位（-1..3；R14-j）：
+ * 搭建向导「当前就绪」连续解锁位（-1..4；R14-j，流程步插回后五段）：
  * ① 类型卡完整；② 表结构就绪（schemaReady 实时聚合 ≈ 最新版过审——在审版不阻塞口径的实时近似）；
  * ③ 表单：已发布版本，或当前草稿绑定完备（服务端 12 规则权威在发布时点——零新端点约束下的前端近似，
- *   代码注释即口径登记）；④′ 三段序列可走。
+ *   代码注释即口径登记）；④ 流程：流程定义已绑定（hasFlowProcess——画布绘制态不锁发布步，
+ *   发布序列以流程表单工作台/流程定义发布管线为权威）；⑤ 四段序列可走。
  * 页面消费：unlockedThrough = max(0, readyThrough)——当前行动步恒解锁。
  */
 export function wizardReadyThrough(a: ModelingAssets): number {
@@ -96,14 +109,15 @@ export function wizardReadyThrough(a: ModelingAssets): number {
   if (!a.schemaReady) return 0;
   const formReady =
     a.publishedVersion > 0 || (a.fieldsCount > 0 && a.leafTotal > 0 && a.leafBound === a.leafTotal);
-  return formReady ? 3 : 1;
+  if (!formReady) return 1;
+  return a.hasFlowProcess ? 4 : 2;
 }
 
 /** 当前步定位（R14-j：第一个未达标步；全达标 → 发布就绪步） */
 export function wizardFocusKey(a: ModelingAssets): StepKey {
   const through = wizardReadyThrough(a);
-  const order: StepKey[] = ["type", "table", "form", "release"];
-  return order[Math.min(through + 1, 3)] ?? "release";
+  const order: StepKey[] = ["type", "table", "form", "flow", "release"];
+  return order[Math.min(through + 1, 4)] ?? "release";
 }
 
 /** 叶子字段计数（容器 subtable 行除外——绑定完备性口径 = 全部叶子字段均有绑定） */

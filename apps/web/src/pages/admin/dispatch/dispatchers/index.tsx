@@ -1,8 +1,11 @@
 // 分派器目录页（2026-11-15 自「分派器与网格资产」拆出独立页——P1 列表 · L2a 左栏 260 + 主区 L1 堆叠，
 // UI 风格与布局规范 §5 左栏 240–280 + 主区 minmax(0,1fr)）。清单源 = 注册表全量含停用（前端零硬编码）；
 // 只读纪律：配置由代码定义，本页只做 查看 / 启停 / 影响预览——配置参数区逐键控件只读预览，无 JSON 输入。
+// 分页降级：GET /dispatch-dispatchers 端点无分页参数（注册表全量投影）——前端切片分页
+// （挂账：分派域契约扩 page/size 后换服务端分页）；切片翻页不丢选中态——选中项不在当前页时
+// 详情区保留选中渲染，不强制跳页。
 import { ApiError } from "@kortex/api-client";
-import { Button, Empty, Input, Panel, Select, Switch, Tag, toast } from "@kortex/ui";
+import { Button, Empty, Input, Pagination, Panel, Select, Switch, Tag, toast } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,7 +22,7 @@ import {
 import { useDispatcherCatalog, useDispatcherDetail, useDispatcherStatusMutation } from "./api";
 
 const styles = stylex.create({
-  page: { display: "flex", flexDirection: "column", gap: 12, minHeight: 0, padding: 16 },
+  page: { display: "flex", flexDirection: "column", gap: 12, minHeight: 0, padding: "16px 24px" },
   infoRow: { alignItems: "center", display: "flex", flexWrap: "wrap", gap: 8 },
   infoChip: {
     backgroundColor: "var(--kx-surface-2)",
@@ -44,7 +47,7 @@ const styles = stylex.create({
   filterLabel: { color: "var(--kx-fg-muted)", fontSize: 12, minWidth: 48 },
   groupTitle: {
     color: "var(--kx-fg-muted)",
-    fontSize: 11.5,
+    fontSize: 12,
     letterSpacing: "0.02em",
     marginBottom: 4,
     marginTop: 10,
@@ -75,16 +78,16 @@ const styles = stylex.create({
   pickOff: { opacity: 0.55 },
   pickMeta: {
     color: "var(--kx-fg-muted)",
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: 400,
     gridColumn: "1 / -1",
   },
   note: {
     backgroundColor: "var(--kx-surface-2)",
-    borderRadius: 8,
+    borderRadius: 10,
     color: "var(--kx-fg-muted)",
     fontSize: 12,
-    lineHeight: 1.6,
+    lineHeight: 1.55,
     padding: "8px 12px",
   },
   kvRow: {
@@ -101,7 +104,7 @@ const styles = stylex.create({
   keyCard: {
     backgroundColor: "var(--kx-surface-2)",
     borderColor: "var(--kx-border)",
-    borderRadius: 8,
+    borderRadius: 10,
     borderStyle: "solid",
     borderWidth: 1,
     display: "flex",
@@ -110,7 +113,7 @@ const styles = stylex.create({
     padding: "10px 12px",
   },
   keyHead: { alignItems: "center", display: "flex", flexWrap: "wrap", gap: 6 },
-  keyMeta: { color: "var(--kx-fg-muted)", fontSize: 11.5 },
+  keyMeta: { color: "var(--kx-fg-muted)", fontSize: 12 },
   keyControl: { maxWidth: 420 },
   table: { borderCollapse: "collapse", fontSize: 12.5, width: "100%" },
   th: {
@@ -228,10 +231,18 @@ export function DispatcherCatalogPage() {
   const [op, setOp] = useState("");
   const [enabled, setEnabled] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
+  // 前端切片分页态（端点无分页参数——降级挂账；page 越界由派生值归一，无 effect）
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const items: CatalogItem[] = catalog.data ?? [];
   const visible = filterItems(items, keyword, role, op, enabled);
-  const groups = groupByFamily(visible);
+  const listTotal = visible.length;
+  const listTotalPages = Math.max(1, Math.ceil(listTotal / Math.max(1, pageSize)));
+  const safePage = Math.min(page, listTotalPages);
+  const paged = visible.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const groups = groupByFamily(paged);
+  // 选中态独立于切片：selected 持久持有（不在当前页时详情区仍渲染选中项，不强制跳页）
   const current = selected ?? items[0]?.typeKey ?? null;
   const detail = useDispatcherDetail(current);
   const statusMutation = useDispatcherStatusMutation(current ?? "");
@@ -335,6 +346,18 @@ export function DispatcherCatalogPage() {
             ))}
             {catalog.data !== undefined && visible.length === 0 && (
               <Empty text={t("dispatchers.filterEmpty")} />
+            )}
+            {listTotal > 0 && (
+              <Pagination
+                page={safePage}
+                pageSize={pageSize}
+                total={listTotal}
+                onChange={(nextPage, nextPageSize) => {
+                  setPage(nextPage);
+                  setPageSize(nextPageSize);
+                }}
+                ariaLabel="分派器清单分页"
+              />
             )}
           </Panel>
           <div {...stylex.props(styles.note)}>{t("dispatchers.sidebarNote")}</div>

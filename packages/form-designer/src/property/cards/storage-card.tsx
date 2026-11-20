@@ -7,7 +7,10 @@
  * ② 绑定段（逐叶子字段列选择器 + 类型相容提示〔矩阵唯一出处 = modeling.table，经
  * ctx.columnCompatReason 注入〕+ 未绑定标红 + 完备性计数）；
  * ③ 拓扑段（subtable 容器 = 表组拓扑声明位：选子表即声明 FORM_SUB 成员 + 父子边，
- * 主表选表即隐式 FORM_MAIN；组内已占位表排除）。
+ * 主表选表即隐式 FORM_MAIN；组内已占位表排除）；
+ * ④ 发布配置段（PublishConfigView slaKey/escalationKey 声明位——C4 S2 并入；数据源 =
+ * 宿主注入的管理页资产清单 ctx.slaOptions / ctx.escalationOptions，草稿态独立暂存
+ * ctx.publishConfigDraft，publish 请求体随宿主下发）。
  * 绑定态独立暂存（ctx.bindings / ctx.onBindingChange），非 fieldConfig 通道。
  * 声明行约定（§7-8 契约联裁前提案形态）：主表声明 = fieldKey "" + columnName ""；
  * 子表容器声明 = 容器 fieldKey + columnName ""；叶子列绑定 = 叶子 fieldKey + 具体 column。
@@ -297,6 +300,65 @@ export function StorageCard({ field, context }: PropertyCardProps): ReactNode {
           <CardHint>
             选子表即声明表组成员与父子边（FORM_MAIN / FORM_SUB）；组内已占位表排除， ORDER
             根恒平台资产不可绑定。ASSOC / MANAGED 声明面归表建模管理页。
+          </CardHint>
+        </>
+      )}
+
+      {/* ---------- ④ 发布配置段（PublishConfigView slaKey/escalationKey 声明位——C4 S2 并入；
+          数据源 = 宿主注入的管理页资产清单，包内零 HTTP——FormDesignContext 纪律） ---------- */}
+      {context.publishConfigDraft === undefined ||
+      context.onPublishConfigDraftChange === undefined ? (
+        <CardHint>
+          {
+            "发布配置未接入（FormDesignContext.publishConfigDraft 未供给）——SLA/升级链发布声明编辑随宿主装配开放。"
+          }
+        </CardHint>
+      ) : (
+        <>
+          <div {...stylex.props(styles.segmentTitle)}>④ 发布配置</div>
+          <div {...stylex.props(styles.bindRow)}>
+            <span {...stylex.props(styles.bindKey)}>SLA 策略</span>
+            <div {...stylex.props(styles.bindSelect)}>
+              <Select
+                value={context.publishConfigDraft.slaKey ?? ""}
+                onChange={(next) => {
+                  context.onPublishConfigDraftChange?.({
+                    ...context.publishConfigDraft!,
+                    slaKey: next === "" ? null : next,
+                  });
+                }}
+                ariaLabel="发布绑定 SLA 策略"
+                placeholder="未绑定"
+                options={(context.slaOptions ?? []).map((option) => ({
+                  value: option.value,
+                  label: option.label,
+                }))}
+              />
+            </div>
+          </div>
+          <div {...stylex.props(styles.bindRow)}>
+            <span {...stylex.props(styles.bindKey)}>升级链</span>
+            <div {...stylex.props(styles.bindSelect)}>
+              <Select
+                value={context.publishConfigDraft.escalationKey ?? ""}
+                onChange={(next) => {
+                  context.onPublishConfigDraftChange?.({
+                    ...context.publishConfigDraft!,
+                    escalationKey: next === "" ? null : next,
+                  });
+                }}
+                ariaLabel="发布绑定升级链"
+                placeholder="未绑定"
+                options={(context.escalationOptions ?? []).map((option) => ({
+                  value: option.value,
+                  label: option.label,
+                }))}
+              />
+            </div>
+          </div>
+          <CardHint>
+            发布时声明锁定（publishConfig 随 publish 请求体落库——Check15 键存在性校验）； 清单源 =
+            SLA 管理页资产（含停用标注）。
           </CardHint>
         </>
       )}

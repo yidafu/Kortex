@@ -1,0 +1,412 @@
+/*
+ * Kortex 画布主题（流程设计器画布形态）：画布图形 + 全部交互控件（组件栏/
+ * 上下文板/替换弹窗/直接编辑框/拖拽反馈）统一视觉语言。
+ * 规则域收口在 .kx-bpmn 包装类（BpmnModeler/BpmnViewer 自动挂载），不外溢；
+ * 元素本体颜色由 KortexRenderer 以 presentation attributes 落（CSS 可继续覆盖，
+ * marker 类定义在宿主侧）。
+ *
+ * 主题化两条路径：
+ * ① 覆写 diagram-js 15（@bpmn-io/theme）的 --bio-* 语义 token——palette/上下文板/
+ *    弹窗/tooltip 内置规则全部引用它们。注意：token 声明在画布容器自身的
+ *    .bio-theme-parent/.djs-parent 类上（与 .kx-bpmn 不同元素），祖先链覆写会被
+ *    同元素声明压住——必须落在 .kx-bpmn .djs-parent（特异性 0,2,0 > 0,1,0）才赢得
+ *    变量解析；换 token 即整体换肤。值源 = K2 tokens.css --kx-*（light-dark() 双值，
+ *    暗色随 color-scheme 自动切换——不再需要 data-theme 暗色覆写块）。
+ * ② 结构性覆写（组件栏卡片网格、上下文板卡片化等布局形态）逐条规则覆盖。
+ */
+
+.kx-bpmn {
+  --kx-bpmn-shape-line: var(--kx-border-2, #c9d1e0);
+  --kx-bpmn-shape-fill: var(--kx-surface, #ffffff);
+  --kx-bpmn-title: var(--kx-fg, #1d2434);
+  --kx-bpmn-muted: var(--kx-fg-muted, #5f6b80);
+  --kx-bpmn-start: var(--kx-success, #178a4c);
+  --kx-bpmn-start-bg: var(--kx-success-soft, #e4f6ec);
+  --kx-bpmn-end: var(--kx-danger, #c73c3c);
+  --kx-bpmn-end-bg: var(--kx-danger-soft, #fdecec);
+  --kx-bpmn-gateway: var(--kx-warning, #a96a08);
+  --kx-bpmn-selected: var(--kx-primary, #2e6be6);
+  --kx-bpmn-selected-bg: var(--kx-primary-soft, #e9f0fe);
+  /* 画布底/网格点：底收 --kx-bg，点阵为画布局部字面量（无对应全局 token） */
+  --kx-bpmn-grid-dot: #dfe4ee;
+  --kx-bpmn-canvas: var(--kx-bg, #f2f4f8);
+  /* 导入失败覆盖层定位锚（kx-bpmn-import-error） */
+  position: relative;
+}
+
+/* 导入失败画布覆盖层（导入失败/空画布不再静默空白——BpmnModeler/BpmnViewer 共用） */
+.kx-bpmn-import-error {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: var(--kx-surface, #ffffff);
+  color: var(--kx-danger, #c73c3c);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* —— diagram-js 控件语义 token（@bpmn-io/theme）对齐 K2 token：落画布容器层才赢得变量解析 —— */
+.kx-bpmn .djs-parent {
+  --bio-surface: var(--kx-surface, #ffffff);
+  --bio-surface-overlay: var(--kx-surface, #ffffff);
+  --bio-surface-subtle: var(--kx-surface-2, #f7f8fb);
+  --bio-surface-medium: var(--kx-surface-2, #f7f8fb);
+  --bio-surface-inverted: #1d2434;
+  --bio-surface-inverted-subtle: #33415c;
+  --bio-text: var(--kx-fg, #1d2434);
+  --bio-text-subtle: var(--kx-fg-muted, #5f6b80);
+  --bio-text-subtlest: var(--kx-fg-muted, #5f6b80);
+  --bio-text-on-inverted: #ffffff;
+  --bio-border: var(--kx-border, #e2e6ee);
+  --bio-border-disabled: var(--kx-border, #e2e6ee);
+  --bio-primary: var(--kx-primary, #2e6be6);
+  --bio-primary-surface: var(--kx-primary-soft, #e9f0fe);
+  --bio-danger: var(--kx-danger, #c73c3c);
+  --bio-danger-surface-subtle: var(--kx-danger-soft, #fdecec);
+  --bio-selected-surface: var(--kx-primary-soft, #e9f0fe);
+  --bio-selected-text: var(--kx-primary, #2e6be6);
+  --bio-focus: var(--kx-primary, #2e6be6);
+  --bio-focus-surface: var(--kx-primary-soft, #e9f0fe);
+  --bio-canvas-accent: var(--kx-primary, #2e6be6);
+  --bio-canvas-accent-subtle: var(--kx-primary-soft, #e9f0fe);
+  --bio-shadow: var(--kx-shadow-pop, 0 10px 28px rgba(15, 23, 42, 0.12));
+  --bio-shadow-subtle: var(--kx-shadow-card, 0 1px 2px rgba(16, 24, 40, 0.03));
+  --bio-radius-sm: 6px;
+  --bio-radius-md: 8px;
+  --bio-radius-lg: 10px;
+
+  /* 组件栏悬浮提示（PaletteTooltip）：白卡浮层语言 */
+  --hover-tooltip-background-color: var(--kx-surface, #ffffff);
+  --hover-tooltip-color: var(--kx-fg, #1d2434);
+  --hover-tooltip-shadow-color: rgba(16, 24, 40, 0.16);
+  --hover-tooltip-font-size: 12px;
+}
+
+/* 画布点阵背景：底收 --kx-bg + 16px 网格 1px 点 */
+.kx-bpmn .djs-container {
+  background-color: var(--kx-bpmn-canvas);
+  background-image: radial-gradient(var(--kx-bpmn-grid-dot) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* 选中/悬停光晕（diagram-js djs-outline）：蓝色细虚线外圈（outline 色为 inline style，须 !important） */
+.kx-bpmn .djs-shape .djs-outline,
+.kx-bpmn .djs-connection .djs-outline {
+  stroke: var(--kx-bpmn-selected) !important;
+  stroke-width: 1px !important;
+  stroke-dasharray: 4 3 !important;
+  opacity: 0.3;
+}
+
+.kx-bpmn .djs-shape.selected .djs-outline {
+  stroke-width: 1.5px !important;
+  opacity: 0.5;
+}
+
+/* 任务卡选中态：蓝边 + 浅蓝底 + 标题蓝（元素色 inline style，须 !important 压过） */
+.kx-bpmn .djs-shape.selected .kx-task-card > :first-child {
+  stroke: var(--kx-bpmn-selected) !important;
+  stroke-width: 2px !important;
+  fill: var(--kx-bpmn-selected-bg) !important;
+}
+
+.kx-bpmn .djs-shape.selected .kx-task-card > text {
+  fill: var(--kx-bpmn-selected) !important;
+}
+
+.kx-bpmn .djs-shape.selected .kx-task-card > .kx-bpmn-subtitle {
+  fill: var(--kx-bpmn-selected) !important;
+  opacity: 0.85;
+}
+
+/* —— 组件栏（palette）：设计稿左侧组件栏形态——分组中文标题 + 图标上/标签下卡片网格 —— */
+
+.kx-bpmn .djs-palette {
+  left: 16px;
+  top: 16px;
+  width: 176px;
+  max-height: calc(100% - 28px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 12px;
+  background: var(--bio-surface);
+  border: 1px solid var(--bio-border);
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(16, 24, 40, 0.08);
+}
+
+/* 折叠态同宽（内置 two-column 会把 48px 窄条改 94px，卡片网格下变形） */
+.kx-bpmn .djs-palette.two-column.open {
+  width: 176px;
+}
+
+.kx-bpmn .djs-palette .djs-palette-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kx-bpmn .djs-palette .djs-palette-entries .group {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* 顶部工具条（放大/缩小/框选）横排小按钮 */
+.kx-bpmn .djs-palette .djs-palette-entries .group[data-group="tools"] {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+}
+
+/* 覆写内置 46px 方块（float/固定尺寸/46px 行高全部退役） */
+.kx-bpmn .djs-palette .entry {
+  float: none;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  line-height: normal;
+  font-size: inherit;
+  color: inherit;
+  text-align: initial;
+}
+
+.kx-bpmn .djs-palette .kx-palette-heading {
+  grid-column: 1 / -1;
+  padding: 2px 2px 0;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  color: var(--kx-fg-muted, #5f6b80);
+  cursor: default;
+  user-select: none;
+}
+
+.kx-bpmn .djs-palette .kx-palette-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 58px;
+  padding: 9px 4px 7px;
+  background: var(--bio-surface);
+  border: 1px solid var(--bio-border);
+  border-radius: 10px;
+  cursor: grab;
+  user-select: none;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.kx-bpmn .djs-palette .kx-palette-card:hover {
+  border-color: var(--bio-primary);
+  background: var(--bio-primary-surface);
+  box-shadow: 0 2px 8px rgba(43, 95, 217, 0.15);
+}
+
+.kx-bpmn .djs-palette .kx-palette-icon {
+  font-style: normal;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--kx-fg-muted, #5f6b80);
+}
+
+/* 内联 SVG 图标（无字形可用的元素，如边界事件）：随 <i> 颜色继承描边 */
+.kx-bpmn .djs-palette .kx-palette-icon svg {
+  display: block;
+}
+
+.kx-bpmn .djs-palette .kx-palette-label {
+  font-size: 11px;
+  line-height: 1;
+  color: var(--kx-fg-muted, #5f6b80);
+  white-space: nowrap;
+}
+
+.kx-bpmn .djs-palette .kx-palette-card:hover .kx-palette-icon,
+.kx-bpmn .djs-palette .kx-palette-card:hover .kx-palette-label {
+  color: var(--bio-primary);
+}
+
+.kx-bpmn .djs-palette .kx-palette-tool {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--kx-fg-muted, #5f6b80);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.kx-bpmn .djs-palette .kx-palette-tool:hover {
+  background: var(--bio-primary-surface);
+  color: var(--bio-primary);
+}
+
+/* 折叠态把手（open 态内置规则隐藏）：贴合卡片圆角 */
+.kx-bpmn .djs-palette .djs-palette-toggle {
+  width: auto;
+  height: 20px;
+  line-height: 20px;
+  margin: 8px -12px -12px;
+  border-radius: 0 0 12px 12px;
+  font-size: 10px;
+  background: var(--bio-surface-subtle);
+}
+
+/* —— 上下文板（context pad）：节点旁「追加下一节点」卡片化 —— */
+
+.kx-bpmn .djs-context-pad {
+  width: 34px;
+}
+
+.kx-bpmn .djs-context-pad .entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin: 0 0 6px;
+  font-size: 18px;
+  line-height: 1;
+  background: var(--bio-surface);
+  border: 1px solid var(--bio-border);
+  border-radius: 8px;
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.08);
+  color: var(--kx-fg-muted, #5f6b80);
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.kx-bpmn .djs-context-pad .entry:hover {
+  background: var(--bio-primary-surface);
+  border-color: var(--bio-primary);
+  color: var(--bio-primary);
+}
+
+/* —— 替换弹窗（popup）：白卡 + 搜索框 + 分组头 —— */
+
+.kx-bpmn .djs-popup {
+  border: 1px solid var(--bio-border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.14);
+  overflow: hidden;
+}
+
+.kx-bpmn .djs-popup .djs-popup-header {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--bio-border);
+  background: var(--bio-surface-subtle);
+}
+
+.kx-bpmn .djs-popup .djs-popup-search input {
+  border-radius: 8px;
+}
+
+.kx-bpmn .djs-popup .djs-popup-body .entry {
+  margin: 2px 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.kx-bpmn .djs-popup .djs-popup-body .entry:hover,
+.kx-bpmn .djs-popup .djs-popup-body .entry.selected {
+  background: var(--bio-primary-surface);
+}
+
+.kx-bpmn .djs-popup .djs-popup-body .entry .djs-popup-label {
+  font-size: 13px;
+  color: var(--kx-fg, #1d2434);
+}
+
+.kx-bpmn .djs-popup .djs-popup-body .entry:hover .djs-popup-label,
+.kx-bpmn .djs-popup .djs-popup-body .entry.selected .djs-popup-label {
+  color: var(--bio-primary);
+}
+
+.kx-bpmn .djs-popup .entry-header {
+  padding: 8px 10px 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--kx-fg-muted, #5f6b80);
+}
+
+.kx-bpmn .djs-popup .djs-popup-body .entry.disabled {
+  opacity: 0.45;
+}
+
+/* —— 直接编辑框（双击改名） —— */
+
+.kx-bpmn .djs-direct-editing-content {
+  padding: 6px 8px;
+  background: var(--bio-surface);
+  border-radius: 8px;
+  border: 1.5px solid var(--kx-bpmn-selected);
+  box-shadow: 0 4px 16px rgba(16, 24, 40, 0.12);
+  color: var(--kx-bpmn-title);
+  outline: none;
+}
+
+/* —— 拖拽反馈：框选/连线/放置 允许(蓝)禁止(红) —— */
+
+.kx-bpmn .djs-lasso-overlay {
+  stroke: var(--kx-bpmn-selected);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+  fill: rgba(43, 95, 217, 0.06);
+}
+
+.kx-bpmn .djs-resizer-visual > rect {
+  stroke: var(--kx-bpmn-selected);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+  fill: rgba(43, 95, 217, 0.04);
+}
+
+/* 连线拐点/线段拖点：白底蓝圈（token 已带蓝色，明确口径） */
+.kx-bpmn .djs-bendpoint .djs-visual circle,
+.kx-bpmn .djs-segment-dragger .djs-visual circle {
+  fill: var(--bio-surface);
+  stroke: var(--bio-canvas-accent);
+  stroke-width: 1.4;
+}
+
+/* 连线/放置目标反馈（内置规则作用 nth-child(1)，重申 Kortex 色口径） */
+.kx-bpmn .djs-shape.connect-ok .djs-visual > :first-child {
+  stroke: var(--kx-bpmn-start) !important;
+}
+
+.kx-bpmn .djs-shape.connect-not-ok .djs-visual > :first-child,
+.kx-bpmn .djs-shape.drop-not-ok .djs-visual > :first-child {
+  stroke: var(--kx-bpmn-end) !important;
+}
+
+.kx-bpmn .djs-shape.new-parent .djs-visual > :first-child {
+  stroke: var(--kx-bpmn-selected) !important;
+  fill: var(--kx-bpmn-selected-bg) !important;
+}
+
+/*
+ * bpmn.io 水印：bpmn-io 许可证要求保留不可移除（https://bpmn.io/license），
+ * 设计稿虽未画，只能弱化融入——缩小降透明度，避免压盖节点标题。
+ */
+.kx-bpmn .bjs-powered-by {
+  opacity: 0.45;
+  transform: scale(0.8);
+  transform-origin: right bottom;
+  bottom: 4px;
+  right: 6px;
+}

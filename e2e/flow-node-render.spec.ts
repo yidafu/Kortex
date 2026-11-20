@@ -130,10 +130,10 @@ async function ensureTable(request: APIRequestContext): Promise<void> {
       role: "MAIN",
       columns: [
         // business_key = 成员表建模强制链接列（DynamicTableGateway requireLinkColumn 口径）
-        { columnName: "business_key", columnType: "VARCHAR", length: 64, nullable: false },
-        { columnName: "apply_title", columnType: "VARCHAR", length: 128, nullable: true },
-        { columnName: "apply_count", columnType: "INT", nullable: true },
-        { columnName: "approval_comment", columnType: "VARCHAR", length: 512, nullable: true },
+        { columnName: "business_key", columnType: "varchar", length: 64, nullable: false },
+        { columnName: "apply_title", columnType: "varchar", length: 128, nullable: true },
+        { columnName: "apply_count", columnType: "int", nullable: true },
+        { columnName: "approval_comment", columnType: "varchar", length: 512, nullable: true },
       ],
     },
     tolerate: [40926],

@@ -1,17 +1,21 @@
 // 步④ 流程图（R15 §11.3④ 一期档——节点大纲只读 + 创建/绑定流程小表单（PUT /flow-forms/{formKey}/process
-// 真端点）+ bpmn 画布占位卡（packages/bpmn 批落位前占位，草稿 XML 通道已通注记）。
+// 真端点）+ BPMN 画布（packages/bpmn mount 边界——React.lazy 惰性 chunk，草稿保存/发布接
+// /process-definitions/{defKey}/draft|publish 流程定义端点）。
 import { ApiError } from "@kortex/api-client";
 import { Button, Empty, Input, KeyCap, Panel, Switch, Tag, toast } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isNotImplementedError, useProcessLinkMutation, type FlowFormDetail } from "../../api";
 import { readinessMap } from "../../session";
 
+// 画布惰性 chunk（bpmn-js 数百 KB 不进首包——React.lazy 边界 + rolldown 自动分包）
+const FlowCanvas = lazy(() => import("@/components/flow-canvas"));
+
 const styles = stylex.create({
   banner: {
     borderColor: "var(--kx-warning)",
-    borderRadius: 8,
+    borderRadius: 10,
     borderStyle: "solid",
     borderWidth: 1,
     fontSize: 12.5,
@@ -59,6 +63,7 @@ export function StepProcess({ formKey, detail }: { formKey: string; detail: Flow
   const readiness = readinessMap(detail.readiness);
   const step4 = readiness["4"];
   const nodes = detail.nodeBindings;
+  const boundDefKey = detail.summary.processDefKey;
 
   const doLink = () => {
     setLinkError(null);
@@ -95,15 +100,27 @@ export function StepProcess({ formKey, detail }: { formKey: string; detail: Flow
       {linkError !== null && <div {...stylex.props(styles.errorBanner)}>{linkError}</div>}
       <div {...stylex.props(styles.layout)}>
         <div {...stylex.props(styles.left)}>
-          <div {...stylex.props(styles.canvas)}>
-            {detail.processDraft === null || detail.processDraft === undefined ? (
+          {boundDefKey == null ? (
+            <div {...stylex.props(styles.canvas)}>
               <span {...stylex.props(styles.muted)}>{t("flowForms.s4CanvasEmpty")}</span>
-            ) : (
-              <span {...stylex.props(styles.muted)}>
-                {t("flowForms.s4CanvasPlaceholder", { chars: detail.processDraft.length })}
-              </span>
-            )}
-          </div>
+            </div>
+          ) : (
+            <Suspense
+              fallback={
+                <div {...stylex.props(styles.canvas)}>
+                  <span {...stylex.props(styles.muted)}>{t("flowForms.s4CanvasLoading")}</span>
+                </div>
+              }
+            >
+              <FlowCanvas
+                key={`${formKey}:${boundDefKey}`}
+                formKey={formKey}
+                defKey={boundDefKey}
+                draftXml={detail.processDraft ?? null}
+                draftVersionNo={detail.processDraftVersionNo ?? null}
+              />
+            </Suspense>
+          )}
           <Panel title={t("flowForms.s4NodeOutline")}>
             {nodes.length === 0 ? (
               <div {...stylex.props(styles.muted)}>{t("flowForms.s4NoNodes")}</div>

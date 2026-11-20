@@ -59,7 +59,33 @@ data class PublishConfigView(
     // 设计面 approvalBound 判定单源 = 本键非空；建单分流 PENDING_APPROVAL + 引擎 START + 自动派单跳过。
     // spec 面（design.yaml publishConfig 字段）随契约批并行落，kotlinx ignoreUnknownKeys 容错先行）
     val approvalKey: String? = null,
+    // 中后置审批闸声明（§4.11.13-二 裁定⑤ 数组形——[{gate, approvalKey}]，扩闸位零 schema 改动；
+    // 存在性校验 = 发布校验 #20 Check20GateKeys；PRE = approvalKey 特例保持原样向后兼容。
+    // 缺省空 = 未声明，CLOSE/CANCEL/TRANSFER/REPORT 直通现行语义——存量类型零涟漪）
+    val approvalGates: List<GateBindingView> = emptyList(),
 )
+
+/** 闸位绑定声明（发布快照冻结成员——gate 词值封闭集校验随 #20；approvalKey = 流程定义键引用） */
+@Serializable
+data class GateBindingView(
+    val gate: String,
+    val approvalKey: String,
+)
+
+/** 闸位词值封闭集字面量（§4.11.13-一裁定①——kortex-api 单源；运行态域枚举 / 设计域校验同源消费） */
+object WoGateWords {
+    const val PRE = "PRE"
+    const val COMPLETION = "COMPLETION"
+    const val TERMINATION = "TERMINATION"
+    const val TRANSFER = "TRANSFER"
+    const val RETURN_ORDER = "RETURN_ORDER"
+    const val REPORT = "REPORT"
+
+    val ALL = setOf(PRE, COMPLETION, TERMINATION, TRANSFER, RETURN_ORDER, REPORT)
+
+    /** 流程定义状态字面量（发布校验「已发布」判定——kortex-flow ProcessDefRow.status 同源） */
+    const val STATUS_PUBLISHED = "PUBLISHED"
+}
 
 /** 发布快照视图（运行态消费面——发布校验后冻结形态） */
 @Serializable
@@ -155,17 +181,36 @@ data class WorkOrderDispatchTrigger(
     val actor: String,
 )
 
-/** 审批前置段端口（流程域实现——工单不建流程实例；A4/D = fake：建单即视同审批通过或缺席） */
-interface WorkOrderApprovalPort {
-    /** 启动审批（绑定审批的建单路径）；流程实例由流程域建 */
-    fun start(
-        businessKey: String,
-        formKey: String,
-        formVersion: Int,
-    )
+/**
+ * 闸位审批启动载体（§4.11.13-四 端口泛化 + 九-3 定式——kortex-runtime GateService 为唯一调用方，
+ * defKey 解析职责上收调用方，流程域适配器退纯转发）。[engineKey] = 引擎键（= 引擎 businessKey /
+ * 实例 id / 事件 scope.businessKey 三同值）：PRE 档 = 工单 businessKey（既有形态零回归）；
+ * 中后置档 = `{businessKey}::G::{gateId}` 合成键（§4.11.13-九 补全一——uk_flow_business_key
+ * 「同键一实例」语义保持且多闸位并存合法）。[gate] = 闸位词值（封闭集校验归调用方）；[defKey] =
+ * 声明键解析产物（发起时固化）；[requestPayload] = 发起命令原参（CANCEL reason / TRANSFER 目标——
+ * 通过后驱动命令实参源；null = 无参闸）。
+ */
+data class GateStartApproval(
+    val engineKey: String,
+    val gate: String,
+    val defKey: String,
+    val initiator: String,
+    val formKey: String,
+    val formVersion: Int,
+    val submitDocVersion: Int,
+    val requestPayload: JsonElement? = null,
+)
 
-    /** 撤回（申请人） */
-    fun withdraw(businessKey: String)
+/** 闸位审批端口（流程域实现——工单不建流程实例，闸位 = 流程域「又一个审批实例」；缺席 = fake 不建不判） */
+interface WorkOrderApprovalPort {
+    /** 启动闸位审批（闸位绑定命令改道 / 建单前置段——流程实例由流程域建） */
+    fun start(request: GateStartApproval)
+
+    /** 闸位撤回（发起人守卫在流程命令侧；[approvalInstanceId] = 引擎键——PRE 行 = businessKey 同值） */
+    fun withdrawGate(
+        approvalInstanceId: String,
+        actor: String,
+    )
 }
 
 /**

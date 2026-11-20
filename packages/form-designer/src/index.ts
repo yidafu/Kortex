@@ -98,6 +98,7 @@ export type {
   DictKeyOption,
   FormDesignContext,
   PropertyCardProps,
+  PublishConfigDraft,
   StorageColumnEntry,
   StorageTableEntry,
 } from "./property/property-card";

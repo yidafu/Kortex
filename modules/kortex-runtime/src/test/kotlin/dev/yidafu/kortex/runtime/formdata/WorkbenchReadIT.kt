@@ -57,9 +57,11 @@ import dev.yidafu.kortex.runtime.formdata.core.query.RenderDataSegmentBuilder
 import dev.yidafu.kortex.runtime.formdata.core.query.WorkOrderVisibilityService
 import dev.yidafu.kortex.runtime.formdata.core.takeover.WriteTakeoverDispatcher
 import dev.yidafu.kortex.runtime.formdata.core.validation.RuntimeValidationConfiguration
+import dev.yidafu.kortex.runtime.formdata.core.workorder.GateService
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService
 import dev.yidafu.kortex.runtime.formdata.domain.repository.ExtensionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
+import dev.yidafu.kortex.runtime.formdata.domain.repository.WoGateRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderDraftRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderPoolRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
@@ -123,6 +125,8 @@ class WorkbenchReadIT {
     @Import(
         DocumentSubmitService::class,
         WorkOrderCommandService::class,
+        GateService::class,
+        WoGateRepository::class,
         DocumentQueryService::class,
         WorkOrderVisibilityService::class,
         ExtensionService::class,
@@ -222,13 +226,12 @@ class WorkbenchReadIT {
         @Bean
         fun approvalPort(): WorkOrderApprovalPort =
             object : WorkOrderApprovalPort {
-                override fun start(
-                    businessKey: String,
-                    formKey: String,
-                    formVersion: Int,
-                ) = Unit
+                override fun start(request: dev.yidafu.kortex.runtime.api.GateStartApproval) = Unit
 
-                override fun withdraw(businessKey: String) = Unit
+                override fun withdrawGate(
+                    approvalInstanceId: String,
+                    actor: String,
+                ) = Unit
             }
 
         @Bean
@@ -247,12 +250,17 @@ class WorkbenchReadIT {
     ) {
         fun createAll() {
             val migrations =
-                listOf("V2__design_modeling_form.sql", "V3__platform_core.sql", "V4__runtime_work_order.sql", "V15__runtime_wo_draft.sql")
-                    .joinToString("\n") {
-                        WbSchemaBoot::class.java.classLoader
-                            .getResource(it)!!
-                            .readText()
-                    }
+                listOf(
+                    "V2__design_modeling_form.sql",
+                    "V3__platform_core.sql",
+                    "V4__runtime_work_order.sql",
+                    "V15__runtime_wo_draft.sql",
+                    "V24__runtime_wo_gate.sql",
+                ).joinToString("\n") {
+                    WbSchemaBoot::class.java.classLoader
+                        .getResource(it)!!
+                        .readText()
+                }
             exec(migrations)
             exec(
                 """
@@ -437,6 +445,8 @@ class WorkbenchReadIT {
     @Autowired private lateinit var relAdapter: dev.yidafu.kortex.runtime.formdata.infra.port.DocumentRelAdapter
 
     @Autowired private lateinit var aggregator: DocumentDetailAggregator
+
+    @Autowired private lateinit var gateService: dev.yidafu.kortex.runtime.formdata.core.workorder.GateService
 
     @Autowired private lateinit var draftService: DraftService
 
@@ -1117,8 +1127,17 @@ class WorkbenchReadIT {
         flowApi.fail = true
         assertNull(inTx { aggregator.aggregate("BK-FL-1", null, "alice") }.flow)
         flowApi.fail = false
-        // 端口缺位（手工构造无 flow 端口实例）→ null
-        val bare = DocumentDetailAggregator(orderRepo, versionRepo, extensionRepo, snapshots, queryService, renderBuilder)
+        // 端口缺位（手工构造无 flow 端口实例）→ null；闸位面以空清单仓近似（aggregate 段降级 null 同口径）
+        val bare =
+            DocumentDetailAggregator(
+                orderRepo,
+                versionRepo,
+                extensionRepo,
+                snapshots,
+                queryService,
+                renderBuilder,
+                gateService = gateService,
+            )
         assertNull(inTx { bare.aggregate("BK-FL-1", null, "alice") }.flow)
     }
 

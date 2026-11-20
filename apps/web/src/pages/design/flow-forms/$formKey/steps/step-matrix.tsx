@@ -25,7 +25,7 @@ import {
 const styles = stylex.create({
   banner: {
     borderColor: "var(--kx-warning)",
-    borderRadius: 8,
+    borderRadius: 10,
     borderStyle: "solid",
     borderWidth: 1,
     fontSize: 12.5,
@@ -34,7 +34,7 @@ const styles = stylex.create({
   },
   errorBanner: {
     borderColor: "var(--kx-danger)",
-    borderRadius: 8,
+    borderRadius: 10,
     borderStyle: "solid",
     borderWidth: 1,
     color: "var(--kx-danger)",

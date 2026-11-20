@@ -19,7 +19,6 @@ import dev.yidafu.kortex.runtime.api.OrgMembershipPort
 import dev.yidafu.kortex.runtime.api.SlaDocumentClockPort
 import dev.yidafu.kortex.runtime.api.SubmitPackage
 import dev.yidafu.kortex.runtime.api.WoTypeApi
-import dev.yidafu.kortex.runtime.api.WorkOrderApprovalPort
 import dev.yidafu.kortex.runtime.formdata.core.event.RuntimeEvents
 import dev.yidafu.kortex.runtime.formdata.core.takeover.WriteInvocation
 import dev.yidafu.kortex.runtime.formdata.core.takeover.WriteTakeoverDispatcher
@@ -99,7 +98,7 @@ class DocumentSubmitService(
     private val slaClock: SlaDocumentClockPort,
     private val orgPort: OrgMembershipPort,
     private val commandService: dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService,
-    private val approvalPort: WorkOrderApprovalPort,
+    private val gateService: dev.yidafu.kortex.runtime.formdata.core.workorder.GateService,
 ) {
     /** 创建（原 START 时点——§4.12.1） */
     @Transactional(rollbackFor = [Exception::class])
@@ -154,11 +153,12 @@ class DocumentSubmitService(
         // R11-e 首响钟武装（§4.11.5——创建（无审批）时点 arm；审批路径 arm 随 APPROVE 钩点；null =
         // SLA 域按绑定策略 TTO 自算，执行器不计算策略）
         if (!approvalBound) slaClock.arm(businessKey, null)
-        // R11-f 审批前置段（切片 D）：审批绑定单据建审批流程实例（businessKey 直通——uk_flow_business_key
-        // 一单据一实例终身制；引擎命令经 FlowApprovalAdapter 走 CommandDispatcher 单事务，I6 无旁路），
-        // 自动派单随审批通过经 ApprovalDecisionBridge 驱动（命令事务内同事务编排）
+        // R11-f 审批前置段（切片 D）+ 闸位化归并（§4.11.13——PRE 闸位行建单即插行，结论路径全对齐）：
+        // 审批绑定单据建审批流程实例（PRE 引擎键 = businessKey 直通——uk_flow_business_key 一单据一实例
+        // 语义保持；引擎命令经 FlowApprovalAdapter 纯转发走 CommandDispatcher 单事务，I6 无旁路），
+        // 自动派单随审批通过经 GateService 结论路由驱动（命令事务内同事务编排）
         if (approvalBound) {
-            approvalPort.start(businessKey, snapshot.formKey, snapshot.version)
+            gateService.openPreGate(order, snapshot, cmd.actor, now)
         }
 
         // 表单数据行（Port 读写域不含 ORDER 根——§4.3-22）

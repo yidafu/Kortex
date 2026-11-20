@@ -15,6 +15,9 @@ import dev.yidafu.kortex.runtime.api.model.FormDataListEntry
 import dev.yidafu.kortex.runtime.api.model.FormDataMutationResult
 import dev.yidafu.kortex.runtime.api.model.FormDataPage
 import dev.yidafu.kortex.runtime.api.model.FormDataSubmitRequest
+import dev.yidafu.kortex.runtime.api.model.GateCreateRequest
+import dev.yidafu.kortex.runtime.api.model.GateOperationRequest
+import dev.yidafu.kortex.runtime.api.model.GateView
 import dev.yidafu.kortex.runtime.api.model.LoadSummaryEntry
 import dev.yidafu.kortex.runtime.api.model.TransitionEntry
 import dev.yidafu.kortex.runtime.api.model.TransitionPage
@@ -74,6 +77,7 @@ class FormDataController(
     private val draftService: DraftService,
     private val dataQueryService: dev.yidafu.kortex.runtime.formdata.core.query.DataQueryService,
     private val extensionService: ExtensionService,
+    private val gateService: dev.yidafu.kortex.runtime.formdata.core.workorder.GateService,
 ) : FormDataApi {
     // ------------------------------------------------------------ 写面（A4 平移）
 
@@ -178,6 +182,47 @@ class FormDataController(
         xActorId: String,
         businessKey: String,
     ): ResponseEntity<List<ExtensionView>> = ResponseEntity.ok(extensionService.list(businessKey).map { toExtensionView(it) })
+
+    // ------------------------------------------------------------ 闸位面（§4.11.13-六——todo 11 P0-1 批）
+
+    override fun listFormDataGates(
+        xActorId: String,
+        businessKey: String,
+    ): ResponseEntity<List<GateView>> = ResponseEntity.ok(gateService.listGates(businessKey).map { toGateView(it) })
+
+    override fun createFormDataGate(
+        xActorId: String,
+        businessKey: String,
+        gateCreateRequest: GateCreateRequest,
+        idempotencyKey: String?,
+    ): ResponseEntity<WorkOrderActionResult> {
+        val result =
+            gateService.openReportGate(
+                businessKey = businessKey,
+                actor = ActorInfo(xActorId),
+                reason = gateCreateRequest.reason,
+                requestPayload = gateCreateRequest.payload as? kotlinx.serialization.json.JsonObject,
+            )
+        return ResponseEntity.ok(
+            WorkOrderActionResult(
+                businessKey = result.businessKey,
+                fromStatus = statusOf(result.fromStatus),
+                toStatus = statusOf(result.toStatus),
+                eventId = result.eventId,
+            ),
+        )
+    }
+
+    override fun postFormDataGateOperation(
+        xActorId: String,
+        businessKey: String,
+        gateId: String,
+        gateOperationRequest: GateOperationRequest,
+        idempotencyKey: String?,
+    ): ResponseEntity<GateView> {
+        gateService.withdrawGate(businessKey, gateId, ActorInfo(xActorId))
+        return ResponseEntity.ok(toGateView(gateService.requireGate(businessKey, gateId)))
+    }
 
     override fun postFormDataExtensionOperation(
         xActorId: String,
@@ -775,6 +820,20 @@ class FormDataController(
             approvedAt = odtToInstant(row.approvedAt),
             approveComment = row.approveComment,
             createdAt = odtToInstant(row.createTime),
+        )
+
+    private fun toGateView(row: dev.yidafu.kortex.runtime.formdata.domain.table.WoGateRow) =
+        GateView(
+            gateId = row.id,
+            businessKey = row.businessKey,
+            gate = GateView.Gate.valueOf(row.gate.name),
+            defKey = row.defKey,
+            approvalInstanceId = row.approvalInstanceId,
+            submitDocVersion = row.submitDocVersion,
+            status = GateView.Status.valueOf(row.status.name),
+            decidedBy = row.decidedBy,
+            decidedAt = odtToInstant(row.decidedAt),
+            comment = row.comment,
         )
 
     private fun statusOf(name: String) =

@@ -3,7 +3,7 @@
 对 [Kortex](../Kortex)（只读参考仓）表单系统的全栈重实现（绿地）。项目定位、技术栈裁定、
 架构规则与落地实证见 [AGENTS.md](AGENTS.md)（权威文档，先读）。
 
-当前状态：**域实现已落码、全链门禁在架**（2026-11-15 复核；2026-11-05 的「空脚手架 / 域实现零代码」判定已过期）——后端 14 个 Gradle 模块与前端 pnpm workspace 均已落码，实测后端 164 份测试报告 / 1439 用例、前端 vitest 48 文件 / 451 用例、E2E 10 用例。权威门禁 = `pnpm gate`（前端全链）、`./gradlew build`（后端全链，含 IT 与按模块钉版的 koverVerify）、`pnpm e2e`（Playwright 真后端），CI 强制与报告归档见 `.github/workflows/gate.yml`。`docs/design/测试用例-*.md` 是**设计提案、不是已落地测试清单**（AGENTS.md「门禁」节）——用例是否真实存在且被执行，只以 `src/test` / `e2e/*.spec.ts` 代码与 Gradle / Vitest 报告为准。
+当前状态：**域实现已落码、全链门禁在架**（2026-11-15 复核；2026-11-05 的「空脚手架 / 域实现零代码」判定已过期）——后端 14 个 Gradle 模块与前端 pnpm workspace 均已落码，实测后端 164 份测试报告 / 1439 用例、前端 vitest 48 文件 / 451 用例、E2E 10 用例。权威门禁 = `pnpm gate`（前端全链）、`./gradlew build`（后端全链，含 IT 与按模块钉版的 koverVerify）、`pnpm e2e`（Playwright 真后端），CI 强制与报告归档见 `.github/workflows/gate.yml`。`testcases/测试用例-*.md` 是**设计提案、不是已落地测试清单**（AGENTS.md「门禁」节）——用例是否真实存在且被执行，只以 `src/test` / `e2e/*.spec.ts` 代码与 Gradle / Vitest 报告为准。
 
 ## 结构
 

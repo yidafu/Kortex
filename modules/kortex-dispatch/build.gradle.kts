@@ -39,6 +39,9 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     // IT 走与生产同构的 ExposedAutoConfiguration 桥接（DataSource/TransactionTemplate 自动配置）
     testImplementation("org.springframework.boot:spring-boot-starter-jdbc") { exclude(group = "com.fasterxml.jackson") }
+    // D2 写回真实化 IT：TaskAssignmentPort 生产适配器真身（kortex-flow 任务面所有方——§7-8 裁定，
+    // 测试域依赖先例 = kortex-audit→kortex-message / kortex-runtime→kortex-intake testImplementation）
+    testImplementation(project(":kortex-flow"))
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")

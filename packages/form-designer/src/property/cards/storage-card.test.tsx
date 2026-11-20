@@ -224,3 +224,62 @@ describe("StorageCard（③ 拓扑段——FORM_SUB 声明位）", () => {
     expect(values).not.toContain("kx_repair_form");
   });
 });
+
+describe("StorageCard（④ 发布配置段——PublishConfigView slaKey/escalationKey 声明位）", () => {
+  const SLA_OPTIONS = [
+    { value: "alert-response", label: "告警响应（alert-response）· 停用" },
+    { value: "vip-sla", label: "VIP 时效（vip-sla）" },
+  ];
+  const ESC_OPTIONS = [{ value: "wo-critical-esc", label: "关键单升级链（wo-critical-esc）" }];
+
+  test("数据源 options 传入渲染：SLA/升级链下拉含资产标签（宿主装配注入——包内零 HTTP）", () => {
+    renderCard(
+      field({}),
+      ctx({
+        publishConfigDraft: { slaKey: null, escalationKey: null },
+        onPublishConfigDraftChange: vi.fn(),
+        slaOptions: SLA_OPTIONS,
+        escalationOptions: ESC_OPTIONS,
+      }),
+    );
+    const slaSelect = screen.getByLabelText("发布绑定 SLA 策略") as HTMLSelectElement;
+    const escSelect = screen.getByLabelText("发布绑定升级链") as HTMLSelectElement;
+    const slaValues = [...slaSelect.options].map((option) => option.value);
+    expect(slaValues).toEqual(expect.arrayContaining(["alert-response", "vip-sla"]));
+    expect([...escSelect.options].map((option) => option.value)).toContain("wo-critical-esc");
+  });
+
+  test("下拉选择回传合并草稿（清空 = null 声明——发布沿用/清空语义由宿主载荷承载）", () => {
+    const onPublishConfigDraftChange = vi.fn();
+    renderCard(
+      field({}),
+      ctx({
+        publishConfigDraft: { slaKey: null, escalationKey: "wo-critical-esc" },
+        onPublishConfigDraftChange,
+        slaOptions: SLA_OPTIONS,
+        escalationOptions: ESC_OPTIONS,
+      }),
+    );
+    fireEvent.change(screen.getByLabelText("发布绑定 SLA 策略"), {
+      target: { value: "vip-sla" },
+    });
+    expect(onPublishConfigDraftChange).toHaveBeenCalledWith({
+      slaKey: "vip-sla",
+      escalationKey: "wo-critical-esc",
+    });
+    fireEvent.change(screen.getByLabelText("发布绑定升级链"), { target: { value: "" } });
+    expect(onPublishConfigDraftChange).toHaveBeenCalledWith({
+      slaKey: null,
+      escalationKey: null,
+    });
+  });
+
+  test("publishConfigDraft 未供给：发布配置编辑降级提示（宿主装配缺位不炸卡）", () => {
+    renderCard(field({}), ctx());
+    expect(
+      screen.getByText(
+        "发布配置未接入（FormDesignContext.publishConfigDraft 未供给）——SLA/升级链发布声明编辑随宿主装配开放。",
+      ),
+    ).toBeTruthy();
+  });
+});

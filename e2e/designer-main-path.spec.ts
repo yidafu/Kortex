@@ -11,7 +11,8 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { E2E_RUN_ID, e2eWindowKey } from "./helpers/seed";
 
-const API = "http://127.0.0.1:8080/api";
+// 后端端口覆盖（缺省 8080——见 playwright.config E2E_BACKEND_PORT 注）
+const API = process.env.E2E_BACKEND_URL ?? "http://127.0.0.1:8080/api";
 
 /** 主链路运行窗口键（10..99 两数字段）：wo_type 段值语法 + 前缀 4 位 UQ + 分钟级滚动——
  * 90 个窗口循环复用；同窗重跑 / 跨窗残留数据冲突时清 kortex2 库重启后端即可（见 README）。
@@ -111,8 +112,8 @@ test.beforeAll(async ({ request }) => {
         displayName: "E2E 主链路表",
         role: "MAIN",
         columns: [
-          { columnName: "issue_title", columnType: "VARCHAR", length: 128, nullable: true },
-          { columnName: "issue_count", columnType: "INT", nullable: true },
+          { columnName: "issue_title", columnType: "varchar", length: 128, nullable: true },
+          { columnName: "issue_count", columnType: "int", nullable: true },
         ],
       },
       undefined,

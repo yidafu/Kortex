@@ -2373,8 +2373,18 @@ export interface components {
             slaKey?: string | null;
             /** @description 升级链绑定声明（C4 并入） */
             escalationKey?: string | null;
-            /** @description 审批流程定义键引用（R11-f 审批绑定声明面，切片 D——指向 /process-definitions 定义键； 声明在 = 提交链挂审批前置段，缺省 null = 无审批直入状态机） */
+            /** @description 审批流程定义键引用（R11-f 审批绑定声明面，切片 D——指向 /process-definitions 定义键； 声明在 = 提交链挂审批前置段，缺省 null = 无审批直入状态机。闸位化归并 §4.11.13：本键 = PRE 闸位特例，保持原样向后兼容） */
             approvalKey?: string | null;
+            /** @description 中后置审批闸声明（§4.11.13-二 裁定⑤ 数组形——[{gate, approvalKey}]，扩闸位零 schema 改动； 存在性校验 = 发布校验第二十号 Check20GateKeys——引用存在 + 已发布 + 未挂起；缺省空 = 未声明， CLOSE/CANCEL/TRANSFER/REPORT 直通现行语义） */
+            approvalGates?: {
+                /**
+                 * @description 闸位词值封闭集（§4.11.13-一裁定①；扩值走评审）
+                 * @enum {string}
+                 */
+                gate: "PRE" | "COMPLETION" | "TERMINATION" | "TRANSFER" | "RETURN_ORDER" | "REPORT";
+                /** @description 审批模板键（流程定义键引用——发起时固化进闸位行 def_key） */
+                approvalKey: string;
+            }[];
         };
         /** @description 流程定义分页（PageResult 形——P6.2 批五字段页口径） */
         DefinitionPage: {

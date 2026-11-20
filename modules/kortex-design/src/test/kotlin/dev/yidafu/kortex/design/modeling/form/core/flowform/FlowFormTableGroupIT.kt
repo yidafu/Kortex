@@ -174,9 +174,9 @@ class FlowFormTableGroupIT {
             "wo_it_main",
             """
             [
-              {"columnName":"business_key","columnType":"VARCHAR","length":64,"nullable":false},
-              {"columnName":"device_no","columnType":"VARCHAR","length":64,"nullable":true,"comment":"设备编号"},
-              {"columnName":"alarm_time","columnType":"TIMESTAMPTZ","nullable":true}
+              {"columnName":"business_key","columnType":"varchar","length":64,"nullable":false},
+              {"columnName":"device_no","columnType":"varchar","length":64,"nullable":true,"comment":"设备编号"},
+              {"columnName":"alarm_time","columnType":"timestamptz","nullable":true}
             ]
             """.trimIndent(),
         )
@@ -184,9 +184,9 @@ class FlowFormTableGroupIT {
             "wo_it_sub",
             """
             [
-              {"columnName":"business_key","columnType":"VARCHAR","length":64,"nullable":false},
-              {"columnName":"device_no","columnType":"VARCHAR","length":64,"nullable":true},
-              {"columnName":"raw_payload","columnType":"JSONB","nullable":true}
+              {"columnName":"business_key","columnType":"varchar","length":64,"nullable":false},
+              {"columnName":"device_no","columnType":"varchar","length":64,"nullable":true},
+              {"columnName":"raw_payload","columnType":"jsonb","nullable":true}
             ]
             """.trimIndent(),
         )

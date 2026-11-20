@@ -9,7 +9,8 @@ import * as stylex from "@stylexjs/stylex";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Empty } from "@kortex/ui";
-import type { FormDesignContext } from "@kortex/form-designer";
+import type { FormDesignContext, PublishConfigDraft } from "@kortex/form-designer";
+import { useEscalations, useSlaPolicies } from "../../../admin/sla/api";
 import { DesignerMetaBar } from "./components/designer-meta-bar";
 import { FinalizeCard } from "./components/finalize-card";
 import { ModelingSplit } from "./components/modeling-split";
@@ -50,7 +51,9 @@ function compatReasonOf(
 ): string | null {
   const entry = entries.find((candidate) => candidate.dataType === dataType);
   if (entry === undefined) return null;
-  const base = pgType.split("(")[0]?.toUpperCase() ?? "";
+  // wire 值 = 契约小写字面量（PgColumnType/DataType 生成端 @SerialName 对齐，2026-11-16）——两侧同形比对，
+  // 不再做大小写归一（曾按后端枚举常量名大写兜底，现契约即小写）
+  const base = pgType.split("(")[0] ?? "";
   return entry.allowedTypes.includes(base) ? null : `类型不相容：${dataType} ↔ ${pgType}`;
 }
 
@@ -62,7 +65,7 @@ const styles = stylex.create({
     flexDirection: "column",
     gap: 12,
     minHeight: 0,
-    padding: 16,
+    padding: "16px 24px",
   },
   banner: {
     alignItems: "center",
@@ -135,6 +138,31 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
     },
     staleTime: Number.POSITIVE_INFINITY,
   });
+  // 发布配置下拉数据源（storage 卡④段——SLA 管理页资产清单复用同键缓存；含停用标注）
+  const slaPolicies = useSlaPolicies();
+  const escalationAssets = useEscalations();
+
+  // 发布声明草稿（PublishConfigView slaKey/escalationKey 两键——storage 卡④段编辑；
+  // null = 未触碰，publish 沿用库现值；触碰后合并库现值其余键整视图下发——后端
+  // updatePublishConfig 为全量替换语义，只发两键会抹掉 dataWrite*/approvalKey 声明）
+  const [publishDraft, setPublishDraft] = useState<PublishConfigDraft | null>(null);
+  // 未触碰时回落库现值——useMemo 钉稳引用（oxlint react-hooks exhaustive-deps：
+  // 每渲染新对象字面量入 ctx useMemo deps 恒触发重算，dep 取稳定基元值）
+  const publishDisplay = useMemo<PublishConfigDraft>(
+    () =>
+      publishDraft ?? {
+        slaKey: designer.form?.publishConfig?.slaKey ?? null,
+        escalationKey: designer.form?.publishConfig?.escalationKey ?? null,
+      },
+    [
+      publishDraft,
+      designer.form?.publishConfig?.slaKey,
+      designer.form?.publishConfig?.escalationKey,
+    ],
+  );
+  const changePublishDraft = (next: PublishConfigDraft): void => {
+    setPublishDraft(next);
+  };
 
   const ctx: FormDesignContext = useMemo(
     () => ({
@@ -162,6 +190,16 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
         compatReasonOf(dataType, pgType, compat.data?.entries ?? []),
       bindings: designer.bindingsDraft,
       onBindingChange: designer.changeBindings,
+      slaOptions: (slaPolicies.data ?? []).map((policy) => ({
+        value: policy.slaKey,
+        label: `${policy.name}（${policy.slaKey}）${policy.enabled ? "" : " · 停用"}`,
+      })),
+      escalationOptions: (escalationAssets.data ?? []).map((entry) => ({
+        value: entry.escalationKey,
+        label: `${entry.name}（${entry.escalationKey}）${entry.enabled ? "" : " · 停用"}`,
+      })),
+      publishConfigDraft: publishDisplay,
+      onPublishConfigDraftChange: changePublishDraft,
     }),
     [
       formKey,
@@ -169,6 +207,9 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
       dictTypes.data,
       tables.data,
       compat.data,
+      slaPolicies.data,
+      escalationAssets.data,
+      publishDisplay,
       designer.schema,
       designer.bindingsDraft,
       designer.changeBindings,
@@ -267,7 +308,17 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
           void finalize(designer.schema);
         }}
         onPublish={() => {
-          void publish.mutateAsync().then((result) => {
+          // 发布声明随 publish 请求体锁定（storage 卡④段草稿触碰后合并库现值整视图下发——
+          // 后端 updatePublishConfig 全量替换；未触碰 = undefined 沿用库现值）
+          const declaration =
+            publishDraft === null
+              ? undefined
+              : {
+                  ...(form.publishConfig ?? {}),
+                  slaKey: publishDraft.slaKey,
+                  escalationKey: publishDraft.escalationKey,
+                };
+          void publish.mutateAsync(declaration).then((result) => {
             setPublishResult(result);
           });
         }}

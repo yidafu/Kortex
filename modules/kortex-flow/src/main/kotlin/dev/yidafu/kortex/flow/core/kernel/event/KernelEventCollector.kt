@@ -61,6 +61,10 @@ class KernelEventCollector(
                 payload =
                     buildJsonObject {
                         put("defKey", defKey)
+                        // ⑧ 关档项（§4.11.13-九——实例 id 发射位：同 businessKey 多闸位下
+                        // businessKey+defKey 反查有歧义，实例 id 为结论反查唯一稳锚；T0 形态
+                        // instanceId = businessKey 同值，两字段语义一致恒同发）
+                        put("instanceId", businessKey)
                         nodeKey?.let { put("nodeKey", it) }
                         payload.forEach { (k, v) -> put(k, v) }
                     },

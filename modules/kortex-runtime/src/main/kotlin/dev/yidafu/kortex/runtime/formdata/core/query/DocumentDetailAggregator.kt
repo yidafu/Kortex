@@ -38,6 +38,7 @@ class DocumentDetailAggregator(
     @Autowired(required = false) private val slaPort: SlaProjectionPort? = null,
     @Autowired(required = false) private val flowApi: FlowExecutionApi? = null,
     @Autowired(required = false) private val flowViewApi: dev.yidafu.kortex.flow.api.FlowViewResolutionApi? = null,
+    private val gateService: dev.yidafu.kortex.runtime.formdata.core.workorder.GateService,
 ) {
     private val log = LoggerFactory.getLogger(DocumentDetailAggregator::class.java)
 
@@ -85,6 +86,7 @@ class DocumentDetailAggregator(
                 ),
             operations = operationsOf(order, pending, actor),
             flow = flowSegmentOf(businessKey),
+            gates = gatesSegmentOf(businessKey),
             slaDegraded = sla.degraded,
         )
     }
@@ -206,6 +208,25 @@ class DocumentDetailAggregator(
         return RenderDataSegmentBuilder.BlockProjection(view.displayBlocks, view.editableBlocks)
     }
 
+    /** 闸位段（§4.11.13-六——读失败降级 null 如实呈现） */
+    private fun gatesSegmentOf(businessKey: String): List<GateData>? =
+        runCatching { gateService.listGates(businessKey) }
+            .onFailure { log.warn("gates 段装配失败降级 null businessKey={}", businessKey, it) }
+            .getOrNull()
+            ?.map {
+                GateData(
+                    gateId = it.id,
+                    gate = it.gate.name,
+                    defKey = it.defKey,
+                    approvalInstanceId = it.approvalInstanceId,
+                    submitDocVersion = it.submitDocVersion,
+                    status = it.status.name,
+                    decidedBy = it.decidedBy,
+                    decidedAt = it.decidedAt,
+                    comment = it.comment,
+                )
+            }
+
     private companion object {
         const val VIEW_START = "START"
         const val VIEW_TASK = "TASK"
@@ -220,7 +241,21 @@ class DocumentDetailAggregator(
         val deadline: DeadlineData,
         val operations: OperationsData,
         val flow: FlowData?,
+        val gates: List<GateData>?,
         val slaDegraded: Boolean,
+    )
+
+    /** 闸位段成员（§4.11.13-六——GateView wire 投影源） */
+    data class GateData(
+        val gateId: String,
+        val gate: String,
+        val defKey: String,
+        val approvalInstanceId: String,
+        val submitDocVersion: Int,
+        val status: String,
+        val decidedBy: String?,
+        val decidedAt: java.time.OffsetDateTime?,
+        val comment: String?,
     )
 
     data class DeadlineData(

@@ -9,21 +9,26 @@ import dev.yidafu.kortex.design.api.model.FormWidgetRegister
 import dev.yidafu.kortex.design.api.model.FormWidgetUpdate
 import dev.yidafu.kortex.design.api.model.StatusChangeRequest
 import dev.yidafu.kortex.design.api.rest.FormWidgetsApi
+import dev.yidafu.kortex.design.modeling.form.core.widget.WidgetRegistrationService
 import dev.yidafu.kortex.design.modeling.form.core.widget.WidgetRegistryService
 import dev.yidafu.kortex.design.modeling.form.domain.table.WidgetSource
 import dev.yidafu.kortex.design.modeling.form.domain.table.WidgetStatus
+import dev.yidafu.kortex.design.modeling.form.web.mapper.toCmd
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toDetail
+import dev.yidafu.kortex.design.modeling.form.web.mapper.toDomain
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toWire
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * /form-widgets 族（D20 注册表读面；A2 = GET 2 端点，写面〔注册/更新/启停 + 三来源策略〕随 C1）。
+ * /form-widgets 族（D20 组件类型注册表管理面；C1 批写面收口——注册/更新/启停三写端点 +
+ * WidgetRegistrationService / WidgetSourcePolicy 三来源策略；查询门面 WidgetRegistryService）。
  */
 
 @RestController
 class FormWidgetsController(
     private val registry: WidgetRegistryService,
+    private val registration: WidgetRegistrationService,
 ) : FormWidgetsApi {
     override fun listFormWidgets(
         page: Int,
@@ -56,22 +61,34 @@ class FormWidgetsController(
         return ResponseEntity.ok(row.toDetail(references))
     }
 
-    // ---- 写面：随 C1（WidgetRegistrationService + 三来源策略），50101 占位 ----
+    // ---- 写面（D20 注册面；响应 = 详情投影含引用反查——与 GET 详情端点同形态）----
 
     override fun registerFormWidget(
         formWidgetRegister: FormWidgetRegister,
         idempotencyKey: String?,
-    ): ResponseEntity<FormWidgetDetail> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "组件注册写面随 C1 批实现（WidgetRegistrationService）")
+    ): ResponseEntity<FormWidgetDetail> {
+        val row = registration.register(formWidgetRegister.toCmd())
+        val (fresh, references) = registry.detail(row.widgetKey)
+        return ResponseEntity.ok(fresh.toDetail(references))
+    }
 
     override fun updateFormWidget(
         widgetKey: String,
         formWidgetUpdate: FormWidgetUpdate,
-    ): ResponseEntity<FormWidgetDetail> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "组件更新写面随 C1 批实现（WidgetSourcePolicy）")
+    ): ResponseEntity<FormWidgetDetail> {
+        val row = registration.update(widgetKey, formWidgetUpdate.toCmd())
+        val (fresh, references) = registry.detail(row.widgetKey)
+        return ResponseEntity.ok(fresh.toDetail(references))
+    }
 
     override fun changeFormWidgetStatus(
         widgetKey: String,
         statusChangeRequest: StatusChangeRequest,
-    ): ResponseEntity<FormWidgetDetail> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "组件启停随 C1 批实现（DefaultDisableSpec 40921）")
+    ): ResponseEntity<FormWidgetDetail> {
+        val row = registration.changeStatus(widgetKey, statusChangeRequest.status.toDomain(), statusChangeRequest.version)
+        val (fresh, references) = registry.detail(row.widgetKey)
+        return ResponseEntity.ok(fresh.toDetail(references))
+    }
 
     private fun invalidFilter(
         field: String,

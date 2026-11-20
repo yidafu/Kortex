@@ -1,13 +1,17 @@
 package dev.yidafu.kortex.dispatch.config.web
 
+import dev.yidafu.kortex.dispatch.api.ActorSnapshot
 import dev.yidafu.kortex.dispatch.api.DispatchRole
 import dev.yidafu.kortex.dispatch.api.GeoPoint
+import dev.yidafu.kortex.dispatch.api.TaskAssignmentPort
 import dev.yidafu.kortex.dispatch.api.model.DispatchOutcome
 import dev.yidafu.kortex.dispatch.api.model.DispatchRedispatchRequest
 import dev.yidafu.kortex.dispatch.api.model.DispatchRedispatchResult
 import dev.yidafu.kortex.dispatch.api.model.DispatchRole as WireDispatchRole
 import dev.yidafu.kortex.dispatch.api.model.DispatchRuleStatus as WireRuleStatus
 import dev.yidafu.kortex.dispatch.api.model.DispatchScoredTarget
+import dev.yidafu.kortex.dispatch.api.model.DispatchTaskAssignRequest
+import dev.yidafu.kortex.dispatch.api.model.DispatchTaskAssignResult
 import dev.yidafu.kortex.dispatch.api.model.DispatcherCatalogItem
 import dev.yidafu.kortex.dispatch.api.model.DispatcherDetail
 import dev.yidafu.kortex.dispatch.api.model.DispatcherFamily as WireDispatcherFamily
@@ -30,6 +34,9 @@ import dev.yidafu.kortex.dispatch.config.core.DispatcherCatalogService
 import dev.yidafu.kortex.dispatch.config.core.DispatcherStateService
 import dev.yidafu.kortex.dispatch.config.core.RedispatchCommand
 import dev.yidafu.kortex.dispatch.config.core.SandboxDryRunCommand
+import dev.yidafu.kortex.dispatch.decision.core.CorrectionCommand
+import dev.yidafu.kortex.dispatch.decision.core.ManualCorrectionService
+import dev.yidafu.kortex.dispatch.decision.domain.table.DecisionTriggerType
 import dev.yidafu.kortex.dispatch.geo.web.RegionListController
 import kotlinx.serialization.json.JsonObject
 import org.springframework.http.ResponseEntity
@@ -115,6 +122,8 @@ class DispatcherStateController(
 class DispatchOperationsController(
     private val sandboxService: DispatchSandboxService,
     private val adminService: DispatchAdminService,
+    private val correctionService: ManualCorrectionService,
+    private val taskAssignment: TaskAssignmentPort,
 ) : DispatchOperationsApi {
     override fun dispatchSandboxDryRun(sandboxDryRunRequest: SandboxDryRunRequest): ResponseEntity<SandboxReport> {
         val sample = sandboxDryRunRequest.sample
@@ -175,6 +184,42 @@ class DispatchOperationsController(
                     ),
                 writeBackPlan = listOf("TASK_CANDIDATE", "CANDIDATE_GROUP", "VARIABLE"),
                 decisionId = decisionId,
+            ),
+        )
+    }
+
+    /**
+     * 人工指派/转单操作面（D2 批——§2.4-4 指派模型例外通道端点化）：setAssignee + 候选收口 +
+     * MANUAL_* 决策行单事务（ManualCorrectionService.assign 收编）；任务行上下文（instanceId /
+     * nodeKey）缺省自 getTask 反查，defKey 缺省 unknown（决策行留痕占位）。
+     */
+    override fun assignDispatchTask(
+        taskId: String,
+        dispatchTaskAssignRequest: DispatchTaskAssignRequest,
+    ): ResponseEntity<DispatchTaskAssignResult> {
+        val snapshot = taskAssignment.getTask(taskId)
+        val decisionId =
+            correctionService.assign(
+                CorrectionCommand(
+                    taskId = taskId,
+                    instanceId = dispatchTaskAssignRequest.instanceId ?: snapshot?.instanceId ?: "unknown",
+                    defKey = dispatchTaskAssignRequest.defKey ?: "unknown",
+                    nodeKey = dispatchTaskAssignRequest.nodeKey ?: snapshot?.nodeKey ?: "unknown",
+                    businessKey = dispatchTaskAssignRequest.businessKey,
+                    targetUsername = dispatchTaskAssignRequest.targetUsername,
+                    reason = dispatchTaskAssignRequest.reason,
+                    actor = ActorSnapshot(username = RegionListController.actor()),
+                    parentDecisionId = dispatchTaskAssignRequest.parentDecisionId,
+                    triggerType =
+                        dispatchTaskAssignRequest.triggerType?.let { DecisionTriggerType.valueOf(it.name) }
+                            ?: DecisionTriggerType.MANUAL_TRANSFER,
+                ),
+            )
+        return ResponseEntity.ok(
+            DispatchTaskAssignResult(
+                decisionId = decisionId,
+                taskId = taskId,
+                assignee = dispatchTaskAssignRequest.targetUsername,
             ),
         )
     }

@@ -84,6 +84,28 @@ export interface FormDesignContext {
   bindings?: readonly FieldBinding[];
   /** 绑定写通道（选表 / 选列 / 拓扑声明回传；apps 层暂存并入 meta-bar 保存编排 bindings PUT） */
   onBindingChange?: (bindings: FieldBinding[]) => void;
+  /**
+   * 发布配置·SLA 策略选项（storage 卡发布配置段 slaKey 下拉数据源——GET /sla-policies
+   * 管理页资产清单，宿主装配注入；未供给即空目录 + 引导注记）。
+   */
+  slaOptions?: readonly DictKeyOption[];
+  /** 发布配置·升级链选项（escalationKey 下拉数据源——GET /escalation-policies 同上） */
+  escalationOptions?: readonly DictKeyOption[];
+  /**
+   * 发布配置草稿（PublishConfigView 的 slaKey/escalationKey 声明位——发布时声明锁定，
+   * C4 S2 并入：Check15 键存在性校验读本次声明值；apps 层暂存并入 publish 载荷，
+   * 独立暂存非 fieldConfig 通道——bindings 同款）。null = 未绑定声明。
+   */
+  publishConfigDraft?: PublishConfigDraft;
+  /** 发布配置写通道（下拉回传；apps 层暂存并在 publish 请求体下发声明） */
+  onPublishConfigDraftChange?: (draft: PublishConfigDraft) => void;
+}
+
+/** 发布声明草稿（PublishConfigView slaKey/escalationKey 两键——dataWrite 键组 / dataRead 键组 /
+ * approvalKey 由宿主从库现值透传，设计器不触碰非本批声明键） */
+export interface PublishConfigDraft {
+  slaKey: string | null;
+  escalationKey: string | null;
 }
 
 /** 属性卡统一契约（表单域 §3.6）：field = 当前编辑字段；onChange = 键级 patch 唯一语义 */

@@ -23,7 +23,13 @@ import {
 const client = createKortexClient("/api");
 
 const styles = stylex.create({
-  wrap: { display: "flex", justifyContent: "center", minHeight: 0, overflowY: "auto", padding: 16 },
+  wrap: {
+    display: "flex",
+    justifyContent: "center",
+    minHeight: 0,
+    overflowY: "auto",
+    padding: "16px 24px",
+  },
   card: { width: 720, maxWidth: "100%" },
   title: { color: "var(--kx-fg-muted)", fontSize: 12.5 },
 });

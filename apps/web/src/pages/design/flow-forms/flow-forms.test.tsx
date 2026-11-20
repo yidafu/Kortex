@@ -1,6 +1,6 @@
 // 流程表单清单页组件测试（P1——stubFetch 只桩 fetch 层，表单设计器核心设计 §2-6 口径）。
-// 覆盖：501 占位降级横幅 / 行渲染与徽标 / 筛选请求形态 / 新建（POST /forms）载荷与工作台跳转。
-import { screen, waitFor } from "@testing-library/react";
+// 覆盖：501 占位降级横幅 / 行渲染与徽标 / 筛选请求形态 / 分页翻页重查 / 新建（POST /forms）载荷与工作台跳转。
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { initLocale } from "@kortex/i18n";
 import { stubFetch } from "@kortex/test-utils/stub-fetch";
 import { afterEach, describe, expect, it } from "vitest";
@@ -78,7 +78,6 @@ describe("流程表单清单页", () => {
   it("状态筛选变更触发带 status/woType 参数的重查", async () => {
     await initLocale();
     stub = stubFetch();
-    const { fireEvent } = await import("@testing-library/react");
     stub.on("GET", /\/api\/flow-forms/, () =>
       envelope({ items: [], page: 1, size: 20, total: 0, totalPages: 0 }),
     );
@@ -96,6 +95,43 @@ describe("流程表单清单页", () => {
       expect(last?.url).toContain("status=PUBLISHED");
       expect(last?.url).toContain("woType=010204");
     });
+  });
+
+  it("服务端分页：总数自 Page 载体渲染 + 翻页触发带 page=2 的第二次请求", async () => {
+    await initLocale();
+    stub = stubFetch();
+    stub.on("GET", /\/api\/flow-forms/, (url) => {
+      const page = Number(new URL(url).searchParams.get("page") ?? "1");
+      return envelope({
+        items:
+          page === 1
+            ? [summary("device-change", "PUBLISHED", 5)]
+            : [summary("alarm-handle", "DRAFT", null)],
+        page,
+        size: 20,
+        total: 21,
+        totalPages: 2,
+      });
+    });
+    renderWithRouter({
+      initialPath: "/design/flow-forms",
+      mounts: { "/design/flow-forms": <FlowFormsListPage /> },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("device-change 名称")).toBeTruthy();
+    });
+    // total 自响应 Page 载体带出渲染（21 > 当前页 items.length）
+    expect(screen.getByText("共 21 条")).toBeTruthy();
+    expect(screen.queryByText("alarm-handle 名称")).toBeNull();
+    // 翻页 = setState → queryKey 变化 → 真实 refetch（第二次请求带 page=2）
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    await waitFor(() => {
+      expect(screen.getByText("alarm-handle 名称")).toBeTruthy();
+    });
+    const page2Call = stub.calls
+      .filter((c) => c.method === "GET" && c.url.includes("/api/flow-forms"))
+      .at(-1);
+    expect(page2Call?.url).toContain("page=2");
   });
 
   it("新建流程表单：POST /forms 载荷形态 + 成功后跳转七步工作台", async () => {
@@ -116,8 +152,8 @@ describe("流程表单清单页", () => {
         "/design/flow-forms/$formKey": <div data-testid="wb-dest" />,
       },
     });
-    const { fireEvent } = await import("@testing-library/react");
-    fireEvent.click(screen.getByRole("button", { name: "新建流程表单" }));
+    // RouterProvider 首挂载异步完成路由匹配——先等页面框架就绪再交互
+    fireEvent.click(await screen.findByRole("button", { name: "新建流程表单" }));
     fireEvent.change(screen.getByLabelText("formKey"), { target: { value: "device-change" } });
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "设备异动申请" } });
     fireEvent.click(screen.getByRole("button", { name: "创建" }));

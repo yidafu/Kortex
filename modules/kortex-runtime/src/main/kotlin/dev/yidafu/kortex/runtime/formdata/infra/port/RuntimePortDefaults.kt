@@ -77,18 +77,17 @@ class RuntimePortDefaults {
             override fun expectedResponseAt(businessKey: String): String? = null
         }
 
-    /** 审批缺席：不建审批段（表单发布配置未声明审批时工单直接进待分派——§4.11.10 分流） */
+    /** 审批缺席：不建闸位审批实例（闸位编排调起即视同已发起——闸位行已落，结论事件缺位期由闸位行状态承载） */
     @Bean
     @ConditionalOnMissingBean(WorkOrderApprovalPort::class)
     fun absentApprovalPort(): WorkOrderApprovalPort =
         object : WorkOrderApprovalPort {
-            override fun start(
-                businessKey: String,
-                formKey: String,
-                formVersion: Int,
-            ) = Unit
+            override fun start(request: dev.yidafu.kortex.runtime.api.GateStartApproval) = Unit
 
-            override fun withdraw(businessKey: String) = Unit
+            override fun withdrawGate(
+                approvalInstanceId: String,
+                actor: String,
+            ) = Unit
         }
 
     /** 快照读端口缺席 stub：app 装配层桥 design 域前，调用即显式失败（不静默造空快照） */

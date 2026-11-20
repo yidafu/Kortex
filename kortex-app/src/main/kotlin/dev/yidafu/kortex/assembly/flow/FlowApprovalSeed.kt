@@ -31,14 +31,21 @@ class FlowApprovalSeed(
 
     override fun run(args: ApplicationArguments) {
         if (!properties.approvalSeed.enabled) return
+        seedDemoForm()
         val defKey = properties.approvalSeed.defKey
         if (processDefPublished(defKey)) {
             log.info("flow approval seed skipped (already published): {}", defKey)
-            return
+        } else {
+            seedProcessDef(defKey, "seed/flow/std-approval.bpmn.xml", "标准审批（种子模板）")
         }
-        seedDemoForm()
-        seedProcessDef(defKey)
-        log.info("flow approval seed done: defKey={}", defKey)
+        // 会签种子模板（§4.11.13-九补全二——并行 MI + kortex:approval ALL，闸位会签支路 E2E/演示语料）
+        val countersignKey = properties.approvalSeed.countersignKey
+        if (processDefPublished(countersignKey)) {
+            log.info("flow countersign seed skipped (already published): {}", countersignKey)
+        } else {
+            seedProcessDef(countersignKey, "seed/flow/countersign-approval.bpmn.xml", "会签审批（种子模板）")
+        }
+        log.info("flow approval seed done: defKey={} countersignKey={}", defKey, countersignKey)
     }
 
     // ------------------------------------------------------------ 演示表单（SQL 直插——设计域表结构见 FormDefTable 族）
@@ -143,8 +150,6 @@ class FlowApprovalSeed(
     private fun demoSnapshotJson(): String = DEMO_SNAPSHOT_JSON
 
     private companion object {
-        const val BPMN_RESOURCE = "seed/flow/std-approval.bpmn.xml"
-
         const val DEMO_SNAPSHOT_JSON = """{"json":{
             "formKey":"seed-approval-sheet",
             "version":1,
@@ -173,20 +178,24 @@ class FlowApprovalSeed(
 
     // ------------------------------------------------------------ 标准审批流程（真实发布管线）
 
-    private fun seedProcessDef(defKey: String) {
+    private fun seedProcessDef(
+        defKey: String,
+        resource: String,
+        name: String,
+    ) {
         definitionService.createDefinition(
             defKey = defKey,
-            name = "标准审批（种子模板）",
+            name = name,
             categoryKey = "seed",
             source = "CUSTOM",
             actor = "sys:flow-seed",
         )
         val bpmnXml =
             javaClass.classLoader
-                .getResourceAsStream(BPMN_RESOURCE)
+                .getResourceAsStream(resource)
                 ?.readBytes()
                 ?.decodeToString()
-                ?: error("审批种子 BPMN 资产缺失：$BPMN_RESOURCE")
+                ?: error("审批种子 BPMN 资产缺失：$resource")
         val result = definitionService.publish(defKey, bpmnXml, BpmnCompiler.COMPILER_VERSION, "sys:flow-seed")
         log.info("flow approval template published: defKey={} version={} irHash={}", defKey, result.version, result.irHash)
     }

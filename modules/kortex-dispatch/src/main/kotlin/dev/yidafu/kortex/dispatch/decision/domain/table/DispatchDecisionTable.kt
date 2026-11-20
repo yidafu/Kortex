@@ -30,6 +30,9 @@ enum class DecisionTriggerType {
     WO_ESCALATION,
     MANUAL_TRANSFER,
     MANUAL_ASSIGN,
+
+    /** 已签收重派（交接班重派 / AI 建议改派——D2 人工指派操作面 §2.7 trigger_type 词表裁定采纳） */
+    MANUAL_REASSIGN,
     MANUAL_CORRECTION,
 }
 

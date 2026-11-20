@@ -59,4 +59,18 @@ object RuntimeErrorCodes {
 
     /** 延期状态冲突（在途申请已存在 / 非申请人撤回 / 非审批人操作——§4.9.2） */
     val WO_EXTENSION_STATE_CONFLICT = ErrorCode(40991, "WO_EXTENSION_STATE_CONFLICT")
+
+    // ---- 中后置审批闸（§4.11.13——todo 11 P0-1 批；占用表表单域段顺延取号 2026-11-19） ----
+
+    /** 办结闸在途互斥（裁定④：COMPLETION 在途禁 CANCEL 与异闸发起——命令入口判据 = 在途行存在性） */
+    val WO_GATE_COMPLETION_IN_FLIGHT = ErrorCode(40928, "WO_GATE_COMPLETION_IN_FLIGHT")
+
+    /** 同闸位在途防重（不变式 1 部分唯一索引 uk_wo_gate_inflight 23505 rethrowMapped） */
+    val WO_GATE_DUPLICATE = ErrorCode(40929, "WO_GATE_DUPLICATE")
+
+    /** 闸位行不存在（结论反查/撤回/查询——gateId 防枚举同码 404 段） */
+    val WO_GATE_NOT_FOUND = ErrorCode(40441, "WO_GATE_NOT_FOUND")
+
+    /** 闸位非法（词值封闭集外 / 申报通道不符〔CLOSE/CANCEL/TRANSFER 闸经 actions 通道〕/ 声明缺位） */
+    val WO_GATE_INVALID = ErrorCode(42283, "WO_GATE_INVALID")
 }

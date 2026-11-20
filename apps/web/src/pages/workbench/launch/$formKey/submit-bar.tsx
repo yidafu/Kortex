@@ -10,7 +10,7 @@ const styles = stylex.create({
     alignItems: "center",
     backgroundColor: "var(--kx-surface-2)",
     borderColor: "var(--kx-border)",
-    borderRadius: 8,
+    borderRadius: 10,
     borderStyle: "solid",
     borderWidth: 1,
     display: "flex",

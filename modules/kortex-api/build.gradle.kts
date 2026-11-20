@@ -22,6 +22,9 @@ val domainApiBasePackages =
         "workforce" to "dev.yidafu.kortex.workforce.api",
         // 切片 C4（2026-11-13 注册）：sla.yaml S0 携带面（14 path——策略/链 CRUD + 时限三端点 + 执行记录）
         "sla" to "dev.yidafu.kortex.sla.api",
+        // N2（2026-11-17 注册）：message.yaml 管理段（rules 5 path + templates 3 path——规则/模板 CRUD
+        // + 发布锁版本 + 启停；渠道/统计/审计/死信/通知中心端点随 N3/N4 批增补）
+        "message" to "dev.yidafu.kortex.message.api",
     )
 
 // oneOf + discriminator 形态的 schema：生成器跳过建模（schemaMappings 短名），指向本模块手写强类型类
@@ -48,7 +51,71 @@ val handWrittenSchemas: Map<String, Map<String, String>> =
                 "CreateIndexChange" to "dev.yidafu.kortex.design.api.SchemaPlanChange.CreateIndex",
                 "AlterColumnTypeChange" to "dev.yidafu.kortex.design.api.SchemaPlanChange.AlterColumnType",
             ),
+        // message：接收人规则密封族（RecipientRule oneOf 七分支 = 六类口径，消息通知域 §2.5.9；
+        // 形态同 ConditionNode——@JsonClassDiscriminator + @SerialName，见 RecipientRuleDef.kt 头注）
+        "message" to
+            mapOf(
+                "RecipientRule" to "dev.yidafu.kortex.message.api.RecipientRuleDef",
+                "RecipientRuleInitiator" to "dev.yidafu.kortex.message.api.RecipientRuleDef.Initiator",
+                "RecipientRuleFixedUsers" to "dev.yidafu.kortex.message.api.RecipientRuleDef.FixedUsers",
+                "RecipientRuleTaskAssignee" to "dev.yidafu.kortex.message.api.RecipientRuleDef.TaskAssignee",
+                "RecipientRuleTaskCandidates" to "dev.yidafu.kortex.message.api.RecipientRuleDef.TaskCandidates",
+                "RecipientRuleDispatchResult" to "dev.yidafu.kortex.message.api.RecipientRuleDef.DispatchResult",
+                "RecipientRuleOrgRole" to "dev.yidafu.kortex.message.api.RecipientRuleDef.OrgRole",
+                "RecipientRuleExpression" to "dev.yidafu.kortex.message.api.RecipientRuleDef.Expression",
+            ),
     )
+
+/**
+ * 生成枚举的 wire 值兜底（2026-11-16 真缺陷修复，实证 = 建表请求 40001
+ * 「PgColumnType does not contain element with name 'varchar'」）。
+ *
+ * 生成器（kotlin-spring 7.25）的枚举只有 Jackson `@JsonValue("varchar")` + `@JsonCreator`，而全仓 JSON 栈是
+ * kotlinx.serialization（Jackson 已被排除）——kotlinx 按**枚举常量名**出/入 wire（`VARCHAR`），与契约
+ * `openapi/<domain>.yaml` 的小写值（`varchar`）背离，两个方向都错：
+ * - 入：前端按契约（= 生成的 TS 联合类型）发 `"varchar"` → 反序列化抛错 → 40001「请求体不可读」；
+ * - 出：响应把 `"VARCHAR"` 交给前端 → 小写字面量比对全落空（类型相容矩阵判定静默失效等）。
+ * 生成器不支持 `serializationLibrary=kotlinx_serialization` 的枚举分支（见上方 configOptions 注记），故生成后
+ * 统一补齐：枚举类加 `@Serializable`（让插件为常量级 @SerialName 生成序列化器）+ 每个常量加
+ * `@SerialName("<@JsonValue 值>")`。单一真源仍是 yaml，本步骤是纯机械转写。
+ *
+ * 解析形态与 `enum.mustache` 输出强耦合：生成器换形态（多行常量/行内注释/小写常量名）时未匹配即抛
+ * GradleException（勿静默放过——静默 = 该枚举继续按常量名走 wire，缺陷复发且只在运行期暴露）。
+ */
+val enumEntryLine = Regex("^(\\s+)([A-Za-z0-9_]+)\\(\"(.*)\"\\)([,;])$")
+
+fun annotateEnumWireValues(outputRoot: Any) {
+    val enumFiles =
+        fileTree(outputRoot)
+            .matching { include("**/model/*.kt") }
+            .files
+            .filter { "enum class " in it.readText() }
+    enumFiles.forEach { file ->
+        val rewritten = mutableListOf<String>()
+        var annotated = 0
+        file.readLines().forEach { line ->
+            val m = enumEntryLine.find(line)
+            if (m == null) {
+                rewritten += line
+            } else {
+                annotated++
+                rewritten += "${m.groupValues[1]}@kotlinx.serialization.SerialName(\"${m.groupValues[3]}\")"
+                rewritten += line
+            }
+        }
+        val classIdx = rewritten.indexOfFirst { it.trimStart().startsWith("enum class ") }
+        val alreadySerializable = classIdx > 0 && "Serializable" in rewritten[classIdx - 1]
+        if (annotated == 0) {
+            // 无「常量名("值")」形态：要么本文件枚举已被生成器换形态，要么是非 enum 误捕——一律失败暴露
+            throw GradleException("枚举 wire 值转写未命中任何常量：${file.path}（enum.mustache 形态变化，需同步正则）")
+        }
+        if (!alreadySerializable) {
+            val indent = rewritten[classIdx].takeWhile { it == ' ' }
+            rewritten.add(classIdx, "$indent@kotlinx.serialization.Serializable")
+        }
+        file.writeText(rewritten.joinToString("\n") + "\n")
+    }
+}
 
 // date-time 一律钉成 java.time.Instant（UTC 瞬时，与领域行载体一致）；自由形态对象
 // （type: object 无 properties）钉成 kotlinx JsonElement（kotlinx 侧对应 Jackson ObjectNode 的 JSON 树载体）。
@@ -123,6 +190,8 @@ val openApiGenerateTasks =
                             "**/EnumConverterConfiguration.kt",
                         )
                     }.forEach { it.delete() }
+                // 枚举 wire 值对齐契约（kotlinx @SerialName——见 annotateEnumWireValues 头注）
+                annotateEnumWireValues(outputDir.get())
             }
         }
     }

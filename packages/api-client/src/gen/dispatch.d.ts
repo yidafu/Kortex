@@ -257,6 +257,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dispatch/tasks/{taskId}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 人工指派/转单（指派模型例外通道 §2.4-4——setAssignee + 候选收口 + MANUAL_* 决策行单事务； trigger_type = MANUAL_TRANSFER 未签收转单 / MANUAL_ASSIGN 调度中心指派 / MANUAL_REASSIGN 已签收重派） */
+        post: operations["assignDispatchTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dispatch-decisions": {
         parameters: {
             query?: never;
@@ -724,6 +743,37 @@ export interface components {
             decisionId?: number | null;
             writeBackPlan: string[];
             writeBackFailures?: string[];
+        };
+        /** @description 人工指派/转单入参（§2.4-4 指派写回收编——写回 + MANUAL_* 决策行单事务） */
+        DispatchTaskAssignRequest: {
+            /** @description 指派目标（username 口径 D13） */
+            targetUsername: string;
+            /** @description 人工原因（决策行 manual_reason，≤512） */
+            reason: string;
+            /**
+             * @description 人工决策词表（缺省 MANUAL_TRANSFER；交接班重派/AI 建议改派 = MANUAL_REASSIGN）
+             * @enum {string}
+             */
+            triggerType?: "MANUAL_TRANSFER" | "MANUAL_ASSIGN" | "MANUAL_REASSIGN";
+            /** @description 决策行 process_instance_id（缺省 = 任务行 instance_id 反查） */
+            instanceId?: string | null;
+            /** @description 决策行 process_def_key（缺省 = unknown） */
+            defKey?: string | null;
+            /** @description 决策行 node_key（缺省 = 任务行 node_key 反查） */
+            nodeKey?: string | null;
+            businessKey?: string | null;
+            /**
+             * Format: int64
+             * @description 纠偏链回指（D18）
+             */
+            parentDecisionId?: number | null;
+        };
+        /** @description 指派结果（MANUAL_* 决策行 id + 写回产物形态） */
+        DispatchTaskAssignResult: {
+            /** Format: int64 */
+            decisionId: number;
+            taskId: string;
+            assignee: string;
         };
         /**
          * @description 分派角色（D14 执行入参：规则不绑角色，按传入角色差异化返回）
@@ -1811,6 +1861,52 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    assignDispatchTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispatchTaskAssignRequest"];
+            };
+        };
+        responses: {
+            /** @description 指派结果（MANUAL_* 决策行 id；写回 = setAssignee + 旧候选收口幂等静默） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatchTaskAssignResult"];
+                };
+            };
+            /** @description 任务不存在（kx_flow_task 行缺位 / 标识非法——40414 同源） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 任务已终局指派拒（40966）或状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             422: components["responses"]["ValidationError"];
             500: components["responses"]["ServerError"];
         };

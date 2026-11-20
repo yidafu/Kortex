@@ -204,4 +204,37 @@ describe("分派器目录页", () => {
       expect(screen.getByRole("button", { name: "重试" })).toBeDefined();
     });
   });
+
+  it("清单前端切片分页（端点无分页参数降级）：翻页切换切片 + 选中详情不丢", async () => {
+    await initLocale();
+    stub = stubFetch();
+    // 12 条 × pageSize 10 → 两页切片（0..9 / 10..11）
+    const catalog = Array.from({ length: 12 }, (_, index) =>
+      catalogItem(`disp-${String(index).padStart(2, "0")}`),
+    );
+    stub.on("GET", /\/api\/dispatch-dispatchers$/, () => envelope(catalog));
+    stub.on("GET", /\/api\/dispatch-dispatchers\/disp-00$/, () => envelope(detail("disp-00")));
+    stub.on("GET", /\/api\/dispatch-dispatchers\/disp-09$/, () => envelope(detail("disp-09")));
+
+    renderPage();
+
+    // 第 1 页切片：disp-09 可见、disp-10 不在切片；total 自前端清单长度计数
+    await waitFor(() => {
+      expect(screen.getByText("disp-09-标题")).toBeDefined();
+    });
+    expect(screen.queryByText("disp-10-标题")).toBeNull();
+    expect(screen.getByText("共 12 条")).toBeDefined();
+    // 选中第 10 条（切片内最后一条）→ 详情区渲染选中项
+    fireEvent.click(screen.getByText("disp-09-标题"));
+    await waitFor(() => {
+      expect(screen.getByText(/disp-09-标题 · disp-09/)).toBeDefined();
+    });
+    // 翻页 → 第 2 页切片：选中项 disp-09 不在当前页——详情保留选中渲染，不强制跳页
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    await waitFor(() => {
+      expect(screen.getByText("disp-10-标题")).toBeDefined();
+    });
+    expect(screen.queryByText("disp-09-标题")).toBeNull();
+    expect(screen.getByText(/disp-09-标题 · disp-09/)).toBeDefined();
+  });
 });

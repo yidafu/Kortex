@@ -11,9 +11,18 @@
 // issues 不可达，本批禁改）——故经 fetchImpl 注入位包一层 422 捕获（clone 读信封 data 数组），
 // 提交失败支路 takeFieldIssues() 取走回显（渲染器 setFieldErrors 形态）。
 // X-Actor-Id：runtime 域端点契约必携身份头（W4 ActorResolution 消费；auth 面落码前最小载体
-// = localStorage 开发档，缺省 dev-user——挂账：登录态接入后收编）。
+// = localStorage 开发档，缺省 dev-user，AppShell 头像弹框设置——挂账：登录态接入后收编）。
 import { ApiError, createKortexClient } from "@kortex/api-client";
 import type { components } from "../../../../../packages/api-client/src/gen/runtime";
+import {
+  ACTOR_STORAGE_KEY,
+  DEFAULT_DEV_ACTOR,
+  currentActorId,
+  setDevActorId,
+} from "../../lib/actor";
+
+// 身份载体实现上收 app 级 lib/actor（AppShell 头像同消费）——本文件出口原样保留（消费位零改动）。
+export { ACTOR_STORAGE_KEY, DEFAULT_DEV_ACTOR, currentActorId, setDevActorId };
 
 export type RuntimeComponents = components;
 export type FormDataPage = components["schemas"]["FormDataPage"];
@@ -32,6 +41,12 @@ export type DataRowsQueryRequest = components["schemas"]["DataRowsQueryRequest"]
 export type DataRowsPage = components["schemas"]["DataRowsPage"];
 export type DataRow = components["schemas"]["DataRow"];
 export type WorkOrderStatus = components["schemas"]["WorkOrderStatus"];
+export type FormDataDetail = components["schemas"]["FormDataDetail"];
+export type OrderSegment = components["schemas"]["OrderSegment"];
+export type DeadlineSegment = components["schemas"]["DeadlineSegment"];
+export type OperationFlags = components["schemas"]["OperationFlags"];
+export type FlowSegment = components["schemas"]["FlowSegment"];
+export type RenderPackageSegment = components["schemas"]["RenderPackageSegment"];
 
 /** 校验失败字段级明细（信封 data 段形态——kortex-common FieldIssue 同构） */
 export interface FieldIssue {
@@ -65,27 +80,6 @@ const issueCaptureFetch: typeof fetch = async (input, init) => {
   }
   return response;
 };
-
-const ACTOR_STORAGE_KEY = "kortex.dev-actor-id";
-const DEFAULT_DEV_ACTOR = "dev-user";
-
-/** 当前操作人身份（auth 面落码前最小载体；登录态接入后收编） */
-export function currentActorId(): string {
-  try {
-    return globalThis.localStorage?.getItem(ACTOR_STORAGE_KEY) ?? DEFAULT_DEV_ACTOR;
-  } catch {
-    return DEFAULT_DEV_ACTOR;
-  }
-}
-
-/** 开发档身份写入（调试用；测试用例亦可经此钉固定 actor） */
-export function setDevActorId(actorId: string): void {
-  try {
-    globalThis.localStorage?.setItem(ACTOR_STORAGE_KEY, actorId);
-  } catch {
-    // 存储不可用（隐私模式等）——身份落缺省
-  }
-}
 
 /** openapi-fetch 客户端结构面（loose 边界只留本文件一处——§6-4 收窄纪律） */
 interface LooseClient {
@@ -157,6 +151,23 @@ export async function createOrder(
     params: { header: actorHeaders({ "Idempotency-Key": idempotencyKey }) },
   });
   return of<FormDataMutationResult>(data);
+}
+
+/**
+ * 单据详情聚合（WB5——§4-1 键族 ["order-detail", businessKey]；六段 order / formData /
+ * renderPackage / deadline / operations / flow，段级降级语义随 runtime.yaml spec 行）。
+ * 不存在 / 越权同码 40490（防枚举）——消费位以 ApiError.code 404xx 判 notFound 支路。
+ */
+export async function getOrderDetail(businessKey: string): Promise<FormDataDetail> {
+  const { data } = await client.GET(`/form-data/${encodeURIComponent(businessKey)}`, {
+    params: { header: actorHeaders() },
+  });
+  return of<FormDataDetail>(data);
+}
+
+/** 详情 404 族判定（业务码 404xx——单据缺 / 快照缺 / 草稿缺同段位） */
+export function isNotFound(err: unknown): boolean {
+  return err instanceof ApiError && err.code >= 40400 && err.code < 40500;
 }
 
 /* ---------- 草稿（WB3 30s 暂存 / 反查恢复 / 草稿箱） ---------- */

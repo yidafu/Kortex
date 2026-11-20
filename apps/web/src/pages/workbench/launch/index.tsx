@@ -27,7 +27,7 @@ const styles = stylex.create({
     gap: 12,
     minHeight: 0,
     overflowY: "auto",
-    padding: 16,
+    padding: "16px 24px",
   },
   toolbar: { alignItems: "center", display: "flex", flexWrap: "wrap", gap: 8 },
   search: { width: 240 },

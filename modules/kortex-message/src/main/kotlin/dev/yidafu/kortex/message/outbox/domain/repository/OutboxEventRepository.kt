@@ -21,6 +21,7 @@ import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insertIgnoreAndGetId
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -160,7 +161,7 @@ class OutboxEventRepository {
             .where { OutboxEventTable.status eq EventMatchStatus.FAILED.wire }
             .count()
 
-    /** 事件行读面（IT 断言 / 排障） */
+    /** 事件行读面（IT 断言 / 排障 / 站内信事件元数据反查——eventType + taskId 取值源） */
     fun findByEventId(eventId: String): OutboxEventRow? =
         OutboxEventTable
             .selectAll()
@@ -168,6 +169,20 @@ class OutboxEventRepository {
             .limit(1)
             .firstOrNull()
             ?.let(OutboxEventRow::of)
+
+    /** 留存清理批删（§6-2——审计三段同批时间窗，断链防护；N3 批新增） */
+    fun purgeCreatedBefore(
+        cut: OffsetDateTime,
+        batch: Int,
+    ): Int =
+        OutboxEventTable.deleteWhere {
+            OutboxEventTable.id inSubQuery
+                OutboxEventTable
+                    .select(OutboxEventTable.id)
+                    .where { OutboxEventTable.createTime less cut }
+                    .orderBy(OutboxEventTable.id to SortOrder.ASC)
+                    .limit(batch)
+        }
 
     // ------------------------------------------------------------------ internals
 

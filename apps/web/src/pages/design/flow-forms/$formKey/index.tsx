@@ -1,6 +1,7 @@
 // 流程表单七步工作台（R15 §11.2——stepbar 硬锁形态保留，R14-j 同款；同路由同组件）。
 // 达标判据 = GET /flow-forms/{formKey} 聚合 readiness[i].ready/reason 直读（当前就绪口径——
-// 硬锁解锁位 = 连续就绪前缀；后续步可见但锁定）。按节点预览侧板 = 右挂 aside（§11.5 壳先落）。
+// 硬锁解锁位 = 连续就绪前缀；后续步可见但锁定）。「按节点预览」= 独立页深链
+// /design/flow-forms/$formKey/preview（§11.5 侧板拆页）。
 // current 推导 = 纯派生（userStep ?? focusStepOf(readiness)）——无 effect / 无渲染期 setState。
 import { ApiError } from "@kortex/api-client";
 import { Empty, KeyCap, Stepbar, Tag } from "@kortex/ui";
@@ -9,13 +10,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useFlowForm, isNotImplementedError, type FlowFormDetail } from "../api";
-import {
-  deriveFlowSteps,
-  focusStepOf,
-  unlockedThroughOf,
-  type FlowStepKey,
-  type NodeBindingLike,
-} from "../session";
+import { deriveFlowSteps, focusStepOf, unlockedThroughOf, type FlowStepKey } from "../session";
 import { StepBlocks } from "./steps/step-blocks";
 import { StepDispatch } from "./steps/step-dispatch";
 import { StepMatrix } from "./steps/step-matrix";
@@ -23,7 +18,6 @@ import { StepProcess } from "./steps/step-process";
 import { StepStructure } from "./steps/step-structure";
 import { StepTableGroup } from "./steps/step-table-group";
 import { StepValidate } from "./steps/step-validate";
-import { PreviewPanel } from "./preview-panel";
 
 const styles = stylex.create({
   page: {
@@ -33,7 +27,7 @@ const styles = stylex.create({
     height: "calc(100vh - 48px)",
     minWidth: 0,
     overflow: "hidden",
-    padding: 16,
+    padding: "16px 24px",
   },
   sessionBar: {
     alignItems: "center",
@@ -64,7 +58,6 @@ const styles = stylex.create({
     minWidth: 0,
   },
   stepScroll: { flex: "1 1 0%", minHeight: 0, overflowY: "auto" },
-  previewAside: { display: "flex", flexShrink: 0, flexDirection: "column", width: 360 },
 });
 
 const backLinkStyle = {
@@ -92,12 +85,8 @@ export function FlowFormWorkbench({ formKey }: { formKey: string }) {
   // current 纯派生：用户未点步时跟随首个未就绪步（§11.2 空会话自动定位）；点步后以用户为准
   const [userStep, setUserStep] = useState<FlowStepKey | null>(null);
   const currentStep: FlowStepKey = userStep ?? (detail.data != null ? focusStepOf(readiness) : "1");
-  const [previewOpen, setPreviewOpen] = useState(false);
 
   const steps = deriveFlowSteps(readiness, currentStep);
-  const userTaskNodes: NodeBindingLike[] = (detail.data?.nodeBindings ?? []).filter(
-    (node) => node.nodeType === "userTask",
-  );
 
   if (detail.isLoading) {
     return (
@@ -154,7 +143,13 @@ export function FlowFormWorkbench({ formKey }: { formKey: string }) {
         <Tag tone="primary">{t("flowForms.wbStepBadge", { n: currentStep })}</Tag>
         <div {...stylex.props(styles.spacer)} />
         <span {...stylex.props(styles.muted)}>{t("flowForms.wbLockHint")}</span>
-        <button type="button" {...stylex.props(styles.back)} onClick={() => setPreviewOpen(true)}>
+        <button
+          type="button"
+          {...stylex.props(styles.back)}
+          onClick={() =>
+            void navigate({ to: "/design/flow-forms/$formKey/preview", params: { formKey } })
+          }
+        >
           {t("flowForms.wbPreview")}
         </button>
       </div>
@@ -200,17 +195,6 @@ export function FlowFormWorkbench({ formKey }: { formKey: string }) {
             {currentStep === "7" && <StepValidate formKey={formKey} detail={data} />}
           </div>
         </div>
-        {previewOpen && (
-          <div {...stylex.props(styles.previewAside)}>
-            <PreviewPanel
-              formKey={formKey}
-              nodes={userTaskNodes}
-              onClose={() => {
-                setPreviewOpen(false);
-              }}
-            />
-          </div>
-        )}
       </div>
     </div>
   );

@@ -28,11 +28,14 @@ import {
   flowComplete,
   flowTimeline,
   getOrderDetail,
+  getOrderGates,
   postOrderAction,
   probeFlowReadiness,
   tryGet,
+  waitForOrderGatesStatus,
   waitForOrderStatus,
 } from "./helpers/flow-api";
+import { ApiEnvelopeError } from "./helpers/flow-api";
 import { e2eWindowKey } from "./helpers/seed";
 
 /* ---------- 运行窗口键（与 designer-main-path 同式独立取材——90 窗口循环，见 README） ---------- */
@@ -50,6 +53,16 @@ const tableName = `k2_e2e_flow_${windowKey}`;
 const formKey = `e2e-flow-${windowKey}`;
 const formName = "E2E 全链审批表单";
 const slaKey = `e2e-flow-sla-${windowKey}`;
+// ⑨⑩ 中后置审批闸资产（§4.11.13——todo 11 P0-1）：独立类型/表/表单（R10 单值绑定 + 一表单族一表组
+// 不可复用主链资产），approvalGates 声明 COMPLETION → 会签种子模板（并行 MI 双审批人）。
+// 编码口径 = AABBCC 六位（WoTypeCodes）：根复用主链一级容器 0000（同窗真幂等），子码 0300 = LEVEL2
+// 段位（02 被主链占用——错开避 R10 单值绑定互斥），prefix 4 位 UQ 与主链 E 错开
+const gateWoRootCode = woRootCode;
+const gateWoChildCode = `${windowKey}0300`;
+const gateWoPrefix = `H${windowKey}`;
+const gateTableName = `k2_e2e_gate_${windowKey}`;
+const gateFormKey = `e2e-gate-${windowKey}`;
+const GATE_COMPLETION_DEF_KEY = process.env.E2E_COUNTERSIGN_DEF_KEY ?? "countersign-approval";
 
 /** 申请块两字段的提交载荷（API 直建单用——UI 建单走表单渲染管线） */
 function applyPayload(title: string, count: number): Record<string, unknown> {
@@ -104,10 +117,10 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
           columns: [
             // business_key 链接列 = 成员表建模强制口径（DynamicTableGateway requireLinkColumn
             // 「建模声明列口径」——TableSeedCatalog 示例同款；缺列 = 运行态行原语 42201 拒）
-            { columnName: "business_key", columnType: "VARCHAR", length: 64, nullable: false },
-            { columnName: "apply_title", columnType: "VARCHAR", length: 128, nullable: true },
-            { columnName: "apply_count", columnType: "INT", nullable: true },
-            { columnName: "approval_comment", columnType: "VARCHAR", length: 512, nullable: true },
+            { columnName: "business_key", columnType: "varchar", length: 64, nullable: false },
+            { columnName: "apply_title", columnType: "varchar", length: 128, nullable: true },
+            { columnName: "apply_count", columnType: "int", nullable: true },
+            { columnName: "approval_comment", columnType: "varchar", length: 512, nullable: true },
           ],
         },
         tolerate: [40926],
@@ -135,6 +148,122 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
       ttr: { type: "ABSOLUTE" },
       ttoBreachAction: "REMIND",
     });
+
+    // ---- ⑨⑩ 中后置审批闸资产（API 全链——类型/表/表单/绑定/发布声明 approvalGates） ----
+    if ((await tryGet(request, `/wo-types/${gateWoRootCode}`)) === null) {
+      await apiCall(request, "POST", "/wo-types", {
+        data: {
+          typeCode: gateWoRootCode,
+          name: `E2E 闸根类型 ${windowKey}`,
+          parentCode: null,
+          prefix: null,
+          sortNo: 0,
+        },
+        tolerate: [42236],
+      });
+    }
+    if ((await tryGet(request, `/wo-types/${gateWoChildCode}`)) === null) {
+      await apiCall(request, "POST", "/wo-types", {
+        data: {
+          typeCode: gateWoChildCode,
+          name: `E2E 闸类型 ${windowKey}`,
+          parentCode: gateWoRootCode,
+          prefix: gateWoPrefix,
+          sortNo: 3,
+        },
+        tolerate: [42236],
+      });
+    }
+
+    // 闸表（建→审→执真 DDL 通道——主链同式；business_key 链接列 + 单业务列）
+    const gateTableExists = await tryGet<{ status: string }>(request, `/tables/${gateTableName}`);
+    if (gateTableExists === null || gateTableExists.status !== "ACTIVE") {
+      await apiCall(request, "POST", "/tables", {
+        data: {
+          tableName: gateTableName,
+          displayName: "E2E 闸支路表",
+          role: "MAIN",
+          columns: [
+            { columnName: "business_key", columnType: "varchar", length: 64, nullable: false },
+            { columnName: "gate_note", columnType: "varchar", length: 128, nullable: true },
+          ],
+        },
+        tolerate: [40926],
+      });
+      const gatePlan = await apiCall<{ planId: number }>(
+        request,
+        "POST",
+        "/schema-plans/generate",
+        {
+          data: { tableName: gateTableName },
+        },
+      );
+      await apiCall(request, "POST", `/schema-plans/${gatePlan.planId}/approve`);
+      const gateExecuted = await apiCall<{ status: string }>(
+        request,
+        "POST",
+        `/schema-plans/${gatePlan.planId}/execute`,
+      );
+      if (gateExecuted.status !== "SUCCESS") {
+        throw new Error(`闸表 DDL 执行未成功：${gateExecuted.status}`);
+      }
+    }
+
+    // 闸表单（API 直建——草稿三写 + 类型绑定 + 发布声明 approvalGates；残留收养 = 幂等跳过）
+    if ((await tryGet(request, `/forms/${gateFormKey}`)) === null) {
+      await apiCall(request, "POST", "/forms", {
+        data: { formKey: gateFormKey, name: "E2E 闸支路表单", category: "e2e" },
+      });
+      await apiCall(request, "PUT", `/forms/${gateFormKey}/fields`, {
+        data: [
+          {
+            fieldKey: "gate_note",
+            label: "闸备注",
+            dataType: "string",
+            widget: "input",
+            required: false,
+            readonly: false,
+            hidden: false,
+            sortNo: 0,
+            groupName: "gate-block",
+          },
+        ],
+      });
+      await apiCall(request, "PUT", `/forms/${gateFormKey}/layout`, {
+        data: { blocks: [{ blockKey: "gate-block", title: "闸信息", sortNo: 0 }] },
+      });
+      await apiCall(request, "PUT", `/forms/${gateFormKey}/bindings`, {
+        data: {
+          bindings: [{ fieldKey: "gate_note", tableName: gateTableName, columnName: "gate_note" }],
+        },
+      });
+    }
+    if (
+      (await tryGet<{ woTypeCode?: string | null }>(request, `/forms/${gateFormKey}`))
+        ?.woTypeCode !== gateWoChildCode
+    ) {
+      await apiCall(request, "PUT", `/forms/${gateFormKey}/binding`, {
+        data: { woTypeCode: gateWoChildCode },
+      });
+    }
+    // 发布声明 approvalGates（COMPLETION → 会签种子模板）；已发布态重发 40927 容忍——残留窗收养零涟漪
+    const gatePublish = await apiCall<{ published: boolean; issues?: unknown[] } | null>(
+      request,
+      "POST",
+      `/forms/${gateFormKey}/publish`,
+      {
+        data: {
+          publishConfig: {
+            approvalGates: [{ gate: "COMPLETION", approvalKey: GATE_COMPLETION_DEF_KEY }],
+          },
+        },
+        idempotencyKey: `e2e-publish-gate-${gateFormKey}`,
+        tolerate: [40927],
+      },
+    );
+    if (gatePublish?.published === false) {
+      throw new Error(`闸表单发布校验未过：${JSON.stringify(gatePublish.issues ?? [])}`);
+    }
   });
 
   test("① 设计器搭审批表单：双块 + 三字段 + storage 绑定 + 保存三写", async ({ page, request }) => {
@@ -170,7 +299,7 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
       // 无 request fixture 的纯 UI 步——经页面 request 复用：直接用 page.request（携带全局
       // X-Actor-Id: SYSTEM 头）。PUT binding 无幂等键参数，重跑同键 409 由 tolerate 消化。
       const response = await page.request.put(
-        `http://127.0.0.1:8080/api/forms/${formKey}/binding`,
+        `${process.env.E2E_BACKEND_URL ?? "http://127.0.0.1:8080/api"}/forms/${formKey}/binding`,
         { data: { woTypeCode: woChildCode } },
       );
       const body = (await response.json()) as { code: number; message?: string };
@@ -284,9 +413,10 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
       await page.getByLabel("申请标题").fill("机房空调告警确认");
       await page.getByLabel("申请数量").fill("2");
       await page.getByRole("button", { name: "提交工单" }).click();
-      // 成功收尾三件套：toast + 草稿清理 + 跳详情占位页——URL 即 businessKey 载体
+      // 成功收尾三件套：toast + 草稿清理 + 跳详情页——URL 即 businessKey 载体。
+      // 断言锚 = 提交标题可见（WB5 详情页落码后占位文案退役——UI 形态无关的稳定信号，2026-11-19）
       await page.waitForURL(/\/workbench\/orders\/[^/]+$/);
-      await expect(page.getByText("工单详情（WB5 挂账）")).toBeVisible();
+      await expect(page.getByText("E2E 全链主单").first()).toBeVisible();
     });
 
     businessKeyApproved = decodeURIComponent(
@@ -531,4 +661,124 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
     }
     throw new Error(`状态等待超时：${businessKey} 期望 [${expected.join("|")}] 实际 ${last}`);
   }
+  test("⑩ 中后置审批闸·办结改道 + 会签全链（并行 MI 双审批人 + 裁定④互斥 40928）", async ({
+    request,
+  }) => {
+    // 前置：闸表单建单（无 PRE——approvalGates-only 声明）→ 自动派单落位 → 接单 PROCESSING
+    const gateOrder = await createOrderViaApi(request, {
+      formKey: gateFormKey,
+      payload: { main: { gate_note: "闸支路事项" } },
+      title: "E2E 办结闸会签单",
+    });
+    // 无审批声明 = 直入待分派（approvalGates 不触发 PRE——C-1 词表化归并行为零变化锚）
+    expect(gateOrder.status).toBe("PENDING_DISPATCH");
+    const gateDetail0 = await getOrderDetail(request, gateOrder.businessKey);
+    if (gateDetail0.status === "PENDING_DISPATCH") {
+      await postOrderAction(
+        request,
+        gateOrder.businessKey,
+        { action: "DISPATCH", targetHandlerActor: SEED_HANDLER, reason: "E2E：闸单人工指派" },
+        SEED_APPROVER,
+      );
+    }
+    await postOrderAction(request, gateOrder.businessKey, { action: "ACCEPT" }, SEED_HANDLER);
+    await waitForOrderStatus(request, gateOrder.businessKey, ["PROCESSING"]);
+
+    // 办结改道：CLOSE 提交 → 工单状态不变（原命令不执行）+ 闸位行 IN_FLIGHT + 审批实例发起
+    const closeResult = await postOrderAction(
+      request,
+      gateOrder.businessKey,
+      { action: "CLOSE", closeReason: "RESOLVED", reason: "E2E：处置完成申报办结" },
+      SEED_HANDLER,
+    );
+    expect(closeResult.toStatus, "CLOSE 被办结闸改道后工单必须保持 PROCESSING").toBe("PROCESSING");
+
+    const gates = await getOrderGates(request, gateOrder.businessKey);
+    expect(gates, "闸位行清单为空（V24 迁移未生效？）").toHaveLength(1);
+    const gate = gates[0];
+    expect(gate.gate).toBe("COMPLETION");
+    expect(gate.status).toBe("IN_FLIGHT");
+    expect(gate.defKey).toBe(GATE_COMPLETION_DEF_KEY);
+    // 引擎键形态（§4.11.13-九补全一——中后置档 = G::{gateId} 合成键）
+    expect(gate.approvalInstanceId.startsWith("G::")).toBe(true);
+    expect(gate.submitDocVersion).toBeGreaterThanOrEqual(1);
+
+    // 裁定④互斥：办结闸在途 → CANCEL 拒（40928 WO_GATE_COMPLETION_IN_FLIGHT）。探针主体 =
+    // 处理人（迁移 #11 资格 guard 的合格主体——WoGateIT 互斥用例同口径）：资格 guard 先于闸位
+    // 互斥执行，不合格主体（如审批人）先得 40302 探不到互斥位；互斥语义 = 在途期间「能取消的
+    // 人」取消被状态面拒绝（§4.11.13-三-5）。
+    let interlockCode = 0;
+    try {
+      await postOrderAction(
+        request,
+        gateOrder.businessKey,
+        { action: "CANCEL", reason: "E2E：互斥探测" },
+        SEED_HANDLER,
+      );
+    } catch (err) {
+      if (err instanceof ApiEnvelopeError) interlockCode = err.code;
+      else throw err;
+    }
+    expect(interlockCode, "办结闸在途 CANCEL 未被裁定④互斥拒绝").toBe(40928);
+
+    // 会签全链（并行 MI 双审批人）：demo-alice × demo-bob 双 APPROVE → ALL 收敛 →
+    // INSTANCE_COMPLETED → 网桥实例 id 反查闸位行 → gateDriven CLOSE → CLOSED
+    const taskAlice = await findFlowTask(request, SEED_APPROVER, gate.approvalInstanceId);
+    await flowComplete(request, SEED_APPROVER, taskAlice.taskId, "APPROVE", "会签同意办结（甲）");
+    const taskBob = await findFlowTask(request, SEED_HANDLER, gate.approvalInstanceId);
+    await flowComplete(request, SEED_HANDLER, taskBob.taskId, "APPROVE", "会签同意办结（乙）");
+
+    await waitForOrderStatus(request, gateOrder.businessKey, ["CLOSED"], 30_000);
+    const gateDetail1 = await getOrderDetail(request, gateOrder.businessKey);
+    expect(gateDetail1.status).toBe("CLOSED");
+    expect(gateDetail1.closeReason).toBe("RESOLVED");
+    const concludedGates = await getOrderGates(request, gateOrder.businessKey);
+    expect(concludedGates[0].status).toBe("APPROVED");
+    expect(concludedGates[0].decidedBy ?? "").not.toBe("");
+  });
+
+  test("⑪ 会签拒票短路支路：任一 REJECT 短路 → 闸位行 REJECTED 打回（工单保持 PROCESSING）", async ({
+    request,
+  }) => {
+    const gateOrder2 = await createOrderViaApi(request, {
+      formKey: gateFormKey,
+      payload: { main: { gate_note: "拒票支路事项" } },
+      title: "E2E 办结闸拒票单",
+    });
+    const d0 = await getOrderDetail(request, gateOrder2.businessKey);
+    if (d0.status === "PENDING_DISPATCH") {
+      await postOrderAction(
+        request,
+        gateOrder2.businessKey,
+        { action: "DISPATCH", targetHandlerActor: SEED_HANDLER, reason: "E2E：闸单人工指派" },
+        SEED_APPROVER,
+      );
+    }
+    await postOrderAction(request, gateOrder2.businessKey, { action: "ACCEPT" }, SEED_HANDLER);
+    await waitForOrderStatus(request, gateOrder2.businessKey, ["PROCESSING"]);
+
+    await postOrderAction(
+      request,
+      gateOrder2.businessKey,
+      { action: "CLOSE", closeReason: "RESOLVED", reason: "E2E：申报办结（将被打回）" },
+      SEED_HANDLER,
+    );
+    const gate = (await getOrderGates(request, gateOrder2.businessKey))[0];
+    expect(gate.status).toBe("IN_FLIGHT");
+
+    // 首票 APPROVE（不收敛——ALL 需全量）+ 次票 REJECT 短路
+    const t1 = await findFlowTask(request, SEED_APPROVER, gate.approvalInstanceId);
+    await flowComplete(request, SEED_APPROVER, t1.taskId, "APPROVE", "会签同意（甲）");
+    const t2 = await findFlowTask(request, SEED_HANDLER, gate.approvalInstanceId);
+    await flowComplete(request, SEED_HANDLER, t2.taskId, "REJECT", "会签驳回（乙）——证据不足");
+
+    // 打回非迁移：工单保持 PROCESSING（handler 不变），闸位行 REJECTED + 意见透出
+    await waitForOrderGatesStatus(request, gateOrder2.businessKey, ["REJECTED"], 20_000);
+    const after = await getOrderDetail(request, gateOrder2.businessKey);
+    expect(after.status).toBe("PROCESSING");
+    expect(after.closeReason ?? null).toBeNull();
+    const rejectedGate = (await getOrderGates(request, gateOrder2.businessKey))[0];
+    expect(rejectedGate.status).toBe("REJECTED");
+    expect(rejectedGate.comment ?? "").toContain("驳回");
+  });
 });

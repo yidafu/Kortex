@@ -23,10 +23,13 @@ import dev.yidafu.kortex.design.modeling.table.domain.table.TableStructure
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeSource
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeStatus
+import dev.yidafu.kortex.flow.api.ApprovalTemplateReadPort
+import dev.yidafu.kortex.flow.api.ApprovalTemplateRef
 import dev.yidafu.kortex.runtime.api.FormDataReadContext
 import dev.yidafu.kortex.runtime.api.FormDataReadHandler
 import dev.yidafu.kortex.runtime.api.FormDataWriteContext
 import dev.yidafu.kortex.runtime.api.FormDataWriteHandler
+import dev.yidafu.kortex.runtime.api.GateBindingView
 import dev.yidafu.kortex.runtime.api.PublishConfigView
 import dev.yidafu.kortex.sla.api.SlaPolicyExistencePort
 import java.time.OffsetDateTime
@@ -504,5 +507,129 @@ class PublishChecksTest {
         assertTrue(issues.all { it.checkId == "15" && it.message.contains("端口缺位") })
         // 无声明 + 端口缺位仍恒过（跳过臂优先于 fail-closed）
         assertTrue(Check15SlaPolicyKeys(existence = null).check(ctx(def = def())).isEmpty())
+    }
+    // ------------------------------------------------------------ #20 闸位审批键存在性（§4.11.13-二/九——todo 11 P0-1）
+
+    private fun templatePort(
+        suspendedKeys: Set<String> = emptySet(),
+        absent: Set<String> = emptySet(),
+        editingKeys: Set<String> = emptySet(),
+    ): ApprovalTemplateReadPort =
+        object : ApprovalTemplateReadPort {
+            override fun templateRefOf(defKey: String): ApprovalTemplateRef? =
+                when {
+                    defKey in absent -> null
+                    else -> ApprovalTemplateRef(defKey, if (defKey in editingKeys) "EDITING" else "PUBLISHED", defKey in suspendedKeys)
+                }
+        }
+
+    @Test
+    fun `#20 闸位键在场通过臂——approvalGates 数组命中已发布定义零 issue`() {
+        val check = Check20GateKeys(templatePort())
+        assertEquals(20, check.order)
+        val config =
+            PublishConfigView(
+                approvalGates = listOf(GateBindingView("COMPLETION", "wo-completion-review-std")),
+            )
+        assertTrue(check.check(ctx(def = def().copy(publishConfig = config))).isEmpty())
+    }
+
+    @Test
+    fun `#20 PRE approvalKey 不入本闸——联合发布自引用键零回归（R15-6 形态锚）`() {
+        val check = Check20GateKeys(templatePort(absent = setOf("any-self-def")))
+        // approvalKey = 表单自有流程 def（可能尚未发布——流程侧发布管线权威）→ 本闸跳过
+        assertTrue(check.check(ctx(def = def().copy(publishConfig = PublishConfigView(approvalKey = "any-self-def")))).isEmpty())
+        // approvalGates 数组照常三验（闸位面全额——查无即 ERROR，不因 PRE 键在场而豁免）
+        val gateIssues =
+            check.check(
+                ctx(
+                    def =
+                        def().copy(
+                            publishConfig =
+                                PublishConfigView(
+                                    approvalKey = "any-self-def",
+                                    approvalGates = listOf(GateBindingView("COMPLETION", "any-self-def")),
+                                ),
+                        ),
+                ),
+            )
+        assertEquals(1, gateIssues.size)
+        assertTrue(gateIssues.single().message.contains("查无此键"))
+    }
+
+    @Test
+    fun `#20 三验分支臂——查无·未发布·挂起各产 ERROR 且携闸位面`() {
+        val check = Check20GateKeys(templatePort(absent = setOf("ghost-a", "ghost-b")))
+        val config =
+            PublishConfigView(
+                approvalGates =
+                    listOf(
+                        GateBindingView("COMPLETION", "ghost-a"),
+                        GateBindingView("TERMINATION", "ghost-b"),
+                    ),
+            )
+        val issues = check.check(ctx(def = def().copy(publishConfig = config)))
+        assertEquals(2, issues.size)
+        assertTrue(issues.all { it.checkId == "20" && it.level == "ERROR" && it.message.contains("ghost") })
+        assertTrue(issues.all { it.message.contains("查无此键") })
+
+        val suspended = Check20GateKeys(templatePort(suspendedKeys = setOf("sleepy")))
+        val suspendedIssues =
+            suspended.check(
+                ctx(def = def().copy(publishConfig = PublishConfigView(approvalGates = listOf(GateBindingView("REPORT", "sleepy"))))),
+            )
+        assertEquals(1, suspendedIssues.size)
+        assertTrue(suspendedIssues.single().message.contains("已挂起"))
+
+        // 未发布臂（EDITING 词表态——引用存在但已发布性不满足）
+        val editing = Check20GateKeys(templatePort(editingKeys = setOf("draft-def")))
+        val editingIssues =
+            editing.check(
+                ctx(def = def().copy(publishConfig = PublishConfigView(approvalGates = listOf(GateBindingView("TRANSFER", "draft-def"))))),
+            )
+        assertEquals(1, editingIssues.size)
+        assertTrue(editingIssues.single().message.contains("已发布"))
+    }
+
+    @Test
+    fun `#20 无声明跳过臂——默认配置零 issue（SLA·接管键声明不触发本闸）`() {
+        val check = Check20GateKeys(templatePort())
+        assertTrue(check.check(ctx(def = def())).isEmpty())
+        assertTrue(
+            check
+                .check(ctx(def = def().copy(publishConfig = PublishConfigView(slaKey = "p1", dataWriteKey = "demo.order_write"))))
+                .isEmpty(),
+        )
+        // PRE approvalKey（R15-6 联合发布自引用形态）——本闸跳过（键校验权威 = 流程侧发布管线）
+        assertTrue(
+            check
+                .check(ctx(def = def().copy(publishConfig = PublishConfigView(approvalKey = "   "))))
+                .isEmpty(),
+        )
+    }
+
+    @Test
+    fun `#20 端口缺位 fail-closed 臂——声明键在场而 flow 域未装配 = ERROR 不静默放行`() {
+        val issues =
+            Check20GateKeys(templates = null)
+                .check(
+                    ctx(
+                        def =
+                            def().copy(
+                                publishConfig =
+                                    PublishConfigView(
+                                        approvalGates =
+                                            listOf(
+                                                GateBindingView("COMPLETION", "gate-def"),
+                                                GateBindingView("REPORT", "gate-def-2"),
+                                            ),
+                                    ),
+                            ),
+                    ),
+                )
+        assertEquals(2, issues.size)
+        assertTrue(issues.all { it.checkId == "20" && it.message.contains("端口缺位") })
+        // 无声明 + 端口缺位仍恒过（跳过臂优先于 fail-closed）
+        assertTrue(Check20GateKeys(templates = null).check(ctx(def = def())).isEmpty())
     }
 }

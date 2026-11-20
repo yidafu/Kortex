@@ -110,6 +110,31 @@ class MessageApiContractTest {
     }
 
     @Test
+    fun `错误码段位表——管理面七码值与名双继承（占用表行内注记同源）`() {
+        val codes = dev.yidafu.kortex.message.core.MessageErrorCodes
+        assertEquals(40403, codes.MSG_RULE_NOT_FOUND.code)
+        assertEquals("MSG_RULE_NOT_FOUND", codes.MSG_RULE_NOT_FOUND.messageKey)
+        assertEquals(40404, codes.MSG_TEMPLATE_NOT_FOUND.code)
+        assertEquals(40405, codes.MSG_CHANNEL_NOT_FOUND.code)
+        assertEquals(40406, codes.NOTIFICATION_NOT_FOUND.code)
+        assertEquals(40970, codes.MSG_RULE_KEY_CONFLICT.code)
+        assertEquals(40971, codes.MSG_TEMPLATE_PUBLISHED_IMMUTABLE.code)
+        assertEquals(40972, codes.MSG_RULE_NOT_PUBLISHED.code)
+        assertEquals(42220, codes.MSG_INVALID_RECIPIENT_RULE.code)
+    }
+
+    @Test
+    fun `错误码段位表——N3 N4 消费面三码 40407 40408 40973 占用表既有行兑现`() {
+        val codes = dev.yidafu.kortex.message.core.MessageErrorCodes
+        assertEquals(40407, codes.MSG_DEAD_LETTER_NOT_FOUND.code)
+        assertEquals("MSG_DEAD_LETTER_NOT_FOUND", codes.MSG_DEAD_LETTER_NOT_FOUND.messageKey)
+        assertEquals(40408, codes.MSG_AUDIT_MESSAGE_NOT_FOUND.code)
+        assertEquals("MSG_AUDIT_MESSAGE_NOT_FOUND", codes.MSG_AUDIT_MESSAGE_NOT_FOUND.messageKey)
+        assertEquals(40973, codes.MSG_DEAD_LETTER_ALREADY_HANDLED.code)
+        assertEquals("MSG_DEAD_LETTER_ALREADY_HANDLED", codes.MSG_DEAD_LETTER_ALREADY_HANDLED.messageKey)
+    }
+
+    @Test
     fun `scope 三键与可空载荷默认形态`() {
         val event = KEvent(eventId = "e1", eventType = "task.created", occurredAt = INSTANT)
         assertEquals(KEventScope(), event.scope)

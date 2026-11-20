@@ -12,6 +12,7 @@ import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -118,6 +119,95 @@ class FormWidgetRepository {
             it.stampUpdated(FormWidgetTable, actor, now)
         }
     }
+
+    /** default_for 唯一性查重与默认组件作用域预检用：default_for 非空行全集（组件数量级小，内存判定） */
+    fun listWithDefault(): List<FormWidgetRow> =
+        FormWidgetTable
+            .selectAll()
+            .where { FormWidgetTable.defaultFor.isNotNull() }
+            .map(FormWidgetRow::of)
+
+    /** CUSTOM 注册插入（写面随 C1；source 固定 CUSTOM / status 固定 ENABLED） */
+    @Suppress("LongParameterList") // 仓签名 = 业务键平铺 + 审计双尾参（actor/now 由 core 传入——表建模批同款口径）
+    fun insertCustom(
+        widgetKey: String,
+        name: String,
+        description: String?,
+        icon: String?,
+        category: String?,
+        sortNo: Int,
+        dataTypes: List<String>,
+        defaultFor: List<String>?,
+        dictStructure: String?,
+        configSchema: JsonElement?,
+        renderer: String?,
+        actor: String,
+        now: OffsetDateTime,
+    ): Long =
+        FormWidgetTable
+            .insert {
+                it[FormWidgetTable.widgetKey] = widgetKey
+                it[FormWidgetTable.name] = name
+                it[FormWidgetTable.description] = description
+                it[FormWidgetTable.icon] = icon
+                it[FormWidgetTable.category] = category
+                it[FormWidgetTable.sortNo] = sortNo
+                it[FormWidgetTable.dataTypes] = dataTypes
+                it[FormWidgetTable.defaultFor] = defaultFor
+                it[FormWidgetTable.dictStructure] = dictStructure
+                it[FormWidgetTable.configSchema] = configSchema
+                it[FormWidgetTable.renderer] = renderer
+                it[FormWidgetTable.assetSource] = WidgetSource.CUSTOM.name
+                it[status] = WidgetStatus.ENABLED.name
+                it.stampCreated(FormWidgetTable, actor, now)
+            }.let { checkNotNull(it)[FormWidgetTable.id].value }
+
+    /** 更新（CAS：versionNo 读后写；null = 列不更新；defaultFor 空集落 NULL——清空声明语义） */
+    @Suppress("LongParameterList") // 仓签名 = 业务键平铺 + 审计双尾参（actor/now 由 core 传入——表建模批同款口径）
+    fun update(
+        widgetKey: String,
+        name: String?,
+        description: String?,
+        icon: String?,
+        category: String?,
+        sortNo: Int?,
+        dataTypes: List<String>?,
+        defaultFor: List<String>?,
+        dictStructure: String?,
+        configSchema: JsonElement?,
+        renderer: String?,
+        expectedVersion: Long,
+        actor: String,
+        now: OffsetDateTime,
+    ): Boolean =
+        FormWidgetTable.update({ (FormWidgetTable.widgetKey eq widgetKey) and (FormWidgetTable.versionNo eq expectedVersion) }) {
+            name?.let { value -> it[FormWidgetTable.name] = value }
+            description?.let { value -> it[FormWidgetTable.description] = value }
+            icon?.let { value -> it[FormWidgetTable.icon] = value }
+            category?.let { value -> it[FormWidgetTable.category] = value }
+            sortNo?.let { value -> it[FormWidgetTable.sortNo] = value }
+            dataTypes?.let { value -> it[FormWidgetTable.dataTypes] = value }
+            defaultFor?.let { value -> it[FormWidgetTable.defaultFor] = value.takeIf { d -> d.isNotEmpty() } }
+            dictStructure?.let { value -> it[FormWidgetTable.dictStructure] = value }
+            configSchema?.let { value -> it[FormWidgetTable.configSchema] = value }
+            renderer?.let { value -> it[FormWidgetTable.renderer] = value }
+            it[FormWidgetTable.versionNo] = expectedVersion + 1
+            it.stampUpdated(FormWidgetTable, actor, now)
+        } > 0
+
+    /** 启停（CAS：versionNo 读后写） */
+    fun updateStatus(
+        widgetKey: String,
+        target: WidgetStatus,
+        expectedVersion: Long,
+        actor: String,
+        now: OffsetDateTime,
+    ): Boolean =
+        FormWidgetTable.update({ (FormWidgetTable.widgetKey eq widgetKey) and (FormWidgetTable.versionNo eq expectedVersion) }) {
+            it[status] = target.name
+            it[FormWidgetTable.versionNo] = expectedVersion + 1
+            it.stampUpdated(FormWidgetTable, actor, now)
+        } > 0
 }
 
 private fun combine(ops: List<Op<Boolean>>): Op<Boolean> =

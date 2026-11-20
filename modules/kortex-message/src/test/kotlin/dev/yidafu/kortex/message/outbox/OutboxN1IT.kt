@@ -3,20 +3,30 @@ package dev.yidafu.kortex.message.outbox
 import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.KEventScope
 import dev.yidafu.kortex.message.api.MessageEvents
+import dev.yidafu.kortex.message.channel.core.ChannelDirectory
+import dev.yidafu.kortex.message.channel.domain.repository.MsgChannelRepository
+import dev.yidafu.kortex.message.core.InSiteChannelAdapter
+import dev.yidafu.kortex.message.delivery.core.DeliveryPipelineService
+import dev.yidafu.kortex.message.delivery.core.MergeWindowService
+import dev.yidafu.kortex.message.delivery.domain.repository.DeadLetterRepository
+import dev.yidafu.kortex.message.delivery.domain.repository.OutboxMessageRepository
+import dev.yidafu.kortex.message.delivery.domain.repository.SendLogRepository
 import dev.yidafu.kortex.message.infra.MessageProperties
+import dev.yidafu.kortex.message.infra.MessageRegistrar
 import dev.yidafu.kortex.message.infra.MessageScanScheduler
 import dev.yidafu.kortex.message.infra.MessageTransactions
-import dev.yidafu.kortex.message.outbox.core.EmptyRuleSetRouter
+import dev.yidafu.kortex.message.notification.domain.repository.NotificationRepository
 import dev.yidafu.kortex.message.outbox.core.MessageClock
 import dev.yidafu.kortex.message.outbox.core.OutboxMatcher
 import dev.yidafu.kortex.message.outbox.core.OutboxModels
 import dev.yidafu.kortex.message.outbox.core.OutboxPublisherImpl
-import dev.yidafu.kortex.message.outbox.core.OutboxRouteOutcome
-import dev.yidafu.kortex.message.outbox.core.OutboxRouter
 import dev.yidafu.kortex.message.outbox.core.OutboxScanWaker
 import dev.yidafu.kortex.message.outbox.domain.repository.OutboxEventRepository
 import dev.yidafu.kortex.message.outbox.domain.table.EventMatchStatus
 import dev.yidafu.kortex.message.outbox.domain.table.OutboxEventRow
+import dev.yidafu.kortex.message.rule.core.MessageRoutingEvent
+import dev.yidafu.kortex.message.rule.core.MessageRoutingOutcome
+import dev.yidafu.kortex.message.rule.core.RouteKernel
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.sql.Connection
@@ -83,7 +93,18 @@ class OutboxN1IT {
         OutboxEventRepository::class,
         MessageTransactions::class,
         MessageScanScheduler::class,
-        EmptyRuleSetRouter::class,
+        NoRuleRouter::class,
+        // N3 投递管线接线（OutboxMatcher 落库外壳依赖：消息仓 + 合并窗口 + 渠道目录 + 注册表 + 站内信）
+        OutboxMessageRepository::class,
+        DeadLetterRepository::class,
+        SendLogRepository::class,
+        MergeWindowService::class,
+        MsgChannelRepository::class,
+        ChannelDirectory::class,
+        MessageRegistrar::class,
+        InSiteChannelAdapter::class,
+        NotificationRepository::class,
+        DeliveryPipelineService::class,
     )
     class Cfg {
         @Bean
@@ -111,18 +132,22 @@ class OutboxN1IT {
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = V3 + V11 迁移真身（ALTER 依赖 V3 前置——序即文件序） */
+    /** 建表 = V3 + V11 + V22（渠道目录数据面）+ V23（投递五表）迁移真身（序即文件序——ALTER 依赖前置） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val migrations =
-                listOf("V3__platform_core.sql", "V11__message_outbox_match.sql")
-                    .joinToString("\n") {
-                        SchemaBoot::class.java.classLoader
-                            .getResource(it)!!
-                            .readText()
-                    }
+                listOf(
+                    "V3__platform_core.sql",
+                    "V11__message_outbox_match.sql",
+                    "V22__message_rule_template.sql",
+                    "V23__message_delivery_notification.sql",
+                ).joinToString("\n") {
+                    SchemaBoot::class.java.classLoader
+                        .getResource(it)!!
+                        .readText()
+                }
             ds.connection.use { conn: Connection ->
                 conn.createStatement().use { stmt -> stmt.execute(migrations) }
             }
@@ -191,14 +216,40 @@ class OutboxN1IT {
         override fun rollback(status: TransactionStatus) = Unit
     }
 
+    /** 空规则集决策缝 stub（N1 骨架语义——RouteKernel N2 真实现替换；空规则集 = MATCHED + NO_RULE） */
+    class NoRuleRouter : RouteKernel {
+        override fun route(event: MessageRoutingEvent): MessageRoutingOutcome = MessageRoutingOutcome(emptyList(), emptyList())
+    }
+
     /** 非空 note 路由（match_result 词表 `;` 连接口径——ruleKey:N / EMPTY_RECIPIENTS 诊断值） */
-    class NotesRouter : OutboxRouter {
-        override fun route(event: OutboxEventRow): OutboxRouteOutcome =
-            OutboxRouteOutcome(notes = listOf("rule-a:1", "rule-b:EMPTY_RECIPIENTS"))
+    class NotesRouter : RouteKernel {
+        override fun route(event: MessageRoutingEvent): MessageRoutingOutcome =
+            MessageRoutingOutcome(messages = emptyList(), notes = listOf("rule-a:1", "rule-b:EMPTY_RECIPIENTS"))
     }
 
     @Autowired
     private lateinit var repository: OutboxEventRepository
+
+    @Autowired
+    private lateinit var messageRepository: OutboxMessageRepository
+
+    @Autowired
+    private lateinit var sendLogRepository: SendLogRepository
+
+    @Autowired
+    private lateinit var deadLetterRepository: DeadLetterRepository
+
+    @Autowired
+    private lateinit var registrar: dev.yidafu.kortex.message.infra.MessageRegistrar
+
+    @Autowired
+    private lateinit var mergeWindowService: MergeWindowService
+
+    @Autowired
+    private lateinit var channelDirectory: ChannelDirectory
+
+    @Autowired
+    private lateinit var pipeline: DeliveryPipelineService
 
     @Autowired
     private lateinit var transactions: MessageTransactions
@@ -289,7 +340,9 @@ class OutboxN1IT {
         val restarted =
             MessageScanScheduler(
                 contextMatcher,
+                pipeline,
                 repository,
+                messageRepository,
                 transactions,
                 MessageProperties(),
                 FixedProvider<MeterRegistry>(null),
@@ -310,7 +363,16 @@ class OutboxN1IT {
 
     @Test
     fun `③ note 串分号连接落 match_result（非空诊断词表臂）`() {
-        val notesMatcher = OutboxMatcher(repository, NotesRouter(), transactions, MessageClock(clock))
+        val notesMatcher =
+            OutboxMatcher(
+                repository,
+                NotesRouter(),
+                messageRepository,
+                mergeWindowService,
+                channelDirectory,
+                transactions,
+                MessageClock(clock),
+            )
         val event = eventOf("n1-notes")
         txTemplate.execute { noWakePublisher.publish(event) }
         assertEquals(1, notesMatcher.matchDueBatch())
@@ -321,15 +383,7 @@ class OutboxN1IT {
 
     @Test
     fun `④ 匹配异常 FAILED 退避序列与重扫恢复`() {
-        val throwingMatcher =
-            OutboxMatcher(
-                repository,
-                object : OutboxRouter {
-                    override fun route(event: OutboxEventRow): OutboxRouteOutcome = error("匹配注入异常")
-                },
-                transactions,
-                MessageClock(clock),
-            )
+        val throwingMatcher = throwingMatcherOf()
         val event = eventOf("n1-backoff")
         txTemplate.execute { noWakePublisher.publish(event) }
 
@@ -363,15 +417,7 @@ class OutboxN1IT {
     @Test
     fun `⑤ 上限 8 保持 FAILED 终态且 failed Gauge 计数`() {
         val terminalEvent = eventOf("n1-terminal")
-        val throwingMatcher =
-            OutboxMatcher(
-                repository,
-                object : OutboxRouter {
-                    override fun route(event: OutboxEventRow): OutboxRouteOutcome = error("匹配注入异常")
-                },
-                transactions,
-                MessageClock(clock),
-            )
+        val throwingMatcher = throwingMatcherOf()
         txTemplate.execute { noWakePublisher.publish(terminalEvent) }
         repeat(OutboxModels.MATCH_RETRY_MAX) { nth ->
             if (nth > 0) clock.advance(Duration.ofSeconds(1800))
@@ -455,7 +501,9 @@ class OutboxN1IT {
         val disabled =
             MessageScanScheduler(
                 contextMatcher,
+                pipeline,
                 repository,
+                messageRepository,
                 transactions,
                 MessageProperties(scanEnabled = false),
                 FixedProvider<MeterRegistry>(null),
@@ -469,7 +517,9 @@ class OutboxN1IT {
         val notReady =
             MessageScanScheduler(
                 contextMatcher,
+                pipeline,
                 repository,
+                messageRepository,
                 transactions,
                 MessageProperties(),
                 FixedProvider<MeterRegistry>(null),
@@ -491,23 +541,41 @@ class OutboxN1IT {
         val explodingMatcher =
             OutboxMatcher(
                 repository,
-                EmptyRuleSetRouter(),
+                NoRuleRouter(),
+                messageRepository,
+                mergeWindowService,
+                channelDirectory,
                 MessageTransactions(explodingTx),
                 MessageClock(clock),
+            )
+        // 投递段故障注入管道（同故障事务面——悬挂回收/投递两段同样恒抛）
+        val explodingPipeline =
+            DeliveryPipelineService(
+                messageRepository,
+                sendLogRepository,
+                deadLetterRepository,
+                channelDirectory,
+                registrar,
+                MessageTransactions(explodingTx),
+                MessageClock(clock),
+                MessageProperties(),
             )
         val tolerant =
             MessageScanScheduler(
                 explodingMatcher,
+                explodingPipeline,
                 repository,
+                messageRepository,
                 transactions,
                 MessageProperties(),
                 FixedProvider<MeterRegistry>(null),
             )
         tolerant.markReady()
-        // 两段（补偿重扫/匹配）均恒抛——runCatching 逐段吞掉，scan 不向调度线程外传
-        assertNull(runCatching { tolerant.scan() }.exceptionOrNull(), "两段恒抛仍不得向调度线程外传")
-        assertEquals(2, explodingTx.attempts, "补偿重扫与匹配扫描两段都进入了故障事务面")
+        // 四段（补偿重扫/匹配/悬挂回收/投递）均恒抛——runCatching 逐段吞掉，scan 不向调度线程外传
+        assertNull(runCatching { tolerant.scan() }.exceptionOrNull(), "四段恒抛仍不得向调度线程外传")
+        assertEquals(4, explodingTx.attempts, "四段都进入了故障事务面（段间隔离不塌 tick）")
         tolerant.shutdown()
+        explodingPipeline.shutdown()
 
         // markFailed 落痕写入失败（事务面故障）：只告警不抛——补偿链不因落痕失败而中断
         assertNull(
@@ -516,7 +584,7 @@ class OutboxN1IT {
             }.exceptionOrNull(),
             "落痕写入失败只告警不抛",
         )
-        assertEquals(3, explodingTx.attempts, "markFailed 落痕同样走到了故障事务面")
+        assertEquals(5, explodingTx.attempts, "markFailed 落痕同样走到了故障事务面")
     }
 
     @Test
@@ -543,7 +611,9 @@ class OutboxN1IT {
         val bare =
             MessageScanScheduler(
                 contextMatcher,
+                pipeline,
                 repository,
+                messageRepository,
                 transactions,
                 MessageProperties(),
                 absent,
@@ -563,19 +633,46 @@ class OutboxN1IT {
         val wired =
             MessageScanScheduler(
                 contextMatcher,
+                pipeline,
                 repository,
+                messageRepository,
                 transactions,
                 MessageProperties(),
                 FixedProvider<MeterRegistry>(registry),
             )
         assertEquals(
-            setOf("kortex.message.outbox.event.backlog", "kortex.message.outbox.event.failed"),
+            setOf(
+                "kortex.message.outbox.event.backlog",
+                "kortex.message.outbox.event.failed",
+                "kortex.message.outbox.message.backlog",
+                "kortex.message.dead.letter.count",
+            ),
             registry.meters.map { it.id.name }.toSet(),
         )
+        // N3 扩域双 Gauge 首采样 + TTL 复用（lambda 采样面直证——堆积/死信真值对齐）
+        val messageBacklogGauge = registry.get("kortex.message.outbox.message.backlog").gauge()
+        val expectedMessageBacklog = transactions.readOnly { messageRepository.countBacklog() }.toDouble()
+        assertEquals(expectedMessageBacklog, messageBacklogGauge.value(), "消息堆积 Gauge = 待投递行数")
+        assertEquals(expectedMessageBacklog, messageBacklogGauge.value(), "TTL 窗口内二次读取复用")
+        val deadGauge = registry.get("kortex.message.dead.letter.count").gauge()
+        assertEquals(transactions.readOnly { messageRepository.countDead() }.toDouble(), deadGauge.value(), "死信 Gauge = DEAD 行数")
         wired.shutdown()
     }
 
     // ------------------------------------------------------------------ fixtures
+
+    private fun throwingMatcherOf(): OutboxMatcher =
+        OutboxMatcher(
+            repository,
+            object : RouteKernel {
+                override fun route(event: MessageRoutingEvent): MessageRoutingOutcome = error("匹配注入异常")
+            },
+            messageRepository,
+            mergeWindowService,
+            channelDirectory,
+            transactions,
+            MessageClock(clock),
+        )
 
     private fun rowOf(eventId: String): OutboxEventRow =
         transactions.readOnly { repository.findByEventId(eventId) }

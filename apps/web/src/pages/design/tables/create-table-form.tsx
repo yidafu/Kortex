@@ -6,32 +6,15 @@ import { useTableMutations } from "./api";
 import type { PgColumnType, PgColumnDef, TableRole } from "./wire-types";
 
 // 新建草稿表（TanStack Form——表单状态机唯一选型，AGENTS 规则 8；列数组字段经 field api push/remove）。
+// 页面形态（列表页「新建表」跳转——浮层只承载临时任务，成表单=常驻主内容走独立页）。
 
 const styles = stylex.create({
-  overlay: {
-    alignItems: "center",
-    backgroundColor: "color-mix(in srgb, var(--kx-fg) 20%, transparent)",
-    display: "flex",
-    justifyContent: "center",
-    position: "fixed",
-    inset: 0,
-    zIndex: 40,
-  },
-  card: {
-    backgroundColor: "var(--kx-surface)",
-    borderColor: "var(--kx-border)",
-    borderRadius: 12,
-    borderStyle: "solid",
-    borderWidth: 1,
-    boxShadow: "var(--kx-shadow-pop)",
+  wrap: {
     display: "flex",
     flexDirection: "column",
     gap: 10,
-    maxHeight: "80vh",
     maxWidth: 720,
-    overflowY: "auto",
-    padding: 16,
-    width: "90vw",
+    width: "100%",
   },
   title: {
     fontSize: 14,
@@ -152,7 +135,7 @@ const emptyColumn = (): ColumnFormValue => ({
   comment: "",
 });
 
-export function CreateTableDialog({ onClose }: { onClose: () => void }) {
+export function CreateTableForm({ onCreated }: { onCreated: (tableName: string) => void }) {
   const { t } = useTranslation();
   const { create } = useTableMutations();
   const [error, setError] = useState<string | null>(null);
@@ -183,7 +166,7 @@ export function CreateTableDialog({ onClose }: { onClose: () => void }) {
           columns,
           indexes: [],
         });
-        onClose();
+        onCreated(value.tableName);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       }
@@ -191,208 +174,203 @@ export function CreateTableDialog({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <div {...stylex.props(styles.overlay)} role="dialog" aria-label={t("tables.btnCreate")}>
-      <div {...stylex.props(styles.card)}>
-        <span {...stylex.props(styles.title)}>{t("tables.btnCreate")}</span>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void form.handleSubmit();
-          }}
-        >
-          <form.Field name="tableName">
-            {(field) => (
-              <div {...stylex.props(styles.row)}>
-                <span {...stylex.props(styles.label)}>{t("tables.colTable")}</span>
-                <input
-                  {...stylex.props(styles.input, styles.inputMono)}
-                  value={field.state.value}
-                  onChange={(e) => {
-                    void field.handleChange(e.target.value);
-                  }}
-                  placeholder="wo_ 前缀 snake_case"
-                />
-              </div>
-            )}
-          </form.Field>
-          <form.Field name="displayName">
-            {(field) => (
-              <div {...stylex.props(styles.row)}>
-                <span {...stylex.props(styles.label)}>{t("tables.colDisplay")}</span>
-                <input
-                  {...stylex.props(styles.input)}
-                  value={field.state.value}
-                  onChange={(e) => {
-                    void field.handleChange(e.target.value);
-                  }}
-                />
-              </div>
-            )}
-          </form.Field>
-          <form.Field name="role">
-            {(field) => (
-              <div {...stylex.props(styles.row)}>
-                <span {...stylex.props(styles.label)}>{t("tables.colRole")}</span>
-                <select
-                  {...stylex.props(styles.input)}
-                  value={field.state.value}
-                  onChange={(e) => {
-                    void field.handleChange(e.target.value as TableRole);
-                  }}
-                >
-                  {ROLES.map((role) => (
-                    <option key={role} value={role}>
-                      {role}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </form.Field>
-          <form.Field name="columns">
-            {(columnsField) => (
-              <div>
-                {columnsField.state.value.map((_, index) => (
-                  <form.Field key={index} name={`columns[${index}]` as const}>
-                    {(field) => (
-                      <div {...stylex.props(styles.columnRow)}>
-                        <form.Subscribe
-                          selector={(state) => state.values.columns[index]?.columnName ?? ""}
-                        >
-                          {() => (
-                            <input
-                              {...stylex.props(styles.input, styles.inputMono)}
-                              aria-label="columnName"
-                              value={field.state.value.columnName}
-                              onChange={(e) => {
-                                void field.setValue({
-                                  ...field.state.value,
-                                  columnName: e.target.value,
-                                });
-                              }}
-                              placeholder="列名"
-                            />
-                          )}
-                        </form.Subscribe>
-                        <select
-                          {...stylex.props(styles.input)}
-                          aria-label="columnType"
-                          value={field.state.value.columnType}
-                          onChange={(e) => {
-                            void field.setValue({
-                              ...field.state.value,
-                              columnType: e.target.value as PgColumnType,
-                            });
-                          }}
-                        >
-                          {COLUMN_TYPES.map((type) => (
-                            <option key={type} value={type}>
-                              {type}
-                            </option>
-                          ))}
-                        </select>
-                        {field.state.value.columnType === "varchar" && (
+    <div {...stylex.props(styles.wrap)}>
+      <span {...stylex.props(styles.title)}>{t("tables.btnCreate")}</span>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void form.handleSubmit();
+        }}
+      >
+        <form.Field name="tableName">
+          {(field) => (
+            <div {...stylex.props(styles.row)}>
+              <span {...stylex.props(styles.label)}>{t("tables.colTable")}</span>
+              <input
+                {...stylex.props(styles.input, styles.inputMono)}
+                value={field.state.value}
+                onChange={(e) => {
+                  void field.handleChange(e.target.value);
+                }}
+                placeholder="wo_ 前缀 snake_case"
+              />
+            </div>
+          )}
+        </form.Field>
+        <form.Field name="displayName">
+          {(field) => (
+            <div {...stylex.props(styles.row)}>
+              <span {...stylex.props(styles.label)}>{t("tables.colDisplay")}</span>
+              <input
+                {...stylex.props(styles.input)}
+                value={field.state.value}
+                onChange={(e) => {
+                  void field.handleChange(e.target.value);
+                }}
+              />
+            </div>
+          )}
+        </form.Field>
+        <form.Field name="role">
+          {(field) => (
+            <div {...stylex.props(styles.row)}>
+              <span {...stylex.props(styles.label)}>{t("tables.colRole")}</span>
+              <select
+                {...stylex.props(styles.input)}
+                value={field.state.value}
+                onChange={(e) => {
+                  void field.handleChange(e.target.value as TableRole);
+                }}
+              >
+                {ROLES.map((role) => (
+                  <option key={role} value={role}>
+                    {role}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </form.Field>
+        <form.Field name="columns">
+          {(columnsField) => (
+            <div>
+              {columnsField.state.value.map((_, index) => (
+                <form.Field key={index} name={`columns[${index}]` as const}>
+                  {(field) => (
+                    <div {...stylex.props(styles.columnRow)}>
+                      <form.Subscribe
+                        selector={(state) => state.values.columns[index]?.columnName ?? ""}
+                      >
+                        {() => (
                           <input
-                            {...stylex.props(styles.input, styles.inputNum, styles.inputMono)}
-                            aria-label="length"
-                            value={field.state.value.length}
-                            onChange={(e) => {
-                              void field.setValue({ ...field.state.value, length: e.target.value });
-                            }}
-                            placeholder="64"
-                          />
-                        )}
-                        {field.state.value.columnType === "decimal" && (
-                          <>
-                            <input
-                              {...stylex.props(styles.input, styles.inputNum, styles.inputMono)}
-                              aria-label="precision"
-                              value={field.state.value.precision}
-                              onChange={(e) => {
-                                void field.setValue({
-                                  ...field.state.value,
-                                  precision: e.target.value,
-                                });
-                              }}
-                            />
-                            <input
-                              {...stylex.props(styles.input, styles.inputNum, styles.inputMono)}
-                              aria-label="scale"
-                              value={field.state.value.scale}
-                              onChange={(e) => {
-                                void field.setValue({
-                                  ...field.state.value,
-                                  scale: e.target.value,
-                                });
-                              }}
-                            />
-                          </>
-                        )}
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={field.state.value.nullable}
+                            {...stylex.props(styles.input, styles.inputMono)}
+                            aria-label="columnName"
+                            value={field.state.value.columnName}
                             onChange={(e) => {
                               void field.setValue({
                                 ...field.state.value,
-                                nullable: e.target.checked,
+                                columnName: e.target.value,
+                              });
+                            }}
+                            placeholder="列名"
+                          />
+                        )}
+                      </form.Subscribe>
+                      <select
+                        {...stylex.props(styles.input)}
+                        aria-label="columnType"
+                        value={field.state.value.columnType}
+                        onChange={(e) => {
+                          void field.setValue({
+                            ...field.state.value,
+                            columnType: e.target.value as PgColumnType,
+                          });
+                        }}
+                      >
+                        {COLUMN_TYPES.map((type) => (
+                          <option key={type} value={type}>
+                            {type}
+                          </option>
+                        ))}
+                      </select>
+                      {field.state.value.columnType === "varchar" && (
+                        <input
+                          {...stylex.props(styles.input, styles.inputNum, styles.inputMono)}
+                          aria-label="length"
+                          value={field.state.value.length}
+                          onChange={(e) => {
+                            void field.setValue({ ...field.state.value, length: e.target.value });
+                          }}
+                          placeholder="64"
+                        />
+                      )}
+                      {field.state.value.columnType === "decimal" && (
+                        <>
+                          <input
+                            {...stylex.props(styles.input, styles.inputNum, styles.inputMono)}
+                            aria-label="precision"
+                            value={field.state.value.precision}
+                            onChange={(e) => {
+                              void field.setValue({
+                                ...field.state.value,
+                                precision: e.target.value,
                               });
                             }}
                           />
-                          可空
-                        </label>
-                        <input
-                          {...stylex.props(styles.input)}
-                          aria-label="comment"
-                          value={field.state.value.comment}
-                          onChange={(e) => {
-                            void field.setValue({ ...field.state.value, comment: e.target.value });
-                          }}
-                          placeholder="注释"
-                        />
-                        {columnsField.state.value.length > 1 && (
-                          <button
-                            type="button"
-                            {...stylex.props(styles.btn)}
-                            onClick={() => {
-                              void columnsField.removeValue(index);
+                          <input
+                            {...stylex.props(styles.input, styles.inputNum, styles.inputMono)}
+                            aria-label="scale"
+                            value={field.state.value.scale}
+                            onChange={(e) => {
+                              void field.setValue({
+                                ...field.state.value,
+                                scale: e.target.value,
+                              });
                             }}
-                          >
-                            −
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </form.Field>
-                ))}
-                <button
-                  type="button"
-                  {...stylex.props(styles.btn)}
-                  onClick={() => {
-                    void columnsField.pushValue(emptyColumn());
-                  }}
-                >
-                  + 增列
-                </button>
-              </div>
-            )}
-          </form.Field>
-          <div {...stylex.props(styles.note)}>{t("tables.hintWhitelist")}</div>
-          {error !== null && <div {...stylex.props(styles.error)}>{error}</div>}
-          <div {...stylex.props(styles.actions)}>
-            <button type="button" {...stylex.props(styles.btn)} onClick={onClose}>
-              {t("tables.btnCancel")}
-            </button>
-            <button
-              type="submit"
-              {...stylex.props(styles.btn, styles.btnPrimary)}
-              disabled={create.isPending}
-            >
-              {t("tables.btnCreate")}
-            </button>
-          </div>
-        </form>
-      </div>
+                          />
+                        </>
+                      )}
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={field.state.value.nullable}
+                          onChange={(e) => {
+                            void field.setValue({
+                              ...field.state.value,
+                              nullable: e.target.checked,
+                            });
+                          }}
+                        />
+                        可空
+                      </label>
+                      <input
+                        {...stylex.props(styles.input)}
+                        aria-label="comment"
+                        value={field.state.value.comment}
+                        onChange={(e) => {
+                          void field.setValue({ ...field.state.value, comment: e.target.value });
+                        }}
+                        placeholder="注释"
+                      />
+                      {columnsField.state.value.length > 1 && (
+                        <button
+                          type="button"
+                          {...stylex.props(styles.btn)}
+                          onClick={() => {
+                            void columnsField.removeValue(index);
+                          }}
+                        >
+                          −
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </form.Field>
+              ))}
+              <button
+                type="button"
+                {...stylex.props(styles.btn)}
+                onClick={() => {
+                  void columnsField.pushValue(emptyColumn());
+                }}
+              >
+                + 增列
+              </button>
+            </div>
+          )}
+        </form.Field>
+        <div {...stylex.props(styles.note)}>{t("tables.hintWhitelist")}</div>
+        {error !== null && <div {...stylex.props(styles.error)}>{error}</div>}
+        <div {...stylex.props(styles.actions)}>
+          <button
+            type="submit"
+            {...stylex.props(styles.btn, styles.btnPrimary)}
+            disabled={create.isPending}
+          >
+            {t("tables.btnCreate")}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

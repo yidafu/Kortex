@@ -5,6 +5,7 @@ import { ApiError } from "@kortex/api-client";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "@tanstack/react-router";
 import { Button, Empty, Panel, Tag } from "@kortex/ui";
 import type { DataRowCondition } from "../runtime-client";
 import { useDataRows, useDataSchema, useDataTableList } from "./data-queries";
@@ -16,7 +17,13 @@ import type { ConditionDraft } from "./ops-matrix";
 const PAGE_SIZE = 20;
 
 const styles = stylex.create({
-  page: { display: "flex", gap: 16, height: "calc(100vh - 48px)", minHeight: 0, padding: 16 },
+  page: {
+    display: "flex",
+    gap: 16,
+    height: "calc(100vh - 48px)",
+    minHeight: 0,
+    padding: "16px 24px",
+  },
   left: {
     backgroundColor: "var(--kx-surface)",
     borderColor: "var(--kx-border)",
@@ -45,6 +52,7 @@ const styles = stylex.create({
 
 export function WorkbenchDataQueryPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   // 条件条状态机：draft 编辑态（不进 queryKey）/ applied 应用态（快照提交 + page → 1）
   const [draft, setDraft] = useState<readonly ConditionDraft[]>([]);
@@ -75,6 +83,11 @@ export function WorkbenchDataQueryPage() {
 
   const totalPages = rows.data?.totalPages ?? null;
   const queryError = rows.error;
+
+  // WB5 入口接线：主表行「详情」→ 单据详情路由（businessKey 随行携带，子 / 孙行无键不渲染）
+  const openDetail = (businessKey: string) => {
+    void navigate({ to: "/workbench/orders/$businessKey", params: { businessKey } });
+  };
 
   return (
     <div {...stylex.props(styles.page)}>
@@ -161,6 +174,7 @@ export function WorkbenchDataQueryPage() {
                   page={rows.data}
                   boolYes={t("workbench.dataQuery.boolYes")}
                   boolNo={t("workbench.dataQuery.boolNo")}
+                  onOpenDetail={openDetail}
                 />
               )}
             </Panel>

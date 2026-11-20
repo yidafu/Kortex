@@ -35,9 +35,17 @@ const KEY_ROUTES = [
   "/design/modeling",
   "/design/forms",
   "/design/tables",
+  "/design/tables/new",
+  "/design/tables/wo_alarm_record",
+  "/design/flow-forms",
   "/workbench/launch",
   "/workbench/data-query",
   "/admin/dicts",
+  "/admin/wo-types",
+  "/admin/sla",
+  "/messages",
+  "/messages/rules",
+  "/messages/outbox",
 ];
 const BRAND_ANCHOR = "Kortex2";
 

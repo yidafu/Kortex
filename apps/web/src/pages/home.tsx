@@ -6,17 +6,17 @@ const styles = stylex.create({
   root: {
     display: "grid",
     gap: 12,
-    paddingBlock: 24,
+    padding: 24,
   },
   title: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: 600,
     margin: 0,
   },
   desc: {
     color: "var(--kx-fg-muted)",
-    fontSize: 14,
-    lineHeight: 1.6,
+    fontSize: 13,
+    lineHeight: 1.55,
     margin: 0,
   },
 });

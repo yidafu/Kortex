@@ -22,7 +22,7 @@ type TableEntry = import("@kortex/api-client").components["schemas"]["TableEntry
 
 const styles = stylex.create({
   banner: {
-    borderRadius: 8,
+    borderRadius: 10,
     borderStyle: "solid",
     borderWidth: 1,
     fontSize: 12.5,
@@ -49,7 +49,7 @@ const styles = stylex.create({
     alignItems: "center",
     backgroundColor: "var(--kx-surface-2)",
     borderColor: "var(--kx-border)",
-    borderRadius: 8,
+    borderRadius: 10,
     borderStyle: "solid",
     borderWidth: 1,
     display: "flex",

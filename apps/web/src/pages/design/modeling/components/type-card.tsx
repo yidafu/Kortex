@@ -1,5 +1,5 @@
 // 类型卡（R14-b 会话锚摘要呈现 + 深链——树位 / 前缀 / 启用态 / 绑定表单；
-// 字典与类型管理深链随管理页落地转真，流程画布仍二期占位）。
+// 字典与类型管理深链随管理页落地转真，流程画布随 packages/bpmn 批转真页签锚）。
 import { KeyCap, Panel, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useTranslation } from "react-i18next";
@@ -31,6 +31,8 @@ export interface TypeCardProps {
   status: string;
   boundForm: { formKey: string; name: string } | null;
   onOpenDesigner: () => void;
+  /** 流程画布页签锚（packages/bpmn 批——深链文本转页签切换） */
+  onOpenFlow?: () => void;
 }
 
 export function TypeCard({
@@ -41,6 +43,7 @@ export function TypeCard({
   status,
   boundForm,
   onOpenDesigner,
+  onOpenFlow,
 }: TypeCardProps) {
   const { t } = useTranslation();
   void t;
@@ -105,9 +108,27 @@ export function TypeCard({
         <a href="/admin/dicts?from=modeling" style={linkStyle}>
           {t("modeling.deepDicts")}
         </a>
-        <span style={{ color: "var(--kx-fg-muted)", fontSize: 12.5 }}>
-          {t("modeling.deepFlow")}
-        </span>
+        {onOpenFlow !== undefined ? (
+          <button
+            type="button"
+            onClick={onOpenFlow}
+            style={{
+              ...linkStyle,
+              backgroundColor: "transparent",
+              borderStyle: "none",
+              cursor: "pointer",
+              fontFamily: "var(--kx-font-sans)",
+              padding: 0,
+              textDecoration: "underline",
+            }}
+          >
+            {t("modeling.deepFlow")}
+          </button>
+        ) : (
+          <span style={{ color: "var(--kx-fg-muted)", fontSize: 12.5 }}>
+            {t("modeling.deepFlow")}
+          </span>
+        )}
       </div>
     </Panel>
   );

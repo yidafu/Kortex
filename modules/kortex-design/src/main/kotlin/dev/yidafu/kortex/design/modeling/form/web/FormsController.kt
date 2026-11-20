@@ -152,7 +152,7 @@ class FormsController(
                 .toWire(),
         )
 
-    /** 生成 PublishConfigView → runtime.api 域载体（同名异包别名 import——字段一一对应直映） */
+    /** 生成 PublishConfigView → runtime.api 域载体（同名异包别名 import——字段一一对应直映；闸位声明数组 §4.11.13-二） */
     private fun PublishConfigView.toDomainConfig(): DomainPublishConfigView =
         DomainPublishConfigView(
             dataWriteKey = dataWriteKey,
@@ -161,6 +161,11 @@ class FormsController(
             slaKey = slaKey,
             escalationKey = escalationKey,
             approvalKey = approvalKey,
+            approvalGates =
+                approvalGates.orEmpty().map {
+                    dev.yidafu.kortex.runtime.api
+                        .GateBindingView(gate = it.gate.value, approvalKey = it.approvalKey)
+                },
         )
 
     override fun disableForm(formKey: String): ResponseEntity<Unit> {

@@ -1,0 +1,1356 @@
+# Kortex2 契约（spec-first，前后端唯一接口来源）。
+# 消息通知域携带面（消息通知域核心设计 §2.6/§2.6.1——29 path 全携带）：
+# N2 批 = rules 5 + templates 3（规则/模板 CRUD + 发布锁版本 + 启停）；
+# N3/N4 批 = templates test-send（#9）+ stats 1 + channels 5 + audit 2 + dead-letters 4 +
+# notifications 8（消费面 + 管理面全量收口）。
+# 错误码权威 = §2.6.2 清单（40403-40408 / 40970-40973 / 42220；运行态渠道失败 errorCode 字符串
+# 不占码段——CHANNEL_DISABLED / SEND_TIMEOUT 等走重试链路）。
+# RecipientRule oneOf 七分支 = 后端手写密封族贯穿（kortex-api message.api.RecipientRuleDef，
+# jsonb 载体同源——ConditionNode/SchemaPlanChange 同款口径，spec 供前端类型生成与文档）。
+# 改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁
+# （message.yaml 不在基线 tag 内——check-breaking.sh 跳过新文件）。
+openapi: 3.1.0
+info:
+  title: Kortex2 消息通知域 API
+  version: 0.2.0
+tags:
+  - name: MessageRules
+  - name: MessageTemplates
+  - name: MessageStats
+  - name: MessageChannels
+  - name: MessageAudit
+  - name: MessageDeadLetters
+  - name: Notifications
+paths:
+  # ============================== 通知规则资产（N2） ==============================
+  "/message/rules":
+    get:
+      tags: [MessageRules]
+      operationId: listMessageRules
+      summary: 通知规则分页列表（eventType/status 筛选可选）
+      parameters:
+        - { $ref: "./common.yaml#/components/parameters/PageParam" }
+        - { $ref: "./common.yaml#/components/parameters/SizeParam" }
+        - {
+            name: eventType,
+            in: query,
+            schema: { type: string },
+            description: 事件类型精确筛选（MessageEvents wire 值）,
+          }
+        - { name: status, in: query, schema: { type: string, enum: [ENABLED, DISABLED] } }
+      responses:
+        "200":
+          description: 规则分页
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageRulePage" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+    post:
+      tags: [MessageRules]
+      operationId: createMessageRule
+      summary: 新建通知规则（初始 DISABLED；rule_key 唯一不可改——冲突 40970；接收人规则构造期校验失败 42220）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MessageRuleUpsert" }
+      responses:
+        "200":
+          description: 创建后的规则
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageRule" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./common.yaml#/components/responses/ValidationError" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/rules/{ruleKey}":
+    parameters:
+      - {
+          name: ruleKey,
+          in: path,
+          required: true,
+          schema: { type: string },
+          description: 规则业务键（rule_key，创建后不可改）,
+        }
+    get:
+      tags: [MessageRules]
+      operationId: getMessageRule
+      summary: 规则详情（按 rule_key）
+      responses:
+        "200":
+          description: 规则
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageRule" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+    put:
+      tags: [MessageRules]
+      operationId: updateMessageRule
+      summary: >
+        编辑规则（rule_key/event_type 不可改——event_type 与既有行不一致 422 拒；
+        编辑置回 DISABLED 待发布且锁定模板版本不清空；versionNo 乐观锁 CAS——冲突 409）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MessageRuleUpsert" }
+      responses:
+        "200":
+          description: 更新后的规则
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageRule" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./common.yaml#/components/responses/ValidationError" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/rules/{ruleKey}/publish":
+    parameters:
+      - {
+          name: ruleKey,
+          in: path,
+          required: true,
+          schema: { type: string },
+          description: 规则业务键（rule_key，创建后不可改）,
+        }
+    post:
+      tags: [MessageRules]
+      operationId: publishMessageRule
+      summary: >
+        发布规则（version 递增 + 锁定模板当前已发布最高版 F-M10-03；锁定版本不存在 422 拒；
+        发布与启停正交——不翻转 status）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      responses:
+        "200":
+          description: 发布后的规则
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageRule" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "422": { $ref: "./common.yaml#/components/responses/ValidationError" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/rules/{ruleKey}/enable":
+    parameters:
+      - {
+          name: ruleKey,
+          in: path,
+          required: true,
+          schema: { type: string },
+          description: 规则业务键（rule_key，创建后不可改）,
+        }
+    post:
+      tags: [MessageRules]
+      operationId: enableMessageRule
+      summary: 启用规则（须已发布——locked_template_version 非空判据，未发布 40972 拒；实时生效 ≤1 分钟）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      responses:
+        "200":
+          description: 启用后的规则
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageRule" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/rules/{ruleKey}/disable":
+    parameters:
+      - {
+          name: ruleKey,
+          in: path,
+          required: true,
+          schema: { type: string },
+          description: 规则业务键（rule_key，创建后不可改）,
+        }
+    post:
+      tags: [MessageRules]
+      operationId: disableMessageRule
+      summary: 停用规则（可逆；已停用幂等；实时生效 ≤1 分钟）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      responses:
+        "200":
+          description: 停用后的规则
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageRule" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  # ============================== 通知模板资产（N2） ==============================
+  "/message/templates":
+    get:
+      tags: [MessageTemplates]
+      operationId: listMessageTemplates
+      summary: 通知模板分页列表（每键最新版投影；channelKey 筛选可选）
+      parameters:
+        - { $ref: "./common.yaml#/components/parameters/PageParam" }
+        - { $ref: "./common.yaml#/components/parameters/SizeParam" }
+        - { name: channelKey, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: 模板分页
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageTemplatePage" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+    post:
+      tags: [MessageTemplates]
+      operationId: createMessageTemplate
+      summary: 新建模板（同键已有版本 = 新草稿版本号自动递增——uk key+version 复合唯一承载）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MessageTemplateUpsert" }
+      responses:
+        "200":
+          description: 创建后的模板（DRAFT）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageTemplate" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "422": { $ref: "./common.yaml#/components/responses/ValidationError" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/templates/{templateKey}":
+    parameters:
+      - {
+          name: templateKey,
+          in: path,
+          required: true,
+          schema: { type: string },
+          description: 模板业务键（template_key）,
+        }
+    get:
+      tags: [MessageTemplates]
+      operationId: getMessageTemplate
+      summary: 模板详情（最新版投影；40404 不存在）
+      responses:
+        "200":
+          description: 模板
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageTemplate" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+    put:
+      tags: [MessageTemplates]
+      operationId: updateMessageTemplate
+      summary: 编辑模板（仅 DRAFT 可编辑——PUBLISHED 不可变 40971；调整 = 同键新草稿版本）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MessageTemplateUpsert" }
+      responses:
+        "200":
+          description: 更新后的模板
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageTemplate" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./common.yaml#/components/responses/ValidationError" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/templates/{templateKey}/publish":
+    parameters:
+      - {
+          name: templateKey,
+          in: path,
+          required: true,
+          schema: { type: string },
+          description: 模板业务键（template_key）,
+        }
+    post:
+      tags: [MessageTemplates]
+      operationId: publishMessageTemplate
+      summary: 发布模板（DRAFT → PUBLISHED 版本冻结；发布后不可变 40971）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      responses:
+        "200":
+          description: 发布后的模板
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageTemplate" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/templates/{templateKey}/test-send":
+    parameters:
+      - {
+          name: templateKey,
+          in: path,
+          required: true,
+          schema: { type: string },
+          description: 模板业务键（template_key）,
+        }
+    post:
+      tags: [MessageTemplates]
+      operationId: testSendMessage
+      summary: >
+        测试发送（样例上下文 + 指定接收人——直投渠道不经发件箱，零状态机写入零业务统计；
+        渲染宽松预览态回显；渠道适配器缺位 = 结果 errorCode 诊断不抛）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TestSendRequest" }
+      responses:
+        "200":
+          description: 测试发送结果（渲染产物 + 投递结论）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TestSendResult" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  # ============================== 管理面统计（N4） ==============================
+  "/message/stats/summary":
+    get:
+      tags: [MessageStats]
+      operationId: getMessageStatsSummary
+      summary: 管理端统计汇总（KPI 条 + 发件箱状态分布条——11 字段口径）
+      responses:
+        "200":
+          description: 统计摘要
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageStatsSummary" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  # ============================== 渠道管理面（N4——注册资产无新建/删除，D12） ==============================
+  "/message/channels":
+    get:
+      tags: [MessageChannels]
+      operationId: listMessageChannels
+      summary: 渠道列表（SPI 注册渠道 ∪ 配置行；能力自动发现 D12/D13——凭证密文不出契约面）
+      responses:
+        "200":
+          description: 渠道集
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/MessageChannel" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/channels/{channelKey}":
+    parameters:
+      - {
+          name: channelKey,
+          in: path,
+          required: true,
+          schema: { type: string },
+          description: 渠道键（channel_key——适配器声明键，启用期间不可变更）,
+        }
+    get:
+      tags: [MessageChannels]
+      operationId: getMessageChannel
+      summary: 渠道详情（40405 未注册）
+      responses:
+        "200":
+          description: 渠道
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageChannel" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+    put:
+      tags: [MessageChannels]
+      operationId: updateMessageChannel
+      summary: >
+        更新渠道（限速/重试/超时/启停——字段级合并：null 字段保持既有；versionNo 乐观锁 CAS 冲突 409；
+        send_timeout_sec 硬约束 < 悬挂回收窗 300s）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MessageChannelUpsert" }
+      responses:
+        "200":
+          description: 更新后的渠道
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageChannel" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./common.yaml#/components/responses/ValidationError" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/channels/{channelKey}/health-check":
+    parameters:
+      - {
+          name: channelKey,
+          in: path,
+          required: true,
+          schema: { type: string },
+          description: 渠道键（channel_key）,
+        }
+    post:
+      tags: [MessageChannels]
+      operationId: checkMessageChannelHealth
+      summary: 健康检查（探活经适配器执行，写 kx_msg_health_log + health_status 同事务）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      responses:
+        "200":
+          description: 探活结论
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChannelHealthResult" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/channels/{channelKey}/usage":
+    parameters:
+      - {
+          name: channelKey,
+          in: path,
+          required: true,
+          schema: { type: string },
+          description: 渠道键（channel_key）,
+        }
+    get:
+      tags: [MessageChannels]
+      operationId: getChannelUsage
+      summary: 渠道用量（规则/模板引用反查 + 近 24h 投递量）
+      responses:
+        "200":
+          description: 用量
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChannelUsage" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/channels/{channelKey}/health-records":
+    parameters:
+      - {
+          name: channelKey,
+          in: path,
+          required: true,
+          schema: { type: string },
+          description: 渠道键（channel_key）,
+        }
+    get:
+      tags: [MessageChannels]
+      operationId: listChannelHealthRecords
+      summary: 健康检查记录（倒序分页——成功失败均留痕）
+      parameters:
+        - { $ref: "./common.yaml#/components/parameters/PageParam" }
+        - { $ref: "./common.yaml#/components/parameters/SizeParam" }
+      responses:
+        "200":
+          description: 健康记录分页
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChannelHealthRecordPage" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  # ============================== 审计三段（N4——business_key/event_id/unique_id/trace_id 四键串联） ==============================
+  "/message/audit/messages":
+    get:
+      tags: [MessageAudit]
+      operationId: listMessageAudit
+      summary: >
+        全链路审计查询（outbox_event → outbox_message → send_log 三段串联的消息段视图；
+        businessKey 限定查询须参与关系自证——RECEIVED_ONLY/DENIED 40302；聚合视角归栏随 D24）
+      parameters:
+        - { $ref: "./common.yaml#/components/parameters/PageParam" }
+        - { $ref: "./common.yaml#/components/parameters/SizeParam" }
+        - { name: businessKey, in: query, schema: { type: string } }
+        - { name: recipientId, in: query, schema: { type: string } }
+        - { name: ruleKey, in: query, schema: { type: string } }
+        - { name: channelKey, in: query, schema: { type: string } }
+        - {
+            name: status,
+            in: query,
+            schema: { type: string, enum: [PENDING, SENDING, SENT, DEAD] },
+          }
+        - { name: createdFrom, in: query, schema: { type: string, format: date-time } }
+        - { name: createdTo, in: query, schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: 审计消息分页
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditMessagePage" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./common.yaml#/components/responses/Forbidden" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/audit/messages/{id}":
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: integer, format: int64 },
+          description: 消息行 id（kx_outbox_message.id）,
+        }
+    get:
+      tags: [MessageAudit]
+      operationId: getMessageAuditDetail
+      summary: >
+        审计详情（内容快照 + 事件段 + 尝试链升序 + 站内信回执反查——「为什么没收到」六步排查
+        口径产品化数据源；事件行清理后归因 null）
+      responses:
+        "200":
+          description: 审计详情
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageAuditDetail" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  # ============================== 死信管理面（N4） ==============================
+  "/message/dead-letters":
+    get:
+      tags: [MessageDeadLetters]
+      operationId: listDeadLetters
+      summary: 死信列表（dead_at 倒序；handleStatus 筛选可选）
+      parameters:
+        - { $ref: "./common.yaml#/components/parameters/PageParam" }
+        - { $ref: "./common.yaml#/components/parameters/SizeParam" }
+        - {
+            name: handleStatus,
+            in: query,
+            schema: { type: string, enum: [UNHANDLED, RESENT, DISCARDED] },
+          }
+      responses:
+        "200":
+          description: 死信分页
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeadLetterPage" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/dead-letters/export":
+    get:
+      tags: [MessageDeadLetters]
+      operationId: exportDeadLetters
+      summary: 死信导出 CSV（上限 10000 行如实截断，UTF-8 BOM Excel 兼容——非 JSON 信封直下载）
+      parameters:
+        - {
+            name: handleStatus,
+            in: query,
+            schema: { type: string, enum: [UNHANDLED, RESENT, DISCARDED] },
+          }
+      responses:
+        "200":
+          description: CSV 文件（Content-Disposition attachment）
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/dead-letters/{id}/resend":
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: integer, format: int64 },
+          description: 死信行 id（kx_msg_dead_letter.id）,
+        }
+    post:
+      tags: [MessageDeadLetters]
+      operationId: resendDeadLetter
+      summary: >
+        人工重发（DEAD→PENDING 复位 + manual_resent + retry_count 清零 + next_attempt_at=now
+        ——unique_id 不变；死信行 → RESENT；前置 DEAD ∧ UNHANDLED 否则 40973）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      responses:
+        "200":
+          description: 重发受理（返回复位消息行 id）
+          content:
+            application/json:
+              schema: { type: integer, format: int64 }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/message/dead-letters/{id}/discard":
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: integer, format: int64 },
+          description: 死信行 id（kx_msg_dead_letter.id）,
+        }
+    post:
+      tags: [MessageDeadLetters]
+      operationId: discardDeadLetter
+      summary: 丢弃（UNHANDLED → DISCARDED——消息行不动保持 DEAD 审计链；重复操作 40973）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      responses:
+        "200":
+          description: 丢弃受理
+          content:
+            application/json:
+              schema: { type: boolean }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  # ============================== 通知中心消费面（N3——recipient = 当前操作人，越权同码 40406） ==============================
+  "/notifications":
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      summary: 我的站内信列表（分页 + 四筛选；recipient = 当前操作人）
+      parameters:
+        - { $ref: "./common.yaml#/components/parameters/PageParam" }
+        - { $ref: "./common.yaml#/components/parameters/SizeParam" }
+        - { name: eventType, in: query, schema: { type: string } }
+        - { name: readStatus, in: query, schema: { type: string, enum: [UNREAD, READ] } }
+        - { name: createdFrom, in: query, schema: { type: string, format: date-time } }
+        - { name: createdTo, in: query, schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: 通知分页
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationPage" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/notifications/summary":
+    get:
+      tags: [Notifications]
+      operationId: getNotificationSummary
+      summary: 分类汇总（总数/未读 + 按 event_type 分组计数）
+      responses:
+        "200":
+          description: 分类汇总
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationSummary" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/notifications/unread-count":
+    get:
+      tags: [Notifications]
+      operationId: getUnreadCount
+      summary: 未读数角标（轮询）
+      responses:
+        "200":
+          description: 未读数
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UnreadCount" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/notifications/{id}":
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: integer, format: int64 },
+          description: 通知行 id（kx_notification.id）,
+        }
+    get:
+      tags: [Notifications]
+      operationId: getNotification
+      summary: 通知详情（仅接收人可见——越权/不存在同码 40406 不暴露存在性）
+      responses:
+        "200":
+          description: 通知
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Notification" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/notifications/{id}/read":
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: integer, format: int64 },
+          description: 通知行 id（kx_notification.id）,
+        }
+    post:
+      tags: [Notifications]
+      operationId: markNotificationRead
+      summary: 单条已读回执（归属校验先行 + 三前置条件 UPDATE——重复已读幂等返回）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      responses:
+        "200":
+          description: 本调用是否推进（false = 已读态幂等）
+          content:
+            application/json:
+              schema: { type: boolean }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/notifications/batch-read":
+    post:
+      tags: [Notifications]
+      operationId: batchMarkNotificationsRead
+      summary: 批量已读（body = id 集合 maxItems 200；返回推进条数）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BatchReadRequest" }
+      responses:
+        "200":
+          description: 推进条数
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchReadResult" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "422": { $ref: "./common.yaml#/components/responses/ValidationError" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/notifications/read-all":
+    post:
+      tags: [Notifications]
+      operationId: markAllNotificationsRead
+      summary: 全部已读（当前操作人维度；返回推进条数）
+      parameters: [{ $ref: "./common.yaml#/components/parameters/IdempotencyKey" }]
+      responses:
+        "200":
+          description: 推进条数
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchReadResult" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+  "/notifications/{id}/jump-target":
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: integer, format: int64 },
+          description: 通知行 id（kx_notification.id）,
+        }
+    get:
+      tags: [Notifications]
+      operationId: getNotificationJumpTarget
+      summary: >
+        跳转目标解析（target_type + 定位参数四元组，前端深链路由——详情读同权越权同码 40406；
+        值域现役 DETAIL——task_id 推导随任务面批启用）
+      responses:
+        "200":
+          description: 深链目标
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JumpTarget" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "500": { $ref: "./common.yaml#/components/responses/ServerError" }
+components:
+  schemas:
+    RecipientRule:
+      oneOf:
+        - $ref: "#/components/schemas/RecipientRuleInitiator"
+        - $ref: "#/components/schemas/RecipientRuleFixedUsers"
+        - $ref: "#/components/schemas/RecipientRuleTaskAssignee"
+        - $ref: "#/components/schemas/RecipientRuleTaskCandidates"
+        - $ref: "#/components/schemas/RecipientRuleDispatchResult"
+        - $ref: "#/components/schemas/RecipientRuleOrgRole"
+        - $ref: "#/components/schemas/RecipientRuleExpression"
+      discriminator:
+        propertyName: type
+        mapping:
+          initiator: "#/components/schemas/RecipientRuleInitiator"
+          fixed_users: "#/components/schemas/RecipientRuleFixedUsers"
+          task_assignee: "#/components/schemas/RecipientRuleTaskAssignee"
+          task_candidates: "#/components/schemas/RecipientRuleTaskCandidates"
+          dispatch_result: "#/components/schemas/RecipientRuleDispatchResult"
+          org_role: "#/components/schemas/RecipientRuleOrgRole"
+          expression: "#/components/schemas/RecipientRuleExpression"
+      description: >
+        接收人规则六类口径七分支（§1.2-4 / §2.5.1——TASK_ASSIGNEE/TASK_CANDIDATES 归并「当前任务
+        处理人与候选集」一类）；后端手写密封族 RecipientRuleDef 贯穿 wire → 领域 → jsonb，
+        携带字段缺位构造期 fail-fast（42220）
+    RecipientRuleInitiator:
+      type: object
+      description: 发起人（payload.initiator，空落 actor 快照兜底）
+      required: [type]
+      properties:
+        type: { type: string, enum: [initiator] }
+    RecipientRuleFixedUsers:
+      type: object
+      description: 固定人员键集（users 非空必携——缺/空构造期拒 42220）
+      required: [type, users]
+      properties:
+        type: { type: string, enum: [fixed_users] }
+        users:
+          { type: array, minItems: 1, items: { type: string }, description: 人员键（username）集 }
+    RecipientRuleTaskAssignee:
+      type: object
+      description: 当前任务处理人（payload.assignee——任务面批载荷）
+      required: [type]
+      properties:
+        type: { type: string, enum: [task_assignee] }
+    RecipientRuleTaskCandidates:
+      type: object
+      description: 当前任务候选集（payload.candidates CSV 展开；`group:` 前缀候选组键跳过）
+      required: [type]
+      properties:
+        type: { type: string, enum: [task_candidates] }
+    RecipientRuleDispatchResult:
+      type: object
+      description: 分派结果角色（取数三序 ①dispatch.<roleKey> → ②targets → ③resolvedApprovers，皆缺即空集）
+      required: [type, roleKey]
+      properties:
+        type: { type: string, enum: [dispatch_result] }
+        roleKey: { type: string, description: 分派结果角色键（缺/空构造期拒 42220） }
+    RecipientRuleOrgRole:
+      type: object
+      description: 组织+角色（OrgQueryApi.listSubtree 成员 ∩ PersonProfileApi.listByRoleKey 交集；契约缺位/异常降级空集）
+      required: [type, orgKey, roleKey]
+      properties:
+        type: { type: string, enum: [org_role] }
+        orgKey: { type: string, description: 组织键（行政树含自身子树展开） }
+        roleKey: { type: string, description: 角色键 }
+    RecipientRuleExpression:
+      type: object
+      description: 表达式圈人（QuickJS function evaluate(ctx) 返回人员键数组或 CSV 串；异常 = 空集 EMPTY_RECIPIENTS 留痕）
+      required: [type, script]
+      properties:
+        type: { type: string, enum: [expression] }
+        script:
+          {
+            type: string,
+            description: "脚本（唯一形态 function evaluate(ctx){...}；缺/空构造期拒 42220）",
+          }
+    MessageRule:
+      type: object
+      description: 通知规则资产（rule_key 唯一不可改；发布锁 locked_template_version 非空 = 已发布判据；status 与发布两轴正交）
+      required:
+        [
+          ruleKey,
+          name,
+          status,
+          eventType,
+          channelKey,
+          templateKey,
+          recipientRules,
+          sendMode,
+          version,
+          versionNo,
+        ]
+      properties:
+        ruleKey: { type: string, description: 业务键（唯一，创建后不可改） }
+        name: { type: string }
+        status:
+          {
+            type: string,
+            enum: [ENABLED, DISABLED],
+            description: 新建初始 DISABLED；编辑置回 DISABLED 待发布,
+          }
+        eventType: { type: string, description: 事件类型锚（MessageEvents wire 值；创建后不可改） }
+        scopeFormKey:
+          {
+            type: string,
+            nullable: true,
+            description: 作用域（NULL=全部；非空 = event.formKey 精确匹配）,
+          }
+        conditionScript:
+          {
+            type: string,
+            nullable: true,
+            description: "条件脚本（唯一形态 function evaluate(ctx){...}；求值异常/沙箱缺席 = 不匹配 fail-closed）",
+          }
+        channelKey: { type: string }
+        templateKey: { type: string }
+        lockedTemplateVersion:
+          {
+            type: integer,
+            format: int32,
+            nullable: true,
+            description: 发布锁定模板版（F-M10-03；非空 = 已发布判据）,
+          }
+        recipientRules:
+          { type: array, minItems: 1, items: { $ref: "#/components/schemas/RecipientRule" } }
+        ccRules:
+          {
+            type: array,
+            nullable: true,
+            items: { $ref: "#/components/schemas/RecipientRule" },
+            description: 抄送独立接收人配置块（独立消息行 recipient_type=CC）,
+          }
+        sendMode: { type: string, enum: [IMMEDIATE, MERGE], default: IMMEDIATE }
+        mergeWindowSec:
+          {
+            type: integer,
+            format: int32,
+            nullable: true,
+            minimum: 1,
+            description: 合并窗口秒（>0 且 MERGE 才走合并路径；催办/超时预置族缺省 300）,
+          }
+        version: { type: integer, format: int32, description: 发布版本（发布递增；新建 0） }
+        versionNo:
+          { type: integer, format: int64, description: 乐观锁版本（PUT 必填回传，冲突 409） }
+        createBy: { type: string, nullable: true }
+        createTime: { type: string, format: date-time, nullable: true }
+        updateBy: { type: string, nullable: true }
+        updateTime: { type: string, format: date-time, nullable: true }
+    MessageRuleUpsert:
+      type: object
+      description: 规则创建/更新载荷（PUT 时 ruleKey 须与路径一致、eventType 须与既有行一致；version 仅 PUT 必填）
+      required: [ruleKey, name, eventType, channelKey, templateKey, recipientRules]
+      properties:
+        ruleKey: { type: string, description: 业务键（唯一，创建后不可改；PUT 须与路径一致） }
+        name: { type: string, description: 显示名（非空） }
+        eventType: { type: string, description: 事件类型锚（创建后不可改） }
+        scopeFormKey: { type: string, nullable: true }
+        conditionScript: { type: string, nullable: true }
+        channelKey: { type: string }
+        templateKey: { type: string }
+        recipientRules:
+          { type: array, minItems: 1, items: { $ref: "#/components/schemas/RecipientRule" } }
+        ccRules:
+          { type: array, nullable: true, items: { $ref: "#/components/schemas/RecipientRule" } }
+        sendMode: { type: string, enum: [IMMEDIATE, MERGE], default: IMMEDIATE }
+        mergeWindowSec: { type: integer, format: int32, nullable: true, minimum: 1 }
+        version: { type: integer, format: int64, description: 乐观锁版本（PUT 必填，冲突 409） }
+    MessageRulePage:
+      type: object
+      required: [items, total]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/MessageRule" } }
+        total: { type: integer, format: int64 }
+        page: { type: integer, format: int32 }
+        size: { type: integer, format: int32 }
+    MessageTemplate:
+      type: object
+      description: 通知模板资产（template_key+version 复合唯一；发布后版本不可变；渠道差异化各建各的）
+      required: [templateKey, version, channelKey, title, body, status]
+      properties:
+        templateKey: { type: string }
+        version: { type: integer, format: int32, description: 同键递增版本（发布后冻结） }
+        channelKey: { type: string }
+        title: { type: string, description: "{{key}} 占位渲染" }
+        body: { type: string, description: "{{key}} 占位渲染（renderStrict 残留占位即投递面拦截）" }
+        status: { type: string, enum: [DRAFT, PUBLISHED] }
+        createBy: { type: string, nullable: true }
+        createTime: { type: string, format: date-time, nullable: true }
+        updateBy: { type: string, nullable: true }
+        updateTime: { type: string, format: date-time, nullable: true }
+    MessageTemplateUpsert:
+      type: object
+      description: 模板创建/更新载荷（version 由同键既有版本自动递增，不开放指定；POST templateKey 必携）
+      required: [templateKey, channelKey, title, body]
+      properties:
+        templateKey:
+          { type: string, description: 模板业务键（POST 必携；PUT 路径权威，载荷值忽略） }
+        channelKey: { type: string }
+        title: { type: string }
+        body: { type: string }
+    MessageTemplatePage:
+      type: object
+      required: [items, total]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/MessageTemplate" } }
+        total: { type: integer, format: int64 }
+        page: { type: integer, format: int32 }
+        size: { type: integer, format: int32 }
+    TestSendRequest:
+      type: object
+      description: 测试发送载荷（样例上下文键值 + 指定接收人——渲染宽松预览态）
+      required: [recipientId]
+      properties:
+        recipientId: { type: string, description: 接收人人员键（username） }
+        sampleContext:
+          {
+            type: object,
+            description: "样例上下文（载荷键字典 + 事件元数据键直带——宽松渲染未知键保留原样可排查）",
+          }
+    TestSendResult:
+      type: object
+      description: 测试发送结果（渲染产物回显 + 渠道 errorCode 诊断面；直投零状态机写入零统计）
+      required: [success, channelKey, title, body]
+      properties:
+        success: { type: boolean }
+        channelKey: { type: string }
+        title: { type: string }
+        body: { type: string }
+        errorCode:
+          { type: string, nullable: true, description: 运行态失败 errorCode 字符串（不占五位码段） }
+    MessageStatsSummary:
+      type: object
+      description: 管理端统计摘要（KPI 条 + 发件箱状态分布条——11 字段口径 §2.6.1 #10）
+      required:
+        [
+          total,
+          pending,
+          sending,
+          retrying,
+          sentLast24h,
+          dead,
+          deadUnhandled,
+          sentToday,
+          mergedLast24h,
+          sentTodayByChannel,
+        ]
+      properties:
+        total: { type: integer, format: int64, description: 全部消息行数 }
+        pending: { type: integer, format: int64 }
+        sending: { type: integer, format: int64 }
+        retrying:
+          { type: integer, format: int64, description: PENDING ∧ retry_count > 0（退避重试中） }
+        sentLast24h: { type: integer, format: int64 }
+        dead: { type: integer, format: int64 }
+        deadUnhandled: { type: integer, format: int64, description: 死信 UNHANDLED 待处置数 }
+        sentToday: { type: integer, format: int64, description: 今日（UTC 日界）SENT 数 }
+        successRate24h:
+          {
+            type: number,
+            format: double,
+            nullable: true,
+            description: 24h 尝试成功率（尝试链口径；无尝试 = null）,
+          }
+        mergedLast24h:
+          { type: integer, format: int64, description: 24h 新建合并行数（MERGE 抑制观测量） }
+        sentTodayByChannel:
+          {
+            type: object,
+            additionalProperties: { type: integer, format: int64 },
+            description: 今日按渠道发送分布（channelKey → count）,
+          }
+    MessageChannel:
+      type: object
+      description: 渠道资产（注册资产 D12 无新建/删除——SPI 注册 ∪ 配置行投影；凭证密文不出契约面）
+      required:
+        [
+          channelKey,
+          source,
+          name,
+          rateLimitPerMin,
+          retryMax,
+          sendTimeoutSec,
+          status,
+          healthStatus,
+          versionNo,
+        ]
+      properties:
+        channelKey: { type: string }
+        source: { type: string, description: "CORE / PLUGIN:<id>:<version>——一期恒 CORE" }
+        name: { type: string }
+        defaultTemplateKey:
+          { type: string, nullable: true, description: C-36 渲染失败回退渲染目标（空 = 原文兜底） }
+        configSchema:
+          {
+            type: object,
+            nullable: true,
+            description: "JSON Schema 载体（fields[]，encrypted=true 字段标记加密——配置页按 schema 渲染）",
+          }
+        rateLimitPerMin: { type: integer, format: int32, description: 限速（0 = 不限速） }
+        retryMax:
+          { type: integer, format: int32, description: 渠道级重试上限（创建消息时固化 max_retry） }
+        sendTimeoutSec:
+          { type: integer, format: int32, description: 渠道级发送超时（硬约束 < 悬挂回收窗 300s） }
+        status: { type: string, enum: [ENABLED, DISABLED] }
+        healthStatus: { type: string, enum: [OK, FAULT, UNKNOWN] }
+        lastHealthAt: { type: string, format: date-time, nullable: true }
+        versionNo: { type: integer, format: int64 }
+        createBy: { type: string, nullable: true }
+        createTime: { type: string, format: date-time, nullable: true }
+        updateBy: { type: string, nullable: true }
+        updateTime: { type: string, format: date-time, nullable: true }
+    MessageChannelUpsert:
+      type: object
+      description: 渠道更新载荷（字段级合并——null 字段保持既有；回传空串 = 清空；versionNo 必填回传）
+      required: [versionNo]
+      properties:
+        name: { type: string, nullable: true }
+        defaultTemplateKey: { type: string, nullable: true }
+        rateLimitPerMin: { type: integer, format: int32, nullable: true, minimum: 0 }
+        retryMax: { type: integer, format: int32, nullable: true, minimum: 1 }
+        sendTimeoutSec:
+          {
+            type: integer,
+            format: int32,
+            nullable: true,
+            minimum: 1,
+            description: 硬约束 < 300s（悬挂回收窗）,
+          }
+        status: { type: string, enum: [ENABLED, DISABLED], nullable: true }
+        versionNo: { type: integer, format: int64, description: 乐观锁版本（PUT 必填，冲突 409） }
+    ChannelHealthResult:
+      type: object
+      description: 健康检查结论（探活经适配器执行 + 留痕 kx_msg_health_log）
+      required: [channelKey, healthy, checkedAt]
+      properties:
+        channelKey: { type: string }
+        healthy: { type: boolean }
+        detail: { type: string, nullable: true, description: 明细（脱敏） }
+        checkedAt: { type: string, format: date-time }
+    ChannelUsage:
+      type: object
+      description: 渠道用量（规则/模板引用反查 + 近 24h 投递量）
+      required: [channelKey, ruleCount, templateCount, deliverySentLast24h, deliveryFailedLast24h]
+      properties:
+        channelKey: { type: string }
+        ruleCount: { type: integer, format: int64, description: 引用该渠道的规则数 }
+        templateCount: { type: integer, format: int64, description: 归属该渠道的模板数 }
+        deliverySentLast24h: { type: integer, format: int64 }
+        deliveryFailedLast24h: { type: integer, format: int64 }
+    ChannelHealthRecord:
+      type: object
+      description: 渠道健康留痕行（每次探活一行——成功失败均留痕）
+      required: [channelKey, healthy, checkedAt]
+      properties:
+        channelKey: { type: string }
+        healthy: { type: boolean }
+        detail: { type: string, nullable: true }
+        checkedBy:
+          { type: string, nullable: true, description: 探活发起人（SYSTEM = 定时探活预留） }
+        checkedAt: { type: string, format: date-time }
+    ChannelHealthRecordPage:
+      type: object
+      required: [items, total]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ChannelHealthRecord" } }
+        total: { type: integer, format: int64 }
+        page: { type: integer, format: int32 }
+        size: { type: integer, format: int32 }
+    AuditMessage:
+      type: object
+      description: 审计消息段视图（消息行 + 冗余事件维度——事件行清理后归因 null 同口径）
+      required:
+        [
+          id,
+          eventId,
+          ruleKey,
+          ruleVersion,
+          templateKey,
+          templateVersion,
+          channelKey,
+          recipientId,
+          recipientType,
+          title,
+          status,
+          retryCount,
+          maxRetry,
+          manualResent,
+          createTime,
+        ]
+      properties:
+        id: { type: integer, format: int64 }
+        businessKey: { type: string, nullable: true }
+        eventId: { type: string }
+        uniqueId: { type: string, description: 三层幂等第二层（四键检索锚——审计串联键） }
+        traceId: { type: string, nullable: true }
+        ruleKey: { type: string }
+        ruleVersion: { type: integer, format: int32 }
+        templateKey: { type: string }
+        templateVersion: { type: integer, format: int32 }
+        channelKey: { type: string }
+        recipientId: { type: string }
+        recipientName: { type: string, nullable: true }
+        recipientType: { type: string, enum: [TO, CC] }
+        title: { type: string }
+        body: { type: string, nullable: true, description: 渲染产物（详情面携带，列表 null） }
+        mergeGroupKey:
+          { type: string, nullable: true, description: 合并行窗口幂等锚（独立行 null） }
+        status: { type: string, enum: [PENDING, SENDING, SENT, DEAD] }
+        sendingSince: { type: string, format: date-time, nullable: true }
+        retryCount: { type: integer, format: int32 }
+        maxRetry: { type: integer, format: int32 }
+        nextAttemptAt: { type: string, format: date-time, nullable: true }
+        lastError:
+          { type: string, nullable: true, description: "运行态错误留痕（errorCode: message）" }
+        sentAt: { type: string, format: date-time, nullable: true }
+        manualResent: { type: boolean }
+        eventType: { type: string, nullable: true, description: 冗余事件维度（事件行清理后 null） }
+        eventOccurredAt: { type: string, format: date-time, nullable: true }
+        actorUsername: { type: string, nullable: true }
+        createTime: { type: string, format: date-time }
+        updateTime: { type: string, format: date-time }
+    AuditMessagePage:
+      type: object
+      required: [items, total]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AuditMessage" } }
+        total: { type: integer, format: int64 }
+        page: { type: integer, format: int32 }
+        size: { type: integer, format: int32 }
+    AuditEventSegment:
+      type: object
+      description: 审计事件段（outbox_event 行投影——触发与匹配三态；事件行清理后整段 null）
+      required: [eventId, eventType, occurredAt, status, matchRetryCount]
+      properties:
+        eventId: { type: string }
+        eventType: { type: string }
+        occurredAt: { type: string, format: date-time }
+        actorSnapshot: { type: string, nullable: true }
+        traceId: { type: string, nullable: true }
+        businessKey: { type: string, nullable: true }
+        formKey: { type: string, nullable: true }
+        taskId: { type: string, nullable: true }
+        status: { type: string, enum: [PENDING_MATCH, MATCHED, FAILED] }
+        matchResult:
+          {
+            type: string,
+            nullable: true,
+            description: "匹配摘要（ruleKey:N / NO_RULE / EMPTY_RECIPIENTS / TEMPLATE_MISSING 词表）",
+          }
+        matchError: { type: string, nullable: true }
+        matchRetryCount: { type: integer, format: int32 }
+    SendAttempt:
+      type: object
+      description: 投递尝试行（kx_msg_send_log——每次生效尝试一条；attempt_no 对消息单调）
+      required: [attemptNo, result, sentAt]
+      properties:
+        attemptNo: { type: integer, format: int32 }
+        result: { type: string, enum: [SUCCESS, FAIL] }
+        errorCode: { type: string, nullable: true }
+        errorMessage: { type: string, nullable: true }
+        sentAt: { type: string, format: date-time }
+    MessageAuditDetail:
+      type: object
+      description: 审计详情（三段聚合——消息段 + 事件段 + 尝试链升序 + 站内信回执反查）
+      required: [message, attempts]
+      properties:
+        message: { $ref: "#/components/schemas/AuditMessage" }
+        event: { $ref: "#/components/schemas/AuditEventSegment", nullable: true }
+        attempts: { type: array, items: { $ref: "#/components/schemas/SendAttempt" } }
+        readStatus:
+          { type: string, nullable: true, description: 站内信回执反查（idempotent_id = unique_id） }
+        readAt: { type: string, format: date-time, nullable: true }
+    DeadLetter:
+      type: object
+      description: 死信留痕行（一消息一行——再死亡 UPSERT 刷新；冗余快照与消息本体状态机连续）
+      required:
+        [
+          id,
+          messageId,
+          uniqueId,
+          eventId,
+          ruleKey,
+          channelKey,
+          recipientId,
+          title,
+          failReason,
+          retryCount,
+          deadAt,
+          handleStatus,
+          createTime,
+        ]
+      properties:
+        id: { type: integer, format: int64 }
+        messageId: { type: integer, format: int64 }
+        uniqueId: { type: string }
+        eventId: { type: string }
+        businessKey: { type: string, nullable: true }
+        ruleKey: { type: string }
+        channelKey: { type: string }
+        recipientId: { type: string }
+        title: { type: string }
+        failReason: { type: string, description: "最后失败原因（errorCode: message）" }
+        retryCount: { type: integer, format: int32, description: 死亡时重试计数 }
+        deadAt: { type: string, format: date-time }
+        handleStatus: { type: string, enum: [UNHANDLED, RESENT, DISCARDED] }
+        handledBy: { type: string, nullable: true }
+        handleNote: { type: string, nullable: true }
+        handleTime: { type: string, format: date-time, nullable: true }
+        createTime: { type: string, format: date-time, description: 首次死亡时刻（再死亡保持） }
+    DeadLetterPage:
+      type: object
+      required: [items, total]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/DeadLetter" } }
+        total: { type: integer, format: int64 }
+        page: { type: integer, format: int32 }
+        size: { type: integer, format: int32 }
+    Notification:
+      type: object
+      description: 站内信行（写面唯一入口 = 投递管道——消费面只读 + 已读回执）
+      required: [id, recipientId, title, content, eventType, targetType, readStatus, createTime]
+      properties:
+        id: { type: integer, format: int64 }
+        recipientId: { type: string }
+        title: { type: string }
+        content: { type: string }
+        eventType: { type: string, description: 列表类型筛选锚 }
+        businessKey: { type: string, nullable: true, description: 源单据定位 }
+        targetType:
+          {
+            type: string,
+            enum: [START, TODO, DETAIL],
+            description: 深链类型（现役恒 DETAIL——task_id 推导随任务面批启用）,
+          }
+        taskId: { type: string, nullable: true }
+        sourceLink: { type: string, nullable: true }
+        readStatus: { type: string, enum: [UNREAD, READ] }
+        readAt: { type: string, format: date-time, nullable: true }
+        createTime: { type: string, format: date-time }
+    NotificationPage:
+      type: object
+      required: [items, total]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Notification" } }
+        total: { type: integer, format: int64 }
+        page: { type: integer, format: int32 }
+        size: { type: integer, format: int32 }
+    NotificationSummary:
+      type: object
+      description: 分类汇总（total + unread + 按 event_type 分组计数）
+      required: [total, unread, groups]
+      properties:
+        total: { type: integer, format: int64 }
+        unread: { type: integer, format: int64 }
+        groups:
+          {
+            type: array,
+            items:
+              {
+                type: object,
+                required: [eventType, total, unread],
+                properties:
+                  {
+                    eventType: { type: string },
+                    total: { type: integer, format: int64 },
+                    unread: { type: integer, format: int64 },
+                  },
+              },
+          }
+    UnreadCount:
+      type: object
+      required: [count]
+      properties:
+        count: { type: integer, format: int64 }
+    BatchReadRequest:
+      type: object
+      description: 批量已读载荷（id 集合——契约上限 200）
+      required: [ids]
+      properties:
+        ids: { type: array, maxItems: 200, items: { type: integer, format: int64 } }
+    BatchReadResult:
+      type: object
+      required: [updated]
+      properties:
+        updated: { type: integer, format: int64, description: 推进条数（已读态幂等不计） }
+    JumpTarget:
+      type: object
+      description: 深链解析四元组（前端据此路由——现役 DETAIL 单形态）
+      required: [targetType]
+      properties:
+        targetType: { type: string, enum: [START, TODO, DETAIL] }
+        businessKey: { type: string, nullable: true }
+        taskId: { type: string, nullable: true }
+        sourceLink: { type: string, nullable: true }

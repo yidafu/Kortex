@@ -12,6 +12,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepos
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
 import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
 import dev.yidafu.kortex.dispatch.api.DispatchRuleCompilePort
+import dev.yidafu.kortex.dispatch.api.TaskAssignmentPort
 import dev.yidafu.kortex.flow.api.FlowFormAssetReadPort
 import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
 import dev.yidafu.kortex.flow.api.FormDirectoryRef
@@ -50,6 +51,7 @@ import dev.yidafu.kortex.flow.domain.repository.FlowJobOpsRepository
 import dev.yidafu.kortex.flow.domain.repository.FlowTaskQueryRepository
 import dev.yidafu.kortex.flow.domain.repository.ProcessDefinitionRepository
 import dev.yidafu.kortex.flow.infra.ExposedExecutionStore
+import dev.yidafu.kortex.flow.infra.FlowTaskAssignmentAdapter
 import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
@@ -114,6 +116,8 @@ data class FlowProperties(
     data class SeedProps(
         val enabled: Boolean = false,
         val defKey: String = "std-approval",
+        /** 会签种子模板键（§4.11.13-九补全二——并行 MI + kortex:approval ALL 双审批人；todo 11 P0-1） */
+        val countersignKey: String = "countersign-approval",
         /** 审批人固定候选（V13 dev 种子 onDuty 人员） */
         val approver: String = "demo-alice",
     )
@@ -181,7 +185,7 @@ class FlowWiring {
         store: ExposedExecutionStore,
         orderRepo: WorkOrderRepository,
         decisions: dev.yidafu.kortex.flow.api.ApprovalDecisionPort,
-    ): FlowInstanceEventBridge = FlowInstanceEventBridge(outbox, store, orderRepo, decisions)
+    ): FlowInstanceEventBridge = FlowInstanceEventBridge(outbox, store, decisions, orderRepo)
 
     @Bean
     @Suppress("LongParameterList") // 内核端口束 DI 面——参数即依赖清单，收参数对象只加解包噪音
@@ -197,6 +201,7 @@ class FlowWiring {
         tx: TransactionExecutor,
         props: FlowProperties,
         eventBridge: FlowInstanceEventBridge,
+        taskHook: dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook?,
     ): CommandDispatcher =
         CommandDispatcher(
             KernelDeps(
@@ -215,6 +220,9 @@ class FlowWiring {
                         commandRetryMax = props.command.retryMax,
                         maxAdvanceSteps = props.kernel.maxAdvanceSteps,
                     ),
+                // R12-c E18 闸位 seed 供给（§4.11.13-三-1——GateTaskSeedHook 反查闸位行产 seed_json；
+                // 缺省 null = 零挂点，bean 在场即挂）
+                taskHook = taskHook,
             ),
         )
 
@@ -241,6 +249,14 @@ class FlowWiring {
         queryRepo: FlowTaskQueryRepository,
         store: ExposedExecutionStore,
     ): FlowTaskService = FlowTaskService(dispatcher, queryRepo, store)
+
+    /**
+     * D2 写回真实化——TaskAssignmentPort 生产适配器（§7-8 裁定：实现绑定 kx_flow_task = 流程域
+     * 任务面唯一表，kortex-flow 为任务面所有方；装配让位口径 = DispatchPortDefaults
+     * noOpTaskAssignmentPort @ConditionalOnMissingBean——本 bean 在场即 stub 不落池）。
+     */
+    @Bean
+    fun flowTaskAssignmentAdapter(): TaskAssignmentPort = FlowTaskAssignmentAdapter()
 
     // ------------------------------------------------------------ 定义资产 + 发布管线
 

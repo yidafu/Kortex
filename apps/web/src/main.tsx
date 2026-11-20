@@ -1,12 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
-import { ApiError } from "@kortex/api-client";
+import { ApiError, setActorIdProvider } from "@kortex/api-client";
 import { initLocale } from "@kortex/i18n";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { routeTree } from "./routes";
+import { currentActorId } from "./lib/actor";
 import "./app.css";
 import "@kortex/ui/tokens.css";
+
+// 操作人身份供给器装配（api-client 集中注入 X-Actor-Id 头，每请求实时求值——AppShell 头像
+// 弹框设置即全局生效；auth 面落码前开发档载体）
+setActorIdProvider(() => currentActorId());
 
 const router = createRouter({ routeTree });
 

@@ -38,7 +38,7 @@ object FlowPgInfra {
     @Volatile
     private var database: Database? = null
 
-    /** Exposed 连接（幂等——多 IT 共享容器单连接注册面；V17+V18+V19 应用后注册） */
+    /** Exposed 连接（幂等——多 IT 共享容器单连接注册面；V17+V18+V19+V21 应用后注册） */
     fun db(): Database =
         database
             ?: synchronized(this) {
@@ -47,6 +47,7 @@ object FlowPgInfra {
                         applyScript("V17__flow_core_tables.sql")
                         applyScript("V18__flow_form_release.sql")
                         applyScript("V19__process_draft.sql")
+                        applyScript("V21__flow_variable.sql")
                         Database.connect(dataSource).also { database = it }
                     }
             }
@@ -244,6 +245,7 @@ fun truncateFlowTables() {
             "kx_flow_hi_activity",
             "kx_flow_job",
             "kx_flow_task",
+            "kx_flow_variable",
             "kx_flow_activity_inst",
             "kx_flow_execution",
             "kx_process_publish_snapshot",

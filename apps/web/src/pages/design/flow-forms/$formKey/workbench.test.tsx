@@ -1,6 +1,6 @@
 // 七步工作台组件测试（R15 §11.2/§11.3——stubFetch 只桩 fetch 层）。
 // 覆盖：readiness 硬锁推导（步条锁定 + current 自动定位）/ 步②保存载荷形态 + 40902 CAS 横幅 /
-// 步⑤矩阵三态循环 + PUT node-bindings 载荷 + 40980 CAS 横幅。
+// 步⑤矩阵三态循环 + PUT node-bindings 载荷 + 40980 CAS 横幅 / 「按节点预览」跳独立页路由（§11.5 拆页）。
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { initLocale } from "@kortex/i18n";
 import { stubFetch } from "@kortex/test-utils/stub-fetch";
@@ -125,7 +125,10 @@ function mountWorkbench(flags: boolean[]) {
   stub.on("GET", /\/api\/forms\/device-change\/fields$/, () => envelope([]));
   return renderWithRouter({
     initialPath: "/design/flow-forms/device-change",
-    mounts: { "/design/flow-forms/$formKey": <FlowFormWorkbench formKey="device-change" /> },
+    mounts: {
+      "/design/flow-forms/$formKey": <FlowFormWorkbench formKey="device-change" />,
+      "/design/flow-forms/$formKey/preview": <div>PREVIEW_PAGE_STUB</div>,
+    },
   });
 }
 
@@ -284,5 +287,19 @@ describe("流程表单七步工作台", () => {
     await waitFor(() => {
       expect(screen.getByText("草稿已被他处修改，刷新重试（40980）")).toBeTruthy();
     });
+  });
+
+  it("「按节点预览」按钮 → navigate 独立预览页路由（§11.5 侧板拆页）", async () => {
+    await initLocale();
+    stub = stubFetch();
+    const { router } = mountWorkbench([true, false, false, false, false, false, false]);
+    await waitFor(() => {
+      expect(screen.getByText("保存表组")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "按节点预览" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/design/flow-forms/device-change/preview");
+    });
+    expect(screen.getByText("PREVIEW_PAGE_STUB")).toBeTruthy();
   });
 });

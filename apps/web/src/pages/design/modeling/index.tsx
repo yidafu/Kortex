@@ -1,12 +1,13 @@
-// 业务建模工作台（R14——表单设计器核心设计 §2-11；一期最小壳随 C6）。
+// 业务建模工作台（R14——表单设计器核心设计 §2-11；一期最小壳随 C6，流程画布随 packages/bpmn 批插回）。
 // P3 变体 FULL 出血：左 216 类型树 · 中 1fr（stepbar 横贯 + 会话 tab）· 右 296 会话上下文。
-// 会话解析链（R14-b）：wo_type → form（R10 单值）→ 流程集（一期空——流程面随流程域接入，FR7 降级四步）。
+// 会话解析链（R14-b）：wo_type → form（R10 单值）→ 流程（绑定表单的 flow-form 聚合投影 processDefKey）。
 import { Empty, KeyCap, Panel, Stepbar, StepbarMini, Tabs, toast } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
 import { FormDesignerPage } from "../forms/$formKey";
+import { useFlowForm } from "../flow-forms/api";
 import { BindingOverview } from "./components/binding-overview";
 import { TypeCard } from "./components/type-card";
 import { TypeTreeNav } from "./components/type-tree-nav";
@@ -28,6 +29,9 @@ import {
   type StepKey,
 } from "./session";
 
+// 画布惰性 chunk（bpmn-js 数百 KB 不进首包——React.lazy 边界 + rolldown 自动分包）
+const FlowCanvas = lazy(() => import("@/components/flow-canvas"));
+
 const styles = stylex.create({
   page: {
     display: "flex",
@@ -35,7 +39,7 @@ const styles = stylex.create({
     height: "calc(100vh - 48px)",
     minWidth: 0,
     overflow: "hidden",
-    padding: 16,
+    padding: "16px 24px",
   },
   left: {
     backgroundColor: "var(--kx-surface)",
@@ -71,9 +75,9 @@ const styles = stylex.create({
   tabScroll: { flex: "1 1 0%", minHeight: 0, overflowY: "auto" },
 });
 
-type TabKey = "overview" | "canvas" | "binding" | "wizard";
+type TabKey = "overview" | "canvas" | "flow" | "binding" | "wizard";
 
-const TAB_TO_STEP: Partial<Record<TabKey, StepKey>> = { canvas: "form" };
+const TAB_TO_STEP: Partial<Record<TabKey, StepKey>> = { canvas: "form", flow: "flow" };
 
 export function ModelingWorkbenchPage({ typeCode }: { typeCode?: string }) {
   const { t } = useTranslation();
@@ -89,6 +93,9 @@ export function ModelingWorkbenchPage({ typeCode }: { typeCode?: string }) {
   const formDef = useFormDef(formKey);
   const fields = useFormFields(formKey);
   const bindings = useFormBindings(formKey);
+  // 流程资产（流程画布页签 + 流程步判据）——绑定表单的 flow-form 聚合投影；无表单会话不取数
+  const flowForm = useFlowForm(formKey ?? "", formKey !== null);
+  const processDefKey = flowForm.data?.summary.processDefKey ?? null;
 
   // R14-j：空会话（无绑定表单）自动进入搭建向导（每类型会话只自动一次；显式入口可重进）
   const autoWizardDone = useRef(false);
@@ -120,8 +127,9 @@ export function ModelingWorkbenchPage({ typeCode }: { typeCode?: string }) {
       fieldsCount: fields.data?.length ?? 0,
       leafTotal: leafCountOf(fields.data ?? []),
       leafBound: (bindings.data ?? []).filter((binding) => leafKeys.has(binding.fieldKey)).length,
+      hasFlowProcess: processDefKey !== null,
     }),
-    [located, boundForm.data, formDef.data, fields.data, bindings.data, leafKeys],
+    [located, boundForm.data, formDef.data, fields.data, bindings.data, leafKeys, processDefKey],
   );
 
   // 步骤条：资产态推导 + current 跟随活动 tab（done 保持 done；向导 tab current = 定位步）
@@ -181,6 +189,7 @@ export function ModelingWorkbenchPage({ typeCode }: { typeCode?: string }) {
                   type: "overview",
                   table: "overview",
                   form: "canvas",
+                  flow: "flow",
                   release: "wizard",
                 };
                 setTab(target[step.key] ?? "overview");
@@ -194,6 +203,7 @@ export function ModelingWorkbenchPage({ typeCode }: { typeCode?: string }) {
               tabs={[
                 { key: "overview", label: t("modeling.tabOverview") },
                 { key: "canvas", label: t("modeling.tabCanvas") },
+                { key: "flow", label: t("modeling.tabFlowCanvas") },
                 { key: "binding", label: t("modeling.tabBinding") },
                 { key: "wizard", label: t("modeling.tabWizard") },
               ]}
@@ -209,6 +219,9 @@ export function ModelingWorkbenchPage({ typeCode }: { typeCode?: string }) {
                     status={located.node.status}
                     boundForm={boundForm.data ?? null}
                     onOpenDesigner={openDesigner}
+                    onOpenFlow={() => {
+                      setTab("flow");
+                    }}
                   />
                   <BindingOverview
                     fields={fields.data ?? []}
@@ -280,6 +293,99 @@ export function ModelingWorkbenchPage({ typeCode }: { typeCode?: string }) {
                     </div>
                   </div>
                 ))}
+              {tab === "flow" && (
+                <div style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
+                  {/* R14-i 会话上下文条：返回工作台 + 迷你步骤条 current 跟随画布 + 会话资产锚 */}
+                  <div
+                    style={{
+                      alignItems: "center",
+                      backgroundColor: "var(--kx-surface)",
+                      borderBottom: "1px solid var(--kx-border)",
+                      display: "flex",
+                      gap: 12,
+                      height: 38,
+                      paddingInline: 12,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTab("overview");
+                      }}
+                      style={{
+                        backgroundColor: "transparent",
+                        borderStyle: "none",
+                        color: "var(--kx-primary)",
+                        cursor: "pointer",
+                        fontFamily: "var(--kx-font-sans)",
+                        fontSize: 12.5,
+                        padding: 0,
+                      }}
+                    >
+                      ← {t("modeling.tabOverview")}
+                    </button>
+                    <StepbarMini
+                      steps={steps.map((step) => ({ ...step, label: t(step.labelKey) }))}
+                      currentKey="flow"
+                    />
+                    <KeyCap tone="violet">{typeCode}</KeyCap>
+                    {formKey !== null && <KeyCap>{formKey}</KeyCap>}
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      flex: "1 1 0%",
+                      flexDirection: "column",
+                      minHeight: 0,
+                    }}
+                  >
+                    {formKey === null ? (
+                      <Empty
+                        text={t("modeling.flowNoForm")}
+                        action={
+                          <button
+                            type="button"
+                            onClick={() => void navigate({ to: "/design/forms" })}
+                            style={linkButton}
+                          >
+                            {t("modeling.wizardActionFormList")} →
+                          </button>
+                        }
+                      />
+                    ) : flowForm.isLoading ? (
+                      <Empty text={t("flowForms.wbLoading")} />
+                    ) : processDefKey === null ? (
+                      <Empty
+                        text={t("modeling.flowNoProcess")}
+                        action={
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void navigate({
+                                to: "/design/flow-forms/$formKey",
+                                params: { formKey },
+                              })
+                            }
+                            style={linkButton}
+                          >
+                            {t("modeling.flowActionWorkbench")}
+                          </button>
+                        }
+                      />
+                    ) : (
+                      <Suspense fallback={<Empty text={t("flowForms.s4CanvasLoading")} />}>
+                        <FlowCanvas
+                          key={`${formKey}:${processDefKey}`}
+                          formKey={formKey}
+                          defKey={processDefKey}
+                          draftXml={flowForm.data?.processDraft ?? null}
+                          draftVersionNo={flowForm.data?.processDraftVersionNo ?? null}
+                        />
+                      </Suspense>
+                    )}
+                  </div>
+                </div>
+              )}
               {tab === "binding" && (
                 <BindingOverview
                   fields={fields.data ?? []}

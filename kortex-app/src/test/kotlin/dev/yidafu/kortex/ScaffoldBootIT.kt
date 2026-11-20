@@ -51,9 +51,22 @@ class ScaffoldBootIT {
     @Autowired
     lateinit var workOrderDispatchPort: dev.yidafu.kortex.runtime.api.WorkOrderDispatchPort
 
+    @Autowired
+    lateinit var taskAssignmentPort: dev.yidafu.kortex.dispatch.api.TaskAssignmentPort
+
+    @Autowired
+    lateinit var dispatchEventPublisher: dev.yidafu.kortex.dispatch.api.DispatchEventPublisher
+
     @Test
     fun `dispatch 装配换真——runtime 派单端口由 app 桥供给（stub 让位 R11-c）`() {
         assertTrue(workOrderDispatchPort is dev.yidafu.kortex.assembly.WorkOrderDispatchBridge)
+    }
+
+    /** D2 写回真实化：TaskAssignmentPort = flow 生产适配器（NoOp stub 让位）+ 出箱归一桥（尽力而为档让位） */
+    @Test
+    fun `任务写回端口与出箱桥装配换真（stub 让位 D2）`() {
+        assertTrue(taskAssignmentPort is dev.yidafu.kortex.flow.infra.FlowTaskAssignmentAdapter)
+        assertTrue(dispatchEventPublisher is dev.yidafu.kortex.assembly.dispatch.DispatchOutboxBridge)
     }
 
     @Test

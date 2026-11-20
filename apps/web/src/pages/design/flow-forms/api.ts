@@ -2,7 +2,7 @@
 // Query 键对齐表单设计器核心设计 §2-5 键表口径；mutation 不入表，onSuccess 定向 invalidate。
 // "/api" = 平台包谓词前缀（vite 代理同源；tables/api.ts 同款口径）。
 import { ApiError, createKortexClient } from "@kortex/api-client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 // fetch 走运行时 globalThis 求值（测试桩兼容，client.ts 注）
 const client = createKortexClient("/api");
@@ -44,25 +44,47 @@ export function errorCodeOf(err: unknown): number | undefined {
   return err instanceof ApiError ? err.code : undefined;
 }
 
-/** 流程表单清单（#1——分页 + status/woType 筛选；501 占位期页面降级横幅） */
-export function useFlowForms(params: { page: number; status?: string; woType?: string }) {
+/** 流程表单清单（#1——分页 + status/woType 筛选；501 占位期页面降级横幅。
+ * pageSize 入参供 Pagination 每页条数控件回传；翻页 = queryKey 变化真实 refetch） */
+export function useFlowForms(params: {
+  page: number;
+  pageSize: number;
+  status?: string;
+  woType?: string;
+}) {
   return useQuery({
-    queryKey: ["flow-forms", params.page, params.status ?? "", params.woType ?? ""],
-    queryFn: async () => {
+    queryKey: [
+      "flow-forms",
+      params.page,
+      params.pageSize,
+      params.status ?? "",
+      params.woType ?? "",
+    ],
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<FlowFormPage> => {
       const { data } = await client.GET("/flow-forms", {
         params: {
-          query: { page: params.page, size: 20, status: params.status, woType: params.woType },
+          query: {
+            page: params.page,
+            size: params.pageSize,
+            status: params.status,
+            woType: params.woType,
+          },
         },
       });
-      return data ?? { items: [], page: 1, size: 20, total: 0, totalPages: 0 };
+      return (
+        data ?? { items: [], page: params.page, size: params.pageSize, total: 0, totalPages: 0 }
+      );
     },
   });
 }
 
-/** 工作台聚合详情（#2——form + tableGroup + blocks + process + bindings + dispatch + readiness） */
-export function useFlowForm(formKey: string) {
+/** 工作台聚合详情（#2——form + tableGroup + blocks + process + bindings + dispatch + readiness；
+ * enabled = false 时挂起（建模工作台流程页签在无绑定表单会话里不取数——键族与工作台共享缓存） */
+export function useFlowForm(formKey: string, enabled = true) {
   return useQuery({
     queryKey: ["flow-form", formKey],
+    enabled,
     queryFn: async () => {
       const { data } = await client.GET("/flow-forms/{formKey}", {
         params: { path: { formKey } },

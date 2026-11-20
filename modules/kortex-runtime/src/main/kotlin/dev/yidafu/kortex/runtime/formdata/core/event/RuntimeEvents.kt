@@ -22,6 +22,11 @@ object RuntimeEvents {
     const val FORM_DATA_CREATED = "form.data.created"
     const val FORM_DATA_UPDATED = "form.data.updated"
 
+    // 中后置审批闸事件族（§4.11.13-六——词表只增不改；载荷统一携 gate/gateId/approvalInstanceId）
+    const val WO_GATE_OPENED = "wo.gate.opened"
+    const val WO_GATE_CONCLUDED = "wo.gate.concluded"
+    const val WO_GATE_ABANDONED = "wo.gate.abandoned"
+
     /** 迁移动作 → 事件类型（REJECT/WITHDRAW 归 wo.cancelled——close_reason 分辨，§4.12.5） */
     fun ofAction(action: String): String =
         when (action) {

@@ -41,6 +41,7 @@ import dev.yidafu.kortex.dispatch.decision.core.DecisionPageQuery
 import dev.yidafu.kortex.dispatch.decision.core.DecisionQueryService
 import dev.yidafu.kortex.dispatch.decision.core.ManualCorrectionService
 import dev.yidafu.kortex.dispatch.decision.domain.repository.DispatchDecisionRepository
+import dev.yidafu.kortex.dispatch.decision.domain.table.DecisionTriggerType
 import dev.yidafu.kortex.dispatch.decision.domain.table.DispatchDecisionRow
 import dev.yidafu.kortex.dispatch.decision.domain.table.RuleHitTrace
 import dev.yidafu.kortex.dispatch.decision.domain.table.StepHitTrace
@@ -936,6 +937,7 @@ class DispatchDomainIT {
                     reason = "转抢修",
                     actor = ActorSnapshot(username = "admin"),
                     parentDecisionId = null,
+                    triggerType = DecisionTriggerType.MANUAL_TRANSFER,
                 ),
             )
         assertEquals("repair-a", taskPort.assignees["task-fix"])
@@ -1516,6 +1518,7 @@ class DispatchDomainIT {
                     reason = "补写",
                     actor = ActorSnapshot(username = "admin"),
                     parentDecisionId = null,
+                    triggerType = DecisionTriggerType.MANUAL_TRANSFER,
                 ),
             )
         assertTrue(id > 0)
@@ -3103,6 +3106,7 @@ class DispatchDomainIT {
                 reason = "收口",
                 actor = ActorSnapshot(username = "admin"),
                 parentDecisionId = null,
+                triggerType = DecisionTriggerType.MANUAL_TRANSFER,
             ),
         )
         assertEquals(listOf("alice"), taskPort.candidates["task-shrink"])
@@ -3848,6 +3852,7 @@ class DispatchDomainIT {
                         reason = "转办",
                         actor = ActorSnapshot(username = "admin"),
                         parentDecisionId = null,
+                        triggerType = DecisionTriggerType.MANUAL_TRANSFER,
                     ),
                 )
             assertEquals("repair-a", taskPort.assignees["task-gone2"])

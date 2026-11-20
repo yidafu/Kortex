@@ -14,7 +14,8 @@
 import type { APIRequestContext } from "@playwright/test";
 import { e2eKey } from "./seed";
 
-const API = "http://127.0.0.1:8080/api";
+// 后端端口覆盖（todo 11 P0-1 批——宿主 8080 占用时的 E2E 裸跑通道；缺省 8080 零行为变化）
+const API = process.env.E2E_BACKEND_URL ?? "http://127.0.0.1:8080/api";
 
 /** 审批种子模板 defKey（FlowApprovalSeed FlowProperties.defKey 缺省 std-approval——合流对齐） */
 export const SEED_APPROVAL_DEF_KEY = process.env.E2E_APPROVAL_DEF_KEY ?? "std-approval";
@@ -260,6 +261,48 @@ export interface FlowTaskEntry {
   businessKey?: string;
   nodeKey?: string;
   [key: string]: unknown;
+}
+
+/** 闸位行清单（§4.11.13-六读面——GET /form-data/{bk}/gates；todo 11 P0-1） */
+export interface GateEntry {
+  gateId: string;
+  businessKey: string;
+  gate: string;
+  defKey: string;
+  approvalInstanceId: string;
+  submitDocVersion: number;
+  status: string;
+  decidedBy?: string | null;
+  comment?: string | null;
+}
+
+export async function getOrderGates(
+  request: APIRequestContext,
+  businessKey: string,
+  actor = "SYSTEM",
+): Promise<GateEntry[]> {
+  return apiCall<GateEntry[]>(request, "GET", `/form-data/${businessKey}/gates`, { actor });
+}
+
+/** 闸位行状态轮询（结论为引擎 outbox → 网桥异步链——短轮询至期望态） */
+export async function waitForOrderGatesStatus(
+  request: APIRequestContext,
+  businessKey: string,
+  expected: readonly string[],
+  timeoutMs = 20_000,
+): Promise<GateEntry[]> {
+  const deadline = Date.now() + timeoutMs;
+  let last = "(none)";
+  let snapshot: GateEntry[] = [];
+  while (Date.now() < deadline) {
+    snapshot = await getOrderGates(request, businessKey);
+    last = snapshot.map((gate) => gate.status).join(",") || "(none)";
+    if (snapshot.some((gate) => expected.includes(gate.status))) return snapshot;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(
+    `闸位状态等待超时（${timeoutMs}ms）：${businessKey} 期望 [${expected.join("|")}] 实际 [${last}]`,
+  );
 }
 
 /** 流程域就绪断言（BE-FLOW 已合流）：GET /flow/tasks/todo 信封必须 code=0。

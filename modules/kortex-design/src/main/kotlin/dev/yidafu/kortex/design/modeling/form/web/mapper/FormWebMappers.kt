@@ -10,8 +10,11 @@ import dev.yidafu.kortex.design.api.model.FormReference
 import dev.yidafu.kortex.design.api.model.FormVersionSummary
 import dev.yidafu.kortex.design.api.model.FormWidget
 import dev.yidafu.kortex.design.api.model.FormWidgetDetail
+import dev.yidafu.kortex.design.api.model.FormWidgetRegister
+import dev.yidafu.kortex.design.api.model.FormWidgetUpdate
 import dev.yidafu.kortex.design.api.model.PublishIssue
 import dev.yidafu.kortex.design.api.model.PublishResult
+import dev.yidafu.kortex.design.api.model.StatusChangeRequest
 import dev.yidafu.kortex.design.api.model.WidgetReference
 import dev.yidafu.kortex.design.modeling.form.core.FormDefService
 import dev.yidafu.kortex.design.modeling.form.core.FormPublishService
@@ -20,10 +23,13 @@ import dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService
 import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
 import dev.yidafu.kortex.design.modeling.form.core.publish.PublishIssueValue
 import dev.yidafu.kortex.design.modeling.form.core.spec.FieldSaveCmd
+import dev.yidafu.kortex.design.modeling.form.core.widget.RegisterWidgetCommand
+import dev.yidafu.kortex.design.modeling.form.core.widget.UpdateWidgetCommand
 import dev.yidafu.kortex.design.modeling.form.domain.table.FieldBindingRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow as DomainFieldRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormWidgetRow
+import dev.yidafu.kortex.design.modeling.form.domain.table.WidgetStatus
 import java.time.OffsetDateTime
 import kotlinx.datetime.Instant
 
@@ -180,3 +186,41 @@ fun FormWidgetRow.toDetail(references: List<Pair<String, String>>): FormWidgetDe
 
 /** 详情投影便捷映射（bizPrefix/schemaReady 供给方 = FormDefService.getDetail） */
 fun FormDefService.FormDetailView.toWire(): FormDef = row.toWire(bizPrefix, schemaReady)
+
+// ---- widget 写面（D20 注册面；C1 批）——Wire → Domain 命令映射（trim 归一收 web 层）----
+
+fun FormWidgetRegister.toCmd(): RegisterWidgetCommand =
+    RegisterWidgetCommand(
+        widgetKey = widgetKey.trim(),
+        name = name.trim(),
+        description = description?.trim(),
+        icon = icon?.trim(),
+        category = category,
+        sortNo = sortNo ?: 0,
+        dataTypes = dataTypes,
+        defaultFor = defaultFor,
+        dictStructure = dictStructure?.name,
+        configSchema = configSchema,
+        renderer = renderer?.trim(),
+    )
+
+fun FormWidgetUpdate.toCmd(): UpdateWidgetCommand =
+    UpdateWidgetCommand(
+        name = name?.trim(),
+        description = description?.trim(),
+        icon = icon?.trim(),
+        category = category,
+        sortNo = sortNo,
+        dataTypes = dataTypes,
+        defaultFor = defaultFor,
+        dictStructure = dictStructure?.name,
+        configSchema = configSchema,
+        renderer = renderer?.trim(),
+        version = version,
+    )
+
+fun StatusChangeRequest.Status.toDomain(): WidgetStatus =
+    when (this) {
+        StatusChangeRequest.Status.ENABLED -> WidgetStatus.ENABLED
+        StatusChangeRequest.Status.DISABLED -> WidgetStatus.DISABLED
+    }

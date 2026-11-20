@@ -2,7 +2,7 @@
 // cells 按 dataType 格式化——布尔本地化 / 时间截断 / 多值逗号拆解转标签；
 // 字典列 dictLabelsOf 解析挂账——现阶段原值直显）。
 import type { DataRowsPage, DataSchemaColumn, DataRow } from "../runtime-client";
-import { Tag } from "@kortex/ui";
+import { Button, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -57,14 +57,32 @@ function renderCell(props: {
   return <span>{view.tokens.join(" / ")}</span>;
 }
 
+/** 详情操作格（仅主表行渲染——子 / 孙行无 businessKey 走空格） */
+function renderActions(props: {
+  row: DataRow;
+  open: (businessKey: string) => void;
+  label: string;
+}): ReactNode {
+  const businessKey = props.row.businessKey;
+  if (businessKey === undefined || businessKey === "") return null;
+  return (
+    <Button size="sm" variant="ghost" onClick={() => props.open(businessKey)}>
+      {props.label}
+    </Button>
+  );
+}
+
 export function DataGrid(props: {
   columns: readonly DataSchemaColumn[];
   page: DataRowsPage | undefined;
   boolYes: string;
   boolNo: string;
+  /** WB5 入口接线：行「详情」跳转 /workbench/orders/$businessKey（businessKey 在场行渲染）；
+   *  未传入不渲染操作列（主表行才携 businessKey——子 / 孙行走 mainRowId 归属） */
+  onOpenDetail?: (businessKey: string) => void;
 }) {
   const { t } = useTranslation();
-  const { columns, page, boolYes, boolNo } = props;
+  const { columns, page, boolYes, boolNo, onOpenDetail } = props;
   const rows = page?.items ?? [];
   return (
     <table {...stylex.props(styles.table)}>
@@ -76,6 +94,9 @@ export function DataGrid(props: {
               {column.queryable === false ? " ·" : ""}
             </th>
           ))}
+          {onOpenDetail !== undefined && (
+            <th {...stylex.props(styles.th)}>{t("workbench.dataQuery.colActions")}</th>
+          )}
         </tr>
       </thead>
       <tbody>
@@ -86,6 +107,15 @@ export function DataGrid(props: {
                 {renderCell({ column, row, boolYes, boolNo })}
               </td>
             ))}
+            {onOpenDetail !== undefined && (
+              <td {...stylex.props(styles.td)}>
+                {renderActions({
+                  row,
+                  open: onOpenDetail,
+                  label: t("workbench.dataQuery.openDetail"),
+                })}
+              </td>
+            )}
           </tr>
         ))}
       </tbody>

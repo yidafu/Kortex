@@ -83,8 +83,14 @@ class DevSeedBootIT {
             // V14 SLA 三表 + V15 工单草稿 + V16 首响钟随 C4/C8/C9 入链——实有 15 文件；
             // V17 流程域核心 11 表随切片 D 入链——16 文件；
             // V18 流程表单三表 + execution 增列随 R15-1 入链——17 文件；
-            // V19 流程定义草稿轴两列随 R15-3 入链——18 文件）
-            assertEquals(18, count("kx_migration_history"))
+            // V19 流程定义草稿轴两列随 R15-3 入链——18 文件；
+            // V20 列类型 wire 值小写归一随枚举转写批入链——19 文件；
+            // V21 流程变量面 kx_flow_variable（D2 写回真实化）入链——20 文件；
+            // V22 消息域 N2 规则/模板/渠道三表 + 预置种子 17+17 入链——21 文件；
+            // V23 消息域 N3/N4 投递五表（outbox_message/dead_letter/send_log/notification/health_log）
+            // 入链——22 文件；
+            // V24 中后置审批闸 kx_wo_gate_instance（表单域核心设计 §4.11.13——todo 11 P0-1）入链——23 文件）
+            assertEquals(23, count("kx_migration_history"))
         }
     }
 

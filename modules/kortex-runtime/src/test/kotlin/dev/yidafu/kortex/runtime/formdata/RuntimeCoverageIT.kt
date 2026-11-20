@@ -35,6 +35,7 @@ import dev.yidafu.kortex.runtime.formdata.core.extension.ExtensionService
 import dev.yidafu.kortex.runtime.formdata.core.query.DocumentQueryService
 import dev.yidafu.kortex.runtime.formdata.core.query.WorkOrderVisibilityService
 import dev.yidafu.kortex.runtime.formdata.core.takeover.WriteTakeoverDispatcher
+import dev.yidafu.kortex.runtime.formdata.core.workorder.GateService
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoAction
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoState
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoTransition
@@ -45,6 +46,7 @@ import dev.yidafu.kortex.runtime.formdata.core.workorder.conflictOf
 import dev.yidafu.kortex.runtime.formdata.core.workorder.replayOf
 import dev.yidafu.kortex.runtime.formdata.domain.repository.ExtensionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
+import dev.yidafu.kortex.runtime.formdata.domain.repository.WoGateRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderPoolRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderTransitionRepository
@@ -98,6 +100,8 @@ class RuntimeCoverageIT {
     @Import(
         DocumentSubmitService::class,
         WorkOrderCommandService::class,
+        GateService::class,
+        WoGateRepository::class,
         DocumentQueryService::class,
         WorkOrderVisibilityService::class,
         ExtensionService::class,
@@ -162,13 +166,12 @@ class RuntimeCoverageIT {
         @Bean
         fun approvalPort(): WorkOrderApprovalPort =
             object : WorkOrderApprovalPort {
-                override fun start(
-                    businessKey: String,
-                    formKey: String,
-                    formVersion: Int,
-                ) = Unit
+                override fun start(request: dev.yidafu.kortex.runtime.api.GateStartApproval) = Unit
 
-                override fun withdraw(businessKey: String) = Unit
+                override fun withdrawGate(
+                    approvalInstanceId: String,
+                    actor: String,
+                ) = Unit
             }
 
         @Bean
@@ -373,7 +376,7 @@ class RuntimeCoverageIT {
     ) {
         fun createAll() {
             val migrations =
-                listOf("V2__design_modeling_form.sql", "V3__platform_core.sql", "V4__runtime_work_order.sql")
+                listOf("V2__design_modeling_form.sql", "V3__platform_core.sql", "V4__runtime_work_order.sql", "V24__runtime_wo_gate.sql")
                     .joinToString("\n") {
                         CovSchemaBoot::class.java.classLoader
                             .getResource(it)!!

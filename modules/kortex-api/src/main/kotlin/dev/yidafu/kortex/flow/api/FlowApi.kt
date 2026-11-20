@@ -72,25 +72,30 @@ interface FlowFormDirectoryPort {
 /**
  * 审批决议端口（R11-f 反向接线——§2.13「审批终态回传，由工单执行器幂等消费并转一次 APPROVE/REJECT
  * 迁移」的同事务承载：审批实例终态事件（flow.instance.completed / terminated / recalled）在命令事务内
- * 拦截直调本端口；实现 = app 装配桥（驱动工单状态机命令 + 审批通过自动派单）。幂等锚 = businessKey +
- * 工单状态 CAS（终态重入由状态机迁移表外拒绝自然收敛）。
+ * 拦截直调本端口；实现 = app 装配桥（闸位化后 = GateDecisionRouter 路由——按 approvalInstanceId 反查
+ * 闸位行得 gate，再按 §4.11.13 结论映射总表路由；查无闸位行 = 既有直连路径零回归）。
+ * 幂等锚 = approvalInstanceId（§4.11.13-⑧ 实例 id 唯一稳锚——同 businessKey 多闸位下 businessKey
+ * 反查有歧义）+ 工单状态 CAS（终态重入由状态机迁移表外拒绝自然收敛）。
  */
 interface ApprovalDecisionPort {
-    /** 审批通过（实例完成且无驳回票）→ 工单 APPROVE（PENDING_APPROVAL → PENDING_DISPATCH）+ 自动派单 */
+    /** 审批通过（实例完成且无驳回票）→ 闸位行结论映射（PRE → 工单 APPROVE + 自动派单；中后置按映射总表） */
     fun onApproved(
+        approvalInstanceId: String,
         businessKey: String,
         actor: String,
     )
 
-    /** 审批驳回（实例完成/终止且含驳回票）→ 工单 REJECT（→ CANCELLED，closeReason = APPROVAL_REJECTED） */
+    /** 审批驳回（实例完成/终止且含驳回票）→ 闸位行结论映射（PRE → 工单 REJECT；中后置 = 打回非迁移） */
     fun onRejected(
+        approvalInstanceId: String,
         businessKey: String,
         actor: String,
         comment: String?,
     )
 
-    /** 审批撤回（RECALL——发起人守卫）→ 工单 WITHDRAW（→ CANCELLED，closeReason = WITHDRAWN） */
+    /** 审批撤回（RECALL——发起人守卫）→ 闸位行 WITHDRAWN 闭环（PRE → 工单 WITHDRAW） */
     fun onWithdrawn(
+        approvalInstanceId: String,
         businessKey: String,
         actor: String,
     )
@@ -243,6 +248,26 @@ data class TaskViewRef(
     val assignee: String? = null,
     /** START / TASK / HISTORY 词表（§10.4；null = TASK 任务语义） */
     val viewMode: String? = null,
+)
+
+/**
+ * 审批模板定义读端口（§4.11.13-九补全三-1——发布校验第二十号 Check20GateKeys 跨域存在性闸供给源：
+ * 闸位声明 / PRE approvalKey 引用的流程定义键须「引用存在 + 已发布 + 未挂起」；实现 = kortex-flow
+ * 供给域（app 组件扫描直挂），消费方 kortex-design 注入接口——设计域不反向依赖 flow 模块本体，
+ * FlowFormAssetReadPort 同款装配形态；端口 bean 缺位且声明在场 = fail-closed ERROR（Check15 先例）。
+ */
+interface ApprovalTemplateReadPort {
+    /**
+     * defKey → 模板引用。[status] = EDITING / PUBLISHED / SUSPENDED 词表原值；定义不存在（含已删）= null。
+     */
+    fun templateRefOf(defKey: String): ApprovalTemplateRef?
+}
+
+/** 审批模板引用（存在性闸判定载体——引用存在 / 已发布 / 未挂起三验分离） */
+data class ApprovalTemplateRef(
+    val defKey: String,
+    val status: String,
+    val suspended: Boolean,
 )
 
 /**

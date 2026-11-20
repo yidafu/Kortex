@@ -11,6 +11,8 @@ export { FieldHint, Input, Textarea } from "./input";
 export type { FieldSize, InputProps, TextareaProps } from "./input";
 export { Panel } from "./panel";
 export type { PanelProps } from "./panel";
+export { Pagination } from "./pagination";
+export type { PaginationProps } from "./pagination";
 export { Segmented } from "./segmented";
 export type { SegmentedOption, SegmentedProps } from "./segmented";
 export { Select } from "./select";

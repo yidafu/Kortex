@@ -126,6 +126,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/form-data/{businessKey}/gates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 闸位行清单（在途/历史全量 create_time 升序——§4.11.13-六读面；40490 单据缺） */
+        get: operations["listFormDataGates"];
+        put?: never;
+        /** 闸位申报（仅 REPORT——报备审核发起面 §4.11.13-九补全三-2；CLOSE/CANCEL/TRANSFER 闸随命令改道零新增 actions） */
+        post: operations["createFormDataGate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/form-data/{businessKey}/gates/{gateId}/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 闸位操作（WITHDRAW——发起人撤回，流程 RECALL 事件回传统一闭环 §4.11.13-四） */
+        post: operations["postFormDataGateOperation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/form-data/summaries": {
         parameters: {
             query?: never;
@@ -738,8 +773,53 @@ export interface components {
             deadline?: components["schemas"]["DeadlineSegment"];
             operations: components["schemas"]["OperationFlags"];
             flow?: components["schemas"]["FlowSegment"] | null;
+            /** @description 闸位段（§4.11.13-六——在途/历史闸位行；端口缺位降级 null） */
+            gates?: components["schemas"]["GateView"][] | null;
             /** @description 全聚合 SLA 投影降级标记（端口缺位 runCatching 语义） */
             slaDegraded?: boolean;
+        };
+        GateView: {
+            /** @description 闸位行 id（审批任务检索锚——flow 侧 businessKey = approvalInstanceId） */
+            gateId: string;
+            businessKey: string;
+            /**
+             * @description 闸位词值封闭集（§4.11.13-一裁定①；扩值走评审）
+             * @enum {string}
+             */
+            gate: "PRE" | "COMPLETION" | "TERMINATION" | "TRANSFER" | "RETURN_ORDER" | "REPORT";
+            /** @description 审批模板键（发起时固化——模板后续变更不影响在途） */
+            defKey: string;
+            /** @description 流程域实例 id（结论反查唯一稳锚 §4.11.13-⑧；PRE = businessKey / 中后置 = G::{gateId}） */
+            approvalInstanceId: string;
+            /**
+             * Format: int32
+             * @description 发起时表单数据版本锚（提交数据零复制——审批呈现按 docVersion 快照读）
+             */
+            submitDocVersion: number;
+            /** @enum {string} */
+            status: "IN_FLIGHT" | "APPROVED" | "REJECTED" | "WITHDRAWN" | "ABANDONED";
+            decidedBy?: string | null;
+            /** Format: date-time */
+            decidedAt?: string | null;
+            comment?: string | null;
+        };
+        GateCreateRequest: {
+            /**
+             * @description 申报闸位（封闭校验——本端点仅受理 REPORT，其余闸位经 actions 通道发起 42283）
+             * @enum {string}
+             */
+            gate: "REPORT";
+            reason?: string;
+            /** @description 申报附加参数（透传 request_payload——审批呈现/结论驱动实参源） */
+            payload?: Record<string, unknown>;
+        };
+        GateOperationRequest: {
+            /**
+             * @description 闸位操作词表（WITHDRAW——extension 面同构；APPROVE/REJECT 归审批任务面零新增）
+             * @enum {string}
+             */
+            operation: "WITHDRAW";
+            comment?: string;
         };
         /** @description 校验失败字段级明细单项（kortex-common FieldError 同构） */
         FieldIssue: {
@@ -1184,6 +1264,107 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    listFormDataGates: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path: {
+                businessKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 闸位行列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateView"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    createFormDataGate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path: {
+                businessKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GateCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 申报结果（状态不变——闸位行 IN_FLIGHT + 审批实例发起） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrderActionResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postFormDataGateOperation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 幂等键（发起/任务提交等写操作必填，其余写操作建议携带；api-client 自动注入 UUIDv7） */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /** @description 平台统一身份头（W4 ActorResolution 消费；缺失/未知 40101/40102） */
+                "X-Actor-Id": components["parameters"]["ActorId"];
+            };
+            path: {
+                businessKey: string;
+                gateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GateOperationRequest"];
+            };
+        };
+        responses: {
+            /** @description 撤回受理（RECALL 已发——结论随 INSTANCE_RECALLED 事件回传闭环） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["ServerError"];
         };
     };

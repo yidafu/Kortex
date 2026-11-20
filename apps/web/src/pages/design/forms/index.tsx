@@ -1,7 +1,8 @@
 // 表单清单页（P1 列表原型——承 process-forms 更名 + 裁流程反查投影列 R1；FD2 单宿主深链入口）。
+// 分页：GET /forms 契约带 page/size → 服务端分页（Page 载体 total 随响应带出）。
 import { createKortexClient } from "@kortex/api-client";
-import { Button, Dialog, Empty, Input, KeyCap, Panel, Tag } from "@kortex/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Dialog, Empty, Input, KeyCap, Pagination, Panel, Tag } from "@kortex/ui";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,7 +15,7 @@ const idemKey = (): string =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}`;
 
 const styles = stylex.create({
-  page: { display: "flex", flexDirection: "column", gap: 12, minHeight: 0, padding: 16 },
+  page: { display: "flex", flexDirection: "column", gap: 12, minHeight: 0, padding: "16px 24px" },
   table: { width: "100%", borderCollapse: "collapse", fontSize: 12.5 },
   th: {
     backgroundColor: "var(--kx-surface-2)",
@@ -41,6 +42,7 @@ const styles = stylex.create({
 });
 
 type FormDef = import("@kortex/api-client").components["schemas"]["FormDef"];
+type FormDefPage = import("@kortex/api-client").components["schemas"]["FormDefPage"];
 
 export function FormsListPage() {
   const { t } = useTranslation();
@@ -49,11 +51,16 @@ export function FormsListPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [formKey, setFormKey] = useState("");
+  // 服务端分页态（翻页 = setState → queryKey 变化 → 真实 refetch）
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const forms = useQuery({
-    queryKey: ["forms"],
-    queryFn: async () => {
-      const { data } = await client.GET("/forms", { params: { query: { page: 1, size: 200 } } });
-      return data?.items ?? [];
+    queryKey: ["forms", "page", page, pageSize],
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<FormDefPage> => {
+      const { data } = await client.GET("/forms", { params: { query: { page, size: pageSize } } });
+      // /forms Page 载体为瘦身形（items + total）——page/size 以本地分页态为权威
+      return data ?? { items: [], total: 0 };
     },
   });
   const create = useMutation({
@@ -71,7 +78,8 @@ export function FormsListPage() {
       setFormKey("");
     },
   });
-  const items = forms.data ?? [];
+  const items = forms.data?.items ?? [];
+  const total = forms.data?.total ?? 0;
   return (
     <div {...stylex.props(styles.page)}>
       <Panel
@@ -142,6 +150,18 @@ export function FormsListPage() {
               ))}
             </tbody>
           </table>
+        )}
+        {total > 0 && (
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onChange={(nextPage, nextPageSize) => {
+              setPage(nextPage);
+              setPageSize(nextPageSize);
+            }}
+            ariaLabel="表单清单分页"
+          />
         )}
       </Panel>
       <Dialog

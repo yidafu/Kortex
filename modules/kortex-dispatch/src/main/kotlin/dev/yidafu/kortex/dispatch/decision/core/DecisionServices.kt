@@ -37,6 +37,8 @@ data class CorrectionCommand(
     val reason: String,
     val actor: ActorSnapshot,
     val parentDecisionId: Long?,
+    /** 人工决策词表（MANUAL_TRANSFER 未签收转单 / MANUAL_ASSIGN 调度中心指派 / MANUAL_REASSIGN 已签收重派） */
+    val triggerType: DecisionTriggerType,
 )
 
 /*
@@ -84,7 +86,8 @@ class ManualCorrectionService(
     private val decisionRepository: DispatchDecisionRepository,
 ) {
     /**
-     * 指派收编（§2.4-4）：setAssignee + removeCandidateUser 收口旧候选 + MANUAL_TRANSFER 决策行
+     * 指派收编（§2.4-4）：setAssignee + removeCandidateUser 收口旧候选 + MANUAL_* 决策行
+     * （triggerType = 命令携带——D2 操作面词表 MANUAL_TRANSFER/MANUAL_ASSIGN/MANUAL_REASSIGN）
      * ——单事务（REQUIRED 加入调用方操作事务，转办回滚则决策行同生共死，原仓 2026-10-19 P2 语义）。
      */
     @Transactional
@@ -116,7 +119,7 @@ class ManualCorrectionService(
                 businessKey = businessKey,
                 parentDecisionId = parentDecisionId, // 纠偏链回指（D18）
                 dispatchRole = "HANDLER",
-                triggerType = DecisionTriggerType.MANUAL_TRANSFER.name,
+                triggerType = command.triggerType.name,
                 manualReason = reason.take(512),
                 actorId = actor.username,
                 actorName = actor.name,
