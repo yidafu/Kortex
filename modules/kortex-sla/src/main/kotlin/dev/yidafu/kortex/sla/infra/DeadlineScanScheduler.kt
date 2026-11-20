@@ -3,8 +3,12 @@ package dev.yidafu.kortex.sla.infra
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.sla.api.SlaDocumentReadPort
+import dev.yidafu.kortex.sla.api.TaskQueryPort
+import dev.yidafu.kortex.sla.clock.core.TaskClockService
+import dev.yidafu.kortex.sla.clock.domain.repository.TaskDeadlineRepository
 import dev.yidafu.kortex.sla.clock.domain.repository.WoDeadlineRepository
 import dev.yidafu.kortex.sla.clock.domain.repository.WoDeadlineRepository.ScannerActor
+import dev.yidafu.kortex.sla.clock.domain.table.TaskDeadlineRow
 import dev.yidafu.kortex.sla.clock.domain.table.WoDeadlineRow
 import dev.yidafu.kortex.sla.core.SlaEvent
 import dev.yidafu.kortex.sla.core.SlaEventPublisher
@@ -47,14 +51,17 @@ fun interface SegmentFailureHook {
  * （预滤上界仍在，接线批生效），挂账 C9 P6.4。
  */
 @Component
-@Suppress("LongParameterList") // 扫描器装配面十参 = 段间协作定式（仓×2/日历/出站/审计/读端口/配置/钟/事务/失败注入端口）——拆桩反而割裂，WorkforceApiImpl 先例
+@Suppress("LongParameterList") // 扫描器装配面十二参 = 段间协作定式（仓×3/日历/任务钟/出站/审计/读端口×2/配置/钟/事务/失败注入端口）——拆桩反而割裂，WorkforceApiImpl 先例
 class DeadlineScanScheduler(
     private val repository: WoDeadlineRepository,
     private val policyRepository: SlaPolicyRepository,
     private val calendar: dev.yidafu.kortex.sla.clock.core.BusinessCalendar,
+    private val taskDeadlineRepository: TaskDeadlineRepository,
+    private val taskClockService: TaskClockService,
     private val publisher: SlaEventPublisher,
     private val auditProvider: ObjectProvider<AuditRecorder>,
     private val documentReadProvider: ObjectProvider<SlaDocumentReadPort>,
+    private val taskQueryProvider: ObjectProvider<TaskQueryPort>,
     private val properties: SlaProperties,
     private val clock: Clock,
     transactionManager: PlatformTransactionManager,
@@ -94,6 +101,9 @@ class DeadlineScanScheduler(
         runSegment(URGE_SEGMENT) { scanUrges(now) }
         runSegment(OVERDUE_SEGMENT) { scanOverdues(now) }
         runSegment(TTR_SEGMENT) { scanTtrBreaches(now) }
+        runSegment(RESPONSE_SEGMENT) { scanResponseBreaches(now) } // ⑤ 首响越限（R11——armed 行谓词）
+        runSegment(TTO_SEGMENT) { scanTtoBreaches(now) } // ④ TTO 越限（S6——时钟行口径快照判定）
+        runSegment(SWEEP_SEGMENT) { sweepStopped(now) } // ④ 止表兜底（活体复查——TaskQueryPort 缺位跳过）
     }
 
     /**
@@ -269,6 +279,113 @@ class DeadlineScanScheduler(
             put("occurredAt", now.toString())
         }
 
+    // ============ ⑤ 首响越限（R11——armed 行 expected_response_at <= now ∧ 未落标；C9 挂账清偿） ============
+    private fun scanResponseBreaches(now: OffsetDateTime) {
+        var cursor = 0L
+        var pages = 0
+        while (pages < MAX_SCAN_PAGES) {
+            val page = read { repository.scanResponseBreachesAfter(now, cursor, properties.scanBatchSize) }
+            if (page.isEmpty()) break
+            for (row in page) {
+                short {
+                    if (repository.markResponseBreached(row.businessKey, now) > 0) {
+                        publisher.publish(
+                            SlaEvent(
+                                SlaEvents.RESPONSE_BREACH,
+                                SlaEvents.breachEventId(row.businessKey, SlaEvents.RESPONSE_BREACH),
+                                row.businessKey,
+                                now,
+                                payloadOf(row, now),
+                            ),
+                        )
+                        audit(SlaEvents.RESPONSE_BREACH, row.businessKey)
+                    }
+                }
+            }
+            cursor = page.last().id
+            pages++
+            if (page.size < properties.scanBatchSize) break
+        }
+    }
+
+    // ============ ④ TTO 越限（S6——时钟行口径快照判定 + sla.tto.breach 事件携策略动作） ============
+    private fun scanTtoBreaches(now: OffsetDateTime) {
+        val policies = read { policyRepository.listEnabled() }.associateBy { it.slaKey }
+        var cursor = 0L
+        var pages = 0
+        while (pages < MAX_SCAN_PAGES) {
+            val page = read { taskDeadlineRepository.listRunningAfter(cursor, properties.scanBatchSize) }
+            if (page.isEmpty()) break
+            for (row in page) {
+                if (!policies.containsKey(row.slaKey)) continue // 策略停用/缺位——在途保留不推进越限（§2.5.5 段③注记对齐）
+                short {
+                    if (!taskClockService.breached(row, now)) return@short
+                    if (taskDeadlineRepository.markEscalated(row.taskId, now) > 0) {
+                        taskDeadlineRepository.markRemind(row.taskId, now) // REMIND 计痕（幂等在 CAS 闸内——一次越限一痕）
+                        publisher.publish(ttoBreachEvent(row, policies[row.slaKey], now))
+                        audit(SlaEvents.TTO_BREACH, row.businessKey)
+                    }
+                }
+            }
+            cursor = page.last().id
+            pages++
+            if (page.size < properties.scanBatchSize) break
+        }
+    }
+
+    /** sla.tto.breach 载荷（携 policy tto_breach_action——TtoBreachActionListener 程序动作分发面） */
+    private fun ttoBreachEvent(
+        row: TaskDeadlineRow,
+        policy: dev.yidafu.kortex.sla.policy.domain.table.SlaPolicyRow?,
+        now: OffsetDateTime,
+    ): SlaEvent =
+        SlaEvent(
+            SlaEvents.TTO_BREACH,
+            SlaEvents.breachEventId(row.taskId, SlaEvents.TTO_BREACH),
+            row.businessKey,
+            now,
+            buildJsonObject {
+                put("businessKey", row.businessKey)
+                put("taskId", row.taskId)
+                put("slaKey", row.slaKey)
+                put("instanceId", row.instanceId)
+                row.nodeKey?.let { put("nodeKey", it) }
+                policy?.let { put("action", it.ttoBreachAction) }
+                put("occurredAt", now.toString())
+            },
+        )
+
+    // ============ ④ 止表兜底（RUNNING ∖ 活动任务集差集 + 止表前活体复查——防快照窗口竞态误止表） ============
+    private fun sweepStopped(now: OffsetDateTime) {
+        val taskQuery = taskQueryProvider.ifAvailable ?: return // 查询端口缺位 = 兜底跳过（TTO 缺位降级谱）
+        val active = HashSet<String>()
+        var page = 1
+        while (page <= MAX_SCAN_PAGES) {
+            val batch = taskQuery.activeTasks(page, properties.scanBatchSize)
+            if (batch.isEmpty()) break
+            active.addAll(batch)
+            if (batch.size < properties.scanBatchSize) break
+            page++
+        }
+        var cursor = 0L
+        var pages = 0
+        while (pages < MAX_SCAN_PAGES) {
+            val rows = read { taskDeadlineRepository.listRunningAfter(cursor, properties.scanBatchSize) }
+            if (rows.isEmpty()) break
+            for (row in rows) {
+                if (row.taskId in active) continue
+                // 止表前活体复查（仅可疑行付费一次 getTask——快照窗口竞态误止表防护，G-R1）
+                if (taskQuery.getTask(row.taskId) != null) continue
+                short {
+                    taskDeadlineRepository.stopClock(row.taskId, now, taskClockService.conclude(row))
+                }
+            }
+            cursor = rows.last().id
+            pages++
+            if (rows.size < properties.scanBatchSize) break
+        }
+    }
+
     private fun audit(
         action: String,
         businessKey: String,
@@ -307,5 +424,8 @@ class DeadlineScanScheduler(
         const val URGE_SEGMENT = 1
         const val OVERDUE_SEGMENT = 2
         const val TTR_SEGMENT = 3
+        const val RESPONSE_SEGMENT = 5
+        const val TTO_SEGMENT = 4
+        const val SWEEP_SEGMENT = 6
     }
 }

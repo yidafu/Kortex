@@ -13,8 +13,20 @@ object SlaEvents {
     /** deadline 族：扫描② 段 markOverdue 命中，同上 */
     const val DEADLINE_OVERDUE = "workorder.overdue"
 
-    /** breach 族：扫描③ 段 markTtrEscalated 命中，同上（TTO 族 sla.tto.breach 随 S6） */
+    /** breach 族：扫描③ 段 markTtrEscalated 命中，同上 */
     const val TTR_BREACH = "sla.ttr.breach"
+
+    /** breach 族：扫描④ 段 markEscalated 命中（S6 TTO——take(32) 式，key = taskId） */
+    const val TTO_BREACH = "sla.tto.breach"
+
+    /** breach 族：扫描⑤ 段 markResponseBreached 命中（R11 首响——提案名落码 §7-16；MessageEvents 登记挂账消息域批） */
+    const val RESPONSE_BREACH = "sla.response.breach"
+
+    /** escalation 族：EscalationActionExecutor REMIND/NOTIFY（含 repeat 窗口重发新行）动作事务内发射 */
+    const val ESCALATION_TIER_FIRED = "escalation.tier.fired"
+
+    /** urge 族：人工催办端点事务内（passed > 0 时；幂等锚 = 频控行窗口——频控即防重） */
+    const val TASK_URGED = "task.urged"
 
     /** 催办/超期族 event_id（全長 sha256——同输入恒同 id，消费方幂等锚） */
     fun deadlineEventId(

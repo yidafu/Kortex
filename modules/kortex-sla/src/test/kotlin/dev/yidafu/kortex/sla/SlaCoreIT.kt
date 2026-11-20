@@ -3,9 +3,12 @@ package dev.yidafu.kortex.sla
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
+import dev.yidafu.kortex.common.spi.SpiRegistry
 import dev.yidafu.kortex.sla.api.DocumentDimensions
 import dev.yidafu.kortex.sla.api.SlaDocumentReadPort
 import dev.yidafu.kortex.sla.clock.core.DeadlineService
+import dev.yidafu.kortex.sla.clock.core.TaskClockService
+import dev.yidafu.kortex.sla.clock.domain.repository.TaskDeadlineRepository
 import dev.yidafu.kortex.sla.clock.domain.repository.WoDeadlineRepository
 import dev.yidafu.kortex.sla.clock.domain.table.DeadlineStatus
 import dev.yidafu.kortex.sla.clock.domain.table.SlaConclusion
@@ -86,10 +89,12 @@ class SlaCoreIT {
         SlaPolicyService::class,
         EscalationPolicyService::class,
         DeadlineService::class,
+        TaskClockService::class,
         SlaFacade::class,
         SlaPolicyRepository::class,
         EscalationPolicyRepository::class,
         WoDeadlineRepository::class,
+        dev.yidafu.kortex.sla.clock.domain.repository.TaskDeadlineRepository::class,
         dev.yidafu.kortex.sla.infra.SlaInfraConfiguration::class,
         dev.yidafu.kortex.sla.infra.SlaProperties::class,
         dev.yidafu.kortex.sla.infra.SlaProjectionAdapter::class,
@@ -148,18 +153,21 @@ class SlaCoreIT {
             dims.filterKeys { it in businessKeys }
     }
 
-    /** 建表 = V14+V16 迁移真身（三表 + 六索引 + 首响列——SchemaBoot workforce 批同款口径） */
+    /** 建表 = V14+V16+V25 迁移真身（三表 + 六索引 + 首响列 + 8b 三表——SchemaBoot workforce 批同款口径） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
-                listOf("V14__sla_policy_clock.sql", "V16__sla_wo_first_response.sql")
-                    .joinToString("\n") { file ->
-                        SchemaBoot::class.java.classLoader
-                            .getResource(file)!!
-                            .readText()
-                    }
+                listOf(
+                    "V14__sla_policy_clock.sql",
+                    "V16__sla_wo_first_response.sql",
+                    "V25__sla_urge_escalation_task.sql",
+                ).joinToString("\n") { file ->
+                    SchemaBoot::class.java.classLoader
+                        .getResource(file)!!
+                        .readText()
+                }
             val statements =
                 sql
                     .lineSequence()
@@ -194,6 +202,9 @@ class SlaCoreIT {
 
     @Autowired
     private lateinit var deadlineRepo: WoDeadlineRepository
+
+    @Autowired
+    private lateinit var taskDeadlineRepo: TaskDeadlineRepository
 
     @Autowired
     private lateinit var publisher: RecordingPublisher
@@ -303,19 +314,47 @@ class SlaCoreIT {
         readPort: FakeDocumentRead? = documentRead,
         withAudit: Boolean = true,
         segmentFailureHook: SegmentFailureHook? = null,
+        taskQueryPort: dev.yidafu.kortex.sla.api.TaskQueryPort? = null,
     ): DeadlineScanScheduler =
         DeadlineScanScheduler(
             deadlineRepo,
             policyRepo,
             dev.yidafu.kortex.sla.clock.core
                 .BusinessCalendar(ZoneOffset.UTC),
+            taskDeadlineRepo,
+            TaskClockService(
+                taskDeadlineRepo,
+                policyRepo,
+                dev.yidafu.kortex.sla.clock.core
+                    .BusinessCalendar(ZoneOffset.UTC),
+                slaProps(batch, enabled),
+                clock,
+            ),
             publisher,
             if (withAudit) FixedProvider<AuditRecorder>(audit) else NullProvider(),
             readPort?.let { FixedProvider<SlaDocumentReadPort>(it) } ?: NullProvider(),
-            SlaProperties(60, "09:00-18:00", batch, enabled),
+            taskQueryPort?.let { FixedProvider<dev.yidafu.kortex.sla.api.TaskQueryPort>(it) } ?: NullProvider(),
+            slaProps(batch, enabled),
             clock,
             txManager,
             segmentFailureHook?.let { FixedProvider<SegmentFailureHook>(it) } ?: NullProvider(),
+        )
+
+    /** 测试面配置桩（8b 批新键面——缺省值对齐 §2.8；升级链预算可专项覆写） */
+    private fun slaProps(
+        batch: Int,
+        enabled: Boolean,
+    ): SlaProperties =
+        SlaProperties(
+            urgeLeadMinutes = 60,
+            urgeMinIntervalMinutes = 240,
+            calendarSpec = "09:00-18:00",
+            scanBatchSize = batch,
+            scanEnabled = enabled,
+            escalationMinGapMinutes = 15,
+            escalationRepeatIntervalMinutes = 240,
+            escalationBatchBudget = 200,
+            ttoDefaultDuration = "PT2H",
         )
 
     /** 测试内直读仓储的事务壳（Exposed DSL 需事务上下文——Spring 桥 TransactionTemplate 短事务） */
@@ -427,13 +466,34 @@ class SlaCoreIT {
     fun `deadline 详情行缺席——40490 防枚举同码（WB 批联裁定案，端点面）`() {
         val controller =
             dev.yidafu.kortex.sla.clock.web
-                .DeadlineController(deadlineRepo)
+                .DeadlineController(deadlineRepo, taskDeadlineRepo, urgeService())
         val missing =
             assertThrows<KortexException> {
                 inTx { controller.getDocumentDeadline("no-such-bk-40490") }
             }
         assertEquals(dev.yidafu.kortex.common.api.ErrorCodes.WO_NOT_FOUND.code, missing.errorCode.code)
     }
+
+    /** 测试面 urge 服务直构（端点负臂用——收件人端口缺位 = 空接收人 40950 面） */
+    private fun urgeService(): dev.yidafu.kortex.sla.urge.core.UrgeService =
+        dev.yidafu.kortex.sla.urge.core.UrgeService(
+            deadlineRepo,
+            dev.yidafu.kortex.sla.urge.domain.repository
+                .UrgeRecordRepository(),
+            dev.yidafu.kortex.sla.urge.core.UrgeRecipientResolver(
+                NullProvider(),
+                SpiRegistry(
+                    dev.yidafu.kortex.common.spi
+                        .PluginStateSource { true },
+                ),
+            ),
+            FixedProvider(documentRead),
+            NullProvider(),
+            publisher,
+            FixedProvider<AuditRecorder>(audit),
+            slaProps(200, true),
+            clock,
+        )
 
     @org.junit.jupiter.api.Test
     fun `升级链 CRUD 全链——同键 40954、CAS 40955、档位 42278、40453`() {
@@ -1174,9 +1234,12 @@ class SlaCoreIT {
                 DeadlineScanScheduler.URGE_SEGMENT,
                 DeadlineScanScheduler.OVERDUE_SEGMENT,
                 DeadlineScanScheduler.TTR_SEGMENT,
+                DeadlineScanScheduler.RESPONSE_SEGMENT,
+                DeadlineScanScheduler.TTO_SEGMENT,
+                DeadlineScanScheduler.SWEEP_SEGMENT,
             ),
             injectedSegments.toList(),
-            "段失败注入端口必须逐段生效（阳性对照）",
+            "段失败注入端口必须逐段生效（阳性对照——8b 扩段后六段全扫）",
         )
         // ① 段注入失败 → 催办段零事件（该段被 runCatching 吸收）；② 段照扫照发（段间独立）
         assertEquals(0, eventsOf(dev.yidafu.kortex.sla.core.SlaEvents.DEADLINE_URGE, "iso-urge").size)
@@ -1194,7 +1257,7 @@ class SlaCoreIT {
         // roster 桥可用形态：dateType 契约 → 域内零依赖 workforce——api 接口直供 null 桩（回落周一~五）
         val withRoster =
             dev.yidafu.kortex.sla.infra.SlaInfraConfiguration().slaBusinessCalendar(
-                SlaProperties(60, "09:00-18:00", 200, true),
+                slaProps(200, true),
                 FixedProvider<RosterViewApi>(
                     object : RosterViewApi {
                         override fun onDuty(

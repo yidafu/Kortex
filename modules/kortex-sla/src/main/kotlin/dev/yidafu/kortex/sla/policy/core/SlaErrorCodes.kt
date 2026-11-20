@@ -31,4 +31,11 @@ object SlaErrorCodes {
 
     /** 截止时间早于当前时刻（onCreated 同事务拒，回滚提交——42264 与 RuntimeErrorCodes 同码值） */
     val WO_DEADLINE_PAST = ErrorCode(42264, "WO_DEADLINE_PAST")
+
+    /** 催办过于频繁（人工催办全部接收人频控命中——显式拒绝不静默，Q-TC04-10 语义保留） */
+    val URGE_THROTTLED = ErrorCode(40975, "URGE_THROTTLED")
+
+    /** 操作不被允许（催办守卫拒绝 / 无在途对象可催办 / 频控行并发双插收口——detail 携细分；
+     *  40950 与流程域同码同义——原仓同常量承接，占用表双行登记） */
+    val URGE_OPERATION_NOT_ALLOWED = ErrorCode(40950, "OPERATION_NOT_ALLOWED")
 }

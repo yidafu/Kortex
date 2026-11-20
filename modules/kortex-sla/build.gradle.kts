@@ -81,9 +81,12 @@ kover {
                     // 并发间隙单线程不可达——rethrowKeyConflict/EscalationKeyConflict 纯函数双臂 +
                     // raw-SQL 23505 实证兜底）；② SlaSpecValidator.validatePause false 臂（SlaPauseSpec
                     // 载体 init require 构造期先拒——毒化载荷进不到服务层）；③ advanceWorking >3660 饱和 /
-                    // 口径解析 micro 臂（Pure 测已证其功能本体）；④ rowOf/actorKey 归因 micro。S3/S4/S6
-                    // 批（催办频控/升级链执行/TTO 段）扩域时复核收窄。C9 首响族（arm/disarm/
-                    // expectedResponseAt + SlaProjectionPort 投影面）新增全测零残差，钉位不变
+                    // 口径解析 micro 臂（Pure 测已证其功能本体）；④ rowOf/actorKey 归因 micro。
+                    // 8b 批（2026-11-21 S3/S4/S6 + ⑤ 首响段）扩域复核：实测 97.43/89.83 达钉版——
+                    // S3 频控/守卫/幂等面、S4 DOC+TASK 轮四件套、S6 TTO 时钟全链 IT 覆盖（SlaUrgeEscalationTaskIT
+                    // 29 用例）；残差 = 50 页游标上限臂（需 1 万行级数据集）/ CAS 竞态败者臂（单线程不可达）/
+                    // 幂等 complete-abandon 端口缺位臂（同 provider 不可变）。C9 首响族（arm/disarm/
+                    // expectedResponseAt + SlaProjectionPort 投影面 + ⑤ 段）全测零残差，钉位不变
                     minValue = 97
                 }
                 bound {

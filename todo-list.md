@@ -118,7 +118,7 @@
 - 契约 = `openapi/sla.yaml`（14 path）；designer 存储卡 PublishConfigView 的 slaKey/escalationKey 下拉数据源接本管理页资产。
 - 验收：策略/链全 CRUD 可用；`pnpm gate` 全绿。
 
-**8b SLA 后端 S3/S4/S6**（默认不进本批〔todo-list 既定〕，开工前先裁定）：
+**8b SLA 后端 S3/S4/S6** ✅（2026-11-21——范围勾稽后按设计权威落码：S3 全量 / S4 DOC+TASK 轮全量 / S6 SLA 侧〔流程域事件发射缺口挂账〕+ ⑤ 首响越限段清偿，详见 SLA域核心设计 §11）：
 
 - S3 人工催办（kx_urge_record + UrgeRecipientPort + 40975/40950）/ S4 升级链执行（kx_escalation_execution + 防风暴四件套）/ S6 TTO。
 - 实现前先在 SLA 域文档勾稽范围，契约先行 + oasdiff 门禁。

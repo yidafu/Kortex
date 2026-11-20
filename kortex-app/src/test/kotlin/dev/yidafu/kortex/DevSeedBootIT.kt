@@ -89,8 +89,10 @@ class DevSeedBootIT {
             // V22 消息域 N2 规则/模板/渠道三表 + 预置种子 17+17 入链——21 文件；
             // V23 消息域 N3/N4 投递五表（outbox_message/dead_letter/send_log/notification/health_log）
             // 入链——22 文件；
-            // V24 中后置审批闸 kx_wo_gate_instance（表单域核心设计 §4.11.13——todo 11 P0-1）入链——23 文件）
-            assertEquals(23, count("kx_migration_history"))
+            // V24 中后置审批闸 kx_wo_gate_instance（表单域核心设计 §4.11.13——todo 11 P0-1）入链——23 文件；
+            // V25 SLA 8b 三表（kx_urge_record / kx_escalation_execution / kx_task_deadline）
+            // + kx_wo_deadline.response_breached_at 入链——24 文件）
+            assertEquals(24, count("kx_migration_history"))
         }
     }
 

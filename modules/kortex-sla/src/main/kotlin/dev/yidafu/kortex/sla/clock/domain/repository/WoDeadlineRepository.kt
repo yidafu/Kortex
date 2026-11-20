@@ -70,6 +70,7 @@ class WoDeadlineRepository {
                     it[WoDeadlineTable.escalatedAt] = null
                     it[WoDeadlineTable.nextDueAt] = null
                     it[WoDeadlineTable.expectedResponseAt] = null
+                    it[WoDeadlineTable.responseBreachedAt] = null
                     it[WoDeadlineTable.status] = DeadlineStatus.ACTIVE.name
                     it.stampUpdated(WoDeadlineTable, actor)
                 }
@@ -304,6 +305,41 @@ class WoDeadlineRepository {
                 // 恰达阈值当轮入候选（谓词 next_due_at <= now——§2.5.1 段③；页内权威判定兜边界）
                 (WoDeadlineTable.nextDueAt lessEq now)
         }
+
+    /** ⑤ 首响越限候选（R11——armed 位在场 ∧ 已越限 ∧ 未落标；未 arm 行天然出窗，索引复用 idx_wo_deadline_scan） */
+    fun scanResponseBreachesAfter(
+        now: OffsetDateTime,
+        afterId: Long,
+        batch: Int,
+    ): List<WoDeadlineRow> =
+        scanPage(afterId, batch) {
+            scanBase() and
+                WoDeadlineTable.expectedResponseAt.isNotNull() and
+                (WoDeadlineTable.expectedResponseAt lessEq now) and
+                WoDeadlineTable.responseBreachedAt.isNull()
+        }
+
+    /** ⑤ 段落标：response_breached_at 一次 CAS（armed 位 + 越限双谓词守卫；0 行 = 已处理/已解除） */
+    fun markResponseBreached(
+        businessKey: String,
+        now: OffsetDateTime,
+    ): Int =
+        WoDeadlineTable.update({
+            (WoDeadlineTable.businessKey eq businessKey) and
+                (WoDeadlineTable.status eq DeadlineStatus.ACTIVE.name) and
+                WoDeadlineTable.expectedResponseAt.isNotNull() and
+                (WoDeadlineTable.expectedResponseAt lessEq now) and
+                WoDeadlineTable.responseBreachedAt.isNull()
+        }) {
+            it[WoDeadlineTable.responseBreachedAt] = now
+            it.stampUpdated(WoDeadlineTable, ScannerActor.SYSTEM)
+        }
+
+    /** 升级链 DOC 轮候选（§2.5.1——ACTIVE ∧ 在途 ∧ suspended=0 游标推进；SlaRepositories.kt:414-428 对齐） */
+    fun scanEscalationDocsAfter(
+        afterId: Long,
+        batch: Int,
+    ): List<WoDeadlineRow> = scanPage(afterId, batch) { scanBase() }
 
     /** 扫描基座谓词：ACTIVE ∧ 在途 ∧ 未挂起（idx_wo_deadline_scan 前缀承载） */
     private fun scanBase(): org.jetbrains.exposed.v1.core.Expression<Boolean> =
