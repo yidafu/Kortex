@@ -64,6 +64,7 @@ class MessageApiContractTest {
                 "workorder.overdue",
                 "sla.tto.breach",
                 "sla.ttr.breach",
+                "sla.response.breach",
                 "escalation.tier.fired",
                 "task.urged",
                 "extension.request.pending",

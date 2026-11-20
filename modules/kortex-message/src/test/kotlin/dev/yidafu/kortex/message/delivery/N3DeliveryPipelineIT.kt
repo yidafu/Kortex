@@ -54,6 +54,7 @@ import dev.yidafu.kortex.workforce.api.PersonStatus
 import dev.yidafu.kortex.workforce.api.PersonSummaryView
 import java.sql.Connection
 import java.time.Clock
+import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -96,6 +97,9 @@ import org.testcontainers.utility.DockerImageName
  * 建表 + 种子 = 迁移真身（V3 + V11 + V22 + V23）；决策段经 RouteKernel 真链（N2 同款），
  * 投递段经 DeliveryPipelineService 真链（认领 SKIP LOCKED → 渠道扇出 VT → 回写 CAS → 死信）。
  * 心跳切片钉 1s（MessageProperties.heartbeatSliceSeconds——测试注入缝，生产恒缺省 10）。
+ * 夹具时刻纪律：凡与 JVM 判定谓词（认领到期 / 悬挂回收截止）交互的 raw SQL 推进时刻一律
+ * jvmTimestamp() JVM 时钟锚定——PG now() 与 JVM clock 存在 VM↔主机相位差（实测可秒级领先），
+ * 秒级回拨在相位翻转时静默变「未到期」（N3 ⑤⑥⑦ 墙钟相位 flake 根因，2026-11-21 修复）。
  */
 @SpringBootTest(classes = [N3DeliveryPipelineIT.Cfg::class])
 class N3DeliveryPipelineIT {
@@ -508,8 +512,8 @@ class N3DeliveryPipelineIT {
         val row = rowByEventId("e3-slow-abandon")
         assertEquals(MessageStatus.SENDING.wire, row.status, "续期失败整体作废——不回写不落日志不产死信")
         assertEquals(0, logCountByEventId("e3-slow-abandon"), "作废尝试零发送日志")
-        // 收尾：改写租约推入悬挂窗并回收——批内不滞留 SENDING 干扰后继用例
-        executeSql("UPDATE kx_outbox_message SET sending_since = now() - interval '6 minutes' WHERE event_id = 'e3-slow-abandon'")
+        // 收尾：改写租约推入悬挂窗并回收（JVM 时钟锚定——回收截止 JVM 侧判定，PG now() 相位差不进来）
+        executeSql("UPDATE kx_outbox_message SET sending_since = '${jvmTimestamp(-360)}' WHERE event_id = 'e3-slow-abandon'")
         assertEquals(1, pipeline.recoverHanging(100), "悬挂回收置回 PENDING")
         assertEquals(MessageStatus.PENDING.wire, rowByEventId("e3-slow-abandon").status)
         executeSql("DELETE FROM kx_outbox_message WHERE event_id = 'e3-slow-abandon'")
@@ -561,7 +565,7 @@ class N3DeliveryPipelineIT {
         assertEquals(0, deadLetterCountByEventId("e3-cas-stale"), "CAS 拒绝零死信")
 
         // 悬挂回收真臂：SENDING > 5min 置回 PENDING（回收后新认领可正常回写——同行全链复证；缺省批界 = 常量）
-        executeSql("UPDATE kx_outbox_message SET sending_since = now() - interval '6 minutes' WHERE id = ${stale.id}")
+        executeSql("UPDATE kx_outbox_message SET sending_since = '${jvmTimestamp(-360)}' WHERE id = ${stale.id}")
         assertEquals(1, pipeline.recoverHanging())
         assertEquals(MessageStatus.PENDING.wire, rowById(stale.id).status)
         assertEquals(1, pipeline.deliverDueBatch(), "回收后重新认领投递成功（缺省批界）")
@@ -637,7 +641,7 @@ class N3DeliveryPipelineIT {
         assertEquals(1, logCountByEventId("e3-fail"))
 
         // 第二败（推进到期）：retry 1+1=2 ≥ 2 → DEAD + 死信行 + send_log FAIL attempt 2
-        executeSql("UPDATE kx_outbox_message SET next_attempt_at = now() - interval '1 second' WHERE event_id = 'e3-fail'")
+        executeSql("UPDATE kx_outbox_message SET next_attempt_at = '${jvmTimestamp(-1)}' WHERE event_id = 'e3-fail'")
         assertEquals(1, local.deliverDueBatch(50))
         row = rowByEventId("e3-fail")
         assertEquals(MessageStatus.DEAD.wire, row.status)
@@ -655,10 +659,10 @@ class N3DeliveryPipelineIT {
         assertEquals("RESENT", transactions.readOnly { deadLetterRepository.findById(letter.id) }!!.handleStatus)
 
         // 重发后第三败（retry 1 < 2 → PENDING）+ 第四败（DEAD）——再死亡 UPSERT 更新既有行
-        executeSql("UPDATE kx_outbox_message SET next_attempt_at = now() - interval '1 second' WHERE event_id = 'e3-fail'")
+        executeSql("UPDATE kx_outbox_message SET next_attempt_at = '${jvmTimestamp(-1)}' WHERE event_id = 'e3-fail'")
         assertEquals(1, local.deliverDueBatch(50))
         assertEquals(MessageStatus.PENDING.wire, rowByEventId("e3-fail").status)
-        executeSql("UPDATE kx_outbox_message SET next_attempt_at = now() - interval '1 second' WHERE event_id = 'e3-fail'")
+        executeSql("UPDATE kx_outbox_message SET next_attempt_at = '${jvmTimestamp(-1)}' WHERE event_id = 'e3-fail'")
         assertEquals(1, local.deliverDueBatch(50))
         assertEquals(MessageStatus.DEAD.wire, rowByEventId("e3-fail").status)
         val letterAgain = transactions.readOnly { deadLetterRepository.findByMessageId(row.id) } ?: fail("再死亡死信行缺失")
@@ -709,15 +713,15 @@ class N3DeliveryPipelineIT {
             dev.yidafu.kortex.message.delivery.core.DeliveryModels
                 .windowSlotOf(occurredSec, 300) * 300 * 1000
         assertEquals(expectedEndMs, row.nextAttemptAt!!.toInstant().toEpochMilli(), "next_attempt_at = 窗口结束")
-        // 窗口结束前投递批次零认领（到期谓词 next_attempt_at <= now——窗界近相位先推远再证零认领）
+        // 窗口结束前投递批次零认领（到期谓词 next_attempt_at <= now——窗界近相位先推远再证零认领，JVM 时钟锚定）
         if (expectedEndMs - System.currentTimeMillis() < 2_000) {
-            executeSql("UPDATE kx_outbox_message SET next_attempt_at = now() + interval '10 seconds' WHERE id = ${row.id}")
+            executeSql("UPDATE kx_outbox_message SET next_attempt_at = '${jvmTimestamp(10)}' WHERE id = ${row.id}")
         }
         assertEquals(0, pipeline.deliverDueBatch(50), "窗口结束前零认领")
         assertEquals(MessageStatus.PENDING.wire, rowByEventId("e3-merge-0").status)
 
-        // 窗口结束（SQL 推进到期）→ 投递 → 正文 = 主事件文 + 合并清单
-        executeSql("UPDATE kx_outbox_message SET next_attempt_at = now() - interval '1 second' WHERE id = ${row.id}")
+        // 窗口结束（SQL 推进到期，JVM 时钟锚定）→ 投递 → 正文 = 主事件文 + 合并清单
+        executeSql("UPDATE kx_outbox_message SET next_attempt_at = '${jvmTimestamp(-1)}' WHERE id = ${row.id}")
         assertEquals(1, pipeline.deliverDueBatch(50))
         assertEquals(MessageStatus.SENT.wire, rowByEventId("e3-merge-0").status)
         val notification =
@@ -747,8 +751,8 @@ class N3DeliveryPipelineIT {
         assertEquals(1, matcher.matchDueBatch())
         val mergeRow = rowsLike("e3-mdg-").single()
         assertEquals("e3-mdg-0", mergeRow.mergedEvents!!.single().eventId)
-        // 首事件行投递 → 窗口关闭
-        executeSql("UPDATE kx_outbox_message SET next_attempt_at = now() - interval '1 second' WHERE id = ${mergeRow.id}")
+        // 首事件行投递 → 窗口关闭（推进到期 JVM 时钟锚定——PG now() 与认领谓词 JVM now 双钟相位差即 flake 根因）
+        executeSql("UPDATE kx_outbox_message SET next_attempt_at = '${jvmTimestamp(-1)}' WHERE id = ${mergeRow.id}")
         assertEquals(1, pipeline.deliverDueBatch(50))
         assertEquals(MessageStatus.SENT.wire, rowByEventId("e3-mdg-0").status)
 
@@ -1314,8 +1318,8 @@ class N3DeliveryPipelineIT {
         assertEquals(MessageStatus.SENDING.wire, row.status, "回写异常作废——行滞留 SENDING 待悬挂回收")
         assertEquals(0, logCountByEventId("e3-expl"), "作废尝试零日志")
         explodingPipeline.shutdown()
-        // 收尾：悬挂回收置回 + 清场（后继用例认领面隔离）
-        executeSql("UPDATE kx_outbox_message SET sending_since = now() - interval '6 minutes' WHERE id = ${row.id}")
+        // 收尾：悬挂回收置回 + 清场（后继用例认领面隔离；JVM 时钟锚定同②③）
+        executeSql("UPDATE kx_outbox_message SET sending_since = '${jvmTimestamp(-360)}' WHERE id = ${row.id}")
         assertEquals(1, pipeline.recoverHanging(100))
         executeSql("DELETE FROM kx_outbox_message WHERE event_id = 'e3-expl'")
     }
@@ -1489,6 +1493,14 @@ class N3DeliveryPipelineIT {
     private fun executeSql(sql: String) {
         dataSource.connection.use { conn -> conn.createStatement().use { st -> st.execute(sql) } }
     }
+
+    /**
+     * 夹具 SQL 时刻字面量（JVM 时钟锚定 UTC，secondsFromNow 可负）。认领谓词（next_attempt_at <= now）
+     * 与悬挂回收截止（sending_since < now-5min）均以 JVM MessageClock 判定——夹具 raw SQL 推进时刻若取
+     * PG now() 即引入 PG（podman VM）↔ JVM（主机）双钟相位差〔实测 VM 可领先秒级〕，1s 级回拨在窗界附近
+     * 翻转认领结果（N3 ⑤⑥⑦ 墙钟相位 flake 根因）；同源取值后行为与相位彻底解耦。
+     */
+    private fun jvmTimestamp(secondsFromNow: Long): String = Instant.now().plusSeconds(secondsFromNow).toString()
 
     private fun assertErrorCode(
         code: Int,

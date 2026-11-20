@@ -44,6 +44,9 @@ object MessageEvents {
     /** TTR 解决越限 */
     const val SLA_TTR_BREACH = "sla.ttr.breach"
 
+    /** 首响越限（R11——DeadlineScanScheduler ⑤ 段 markResponseBreached 命中；SLA 8b 批挂账随本批清偿，SlaEvents.RESPONSE_BREACH 同值登记） */
+    const val SLA_RESPONSE_BREACH = "sla.response.breach"
+
     /** 升级链档位触发（payload 携档位序号/动作/目标） */
     const val ESCALATION_TIER_FIRED = "escalation.tier.fired"
 
@@ -100,6 +103,7 @@ object MessageEvents {
             WO_OVERDUE,
             SLA_TTO_BREACH,
             SLA_TTR_BREACH,
+            SLA_RESPONSE_BREACH,
             ESCALATION_TIER_FIRED,
             TASK_URGED,
             EXTENSION_REQUEST_PENDING,
