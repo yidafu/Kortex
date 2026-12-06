@@ -2,6 +2,7 @@
 // 原仓 buildTableTree 形态承接。parentTable 精确挂载挂账：TableEntry 无 parent 列，
 // 一期 role 分组最小形态，schema 端点 parentTable 数据回路后随 WB4 IT 校准）。
 import type { components } from "@kortex/api-client";
+import { ListRow } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useTranslation } from "react-i18next";
 import { buildTableTree, type TableTreeModel } from "./data-queries";
@@ -11,25 +12,6 @@ type TableEntry = components["schemas"]["TableEntry"];
 const styles = stylex.create({
   wrap: { display: "flex", flexDirection: "column", gap: 10 },
   groupTitle: { color: "var(--kx-fg-muted)", fontSize: 12, fontWeight: 600, margin: 0 },
-  item: {
-    backgroundColor: "transparent",
-    borderColor: "transparent",
-    borderStyle: "solid",
-    borderRadius: 6,
-    borderWidth: 1,
-    color: "var(--kx-fg)",
-    cursor: "pointer",
-    fontSize: 12.5,
-    padding: "4px 8px",
-    textAlign: "left",
-    ":hover": { backgroundColor: "var(--kx-surface-2)" },
-  },
-  itemActive: {
-    backgroundColor: "var(--kx-primary-soft)",
-    color: "var(--kx-primary)",
-    fontWeight: 600,
-  },
-  child: { paddingLeft: 16 },
 });
 
 function TableButton(props: {
@@ -41,15 +23,20 @@ function TableButton(props: {
   const { entry, active, onSelect, indent } = props;
   const { t } = useTranslation();
   return (
-    <button
-      type="button"
-      {...stylex.props(styles.item, active && styles.itemActive, indent === true && styles.child)}
+    <ListRow
+      selected={active}
+      depth={indent === true ? 1 : 0}
+      style={{
+        fontSize: 12.5,
+        fontWeight: active ? 600 : undefined,
+        paddingBlock: 4,
+      }}
       onClick={() => onSelect(entry.tableName)}
       title={entry.tableName}
     >
       {entry.displayName ?? entry.tableName}
       {entry.platform === true ? ` · ${t("workbench.dataQuery.groupMain")}` : ""}
-    </button>
+    </ListRow>
   );
 }
 

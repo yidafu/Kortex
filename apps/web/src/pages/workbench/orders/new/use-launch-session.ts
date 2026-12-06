@@ -24,7 +24,7 @@ import {
   updateDraft,
   type DraftDocument,
   type WoPriority,
-} from "../runtime-client";
+} from "../../runtime-client";
 import { assembleStartPackage, layoutBlocksOf } from "./use-render-input";
 import { readRecents, writeRecent } from "./recent";
 

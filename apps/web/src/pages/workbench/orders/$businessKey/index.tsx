@@ -1,55 +1,32 @@
-// 工单详情页（WB5——GET /form-data/{businessKey} 详情聚合六段纯读呈现；§4-1 键族
-// ["order-detail", businessKey]。一期口径 = 纯只读：operations 三键按钮置灰 + tooltip
-// 「操作随批次启用」，操作写链（POST /form-data/{businessKey}/actions、extensions 族）
-// 不实装，挂账随 WB5 后续批。DynamicForm 恒以 HISTORY 视角渲染（showSubmit 缺省隐藏）
-// ——renderPackage.form 结构段在场走 coerceRenderPackage 直消费；未下发（旧链路缺省态）
-// 回落快照三读（design /forms 族 + /form-meta，assembleStartPackage 同手法）。
+// 工单详情壳（WB5 页签化——路由布局方案 §4.1 / §5.2 模板 B / §6.1：PageHeader（返回 / 标题 /
+// 业务号 badge / 六态 Tag / 操作钮）+ RouteTabs（概览=当前路径，表单数据 / 流程轨迹 / 审批与闸 /
+// 数据版本 = 子路由）+ DetailGrid rail（SLA 时钟摘要 + 人员 + 时间线）。pathname 精确等于
+// /workbench/orders/$businessKey 时渲染概览（order + operations 摘要；deadline 摘要在 rail），
+// 否则 <Outlet />。页签子路由（/form /flow /approvals /versions）由主会话接线（C1）。
+// 一期口径 = 纯只读：operations 三键置灰 + tooltip「操作随批次启用」，行为与旧版一致；
+// 「再发一单」次操作回填报页（search 带 typeCode）。
 //
 // 导出名注记：routes.tsx lazyRouteComponent 引用「WorkbenchOrderDetailPlaceholderPage」
-// 且本批禁改 routes.tsx——新组件以别名导出保留旧符号（占位页退役，跳转链零断）。
-import { createKortexClient } from "@kortex/api-client";
-import {
-  coerceRenderPackage,
-  createBatchDictLoader,
-  createHttpDictLoader,
-  defaultWidgetMapOf,
-  DynamicForm,
-} from "@kortex/form-runtime";
-import type { RenderPackage } from "@kortex/form-runtime";
-import * as stylex from "@stylexjs/stylex";
+// 且本批禁改 routes.tsx——新组件以别名导出保留旧符号（跳转链零断）。
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams } from "@tanstack/react-router";
-import { useMemo } from "react";
-import { useTranslation } from "react-i18next";
+import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
-import { Button, Empty, Panel, Tag } from "@kortex/ui";
-import {
-  getOrderDetail,
-  isNotFound,
-  type DeadlineSegment,
-  type FormDataDetail,
-} from "../../runtime-client";
-import {
-  assembleHistoryPackage,
-  deadlineMarkOf,
-  flowPresentable,
-  fmtTime,
-  kvRowsOf,
-  markToneOf,
-  statusToneOf,
-  treeToData,
-} from "./detail-model";
-
-// 字典加载器模块单例（launch/preview 同款口径——渲染器内部消费 /dicts 聚合面）
-const dictLoader = createHttpDictLoader({ baseUrl: "/api" });
-const dictBatchLoader = createBatchDictLoader({ baseUrl: "/api" });
-
-// design 域直连客户端（回落快照三读：/forms/{formKey} + /fields + /layout + /form-meta）
-const designClient = createKortexClient("/api");
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Outlet, useLocation, useNavigate, useParams } from "@tanstack/react-router";
+import { Button, DetailGrid, Empty, PageHeader, Panel, RouteTabs, Tag } from "@kortex/ui";
+import { fmtDateTime } from "../../../../lib/fmt";
+import { getOrderDetail, isNotFound } from "../../runtime-client";
+import type { DeadlineSegment, FormDataDetail } from "../../runtime-client";
+import { ensureWorkbenchStrings } from "../../strings";
+import { deadlineMarkOf, markToneOf, statusToneOf, statusWordOf, treeToData } from "./detail-model";
+import { OrderActions } from "./order-actions";
+import { OrderUpdateDialog } from "./order-update-dialog";
 
 const styles = stylex.create({
-  wrap: { display: "flex", justifyContent: "center", minHeight: 0, overflowY: "auto", padding: 24 },
-  card: { display: "flex", flexDirection: "column", gap: 12, maxWidth: 860, width: "100%" },
+  wrap: { display: "flex", flexDirection: "column", gap: 0, minHeight: 0 },
+  stack: { display: "flex", flexDirection: "column", gap: 12, minWidth: 0 },
+  rail: { display: "flex", flexDirection: "column", gap: 12, minWidth: 0 },
   grid: { display: "flex", flexDirection: "column", gap: 6 },
   row: { alignItems: "baseline", display: "flex", gap: 12 },
   label: { color: "var(--kx-fg-muted)", flexShrink: 0, fontSize: 12, width: 96 },
@@ -57,27 +34,6 @@ const styles = stylex.create({
   chips: { alignItems: "center", display: "flex", flexWrap: "wrap", gap: 8 },
   ops: { alignItems: "center", display: "flex", flexWrap: "wrap", gap: 8 },
   opHolder: { display: "inline-flex" },
-  table: { borderCollapse: "collapse", fontSize: 12.5, width: "100%" },
-  th: {
-    backgroundColor: "var(--kx-surface-2)",
-    borderBottom: "1px solid var(--kx-border)",
-    borderTop: "1px solid var(--kx-border)",
-    color: "var(--kx-fg-muted)",
-    fontWeight: 400,
-    padding: "6px 10px",
-    textAlign: "left",
-    whiteSpace: "nowrap",
-  },
-  td: { borderBottom: "1px solid var(--kx-border)", color: "var(--kx-fg)", padding: "6px 10px" },
-  collapse: {
-    display: "inline-block",
-    fontFamily: "var(--kx-font-mono)",
-    maxWidth: 420,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    verticalAlign: "bottom",
-  },
   muted: { color: "var(--kx-fg-muted)", fontSize: 12 },
 });
 
@@ -85,7 +41,7 @@ const styles = stylex.create({
 function wordOf(t: (key: string) => string, prefix: string, code: string | undefined): string {
   if (code === undefined || code === "") return "";
   const word = t(`workbench.orders.${prefix}${code}`);
-  return word.startsWith("workbench.") ? code : word;
+  return word.startsWith("workbench.orders.") ? code : word;
 }
 
 function errText(err: unknown): string {
@@ -110,92 +66,51 @@ function FieldRow(props: { label: string; children: ReactNode | undefined }) {
 }
 
 export function WorkbenchOrderDetailPage() {
+  ensureWorkbenchStrings();
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const { businessKey } = useParams({ from: "/workbench/orders/$businessKey" });
 
-  /* ---------- 详情聚合（§4-1 键族 ["order-detail", businessKey]） ---------- */
+  /* ---------- 详情聚合（§4-1 键族 ["order-detail", businessKey]；页签组件共享缓存） ---------- */
   const detail = useQuery({
     queryKey: ["order-detail", businessKey],
     queryFn: () => getOrderDetail(businessKey),
     retry: false,
   });
+  // 更新弹框开关（operations.update 面——处置上报等 PROCESSING 编辑时点；hook 先行于条件返回）
+  const [updateOpen, setUpdateOpen] = useState(false);
 
   const data: FormDataDetail | undefined = detail.data;
-  const rawPkg = data?.renderPackage ?? null;
-  const hasStructure = rawPkg != null && typeof rawPkg.form === "object" && rawPkg.form !== null;
+  const onOverview = location.pathname === `/workbench/orders/${businessKey}`;
 
-  /* ---------- /form-meta（dataType 默认组件真相；launch 同键族共享缓存） ---------- */
-  const formMeta = useQuery({
-    queryKey: ["form-meta"],
-    enabled: detail.isSuccess,
-    queryFn: async () => {
-      const { data: meta } = await designClient.GET("/form-meta");
-      return meta;
+  const tabs = [
+    {
+      key: "overview",
+      label: t("workbench.detailTabs.overview"),
+      to: `/workbench/orders/${businessKey}`,
     },
-    retry: false,
-  });
-  const defaultWidgets =
-    formMeta.data !== undefined ? defaultWidgetMapOf(formMeta.data) : undefined;
-
-  /* ---------- 回落快照三读（结构段未下发时启用——§2-5 联裁口径） ---------- */
-  const formKey = data?.formKey ?? "";
-  const formDef = useQuery({
-    queryKey: ["order-render-form", formKey],
-    enabled: detail.isSuccess && !hasStructure && formKey !== "",
-    queryFn: async () => {
-      const { data: def } = await designClient.GET("/forms/{formKey}", {
-        params: { path: { formKey } },
-      });
-      return def ?? null;
+    {
+      key: "form",
+      label: t("workbench.detailTabs.form"),
+      to: `/workbench/orders/${businessKey}/form`,
     },
-    retry: false,
-  });
-  const fields = useQuery({
-    queryKey: ["order-render-fields", formKey],
-    enabled: detail.isSuccess && !hasStructure && formKey !== "",
-    queryFn: async () => {
-      const { data: rows } = await designClient.GET("/forms/{formKey}/fields", {
-        params: { path: { formKey } },
-      });
-      return rows ?? [];
+    {
+      key: "flow",
+      label: t("workbench.detailTabs.flow"),
+      to: `/workbench/orders/${businessKey}/flow`,
     },
-    retry: false,
-  });
-  const layout = useQuery({
-    queryKey: ["order-render-layout", formKey],
-    enabled: detail.isSuccess && !hasStructure && formKey !== "",
-    queryFn: async () => {
-      const { data: raw } = await designClient.GET("/forms/{formKey}/layout", {
-        params: { path: { formKey } },
-      });
-      return raw;
+    {
+      key: "approvals",
+      label: t("workbench.detailTabs.approvals"),
+      to: `/workbench/orders/${businessKey}/approvals`,
     },
-    retry: false,
-  });
-
-  /* ---------- 渲染包（结构段直消费 优先；未下发走回落装配） ---------- */
-  const structurePkg = useMemo<RenderPackage | null>(() => {
-    if (!hasStructure || rawPkg === null) return null;
-    return coerceRenderPackage(rawPkg, "HISTORY", { defaultWidgets });
-  }, [hasStructure, rawPkg, defaultWidgets]);
-
-  const fallbackPkg = useMemo<RenderPackage | null>(() => {
-    if (hasStructure || structurePkg !== null) return null;
-    if (formDef.data == null || fields.data === undefined || layout.data === undefined) return null;
-    const main = rawPkg?.data?.main;
-    const fromPkg =
-      typeof main === "object" && main !== null
-        ? { main: main as Record<string, unknown>, subtables: [] }
-        : treeToData(data?.formData);
-    return assembleHistoryPackage({
-      formDef: { formKey: formDef.data.formKey, currentVersion: formDef.data.currentVersion },
-      rows: fields.data,
-      layout: layout.data,
-      main: fromPkg.main,
-      subtables: fromPkg.subtables,
-    });
-  }, [hasStructure, structurePkg, formDef.data, fields.data, layout.data, rawPkg, data]);
+    {
+      key: "versions",
+      label: t("workbench.detailTabs.versions"),
+      to: `/workbench/orders/${businessKey}/versions`,
+    },
+  ];
 
   /* ---------- 页面级状态 ---------- */
   if (detail.isPending) {
@@ -210,28 +125,30 @@ export function WorkbenchOrderDetailPage() {
     const message = detail.error !== null ? errText(detail.error) : "-";
     return (
       <div {...stylex.props(styles.wrap)}>
-        <div {...stylex.props(styles.card)}>
-          <Panel title={t("workbench.orders.title")}>
-            <Empty
-              text={
-                notFound
-                  ? t("workbench.orders.notFound", { businessKey })
-                  : t("workbench.orders.loadFailed", { message })
-              }
-              action={
-                notFound ? (
-                  <Button size="sm" onClick={() => void navigate({ to: "/workbench/launch" })}>
-                    {t("workbench.orders.backToLaunch")}
-                  </Button>
-                ) : (
-                  <Button size="sm" onClick={() => void detail.refetch()}>
-                    {t("workbench.orders.retry")}
-                  </Button>
-                )
-              }
-            />
-          </Panel>
-        </div>
+        <PageHeader
+          title={t("workbench.orders.title")}
+          badge={businessKey}
+          backLabel={t("workbench.detailTabs.backToList")}
+          onBack={() => void navigate({ to: "/workbench/orders" })}
+        />
+        <Empty
+          text={
+            notFound
+              ? t("workbench.orders.notFound", { businessKey })
+              : t("workbench.orders.loadFailed", { message })
+          }
+          action={
+            notFound ? (
+              <Button size="sm" onClick={() => void navigate({ to: "/workbench/orders" })}>
+                {t("workbench.detailTabs.backToList")}
+              </Button>
+            ) : (
+              <Button size="sm" onClick={() => void detail.refetch()}>
+                {t("workbench.orders.retry")}
+              </Button>
+            )
+          }
+        />
       </div>
     );
   }
@@ -239,179 +156,65 @@ export function WorkbenchOrderDetailPage() {
   const order = data.order;
   const deadline: DeadlineSegment | undefined = data.deadline;
   const mark = deadlineMarkOf(deadline);
-  const pkg = structurePkg ?? fallbackPkg;
-  const kvRows = kvRowsOf(data.formData);
-  const flowOk = flowPresentable(data.flow);
+  const updateEnabled = data.operations?.update === true;
+
+  // 「再发一单」：回填报页（typeCode 携带工单类型——填报页 search 契约 typeCode/typeName）
+  const againSearch =
+    order.woTypeCode !== undefined
+      ? {
+          typeCode: order.woTypeCode,
+          ...(order.woTypeSubCode !== undefined ? { typeName: order.woTypeSubCode } : {}),
+        }
+      : undefined;
 
   return (
     <div {...stylex.props(styles.wrap)}>
-      <div {...stylex.props(styles.card)}>
-        {/* order 段（主表行全量展示列——有则显） */}
-        <Panel
-          title={t("workbench.orders.sectionOrder")}
-          hint={order.title !== undefined && order.title !== "" ? order.title : businessKey}
-          actions={
-            <Tag tone={statusToneOf(order.docStatus)} dot>
-              {wordOf(t, "status", order.docStatus)}
-            </Tag>
-          }
-        >
-          <div {...stylex.props(styles.grid)}>
-            <FieldRow label={t("workbench.orders.fieldBusinessKey")}>{data.businessKey}</FieldRow>
-            <FieldRow label={t("workbench.orders.fieldTitle")}>{order.title}</FieldRow>
-            <FieldRow label={t("workbench.orders.fieldType")}>
-              {order.woTypeCode !== undefined
-                ? `${order.woTypeCode}${order.woTypeSubCode !== undefined ? ` / ${order.woTypeSubCode}` : ""}`
-                : undefined}
-            </FieldRow>
-            <FieldRow label={t("workbench.orders.fieldDept")}>
-              {order.deptName ?? order.deptCode}
-            </FieldRow>
-            <FieldRow label={t("workbench.orders.fieldStartedBy")}>
-              {order.startedByName ?? order.startedBy}
-            </FieldRow>
-            <FieldRow label={t("workbench.orders.fieldHandler")}>{order.handlerActor}</FieldRow>
-            <FieldRow label={t("workbench.orders.fieldPool")}>{order.poolKey}</FieldRow>
-            <FieldRow label={t("workbench.orders.fieldPriority")}>
-              {order.priority !== undefined ? (
-                <Tag tone="muted">{wordOf(t, "priority", order.priority)}</Tag>
-              ) : undefined}
-            </FieldRow>
-            <FieldRow label={t("workbench.orders.fieldStartedAt")}>
-              {fmtTime(order.startedAt)}
-            </FieldRow>
-            <FieldRow label={t("workbench.orders.fieldAssignedAt")}>
-              {fmtTime(order.assignedAt)}
-            </FieldRow>
-            <FieldRow label={t("workbench.orders.fieldProcessingStartedAt")}>
-              {fmtTime(order.processingStartedAt)}
-            </FieldRow>
-            <FieldRow label={t("workbench.orders.fieldCompletedAt")}>
-              {fmtTime(order.completedAt)}
-            </FieldRow>
-            <FieldRow label={t("workbench.orders.fieldSource")}>
-              {order.sourceChannel !== undefined
-                ? `${wordOf(t, "channel", order.sourceChannel)}${order.sourceSystem !== undefined ? ` · ${order.sourceSystem}` : ""}`
-                : undefined}
-            </FieldRow>
-            <FieldRow label={t("workbench.orders.fieldDocVersion")}>
-              {`v${data.docVersion}`}
-            </FieldRow>
-            <FieldRow label={t("workbench.orders.fieldCloseReason")}>
-              {wordOf(t, "closeReason", order.closeReason)}
-            </FieldRow>
-            <FieldRow label={t("workbench.orders.fieldDescription")}>{order.description}</FieldRow>
-          </div>
-        </Panel>
-
-        {/* formData 段（E3 数据树键值表——跳过空值；复合值 JSON.stringify 折叠） */}
-        <Panel title={t("workbench.orders.sectionFormData")} flush>
-          {kvRows.length === 0 ? (
-            <div style={{ padding: 16 }}>
-              <Empty text={t("workbench.orders.formDataEmpty")} />
-            </div>
-          ) : (
-            <table {...stylex.props(styles.table)}>
-              <thead>
-                <tr>
-                  <th {...stylex.props(styles.th)}>{t("workbench.orders.formDataColField")}</th>
-                  <th {...stylex.props(styles.th)}>{t("workbench.orders.formDataColValue")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {kvRows.map((row) => (
-                  <tr key={row.key}>
-                    <td {...stylex.props(styles.td)}>{row.key}</td>
-                    <td {...stylex.props(styles.td)}>
-                      <span
-                        title={row.value}
-                        {...stylex.props(row.collapsed ? styles.collapse : undefined)}
-                      >
-                        {row.value}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </Panel>
-
-        {/* renderPackage 段（HISTORY 只读 DynamicForm；缺渲染包走空态——formData 键值表仍在） */}
-        <Panel
-          title={t("workbench.orders.sectionRender")}
-          hint={<span {...stylex.props(styles.muted)}>HISTORY</span>}
-        >
-          {pkg === null ? (
-            <Empty text={t("workbench.orders.renderMissing")} />
-          ) : (
-            <DynamicForm
-              key={businessKey}
-              pkg={pkg}
-              defaultWidgets={defaultWidgets}
-              dictLoader={dictLoader}
-              dictBatchLoader={dictBatchLoader}
-              showSubmit={false}
-            />
-          )}
-        </Panel>
-
-        {/* deadline 段（mark 四态合成徽章 + SLA 投影摘要 + 降级标注） */}
-        <Panel title={t("workbench.orders.sectionDeadline")}>
-          <div {...stylex.props(styles.chips)}>
-            <Tag tone={markToneOf(mark)} dot>
-              {t(`workbench.orders.mark${mark}`)}
-            </Tag>
-            {deadline?.deadlineAt !== undefined ? (
-              <span {...stylex.props(styles.value)}>{fmtTime(deadline.deadlineAt)}</span>
+      <PageHeader
+        title={order.title !== undefined && order.title !== "" ? order.title : businessKey}
+        badge={data.businessKey}
+        status={{
+          label: statusWordOf(t, order.docStatus),
+          tone: statusToneOf(order.docStatus),
+          dot: true,
+        }}
+        backLabel={t("workbench.detailTabs.backToList")}
+        onBack={() => void navigate({ to: "/workbench/orders" })}
+        actions={
+          <>
+            {/* 状态机动作矩阵（docStatus 候选呈现——权威 = 后端资格 guard / 闸位互斥） */}
+            <OrderActions businessKey={businessKey} docStatus={order.docStatus} />
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                void navigate({
+                  to: "/workbench/orders/new/$formKey",
+                  params: { formKey: data.formKey },
+                  ...(againSearch !== undefined ? { search: againSearch } : {}),
+                })
+              }
+            >
+              {t("workbench.detailTabs.again")}
+            </Button>
+            {updateEnabled ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setUpdateOpen(true);
+                }}
+              >
+                {t("workbench.orders.opUpdate")}
+              </Button>
             ) : (
-              <span {...stylex.props(styles.muted)}>{t("workbench.orders.noDeadline")}</span>
+              <span title={t("workbench.orders.opDisabledHint")} {...stylex.props(styles.opHolder)}>
+                <Button size="sm" disabled>
+                  {t("workbench.orders.opUpdate")}
+                </Button>
+              </span>
             )}
-            {(deadline?.degraded === true || data.slaDegraded === true) && (
-              <Tag tone="warning">{t("workbench.orders.slaDegraded")}</Tag>
-            )}
-            {deadline?.sla?.escalated === true && (
-              <Tag tone="danger">{t("workbench.orders.slaEscalated")}</Tag>
-            )}
-          </div>
-          {deadline?.sla?.conclusion !== undefined && (
-            <div {...stylex.props(styles.row)}>
-              <span {...stylex.props(styles.label)}>{t("workbench.orders.slaConclusion")}</span>
-              <span {...stylex.props(styles.value)}>{deadline.sla.conclusion}</span>
-            </div>
-          )}
-          {deadline?.pendingExtension != null && (
-            <div {...stylex.props(styles.grid)}>
-              <div {...stylex.props(styles.row)}>
-                <span {...stylex.props(styles.label)}>
-                  {t("workbench.orders.pendingExtension")}
-                </span>
-                <span {...stylex.props(styles.value)}>
-                  {t("workbench.orders.pendingExtensionUntil", {
-                    until: fmtTime(deadline.pendingExtension.proposedUntil) ?? "-",
-                  })}
-                </span>
-              </div>
-              {deadline.pendingExtension.reason !== undefined && (
-                <div {...stylex.props(styles.row)}>
-                  <span {...stylex.props(styles.label)} aria-hidden="true" />
-                  <span {...stylex.props(styles.value)}>
-                    {t("workbench.orders.pendingExtensionReason", {
-                      reason: deadline.pendingExtension.reason,
-                    })}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-        </Panel>
-
-        {/* operations 段（一期纯只读——三键置灰 + tooltip；写链挂账随 WB5 后续批） */}
-        <Panel title={t("workbench.orders.sectionOperations")}>
-          <div {...stylex.props(styles.ops)}>
             {(
               [
-                ["update", t("workbench.orders.opUpdate")],
                 ["extensionApply", t("workbench.orders.opExtensionApply")],
                 ["extensionDecide", t("workbench.orders.opExtensionDecide")],
               ] as const
@@ -426,55 +229,146 @@ export function WorkbenchOrderDetailPage() {
                 </Button>
               </span>
             ))}
-            <span {...stylex.props(styles.muted)}>
-              {`${data.operations.update ? "✓" : "×"} update · ${data.operations.extensionApply ? "✓" : "×"} extensionApply · ${data.operations.extensionDecide ? "✓" : "×"} extensionDecide`}
-            </span>
-          </div>
-        </Panel>
-
-        {/* flow 段（null / hasFlow=false → 空态卡；在场 → 实例摘要 + 活动简表） */}
-        <Panel
-          title={t("workbench.orders.sectionFlow")}
-          hint={
-            flowOk && data.flow?.degraded === true ? (
-              <Tag tone="warning">{t("workbench.orders.flowDegraded")}</Tag>
-            ) : undefined
-          }
-        >
-          {!flowOk ? (
-            <Empty text={t("workbench.orders.flowUnavailable")} />
-          ) : (
-            <div {...stylex.props(styles.grid)}>
-              <div {...stylex.props(styles.row)}>
-                <span {...stylex.props(styles.label)}>
-                  {t("workbench.orders.flowInstanceState")}
-                </span>
-                <span {...stylex.props(styles.value)}>
-                  {`${data.flow?.instanceState ?? "-"}${data.flow?.defName !== undefined ? ` · ${data.flow.defName}` : ""}`}
-                </span>
+          </>
+        }
+      />
+      <RouteTabs
+        tabs={tabs}
+        activeKey={onOverview ? "overview" : (location.pathname.split("/").pop() ?? "overview")}
+        onNavigate={(to) => void navigate({ to })}
+        ariaLabel={t("workbench.orders.title")}
+      />
+      <DetailGrid
+        rail={
+          <div {...stylex.props(styles.rail)}>
+            {/* SLA 时钟摘要（rail——模板 B 右栏；deadline 段取材） */}
+            <Panel title={t("workbench.orders.sectionDeadline")}>
+              <div {...stylex.props(styles.chips)}>
+                <Tag tone={markToneOf(mark)} dot>
+                  {t(`workbench.orders.mark${mark}`)}
+                </Tag>
+                {deadline?.deadlineAt !== undefined ? (
+                  <span {...stylex.props(styles.value)}>{fmtDateTime(deadline.deadlineAt)}</span>
+                ) : (
+                  <span {...stylex.props(styles.muted)}>{t("workbench.orders.noDeadline")}</span>
+                )}
+                {(deadline?.degraded === true || data.slaDegraded === true) && (
+                  <Tag tone="warning">{t("workbench.orders.slaDegraded")}</Tag>
+                )}
+                {deadline?.sla?.escalated === true && (
+                  <Tag tone="danger">{t("workbench.orders.slaEscalated")}</Tag>
+                )}
               </div>
-              <table {...stylex.props(styles.table)}>
-                <thead>
-                  <tr>
-                    <th {...stylex.props(styles.th)}>{t("workbench.orders.flowColNode")}</th>
-                    <th {...stylex.props(styles.th)}>{t("workbench.orders.flowColState")}</th>
-                    <th {...stylex.props(styles.th)}>{t("workbench.orders.flowColAssignee")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(data.flow?.activities ?? []).map((activity, index) => (
-                    <tr key={`${activity.nodeName ?? ""}-${index}`}>
-                      <td {...stylex.props(styles.td)}>{activity.nodeName ?? "-"}</td>
-                      <td {...stylex.props(styles.td)}>{activity.state ?? "-"}</td>
-                      <td {...stylex.props(styles.td)}>{activity.assignee ?? "-"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Panel>
-      </div>
+              {deadline?.sla?.conclusion !== undefined && (
+                <div {...stylex.props(styles.row)}>
+                  <span {...stylex.props(styles.label)}>{t("workbench.orders.slaConclusion")}</span>
+                  <span {...stylex.props(styles.value)}>{deadline.sla.conclusion}</span>
+                </div>
+              )}
+              {deadline?.pendingExtension != null && (
+                <div {...stylex.props(styles.grid)}>
+                  <div {...stylex.props(styles.row)}>
+                    <span {...stylex.props(styles.label)}>
+                      {t("workbench.orders.pendingExtension")}
+                    </span>
+                    <span {...stylex.props(styles.value)}>
+                      {t("workbench.orders.pendingExtensionUntil", {
+                        until: fmtDateTime(deadline.pendingExtension.proposedUntil),
+                      })}
+                    </span>
+                  </div>
+                  {deadline.pendingExtension.reason !== undefined && (
+                    <div {...stylex.props(styles.row)}>
+                      <span {...stylex.props(styles.label)} aria-hidden="true" />
+                      <span {...stylex.props(styles.value)}>
+                        {t("workbench.orders.pendingExtensionReason", {
+                          reason: deadline.pendingExtension.reason,
+                        })}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </Panel>
+            {/* 人员 + 时间线（order 段时间字段取材） */}
+            <Panel title={t("workbench.detailTabs.sectionTimeline")}>
+              <div {...stylex.props(styles.grid)}>
+                <FieldRow label={t("workbench.orders.fieldStartedBy")}>
+                  {order.startedByName ?? order.startedBy}
+                </FieldRow>
+                <FieldRow label={t("workbench.orders.fieldHandler")}>{order.handlerActor}</FieldRow>
+                <FieldRow label={t("workbench.orders.fieldStartedAt")}>
+                  {fmtDateTime(order.startedAt)}
+                </FieldRow>
+                <FieldRow label={t("workbench.orders.fieldAssignedAt")}>
+                  {fmtDateTime(order.assignedAt)}
+                </FieldRow>
+                <FieldRow label={t("workbench.orders.fieldProcessingStartedAt")}>
+                  {fmtDateTime(order.processingStartedAt)}
+                </FieldRow>
+                <FieldRow label={t("workbench.orders.fieldCompletedAt")}>
+                  {fmtDateTime(order.completedAt)}
+                </FieldRow>
+              </div>
+            </Panel>
+          </div>
+        }
+      >
+        {onOverview ? (
+          <div {...stylex.props(styles.stack)}>
+            {/* order 段（主表行全量展示列——有则显；时间线字段在 rail） */}
+            <Panel title={t("workbench.orders.sectionOrder")}>
+              <div {...stylex.props(styles.grid)}>
+                <FieldRow label={t("workbench.orders.fieldBusinessKey")}>
+                  {data.businessKey}
+                </FieldRow>
+                <FieldRow label={t("workbench.orders.fieldTitle")}>{order.title}</FieldRow>
+                <FieldRow label={t("workbench.orders.fieldType")}>
+                  {order.woTypeCode !== undefined
+                    ? `${order.woTypeCode}${order.woTypeSubCode !== undefined ? ` / ${order.woTypeSubCode}` : ""}`
+                    : undefined}
+                </FieldRow>
+                <FieldRow label={t("workbench.orders.fieldDept")}>
+                  {order.deptName ?? order.deptCode}
+                </FieldRow>
+                <FieldRow label={t("workbench.orders.fieldPool")}>{order.poolKey}</FieldRow>
+                <FieldRow label={t("workbench.orders.fieldPriority")}>
+                  {order.priority !== undefined ? (
+                    <Tag tone="muted">{wordOf(t, "priority", order.priority)}</Tag>
+                  ) : undefined}
+                </FieldRow>
+                <FieldRow label={t("workbench.orders.fieldSource")}>
+                  {order.sourceChannel !== undefined
+                    ? `${wordOf(t, "channel", order.sourceChannel)}${
+                        order.sourceSystem !== undefined ? ` · ${order.sourceSystem}` : ""
+                      }`
+                    : undefined}
+                </FieldRow>
+                <FieldRow label={t("workbench.orders.fieldDocVersion")}>
+                  {`v${data.docVersion}`}
+                </FieldRow>
+                <FieldRow label={t("workbench.orders.fieldCloseReason")}>
+                  {wordOf(t, "closeReason", order.closeReason)}
+                </FieldRow>
+                <FieldRow label={t("workbench.orders.fieldDescription")}>
+                  {order.description}
+                </FieldRow>
+              </div>
+            </Panel>
+          </div>
+        ) : (
+          <Outlet />
+        )}
+      </DetailGrid>
+      <OrderUpdateDialog
+        businessKey={businessKey}
+        formKey={data.formKey}
+        main={treeToData(data.formData).main}
+        open={updateOpen}
+        onClose={() => {
+          setUpdateOpen(false);
+        }}
+      />
     </div>
   );
 }

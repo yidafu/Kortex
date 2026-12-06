@@ -1,14 +1,15 @@
-// 发起向导第二步页集成测试（§5-1 WB3 行：草稿反查恢复填充、提交 422 issues 字段级回显、
-// 成功跳转 + chips 写入 + 草稿清理、幂等键失败原键重试同单）。
+// 发起工单第二步填报页集成测试（路由布局方案 M2 迁移——原 launch/$formKey/index.test.tsx
+// 平移换挂载：草稿反查恢复填充、提交 422 issues 字段级回显、成功跳转 /workbench/orders/$businessKey
+// + chips 写入 + 草稿清理、幂等键失败原键重试同单、标题空守卫）。
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initLocale } from "@kortex/i18n";
 import { stubFetch } from "@kortex/test-utils/stub-fetch";
-import { runtimeClient } from "../../runtime-client";
-import { renderWithRouter } from "../../../../test/render-with-router";
-import { WorkbenchLaunchFormPage } from "./index";
+import { runtimeClient } from "../../../runtime-client";
+import { renderWithRouter } from "../../../../../test/render-with-router";
+import { WorkbenchOrderNewFillPage } from "./index";
 
-/** 请求桩统一在 afterEach 恢复——旧实现把 restore 放在 it 末尾，断言先失败会污染后续用例。 */
+/** 请求桩统一在 afterEach 恢复——restore 放 it 末尾断言失败会污染后续用例。 */
 const activeStubs: Array<ReturnType<typeof stubFetch>> = [];
 
 function trackedStub(): ReturnType<typeof stubFetch> {
@@ -97,13 +98,13 @@ function stubWorkspace(opts?: { drafts?: { items: unknown[]; total: number } }) 
   return { stub, seen };
 }
 
-function renderWorkspace() {
+function renderFillPage() {
   return renderWithRouter({
     initialPath:
-      "/workbench/launch/w1?typeCode=60100&typeName=%E4%B8%80%E7%BD%91%E7%BB%9F%E7%AE%A1%E5%91%8A%E8%AD%A6",
+      "/workbench/orders/new/w1?typeCode=60100&typeName=%E4%B8%80%E7%BD%91%E7%BB%9F%E7%AE%A1%E5%91%8A%E8%AD%A6",
     mounts: {
-      "/workbench/launch/$formKey": <WorkbenchLaunchFormPage />,
-      "/workbench/launch": <div>LAUNCH_STUB</div>,
+      "/workbench/orders/new/$formKey": <WorkbenchOrderNewFillPage />,
+      "/workbench/orders/new": <div>NEW_STUB</div>,
       "/workbench/orders/$businessKey": <div>ORDER_PLACEHOLDER</div>,
     },
   });
@@ -124,10 +125,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("发起向导第二步", () => {
+describe("发起工单第二步填报", () => {
   it("草稿反查恢复：formKey 单条命中回填主表值（P2-08）", async () => {
     stubWorkspace({ drafts: { items: [DRAFT_ROW], total: 1 } });
-    renderWorkspace();
+    renderFillPage();
     const field = (await screen.findByLabelText("告警标题字段")) as HTMLInputElement;
     await waitFor(() => {
       expect(field.value).toBe("草稿内容");
@@ -146,7 +147,7 @@ describe("发起向导第二步", () => {
         traceId: "t",
       },
     }));
-    renderWorkspace();
+    renderFillPage();
     await waitFor(() => expect(screen.getByLabelText("告警标题字段")).toBeTruthy());
     await fillAndSubmit("任意值");
     await waitFor(() => {
@@ -154,13 +155,13 @@ describe("发起向导第二步", () => {
     });
   });
 
-  it("成功链：跳转详情占位 + chips 写入 + 草稿清理（DELETE）", async () => {
+  it("成功链：跳转 /workbench/orders/$businessKey + chips 写入 + 草稿清理（DELETE）", async () => {
     const { stub, seen } = stubWorkspace({ drafts: { items: [DRAFT_ROW], total: 1 } });
     stub.on("POST", /\/api\/form-data$/, () =>
       envelope({ businessKey: "WO-2026-1", docVersion: 1, status: "PENDING_DISPATCH" }),
     );
     stub.on("DELETE", /\/api\/form-data\/drafts\/d1$/, () => ({ status: 204, body: "" }));
-    const { router } = renderWorkspace();
+    const { router } = renderFillPage();
     await waitFor(() => {
       expect((screen.getByLabelText("告警标题字段") as HTMLInputElement).value).toBe("草稿内容");
     });
@@ -195,8 +196,7 @@ describe("发起向导第二步", () => {
       if (createCalls === 1) return errorBody(50001, "内部错误", 500);
       return envelope({ businessKey: "WO-2", docVersion: 1, status: "PENDING_DISPATCH" });
     });
-    stub.on("DELETE", /\/api\/form-data\/drafts\/none$/, () => ({ status: 204, body: "" }));
-    const { router } = renderWorkspace();
+    const { router } = renderFillPage();
     await waitFor(() => expect(screen.getByLabelText("告警标题字段")).toBeTruthy());
     await fillAndSubmit("第一次");
     await waitFor(() => expect(createCalls).toBe(1));
@@ -221,7 +221,7 @@ describe("发起向导第二步", () => {
 
   it("标题空 → beforeSubmit 守卫拦截（不出网）", async () => {
     const { seen } = stubWorkspace();
-    renderWorkspace();
+    renderFillPage();
     await waitFor(() => expect(screen.getByLabelText("告警标题字段")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("告警标题字段"), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "提交工单" }));

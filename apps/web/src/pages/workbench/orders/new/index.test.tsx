@@ -1,11 +1,13 @@
-// 发起向导第一步页测试（§5-1 WB3 行：类型树 isLaunchable 剪枝渲染〔禁用卡置灰 + 反查
-// data null 未配置禁用态〕、搜索过滤、树加载错误态可重试、草稿角标失败静默、反查成功导航）。
+// 发起工单第一步页测试（路由布局方案 M2 迁移——原 launch/index.test.tsx 平移换挂载：
+// 类型树 isLaunchable 剪枝渲染〔禁用卡置灰 + 反查 data null 未配置禁用态〕、搜索可访问名锚
+// （E2E getByLabel 依赖）、搜索过滤、树加载错误态可重试、草稿角标失败静默 + 入口导航、
+// 反查成功导航 /workbench/orders/new/$formKey）。
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initLocale } from "@kortex/i18n";
 import { stubFetch } from "@kortex/test-utils/stub-fetch";
-import { renderWithRouter } from "../../../test/render-with-router";
-import { WorkbenchLaunchPage } from "./index";
+import { renderWithRouter } from "../../../../test/render-with-router";
+import { WorkbenchOrderNewPage } from "./index";
 
 /** 请求桩统一在 afterEach 恢复——旧实现把 restore 放在 it 末尾，断言先失败会污染后续用例。 */
 const activeStubs: Array<ReturnType<typeof stubFetch>> = [];
@@ -95,15 +97,30 @@ const errorBody = (status: number) => ({
   body: { code: (status * 100 + 1) as number, message: "boom", data: null, traceId: "t" },
 });
 
-function stubLaunchBase(opts?: { treeFail?: boolean; draftsFail?: boolean }) {
+function stubLaunchBase(opts?: { treeFail?: boolean; draftsFail?: boolean; draftsTotal?: number }) {
   const stub = trackedStub();
   stub.on("GET", /\/api\/wo-types\/tree/, () =>
     opts?.treeFail === true ? errorBody(500) : envelope(fullTree),
   );
   stub.on("GET", /\/api\/form-data\/drafts\?page=1&size=1/, () =>
-    opts?.draftsFail === true ? errorBody(500) : envelope({ items: [], total: 0 }),
+    opts?.draftsFail === true
+      ? errorBody(500)
+      : envelope({ items: [], total: opts?.draftsTotal ?? 0 }),
   );
   return stub;
+}
+
+function renderNewPage(opts?: { withFillStub?: boolean; withDraftsStub?: boolean }) {
+  return renderWithRouter({
+    initialPath: "/workbench/orders/new",
+    mounts: {
+      "/workbench/orders/new": <WorkbenchOrderNewPage />,
+      ...(opts?.withFillStub !== false
+        ? { "/workbench/orders/new/$formKey": <div>FILL_STUB</div> }
+        : {}),
+      ...(opts?.withDraftsStub === true ? { "/workbench/drafts": <div>DRAFTS_STUB</div> } : {}),
+    },
+  });
 }
 
 beforeEach(async () => {
@@ -115,16 +132,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("发起向导第一步", () => {
+describe("发起工单第一步", () => {
   it("类型树剪枝渲染：一级分组头 + 禁用卡置灰不可进第二步", async () => {
     stubLaunchBase();
-    const { router } = renderWithRouter({
-      initialPath: "/workbench/launch",
-      mounts: {
-        "/workbench/launch": <WorkbenchLaunchPage />,
-        "/workbench/launch/$formKey": <div>WORKSPACE_STUB</div>,
-      },
-    });
+    const { router } = renderNewPage();
     await waitFor(() => {
       expect(screen.getByText("一网统管告警")).toBeTruthy();
       expect(screen.getByText("告警类")).toBeTruthy();
@@ -136,15 +147,21 @@ describe("发起向导第一步", () => {
     expect(screen.getByText("已停用")).toBeTruthy();
     const noPrefix = screen.getByRole("button", { name: /无前缀类型/ }) as HTMLButtonElement;
     expect(noPrefix.disabled).toBe(true);
-    expect(router.state.location.pathname).toBe("/workbench/launch");
+    expect(router.state.location.pathname).toBe("/workbench/orders/new");
+  });
+
+  it("搜索可访问名锚保持：label =「搜索类型名称 / 编码」（E2E getByLabel 依赖）", async () => {
+    stubLaunchBase();
+    renderNewPage({ withFillStub: false });
+    // TanStack Router 首帧异步就绪——同步断言会落空树
+    await waitFor(() => {
+      expect(screen.getByLabelText("搜索类型名称 / 编码")).toBeTruthy();
+    });
   });
 
   it("搜索本地过滤：未命中卡剔除", async () => {
     stubLaunchBase();
-    renderWithRouter({
-      initialPath: "/workbench/launch",
-      mounts: { "/workbench/launch": <WorkbenchLaunchPage /> },
-    });
+    renderNewPage({ withFillStub: false });
     await waitFor(() => expect(screen.getByText("一网统管告警")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("搜索类型名称 / 编码"), { target: { value: "一网" } });
     await waitFor(() => {
@@ -155,35 +172,35 @@ describe("发起向导第一步", () => {
 
   it("树加载失败 = 错误态可重试", async () => {
     stubLaunchBase({ treeFail: true });
-    renderWithRouter({
-      initialPath: "/workbench/launch",
-      mounts: { "/workbench/launch": <WorkbenchLaunchPage /> },
-    });
+    renderNewPage({ withFillStub: false });
     await waitFor(() => expect(screen.getByText("类型树加载失败")).toBeTruthy());
     expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
   });
 
-  it("草稿箱角标失败静默：入口可点且不冒泡", async () => {
+  it("草稿角标失败静默：入口可点且不冒泡；点击导航 /workbench/drafts", async () => {
     stubLaunchBase({ draftsFail: true });
-    renderWithRouter({
-      initialPath: "/workbench/launch",
-      mounts: { "/workbench/launch": <WorkbenchLaunchPage /> },
-    });
+    const { router } = renderNewPage({ withFillStub: false, withDraftsStub: true });
     await waitFor(() => expect(screen.getByText("一网统管告警")).toBeTruthy());
     const draftsButton = screen.getByRole("button", { name: "草稿箱" }) as HTMLButtonElement;
     expect(draftsButton.textContent).toBe("草稿箱");
+    fireEvent.click(draftsButton);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/workbench/drafts");
+    });
+    expect(screen.getByText("DRAFTS_STUB")).toBeTruthy();
   });
 
-  it("反查 data null → 卡「未配置表单」禁用态（§2-5-1 失败路径）", async () => {
+  it("草稿角标计数：total > 0 时入口带 (N)", async () => {
+    // stubFetch 首登记路由优先——角标计数走夹具参数，不做同路径覆盖
+    stubLaunchBase({ draftsTotal: 2 });
+    renderNewPage({ withFillStub: false });
+    await waitFor(() => expect(screen.getByText("草稿箱 (2)")).toBeTruthy());
+  });
+
+  it("反查 data null → 卡「未配置表单」禁用态（失败路径）", async () => {
     const stub = stubLaunchBase();
     stub.on("GET", /\/api\/wo-types\/20100\/form$/, () => envelope(null));
-    renderWithRouter({
-      initialPath: "/workbench/launch",
-      mounts: {
-        "/workbench/launch": <WorkbenchLaunchPage />,
-        "/workbench/launch/$formKey": <div>WORKSPACE_STUB</div>,
-      },
-    });
+    renderNewPage();
     await waitFor(() => expect(screen.getByText("通用建单")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /通用建单/ }));
     await waitFor(() => {
@@ -199,13 +216,7 @@ describe("发起向导第一步", () => {
       status: 404,
       body: { code: 40422, message: "类型不存在", data: null, traceId: "t" },
     }));
-    renderWithRouter({
-      initialPath: "/workbench/launch",
-      mounts: {
-        "/workbench/launch": <WorkbenchLaunchPage />,
-        "/workbench/launch/$formKey": <div>WORKSPACE_STUB</div>,
-      },
-    });
+    renderNewPage();
     await waitFor(() => expect(screen.getByText("通用建单")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /通用建单/ }));
     await waitFor(() => {
@@ -214,51 +225,17 @@ describe("发起向导第一步", () => {
     });
   });
 
-  it("反查成功 → 导航第二步（携 typeCode/typeName 上下文）", async () => {
+  it("反查成功 → 导航第二步 /workbench/orders/new/$formKey（携 typeCode/typeName 上下文）", async () => {
     const stub = stubLaunchBase();
     stub.on("GET", /\/api\/wo-types\/60100\/form$/, () =>
       envelope({ formKey: "w1", name: "告警表单" }),
     );
-    const { router } = renderWithRouter({
-      initialPath: "/workbench/launch",
-      mounts: {
-        "/workbench/launch": <WorkbenchLaunchPage />,
-        "/workbench/launch/$formKey": <div>WORKSPACE_STUB</div>,
-      },
-    });
+    const { router } = renderNewPage();
     await waitFor(() => expect(screen.getByText("一网统管告警")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /一网统管告警/ }));
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe("/workbench/launch/w1");
+      expect(router.state.location.pathname).toBe("/workbench/orders/new/w1");
     });
     expect(router.state.location.search).toEqual({ typeCode: "60100", typeName: "一网统管告警" });
-  });
-
-  it("我发起的速览弹框：startedBy=mine 列表复用", async () => {
-    const stub = stubLaunchBase();
-    stub.on("GET", /\/api\/form-data\?startedBy=mine/, () =>
-      envelope({
-        items: [
-          {
-            businessKey: "WO-1",
-            formKey: "w1",
-            title: "机房告警",
-            status: "PROCESSING",
-            startedAt: "2026-11-14T01:02:03Z",
-          },
-        ],
-        total: 1,
-      }),
-    );
-    renderWithRouter({
-      initialPath: "/workbench/launch",
-      mounts: { "/workbench/launch": <WorkbenchLaunchPage /> },
-    });
-    await waitFor(() => expect(screen.getByText("一网统管告警")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "我发起的" }));
-    await waitFor(() => {
-      expect(screen.getByText("机房告警")).toBeTruthy();
-      expect(screen.getByText("PROCESSING")).toBeTruthy();
-    });
   });
 });

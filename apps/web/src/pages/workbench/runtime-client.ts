@@ -47,6 +47,13 @@ export type DeadlineSegment = components["schemas"]["DeadlineSegment"];
 export type OperationFlags = components["schemas"]["OperationFlags"];
 export type FlowSegment = components["schemas"]["FlowSegment"];
 export type RenderPackageSegment = components["schemas"]["RenderPackageSegment"];
+export type DeadlineMark = components["schemas"]["DeadlineMark"];
+export type TransitionPage = components["schemas"]["TransitionPage"];
+export type TransitionEntry = components["schemas"]["TransitionEntry"];
+export type GateView = components["schemas"]["GateView"];
+export type VersionMeta = components["schemas"]["VersionMeta"];
+export type WorkOrderActionRequest = components["schemas"]["WorkOrderActionRequest"];
+export type WorkOrderActionResult = components["schemas"]["WorkOrderActionResult"];
 
 /** 校验失败字段级明细（信封 data 段形态——kortex-common FieldIssue 同构） */
 export interface FieldIssue {
@@ -131,6 +138,11 @@ export interface OrderListQuery {
   scope?: "MINE" | "POOL" | "DEPT";
   formKey?: string;
   startedBy?: "mine";
+  handlerActor?: string;
+  woTypeCode?: string;
+  docStatus?: WorkOrderStatus;
+  deadlineFilter?: "UPCOMING" | "BREACHED" | "OVERDUE";
+  keyword?: string;
   page?: number;
   size?: number;
 }
@@ -168,6 +180,40 @@ export async function getOrderDetail(businessKey: string): Promise<FormDataDetai
 /** 详情 404 族判定（业务码 404xx——单据缺 / 快照缺 / 草稿缺同段位） */
 export function isNotFound(err: unknown): boolean {
   return err instanceof ApiError && err.code >= 40400 && err.code < 40500;
+}
+
+/* ---------- 工单状态命令（WB5 动作矩阵——R11 状态机执行器） ---------- */
+
+/** 幂等键（状态命令必填——common.yaml 平台公共参数；会话内随机 UUID 即可） */
+function actionIdemKey(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `act-${Date.now()}`;
+}
+
+/** 工单状态命令（CAS + 迁移日志 + outbox 同事务——非法迁移 40901 / 资格 40302 / 闸互斥 40928） */
+export async function postOrderAction(
+  businessKey: string,
+  body: WorkOrderActionRequest,
+): Promise<WorkOrderActionResult> {
+  const { data } = await client.POST(`/form-data/${encodeURIComponent(businessKey)}/actions`, {
+    body,
+    params: { header: actorHeaders({ "Idempotency-Key": actionIdemKey() }) },
+  });
+  return of<WorkOrderActionResult>(data);
+}
+
+/** 更新单据（处置上报等 PROCESSING 编辑时点——幂等 → 权威复核 → 校验管线 → 快照写） */
+export async function updateOrder(
+  businessKey: string,
+  body: FormDataSubmitRequest,
+  idempotencyKey: string,
+): Promise<FormDataMutationResult> {
+  const { data } = await client.PUT(`/form-data/${encodeURIComponent(businessKey)}`, {
+    body,
+    params: { header: actorHeaders({ "Idempotency-Key": idempotencyKey }) },
+  });
+  return of<FormDataMutationResult>(data);
 }
 
 /* ---------- 草稿（WB3 30s 暂存 / 反查恢复 / 草稿箱） ---------- */
@@ -210,6 +256,36 @@ export async function deleteDraft(draftId: string): Promise<void> {
   await client.DELETE(`/form-data/drafts/${encodeURIComponent(draftId)}`, {
     params: { header: actorHeaders() },
   });
+}
+
+/* ---------- 详情子资源（页签面：状态轨迹 / 闸位 / 数据版本） ---------- */
+
+/** 状态迁移时间线（kx_wo_transition 按 seq 升序分页） */
+export async function listOrderTransitions(
+  businessKey: string,
+  page = 1,
+  size = 50,
+): Promise<TransitionPage> {
+  const { data } = await client.GET(`/form-data/${encodeURIComponent(businessKey)}/transitions`, {
+    params: { query: { page, size }, header: actorHeaders() },
+  });
+  return of<TransitionPage>(data);
+}
+
+/** 闸位行清单（在途/历史全量 create_time 升序；40490 单据缺） */
+export async function listOrderGates(businessKey: string): Promise<GateView[]> {
+  const { data } = await client.GET(`/form-data/${encodeURIComponent(businessKey)}/gates`, {
+    params: { header: actorHeaders() },
+  });
+  return of<GateView[]>(data ?? []);
+}
+
+/** 版本元数据列表（docVersion 升序；未知单据空数组不 404） */
+export async function listOrderVersions(businessKey: string): Promise<VersionMeta[]> {
+  const { data } = await client.GET(`/form-data/${encodeURIComponent(businessKey)}/versions`, {
+    params: { header: actorHeaders() },
+  });
+  return of<VersionMeta[]>(data ?? []);
 }
 
 /* ---------- 数据查询面（WB4 schema + 行查询） ---------- */

@@ -8,22 +8,56 @@ import type {
   SubtableData,
 } from "@kortex/form-runtime";
 import type { TagTone } from "@kortex/ui";
-import type { DeadlineSegment, FlowSegment, WorkOrderStatus } from "../../runtime-client";
-import { layoutBlocksOf, leafPaths, wireRowsToModelRows } from "../../launch/use-render-input";
+import type {
+  DeadlineMark as ServerDeadlineMark,
+  DeadlineSegment,
+  FlowSegment,
+  WorkOrderStatus,
+} from "../../runtime-client";
+import { layoutBlocksOf, leafPaths, wireRowsToModelRows } from "../new/use-render-input";
 
 /* ---------- order 段：状态 Tag 词表色映射（工单六态封闭集，一一对应） ---------- */
 
 const STATUS_TONE: Record<WorkOrderStatus, TagTone> = {
-  PENDING_APPROVAL: "warning",
-  PENDING_DISPATCH: "violet",
+  PENDING_APPROVAL: "violet",
+  PENDING_DISPATCH: "warning",
   PENDING_ACCEPT: "primary",
-  PROCESSING: "success",
+  PROCESSING: "primary",
   CLOSED: "muted",
-  CANCELLED: "danger",
+  CANCELLED: "muted",
 };
 
 export function statusToneOf(status: WorkOrderStatus): TagTone {
   return STATUS_TONE[status];
+}
+
+/** 状态中文词（workbench.orders.statusXXX 既有键——缺键回落原码，BE 不内嵌中文纪律） */
+export function statusWordOf(
+  t: (key: string) => string,
+  status: WorkOrderStatus | undefined,
+): string {
+  if (status === undefined) return "";
+  const word = t(`workbench.orders.status${status}`);
+  return word.startsWith("workbench.orders.status") ? status : word;
+}
+
+/* ---------- 列表 deadlineMark（wire 词表 = EXTENSION_PENDING/URGED/OVERDUE/NONE 四值；
+ * UI 规范 §6 的 ON_TIME→success 档在 wire 枚举中不存在——按时态 = mark 缺省/NONE 不渲染） ---------- */
+
+const LIST_MARK_TONE: Record<ServerDeadlineMark, TagTone> = {
+  URGED: "warning",
+  OVERDUE: "danger",
+  EXTENSION_PENDING: "violet",
+  NONE: "muted",
+};
+
+export function listMarkToneOf(mark: ServerDeadlineMark): TagTone {
+  return LIST_MARK_TONE[mark];
+}
+
+/** 列表 mark 中文词（NONE 不渲染由消费位守卫） */
+export function listMarkWordOf(t: (key: string) => string, mark: ServerDeadlineMark): string {
+  return t(`workbench.orders.mark${mark}`);
 }
 
 /* ---------- deadline 段：mark 四态客户端合成 ---------- */

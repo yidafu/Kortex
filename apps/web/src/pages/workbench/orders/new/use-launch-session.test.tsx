@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { initLocale } from "@kortex/i18n";
 import { stubFetch } from "@kortex/test-utils/stub-fetch";
-import { runtimeClient } from "../runtime-client";
+import { runtimeClient } from "../../runtime-client";
 import { AUTO_SAVE_INTERVAL_MS, useLaunchSession } from "./use-launch-session";
 
 /** 请求桩与请求捕获统一在 afterEach 恢复——断言先失败也不会污染后续用例。 */

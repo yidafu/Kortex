@@ -1,7 +1,10 @@
-// 发起向导第一步（§2-5-1：TypeGrid 类型栅格 + RecentChips + 草稿箱 / 我发起的速览弹框；
-// 原仓 launch/index.tsx R10 换轨承接）。反查 40422 / data null → 卡「未配置表单」禁用态
-// （mutation 事件回调置位，勿 effect setState）；树加载失败 = 错误态可重试；禁用卡置灰
-// 不可进第二步；发起成功 chips 写入由第二步会话收尾承担。
+// 发起工单 · 第一步 选择类型（路由布局方案 §4.1 / §5.6 模板 F / §6.1——自原 launch/index.tsx
+// 平移换挂载：类型栅格 L4 卡 + 搜索 + 最近使用 chips + 草稿箱入口改链接 /workbench/drafts；
+// 「我发起的」速览弹框退役——由工单列表「我发起」谓词页签承接）。
+// 反查 40422 / data null → 卡「未配置表单」禁用态（mutation 事件回调置位，勿 effect setState）；
+// 树加载失败 = 错误态可重试；禁用卡置灰不可进第二步；发起成功 chips 写入由第二步会话收尾承担。
+// E2E 依赖锚：类型搜索输入可访问名 = 「搜索类型名称 / 编码」（workbench.launch.searchPlaceholder
+// 原链保留）；选卡后 URL = /workbench/orders/new/$formKey（search 带 typeCode/typeName）。
 import type { components } from "@kortex/api-client";
 import { createKortexClient } from "@kortex/api-client";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -9,12 +12,11 @@ import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
-import { Button, Empty, Input, Panel, Tag } from "@kortex/ui";
+import { Button, Empty, Input, ListRow, PageHeader, Panel, Tag } from "@kortex/ui";
 import { launchBlockReasonOf, projectCatalog } from "./catalog";
-import { LaunchDraftsDialog } from "./launch-drafts-dialog";
-import { InitiatedDialog } from "./initiated-dialog";
-import { listDrafts } from "../runtime-client";
+import { listDrafts } from "../../runtime-client";
 import { readRecentLaunches } from "./use-launch-session";
+import { ensureWorkbenchStrings } from "../../strings";
 
 const client = createKortexClient("/api");
 
@@ -26,61 +28,26 @@ const styles = stylex.create({
     flexDirection: "column",
     gap: 12,
     minHeight: 0,
-    overflowY: "auto",
-    padding: "16px 24px",
   },
   toolbar: { alignItems: "center", display: "flex", flexWrap: "wrap", gap: 8 },
   search: { width: 240 },
-  spacer: { flex: 1 },
   chips: { alignItems: "center", display: "flex", flexWrap: "wrap", gap: 6 },
-  chip: {
-    backgroundColor: "var(--kx-surface-2)",
-    borderColor: "var(--kx-border)",
-    borderStyle: "solid",
-    borderRadius: 999,
-    borderWidth: 1,
-    color: "var(--kx-fg)",
-    cursor: "pointer",
-    fontSize: 12,
-    padding: "3px 10px",
-  },
   grid: { display: "flex", flexDirection: "column", gap: 16 },
   group: { display: "flex", flexDirection: "column", gap: 8 },
   groupTitle: { color: "var(--kx-fg-muted)", fontSize: 12.5, fontWeight: 600, margin: 0 },
-  cards: { display: "flex", flexWrap: "wrap", gap: 8 },
-  card: {
-    backgroundColor: "var(--kx-surface)",
-    borderColor: "var(--kx-border)",
-    borderStyle: "solid",
-    borderRadius: 10,
-    borderWidth: 1,
-    cursor: "pointer",
-    display: "flex",
-    flexDirection: "column",
-    gap: 4,
-    minWidth: 200,
-    padding: "10px 12px",
-    textAlign: "left",
-    ":hover": { borderColor: "var(--kx-primary)" },
-  },
-  cardDisabled: {
-    backgroundColor: "var(--kx-surface-2)",
-    color: "var(--kx-fg-muted)",
-    cursor: "default",
-    ":hover": { borderColor: "var(--kx-border)" },
-  },
+  // L4 均分网格（§5：repeat(N, minmax(0,1fr))）——flex wrap 在卡少时整行空白（截图实证）
+  cards: { display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" },
   cardName: { fontSize: 13, fontWeight: 500 },
   cardCode: { color: "var(--kx-fg-muted)", fontSize: 12 },
   cardRow: { alignItems: "center", display: "flex", gap: 6 },
   hint: { color: "var(--kx-fg-muted)", fontSize: 12 },
 });
 
-export function WorkbenchLaunchPage() {
+export function WorkbenchOrderNewPage() {
+  ensureWorkbenchStrings();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [keyword, setKeyword] = useState("");
-  const [draftsOpen, setDraftsOpen] = useState(false);
-  const [initiatedOpen, setInitiatedOpen] = useState(false);
   // 反查失败（40422 / data null）→ 卡「未配置表单」禁用态（事件回调置位——§2-5-1 失败路径）
   const [unconfigured, setUnconfigured] = useState<Record<string, true>>({});
 
@@ -96,8 +63,7 @@ export function WorkbenchLaunchPage() {
     retry: false,
     staleTime: 60_000,
   });
-  // §4-1 键族：["order-drafts", "count"] 角标（失败静默——原仓 launch/index.tsx 同态：
-  // 查询错误不渲染徽标、不冒泡告警）
+  // §4-1 键族：["order-drafts", "count"] 角标（失败静默——查询错误不渲染徽标、不冒泡告警）
   const draftCount = useQuery({
     queryKey: ["order-drafts", "count"],
     queryFn: async () => {
@@ -125,7 +91,7 @@ export function WorkbenchLaunchPage() {
         return;
       }
       void navigate({
-        to: "/workbench/launch/$formKey",
+        to: "/workbench/orders/new/$formKey",
         params: { formKey: bound.formKey },
         search: { typeCode: node.typeCode, typeName: node.name },
       });
@@ -141,19 +107,25 @@ export function WorkbenchLaunchPage() {
 
   return (
     <div {...stylex.props(styles.page)}>
-      <Panel
+      <PageHeader
         title={t("workbench.launch.title")}
-        hint={t("workbench.launch.stepSelect")}
+        desc={t("workbench.launch.stepSelect")}
+        actions={
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void navigate({ to: "/workbench/drafts" })}
+          >
+            {t("workbench.launch.drafts")}
+            {draftCount.data !== undefined && draftCount.data > 0 ? ` (${draftCount.data})` : ""}
+          </Button>
+        }
+      />
+      <Panel
+        title={t("workbench.launch.stepSelect")}
+        hint={t("workbench.launch.selectHint")}
         actions={
           <div {...stylex.props(styles.toolbar)}>
-            <Button size="sm" onClick={() => setInitiatedOpen(true)}>
-              {t("workbench.launch.initiated")}
-            </Button>
-            <Button size="sm" onClick={() => setDraftsOpen(true)}>
-              {t("workbench.launch.drafts")}
-              {draftCount.data !== undefined && draftCount.data > 0 ? ` (${draftCount.data})` : ""}
-            </Button>
-            <div {...stylex.props(styles.spacer)} />
             <div {...stylex.props(styles.search)}>
               <Input
                 value={keyword}
@@ -170,20 +142,19 @@ export function WorkbenchLaunchPage() {
           <div {...stylex.props(styles.chips)}>
             <span {...stylex.props(styles.hint)}>{t("workbench.launch.recent")}</span>
             {recents.map((recent) => (
-              <button
+              <ListRow
                 key={recent.typeCode}
-                type="button"
-                {...stylex.props(styles.chip)}
+                variant="chip"
                 onClick={() => {
                   void navigate({
-                    to: "/workbench/launch/$formKey",
+                    to: "/workbench/orders/new/$formKey",
                     params: { formKey: recent.formKey },
                     search: { typeCode: recent.typeCode, typeName: recent.name },
                   });
                 }}
               >
                 {recent.name}
-              </button>
+              </ListRow>
             ))}
           </div>
         ) : (
@@ -214,15 +185,18 @@ export function WorkbenchLaunchPage() {
                     const unconfiguredBlocked = unconfigured[node.typeCode] === true;
                     const resolving = resolvingCode === node.typeCode;
                     const busy = resolvingCode !== null && !resolving;
+                    const blocked = staticBlocked || unconfiguredBlocked || busy;
                     return (
-                      <button
+                      <ListRow
                         key={node.typeCode}
-                        type="button"
-                        disabled={staticBlocked || unconfiguredBlocked || busy}
-                        {...stylex.props(
-                          styles.card,
-                          (staticBlocked || unconfiguredBlocked || busy) && styles.cardDisabled,
-                        )}
+                        variant="card"
+                        disabled={blocked}
+                        style={{
+                          alignItems: "flex-start",
+                          flexDirection: "column",
+                          gap: 4,
+                          minWidth: 200,
+                        }}
                         onClick={() => resolveForm.mutate(node)}
                       >
                         <span {...stylex.props(styles.cardName)}>
@@ -236,7 +210,7 @@ export function WorkbenchLaunchPage() {
                             <Tag tone="muted">{t("workbench.launch.noForm")}</Tag>
                           ) : null}
                         </span>
-                      </button>
+                      </ListRow>
                     );
                   })}
                 </div>
@@ -244,12 +218,7 @@ export function WorkbenchLaunchPage() {
             ))}
           </div>
         )}
-        <div {...stylex.props(styles.hint)} style={{ marginTop: 12 }}>
-          {t("workbench.launch.selectHint")}
-        </div>
       </Panel>
-      <LaunchDraftsDialog open={draftsOpen} onOpenChange={setDraftsOpen} />
-      <InitiatedDialog open={initiatedOpen} onOpenChange={setInitiatedOpen} />
     </div>
   );
 }

@@ -1,10 +1,10 @@
 // 数据查询页测试（§2-6：表族树分组 / schema 动态列生成 / 条件条 applied 分离 / 服务端分页 /
 // 422 熔断错误呈现；POST 体经 runtimeClient onRequest 中间件捕获——stubFetch 记不到 Request 体）。
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initLocale } from "@kortex/i18n";
 import { stubFetch } from "@kortex/test-utils/stub-fetch";
+import { renderWithRouter } from "../../../test/render-with-router";
 import { runtimeClient } from "../runtime-client";
 import { WorkbenchDataQueryPage } from "./index";
 
@@ -147,13 +147,16 @@ function captureRowsPosts() {
   return posts;
 }
 
-function renderPage(): void {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <WorkbenchDataQueryPage />
-    </QueryClientProvider>,
-  );
+function renderPage(initialPath = "/workbench/data-query") {
+  // 路由化改造后页面经 useSearch/navigate 读写 URL 状态（table/page/size 进 search）——
+  // 测试走 renderWithRouter 内存路由挂载（stubFetch 请求桩 + 真导航）。
+  return renderWithRouter({
+    initialPath,
+    mounts: {
+      "/workbench/data-query": <WorkbenchDataQueryPage />,
+      "/workbench/orders/$businessKey": <div>ORDER_DETAIL_STUB</div>,
+    },
+  });
 }
 
 beforeEach(async () => {
@@ -161,6 +164,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  cleanup();
   vi.restoreAllMocks();
 });
 
@@ -294,5 +298,114 @@ describe("数据查询页", () => {
     fireEvent.click(apply);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(queryCalls).toBe(1);
+  });
+
+  it("URL 状态：table/page/size 进 search——分页翻页换键（listSearch.tab 位承载表名）", async () => {
+    const stub = trackedStub();
+    const posts = captureRowsPosts();
+    stub.on("GET", /\/api\/tables/, () =>
+      envelope({ items: TABLES, page: 1, size: 200, total: 3, totalPages: 1 }),
+    );
+    stub.on("GET", /\/api\/form-data\/tables\/wo_alarm_record\/schema$/, () => envelope(SCHEMA));
+    stub.on("POST", /\/api\/form-data\/tables\/wo_alarm_record\/rows\/query/, () =>
+      envelope(ROWS_PAGE),
+    );
+    const { router } = renderPage();
+    await waitFor(() => expect(screen.getByText("告警主表")).toBeTruthy());
+    fireEvent.click(screen.getByText("告警主表"));
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ tab: "wo_alarm_record" });
+    });
+    await waitFor(() => expect(screen.getByText("管网告警")).toBeTruthy());
+    // @kortex/ui Pagination 翻页 → search.page
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ tab: "wo_alarm_record", page: 2 });
+    });
+    await waitFor(() => {
+      expect(posts.some((post) => post.url.includes("page=2"))).toBe(true);
+    });
+    // 直载 URL（可分享/可刷新语义）——初始 tab 直进
+    cleanup();
+    const stub2 = trackedStub();
+    const posts2 = captureRowsPosts();
+    stub2.on("GET", /\/api\/tables/, () =>
+      envelope({ items: TABLES, page: 1, size: 200, total: 3, totalPages: 1 }),
+    );
+    stub2.on("GET", /\/api\/form-data\/tables\/wo_alarm_record\/schema$/, () => envelope(SCHEMA));
+    stub2.on("POST", /\/api\/form-data\/tables\/wo_alarm_record\/rows\/query/, () =>
+      envelope(ROWS_PAGE),
+    );
+    renderPage("/workbench/data-query?tab=wo_alarm_record&page=1&size=20");
+    await waitFor(() => {
+      expect(posts2.length).toBeGreaterThanOrEqual(1);
+    });
+    await waitFor(() => expect(screen.getByText("管网告警")).toBeTruthy());
+  });
+
+  it("左树搜索 + E2E 数据卫生：关键词客户端过滤、e2e 表默认隐藏", async () => {
+    const stub = trackedStub();
+    stub.on("GET", /\/api\/tables/, () =>
+      envelope({
+        items: [
+          ...TABLES,
+          {
+            tableName: "k2_e2e_alarm",
+            displayName: "E2E 全链审批表",
+            status: "ACTIVE",
+            role: "MAIN",
+            platform: false,
+            currentStructureVersion: 1,
+            ownerFormKey: null,
+            driftStatus: "NOT_CHECKED",
+            pendingPlanNo: null,
+          },
+        ],
+        page: 1,
+        size: 200,
+        total: 4,
+        totalPages: 1,
+      }),
+    );
+    renderPage();
+    await waitFor(() => expect(screen.getByText("告警主表")).toBeTruthy());
+    // E2E 命名空间默认隐藏（树按钮显示 displayName）
+    expect(screen.queryByText("E2E 全链审批表")).toBeNull();
+    // 树搜索命中
+    fireEvent.change(screen.getByLabelText("搜索表名 / 显示名"), {
+      target: { value: "告警明细" },
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("告警主表")).toBeNull();
+    });
+    expect(screen.getByText("告警明细")).toBeTruthy();
+    // 清空搜索后开 E2E 开关（关键词过滤与 E2E 过滤叠加——先复原全集再验证开关）
+    fireEvent.change(screen.getByLabelText("搜索表名 / 显示名"), { target: { value: "" } });
+    await waitFor(() => expect(screen.getByText("告警主表")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "显示测试数据" }));
+    await waitFor(() => expect(screen.getByText("E2E 全链审批表")).toBeTruthy());
+  });
+
+  it("行点击只读详情抽屉：全字段 Dialog（临时任务浮层承载）", async () => {
+    const stub = trackedStub();
+    stub.on("GET", /\/api\/tables/, () =>
+      envelope({ items: TABLES, page: 1, size: 200, total: 3, totalPages: 1 }),
+    );
+    stub.on("GET", /\/api\/form-data\/tables\/wo_alarm_record\/schema$/, () => envelope(SCHEMA));
+    stub.on("POST", /\/api\/form-data\/tables\/wo_alarm_record\/rows\/query/, () =>
+      envelope(ROWS_PAGE),
+    );
+    renderPage();
+    await waitFor(() => expect(screen.getByText("告警主表")).toBeTruthy());
+    fireEvent.click(screen.getByText("告警主表"));
+    await waitFor(() => expect(screen.getByText("管网告警")).toBeTruthy());
+    fireEvent.click(screen.getByText("管网告警"));
+    // 抽屉：schema 全列投影 + 列名注记（表名在条件卡 hint 与抽屉 hint 双现——getAll）
+    await waitFor(() => expect(screen.getByText("行详情")).toBeTruthy());
+    expect(screen.getAllByText("wo_alarm_record").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("标题").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("管网告警").length).toBeGreaterThanOrEqual(2);
+    // 时间值在网格单元格与抽屉双现
+    expect(screen.getAllByText("2026-11-14 08:30").length).toBeGreaterThanOrEqual(2);
   });
 });

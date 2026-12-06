@@ -1,5 +1,8 @@
-// 工单详情页测试（WB5——§5-1 WB5 行组件测试面：六段呈现 / mark 四态 / operations 只读禁用 /
-// 404 空态 / 渲染包回落三读 / data-query 行详情导航双路由挂载；stubFetch 请求桩 + renderWithRouter）。
+// 工单详情壳 + 页签组件测试（路由布局方案 M3——PageHeader（返回/标题/业务号 badge/六态 Tag/
+// 操作钮行为不变 + 再发一单）/ RouteTabs 页签化切换 / rail SLA 时钟摘要 + 人员时间线 /
+// 概览 order 段 / form 页签（formData 键值 + renderPackage HISTORY 渲染 + 回落三读）/
+// flow 页签（实例摘要 + 活动简表）/ approvals 页签（状态轨迹 + 闸位表）/ versions 页签 /
+// 404 错误态；detail-model 纯函数保留。
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { initLocale } from "@kortex/i18n";
 import { stubFetch } from "@kortex/test-utils/stub-fetch";
@@ -15,6 +18,10 @@ import {
   treeToData,
 } from "./detail-model";
 import { WorkbenchOrderDetailPage } from "./index";
+import { OrderFormTab } from "./form-tab";
+import { OrderFlowTab } from "./flow-tab";
+import { OrderApprovalsTab } from "./approvals-tab";
+import { OrderVersionsTab } from "./versions-tab";
 
 /** 请求桩统一在 afterEach 恢复——restore 放 it 末尾断言失败会污染后续用例。 */
 const activeStubs: Array<ReturnType<typeof stubFetch>> = [];
@@ -104,7 +111,7 @@ function detailFixture(overrides?: Partial<FormDataDetail>): FormDataDetail {
   };
 }
 
-/** 回落快照三读端点桩（结构段未下发支路 + 双路由导航支路共用） */
+/** 回落快照三读端点桩（结构段未下发支路 + 页签直挂共用） */
 function stubSnapshotReads(stub: ReturnType<typeof stubFetch>): void {
   stub.on("GET", /\/api\/forms\/w1$/, () =>
     envelope({
@@ -122,14 +129,21 @@ function stubSnapshotReads(stub: ReturnType<typeof stubFetch>): void {
   stub.on("GET", /\/api\/form-meta$/, () => envelope(FORM_META));
 }
 
-function mountDetail(detail: FormDataDetail): ReturnType<typeof renderWithRouter> {
+function mountShell(detail: FormDataDetail, extraMounts?: Record<string, React.ReactNode>) {
   const stub = trackedStub();
   stub.on("GET", /\/api\/form-data\/WO-2026-1$/, () => envelope(detail));
   stubSnapshotReads(stub);
-  return renderWithRouter({
-    initialPath: "/workbench/orders/WO-2026-1",
-    mounts: { "/workbench/orders/$businessKey": <WorkbenchOrderDetailPage /> },
-  });
+  return {
+    stub,
+    ...renderWithRouter({
+      initialPath: "/workbench/orders/WO-2026-1",
+      mounts: {
+        "/workbench/orders/$businessKey": <WorkbenchOrderDetailPage />,
+        "/workbench/orders/new/$formKey": <div>FILL_STUB</div>,
+        ...extraMounts,
+      },
+    }),
+  };
 }
 
 beforeEach(async () => {
@@ -137,63 +151,58 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  cleanup();
   vi.restoreAllMocks();
 });
 
-describe("工单详情页（WB5）", () => {
-  it("六段完整呈现：order 字段 / formData 键值 / renderPackage 只读挂载 / deadline / operations 禁用 / flow 空态", async () => {
-    mountDetail(detailFixture());
-    expect(await screen.findByText("单据信息")).toBeTruthy();
-    // order 段（有则显；标题同现于卡头 hint 与字段行——getAll 断言）
-    expect(screen.getByText("WO-2026-1")).toBeTruthy();
+describe("工单详情壳（页签化）", () => {
+  it("概览：PageHeader（返回 / 标题 / 业务号 badge / 六态 Tag / 三键禁用 + 再发一单）+ RouteTabs + order 段 + rail", async () => {
+    mountShell(detailFixture());
+    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
     expect(screen.getAllByText("管网告警处置").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("WO-2026-1").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("处理中")).toBeTruthy();
+    // 页签行（概览 = 当前路径）
+    expect(screen.getByRole("tab", { name: "概览" }).getAttribute("aria-selected")).toBe("true");
+    for (const tab of ["表单数据", "流程轨迹", "审批与闸", "数据版本"]) {
+      expect(screen.getByRole("tab", { name: tab })).toBeTruthy();
+    }
+    // order 段（概览主区）
     expect(screen.getByText("60100 / 60110")).toBeTruthy();
     expect(screen.getByText("运维一部")).toBeTruthy();
-    expect(screen.getByText("张三")).toBeTruthy();
-    expect(screen.getByText("u9")).toBeTruthy();
     expect(screen.getByText("高")).toBeTruthy();
     expect(screen.getByText("IoT 告警 · scada-1")).toBeTruthy();
-    expect(screen.getByText("2026-11-14 08:30")).toBeTruthy();
     expect(screen.getByText("v3")).toBeTruthy();
-    // formData 段（跳过空值 + 复合值折叠）
-    expect(screen.getByText("树值A")).toBeTruthy();
-    expect(screen.getByText("42")).toBeTruthy();
-    expect(screen.getByText('["a","b"]')).toBeTruthy();
-    expect(screen.getByText('{"level":2}')).toBeTruthy();
-    expect(screen.queryByText("empty")).toBeNull();
-    expect(screen.queryByText("skipNull")).toBeNull();
-    // renderPackage 段：DynamicForm HISTORY 只读挂载（值取渲染段，与 formData 解耦）
-    expect(screen.getByText("表单渲染")).toBeTruthy();
-    expect((screen.getByLabelText("告警标题") as HTMLInputElement).value).toBe("渲染值A");
-    expect((screen.getByLabelText("压力值") as HTMLInputElement).value).toBe("42");
-    expect(screen.queryByRole("button", { name: "提交" })).toBeNull();
-    // deadline 段：NONE 徽章 + 截止时间
-    expect(screen.getByText("工单时限")).toBeTruthy();
+    // rail：SLA 时钟 + 人员 + 时间线
     expect(screen.getByText("无时限")).toBeTruthy();
     expect(screen.getByText("2026-11-15 08:30")).toBeTruthy();
-    // operations 段：三键置灰 + tooltip（一期纯只读）
+    expect(screen.getAllByText("张三").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("u9").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("2026-11-14 08:30")).toBeTruthy();
+    expect(screen.getByText("2026-11-14 09:00")).toBeTruthy();
+    // 操作钮行为：operations.update = true → 更新可用（更新弹框入口）；延期两键恒 placeholder
     const holders = screen.getAllByTitle("操作随批次启用");
-    expect(holders).toHaveLength(3);
-    for (const name of ["更新", "申请延期", "延期审批"]) {
+    expect(holders).toHaveLength(2);
+    expect((screen.getByRole("button", { name: "更新" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    for (const name of ["申请延期", "延期审批"]) {
       expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
     }
-    expect(screen.getByText(/extensionApply/)).toBeTruthy();
-    // flow 段：null 空态卡
-    expect(screen.getByText(/流程段暂不可用/)).toBeTruthy();
+    expect(screen.queryByText(/extensionApply/)).toBeNull();
+    // 返回工单列表
+    expect(screen.getByRole("button", { name: "返回工单列表" })).toBeTruthy();
   });
 
-  it("deadlineMark 四态：OVERDUE / EXTENSION_PENDING / URGED / NONE（详情段客户端合成）", async () => {
-    // OVERDUE = SLA 结论
-    mountDetail(
+  it("deadlineMark 四态（rail SLA 时钟摘要）", async () => {
+    mountShell(
       detailFixture({
         deadline: { deadlineAt: "2026-11-15T08:30:00Z", sla: { conclusion: "OVERDUE" } },
       }),
     );
     expect(await screen.findByText("已超期")).toBeTruthy();
     cleanup();
-    // EXTENSION_PENDING = 在途延期存在性（优先级最高）+ 摘要呈现
-    mountDetail(
+    mountShell(
       detailFixture({
         deadline: {
           deadlineAt: "2026-11-15T08:30:00Z",
@@ -209,42 +218,39 @@ describe("工单详情页（WB5）", () => {
     expect(screen.getByText("拟延期至 2026-11-20 08:30")).toBeTruthy();
     expect(screen.getByText("事由：设备到货延期")).toBeTruthy();
     cleanup();
-    // URGED = SLA 升级标记
-    mountDetail(detailFixture({ deadline: { sla: { conclusion: "ON_TIME", escalated: true } } }));
+    mountShell(detailFixture({ deadline: { sla: { conclusion: "ON_TIME", escalated: true } } }));
     expect(await screen.findByText("已催办")).toBeTruthy();
     cleanup();
-    // NONE = 无 SLA 投影（段整体缺位）
-    mountDetail(detailFixture({ deadline: undefined }));
-    expect(await screen.findByText("无时限")).toBeTruthy();
-    expect(screen.getByText("未设时限")).toBeTruthy();
+    mountShell(detailFixture({ deadline: undefined }));
+    expect(await screen.findByText("未设时限")).toBeTruthy();
     cleanup();
   });
 
-  it("flow 段非 null：实例摘要 + 活动（节点/状态/办理人）简表", async () => {
-    mountDetail(
-      detailFixture({
-        flow: {
-          hasFlow: true,
-          instanceState: "RUNNING",
-          defKey: "std-approval",
-          defName: "标准审批",
-          activities: [
-            { nodeName: "审批", state: "ACTIVE", assignee: "u9" },
-            { nodeName: "派单", state: "DONE", assignee: "sys" },
-          ],
-        },
-      }),
-    );
-    expect(await screen.findByText("流程进度")).toBeTruthy();
-    expect(screen.getByText("RUNNING · 标准审批")).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "节点" })).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "办理人" })).toBeTruthy();
-    expect(screen.getByText("审批")).toBeTruthy();
-    expect(screen.getByText("派单")).toBeTruthy();
-    expect(screen.getByText("sys")).toBeTruthy();
+  it("页签切换 → 子路由 URL（/form）+ 页签组件渲染", async () => {
+    const { router } = mountShell(detailFixture(), {
+      "/workbench/orders/$businessKey/form": <OrderFormTab businessKey="WO-2026-1" />,
+    });
+    await waitFor(() => expect(screen.getByRole("tab", { name: "表单数据" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("tab", { name: "表单数据" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/workbench/orders/WO-2026-1/form");
+    });
+    // 页签组件接管主区（formData 键值表可见——概览 order 段字段退场）
+    await waitFor(() => expect(screen.getByText("业务数据")).toBeTruthy());
+    expect(screen.getByText("树值A")).toBeTruthy();
   });
 
-  it("404 → notFound 空态 + 返回发起向导；其他错误 → loadFailed + 重试", async () => {
+  it("再发一单 → /workbench/orders/new/$formKey（携 typeCode 上下文）", async () => {
+    const { router } = mountShell(detailFixture());
+    fireEvent.click(await screen.findByRole("button", { name: "再发一单" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/workbench/orders/new/w1");
+    });
+    expect(router.state.location.search).toMatchObject({ typeCode: "60100" });
+    expect(screen.getByText("FILL_STUB")).toBeTruthy();
+  });
+
+  it("404 → notFound 空态 + 返回工单列表；其他错误 → loadFailed + 重试", async () => {
     const stub = trackedStub();
     stub.on("GET", /\/api\/form-data\/WO-2026-1$/, () => errorBody(40490, "单据不存在", 404));
     renderWithRouter({
@@ -252,7 +258,10 @@ describe("工单详情页（WB5）", () => {
       mounts: { "/workbench/orders/$businessKey": <WorkbenchOrderDetailPage /> },
     });
     expect(await screen.findByText("单据不存在或不可见：WO-2026-1")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "返回发起向导" })).toBeTruthy();
+    // PageHeader 返回钮 + Empty action 同名 → getAll
+    expect(screen.getAllByRole("button", { name: "返回工单列表" }).length).toBeGreaterThanOrEqual(
+      1,
+    );
 
     const stub2 = trackedStub();
     stub2.on("GET", /\/api\/form-data\/WO-2026-1$/, () => errorBody(50001, "内部错误", 500));
@@ -262,14 +271,6 @@ describe("工单详情页（WB5）", () => {
     });
     expect(await screen.findByText("详情加载失败：内部错误（50001）")).toBeTruthy();
     expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
-  });
-
-  it("renderPackage 结构段未下发 → 回落快照三读装配（HISTORY 只读 + 数据取 formData 树）", async () => {
-    mountDetail(detailFixture({ renderPackage: null }));
-    await waitFor(() => {
-      expect((screen.getByLabelText("告警标题字段") as HTMLInputElement).value).toBe("树值A");
-    });
-    expect(screen.queryByRole("button", { name: "提交" })).toBeNull();
   });
 
   it("数据查询页行「详情」导航 → /workbench/orders/$businessKey（双路由挂载）", async () => {
@@ -329,7 +330,6 @@ describe("工单详情页（WB5）", () => {
         totalPages: 1,
       }),
     );
-    stubSnapshotReads(stub);
     stub.on("GET", /\/api\/form-data\/WO-GRID-1$/, () =>
       envelope({
         businessKey: "WO-GRID-1",
@@ -364,6 +364,186 @@ describe("工单详情页（WB5）", () => {
   });
 });
 
+describe("详情页签组件（子路由直挂）", () => {
+  function mountTab(node: React.ReactNode, extra?: (stub: ReturnType<typeof stubFetch>) => void) {
+    const stub = trackedStub();
+    stub.on("GET", /\/api\/form-data\/WO-2026-1$/, () => envelope(detailFixture()));
+    stubSnapshotReads(stub);
+    extra?.(stub);
+    renderWithRouter({
+      initialPath: "/workbench/orders/WO-2026-1/form",
+      mounts: { "/workbench/orders/$businessKey/form": node },
+    });
+    return stub;
+  }
+
+  it("form 页签：formData 键值（跳空值 / 复合折叠）+ renderPackage HISTORY 只读挂载", async () => {
+    mountTab(<OrderFormTab businessKey="WO-2026-1" />);
+    expect(await screen.findByText("业务数据")).toBeTruthy();
+    // 键值表数据随详情查询异步就绪——主断言走 findBy
+    expect(await screen.findByText("树值A")).toBeTruthy();
+    expect(screen.getByText("42")).toBeTruthy();
+    expect(screen.getByText('["a","b"]')).toBeTruthy();
+    expect(screen.getByText('{"level":2}')).toBeTruthy();
+    expect(screen.queryByText("empty")).toBeNull();
+    expect(screen.queryByText("skipNull")).toBeNull();
+    // renderPackage 段：DynamicForm HISTORY 只读挂载（值取渲染段，与 formData 解耦）
+    expect(screen.getByText("表单渲染")).toBeTruthy();
+    expect((screen.getByLabelText("告警标题") as HTMLInputElement).value).toBe("渲染值A");
+    expect((screen.getByLabelText("压力值") as HTMLInputElement).value).toBe("42");
+    expect(screen.queryByRole("button", { name: "提交" })).toBeNull();
+  });
+
+  it("form 页签：结构段未下发 → 回落快照三读装配（HISTORY 只读 + 数据取 formData 树）", async () => {
+    const stub = trackedStub();
+    stub.on("GET", /\/api\/form-data\/WO-2026-1$/, () =>
+      envelope(detailFixture({ renderPackage: null })),
+    );
+    stubSnapshotReads(stub);
+    renderWithRouter({
+      initialPath: "/workbench/orders/WO-2026-1/form",
+      mounts: { "/workbench/orders/$businessKey/form": <OrderFormTab businessKey="WO-2026-1" /> },
+    });
+    await waitFor(() => {
+      expect((screen.getByLabelText("告警标题字段") as HTMLInputElement).value).toBe("树值A");
+    });
+    expect(screen.queryByRole("button", { name: "提交" })).toBeNull();
+  });
+
+  it("flow 页签：实例摘要 + 活动（节点/状态/办理人）简表；null → 空态卡", async () => {
+    const stub = trackedStub();
+    stub.on("GET", /\/api\/form-data\/WO-2026-1$/, () =>
+      envelope(
+        detailFixture({
+          flow: {
+            hasFlow: true,
+            instanceState: "RUNNING",
+            defKey: "std-approval",
+            defName: "标准审批",
+            activities: [
+              { nodeName: "审批", state: "ACTIVE", assignee: "u9" },
+              { nodeName: "派单", state: "DONE", assignee: "sys" },
+            ],
+          },
+        }),
+      ),
+    );
+    renderWithRouter({
+      initialPath: "/workbench/orders/WO-2026-1/flow",
+      mounts: { "/workbench/orders/$businessKey/flow": <OrderFlowTab businessKey="WO-2026-1" /> },
+    });
+    expect(await screen.findByText("流程进度")).toBeTruthy();
+    // 行数据随详情查询异步就绪——数据断言走 findBy
+    expect(await screen.findByText("RUNNING · 标准审批")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "节点" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "办理人" })).toBeTruthy();
+    expect(screen.getByText("审批")).toBeTruthy();
+    expect(screen.getByText("派单")).toBeTruthy();
+    expect(screen.getByText("sys")).toBeTruthy();
+
+    // null → 空态
+    cleanup();
+    const stub2 = trackedStub();
+    stub2.on("GET", /\/api\/form-data\/WO-2026-1$/, () => envelope(detailFixture()));
+    renderWithRouter({
+      initialPath: "/workbench/orders/WO-2026-1/flow",
+      mounts: { "/workbench/orders/$businessKey/flow": <OrderFlowTab businessKey="WO-2026-1" /> },
+    });
+    expect(await screen.findByText(/流程段暂不可用/)).toBeTruthy();
+  });
+
+  it("approvals 页签：状态轨迹表 + 闸位记录表（gate/状态词表中文映射）", async () => {
+    mountTab(<OrderApprovalsTab businessKey="WO-2026-1" />, (stub) => {
+      stub.on("GET", /\/api\/form-data\/WO-2026-1\/transitions/, () =>
+        envelope({
+          items: [
+            {
+              seq: 1,
+              action: "DISPATCH",
+              fromStatus: "PENDING_DISPATCH",
+              toStatus: "PENDING_ACCEPT",
+              actor: "sys:dispatch",
+              actorName: null,
+              occurredAt: "2026-11-14T08:40:00Z",
+              eventId: "e1",
+            },
+          ],
+          total: 1,
+        }),
+      );
+      stub.on("GET", /\/api\/form-data\/WO-2026-1\/gates$/, () =>
+        envelope([
+          {
+            gateId: "g1",
+            businessKey: "WO-2026-1",
+            gate: "PRE",
+            defKey: "std-approval",
+            approvalInstanceId: "WO-2026-1",
+            submitDocVersion: 2,
+            status: "APPROVED",
+            decidedBy: "u2",
+            decidedAt: "2026-11-14T08:20:00Z",
+            comment: "同意",
+          },
+        ]),
+      );
+    });
+    expect(await screen.findByText("状态轨迹")).toBeTruthy();
+    expect(await screen.findByText("DISPATCH")).toBeTruthy();
+    expect(screen.getByText("待派单")).toBeTruthy();
+    expect(screen.getByText("待接单")).toBeTruthy();
+    expect(screen.getByText("2026-11-14 08:40")).toBeTruthy();
+    expect(screen.getByText("闸位记录")).toBeTruthy();
+    expect(screen.getByText("前置审批")).toBeTruthy();
+    expect(screen.getByText("std-approval")).toBeTruthy();
+    expect(screen.getByText("已通过")).toBeTruthy();
+    expect(screen.getByText("同意")).toBeTruthy();
+  });
+
+  it("approvals 页签空数据：双表各自空态", async () => {
+    mountTab(<OrderApprovalsTab businessKey="WO-2026-1" />, (stub) => {
+      stub.on("GET", /\/api\/form-data\/WO-2026-1\/transitions/, () =>
+        envelope({ items: [], total: 0 }),
+      );
+      stub.on("GET", /\/api\/form-data\/WO-2026-1\/gates$/, () => envelope([]));
+    });
+    expect(await screen.findByText("暂无状态迁移记录")).toBeTruthy();
+    expect(screen.getByText("本单无闸位记录")).toBeTruthy();
+  });
+
+  it("versions 页签：版本元数据列表（vN / 缘由 / 操作人 / 时间）", async () => {
+    const stub = trackedStub();
+    stub.on("GET", /\/api\/form-data\/WO-2026-1$/, () => envelope(detailFixture()));
+    stub.on("GET", /\/api\/form-data\/WO-2026-1\/versions$/, () =>
+      envelope([
+        {
+          docVersion: 1,
+          reason: "创建",
+          createdBy: "u1",
+          createdAt: "2026-11-14T08:30:00Z",
+        },
+        {
+          docVersion: 3,
+          reason: "处理更新",
+          createdBy: "u9",
+          createdAt: "2026-11-15T09:00:00Z",
+        },
+      ]),
+    );
+    renderWithRouter({
+      initialPath: "/workbench/orders/WO-2026-1/versions",
+      mounts: {
+        "/workbench/orders/$businessKey/versions": <OrderVersionsTab businessKey="WO-2026-1" />,
+      },
+    });
+    expect(await screen.findByText("v1")).toBeTruthy();
+    expect(screen.getByText("v3")).toBeTruthy();
+    expect(screen.getByText("创建")).toBeTruthy();
+    expect(screen.getByText("处理更新")).toBeTruthy();
+    expect(screen.getByText("2026-11-15 09:00")).toBeTruthy();
+  });
+});
+
 describe("detail-model 纯函数", () => {
   it("deadlineMarkOf 四臂（延期 > 超期 > 升级 > 无）", () => {
     expect(deadlineMarkOf(undefined)).toBe("NONE");
@@ -387,8 +567,14 @@ describe("detail-model 纯函数", () => {
   });
 
   it("statusToneOf 六态封闭映射 + assembleHistoryPackage 只读包 / 零字段 null", () => {
-    expect(statusToneOf("CANCELLED" as WorkOrderStatus)).toBe("danger");
-    expect(statusToneOf("PROCESSING" as WorkOrderStatus)).toBe("success");
+    // §6 状态色映射权威（PENDING_APPROVAL→violet / PENDING_DISPATCH→warning /
+    // PENDING_ACCEPT·PROCESSING→primary / CLOSED·CANCELLED→muted）
+    expect(statusToneOf("PENDING_APPROVAL" as WorkOrderStatus)).toBe("violet");
+    expect(statusToneOf("PENDING_DISPATCH" as WorkOrderStatus)).toBe("warning");
+    expect(statusToneOf("PENDING_ACCEPT" as WorkOrderStatus)).toBe("primary");
+    expect(statusToneOf("PROCESSING" as WorkOrderStatus)).toBe("primary");
+    expect(statusToneOf("CLOSED" as WorkOrderStatus)).toBe("muted");
+    expect(statusToneOf("CANCELLED" as WorkOrderStatus)).toBe("muted");
     const pkg = assembleHistoryPackage({
       formDef: { formKey: "w1", currentVersion: 2 },
       rows: [{ fieldKey: "f1", label: "F1", dataType: "string" }],
