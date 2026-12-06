@@ -1,0 +1,92 @@
+# 文档站部署到 GitHub Pages（Docusaurus 静态产物）。
+# 前置：仓库 Settings → Pages → Source 选 GitHub Actions（首次部署必须手动设置一次）。
+# 站点地址默认按仓库推导：
+#   <owner>.github.io/<repo>/（普通仓库） 或 <owner>.github.io/（<owner>.github.io 仓库）
+# 自定义域名 / 子路径部署用仓库变量覆盖：
+#   DOCS_SITE_URL = https://docs.example.com  （只写协议 + 域名，不含路径）
+#   DOCS_BASE_URL = /docs/                    （必须以 / 开头且以 / 结尾；根路径填 /）
+# 两者会被 website/docusaurus.config.js 读取，决定 baseUrl、静态资源与 canonical 地址。
+name: docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'website/**'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  # 不取消进行中的部署，避免 Pages 发布到一半
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 构建文档站
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: 计算 Pages 站点参数
+        env:
+          DOCS_SITE_URL_VAR: ${{ vars.DOCS_SITE_URL }}
+          DOCS_BASE_URL_VAR: ${{ vars.DOCS_BASE_URL }}
+        run: |
+          set -euo pipefail
+          site_url="${DOCS_SITE_URL_VAR:-}"
+          base_url="${DOCS_BASE_URL_VAR:-}"
+          if [ -z "$site_url" ]; then
+            site_url="https://${GITHUB_REPOSITORY_OWNER}.github.io"
+          fi
+          site_url="${site_url%/}"
+          case "$site_url" in
+            http://*|https://*) ;;
+            *) echo "DOCS_SITE_URL 必须是 http(s) 站点根地址（不含路径）" >&2; exit 1 ;;
+          esac
+          if [ -z "$base_url" ]; then
+            repo="${GITHUB_REPOSITORY#*/}"
+            if [ "$repo" = "${GITHUB_REPOSITORY_OWNER}.github.io" ]; then
+              base_url="/"
+            else
+              base_url="/${repo}/"
+            fi
+          fi
+          case "$base_url" in
+            /*/) ;;
+            *) echo "DOCS_BASE_URL 必须以 / 开头且以 / 结尾（根路径填 /）" >&2; exit 1 ;;
+          esac
+          echo "DOCS_SITE_URL=$site_url" >> "$GITHUB_ENV"
+          echo "DOCS_BASE_URL=$base_url" >> "$GITHUB_ENV"
+          echo "站点地址 = ${site_url}${base_url}"
+      - name: 安装依赖
+        # website 是 npm 独立链（package-lock.json），不进 pnpm workspace
+        run: npm ci --prefix website
+      - name: 构建
+        run: npm --prefix website run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/build
+
+  deploy:
+    name: 发布到 GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
