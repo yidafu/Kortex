@@ -35,8 +35,10 @@ const coreDesign = [
 // 站内不再生成页面，侧边栏「测试用例」分组随之摘除；索引见 testcases/README.md（仓内读，不进站）。
 
 // 裁定归档（2026-11-08：已裁定条目与变更记录从正文整条移出，正文原位只留指针）：
-// 2026-11-09 用户裁定退出侧边栏导航——归档页仍在站内生成（URL 不变，README 索引与域文档正文
-// 指针共 39 处 markdown 链接继续可达），check-sidebar.mjs 同步排除 design/archive/ 前缀不要求登记。
+// 2026-11-09 用户裁定退出侧边栏导航；归档目录被 .gitignore 排除、不入库（本地归档），
+// 2026-12-06 将 README 索引与域正文的 41 处归档指针从 markdown 链接降级为行内代码路径
+// ——CI 干净检出无归档文件，onBrokenLinks: throw 会逐条报断链；check-sidebar.mjs
+// 同步排除 design/archive/ 前缀不要求登记。
 
 // 工单业务流程梳理：2026-11-09 用户裁定整目录归档（现位于 docs/工单业务流程/_archive/工单业务流程梳理/），
 // 不再使用、不再阅读——侧边栏分类与全部 doc id 随归档摘除（目录在 `_` 前缀下，Docusaurus/check-sidebar 均忽略）。
