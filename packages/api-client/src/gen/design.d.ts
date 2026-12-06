@@ -1361,7 +1361,8 @@ export interface paths {
         /** 创建/绑定流程定义（R15 §12.1#5——1:1 绑定 + createIfAbsent 建定义；R15-3 落码） */
         put: operations["linkFlowFormProcess"];
         post?: never;
-        delete?: never;
+        /** 解绑流程定义（R15-3 补解绑路径——DRAFT 限定，已发布 40927 拒；未绑幂等；只清表单侧声明不动流程定义资产） */
+        delete: operations["unlinkFlowFormProcess"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2775,6 +2776,11 @@ export interface components {
         /** @description 表组视图（R15 §3.3——草稿投影 + 注册中心现状富化） */
         TableGroupView: {
             tables: components["schemas"]["TableGroupEntry"][];
+            /**
+             * Format: int64
+             * @description 表组草稿集体乐观锁版本（空表组 = 0；保存成功后回填新值，前端直接作 TableGroupSave.versionNo 的 CAS 期望值 ——出参缺口曾致前端恒从 0 起、任何二次保存必 40902）
+             */
+            versionNo: number;
         };
         /** @description 表组保存载荷（R15 §12.1#4——全量替换 + CAS） */
         TableGroupSave: {
@@ -5594,6 +5600,32 @@ export interface operations {
             /** @description 已绑定其他流程（42201 1:1 冲突归校验族；乐观锁 40902） */
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    unlinkFlowFormProcess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 解绑成功（未绑定时幂等成功） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单不存在（40439） */
+            404: components["responses"]["NotFound"];
+            /** @description 已发布表单不可解绑（40927 FORM_STATUS_INVALID） */
+            409: components["responses"]["Conflict"];
             500: components["responses"]["ServerError"];
         };
     };

@@ -2604,6 +2604,24 @@ paths:
           "$ref": "./common.yaml#/components/responses/ValidationError"
         "500":
           "$ref": "./common.yaml#/components/responses/ServerError"
+    delete:
+      tags:
+        - FlowForms
+      operationId: unlinkFlowFormProcess
+      summary: 解绑流程定义（R15-3 补解绑路径——DRAFT 限定，已发布 40927 拒；未绑幂等；只清表单侧声明不动流程定义资产）
+      responses:
+        "200":
+          description: 解绑成功（未绑定时幂等成功）
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          description: 流程表单不存在（40439）
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          description: 已发布表单不可解绑（40927 FORM_STATUS_INVALID）
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
   "/flow-forms/{formKey}/node-bindings":
     parameters:
       - name: formKey
@@ -5754,11 +5772,18 @@ components:
       description: 表组视图（R15 §3.3——草稿投影 + 注册中心现状富化）
       required:
         - tables
+        - versionNo
       properties:
         tables:
           type: array
           items:
             "$ref": "#/components/schemas/TableGroupEntry"
+        versionNo:
+          type: integer
+          format: int64
+          description:
+            表组草稿集体乐观锁版本（空表组 = 0；保存成功后回填新值，前端直接作 TableGroupSave.versionNo 的 CAS 期望值
+            ——出参缺口曾致前端恒从 0 起、任何二次保存必 40902）
     TableGroupSave:
       type: object
       description: 表组保存载荷（R15 §12.1#4——全量替换 + CAS）
