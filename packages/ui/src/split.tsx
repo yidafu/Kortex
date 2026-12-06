@@ -11,17 +11,26 @@ const styles = stylex.create({
     gap: 16,
     minWidth: 0,
   },
+  rowFill: {
+    height: "100%",
+    minHeight: 0,
+  },
   main: {
     display: "flex",
     flexDirection: "column",
     flex: "1 1 0%",
     minWidth: 0,
+    minHeight: 0,
   },
   aside: {
     display: "flex",
     flexDirection: "column",
     flexShrink: 0,
     minWidth: 0,
+  },
+  asideFill: {
+    height: "100%",
+    minHeight: 0,
   },
   asideHidden: { display: "none" },
 });
@@ -37,6 +46,12 @@ export interface SplitProps {
   asideWidth: number;
   /** 折叠态（完全收起——§5 约束 4） */
   asideCollapsed?: boolean;
+  /**
+   * 满高态（opt-in——设计器画布轨等「页面不出滚动条、两栏各自内滚」场景）：
+   * 行 height:100% + minHeight:0，侧栏同步满高，供内层 flex:1 / overflow 生效。
+   * 默认 false——组织页等既有消费位行为零变化（高度链回填只落在显式传 fill 的挂载点）。
+   */
+  fill?: boolean;
 }
 
 export function Split({
@@ -45,17 +60,22 @@ export function Split({
   asideSide = "right",
   asideWidth,
   asideCollapsed = false,
+  fill = false,
 }: SplitProps) {
   const asideNode = (
     <aside
-      {...stylex.props(styles.aside, asideCollapsed && styles.asideHidden)}
+      {...stylex.props(
+        styles.aside,
+        fill && styles.asideFill,
+        asideCollapsed && styles.asideHidden,
+      )}
       style={{ width: asideCollapsed ? 0 : asideWidth }}
     >
       {aside}
     </aside>
   );
   return (
-    <div {...stylex.props(styles.row)}>
+    <div {...stylex.props(styles.row, fill && styles.rowFill)}>
       {asideSide === "left" && asideNode}
       <div {...stylex.props(styles.main)}>{main}</div>
       {asideSide === "right" && asideNode}

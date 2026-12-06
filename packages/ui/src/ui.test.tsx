@@ -67,6 +67,14 @@ describe("控件基线", () => {
     expect(onArea).toHaveBeenCalledWith("function evaluate(ctx){}");
   });
 
+  it("Input——按键回调透传（表格内联 Enter 续行）", () => {
+    const onKeyDown = vi.fn();
+    render(<Input value="" onChange={() => undefined} ariaLabel="注释" onKeyDown={onKeyDown} />);
+    fireEvent.keyDown(screen.getByLabelText("注释"), { key: "Enter" });
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    expect(onKeyDown.mock.calls[0]?.[0]?.key).toBe("Enter");
+  });
+
   it("Switch——切换回传", () => {
     const onChange = vi.fn();
     render(<Switch checked={false} onChange={onChange} ariaLabel="必填" />);

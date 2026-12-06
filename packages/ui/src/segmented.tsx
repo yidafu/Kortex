@@ -1,10 +1,12 @@
 // 分段控件基线（UI 规范 §7 表单控件档——分组控件描边用 border-2 强边框承 §1.1；
 // 消费位：linkage 组合 AND/OR、workbench 模式切换等单层互斥组）。
 import * as stylex from "@stylexjs/stylex";
+import type { HTMLAttributes } from "react";
 
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
+  disabled?: boolean;
 }
 
 const styles = stylex.create({
@@ -30,6 +32,7 @@ const styles = stylex.create({
     paddingInline: 10,
     transition: "background-color .12s ease, color .12s ease",
     ":focusVisible": { outline: "2px solid var(--kx-primary)", outlineOffset: 1 },
+    ":disabled": { cursor: "default", opacity: 0.55 },
   },
   itemActive: {
     backgroundColor: "var(--kx-primary-soft)",
@@ -40,11 +43,16 @@ const styles = stylex.create({
   sm: { fontSize: 12 },
 });
 
-export interface SegmentedProps<T extends string> {
+export interface SegmentedProps<T extends string> extends Omit<
+  HTMLAttributes<HTMLDivElement>,
+  "style" | "onChange" | "aria-label"
+> {
   value: T;
   onChange: (value: T) => void;
   options: readonly SegmentedOption<T>[];
   size?: "sm" | "md";
+  /** 整组停用（单项停用由 option 承载；只读视角同此） */
+  disabled?: boolean;
   ariaLabel?: string;
 }
 
@@ -53,12 +61,15 @@ export function Segmented<T extends string>({
   onChange,
   options,
   size: s = "md",
+  disabled = false,
   ariaLabel,
+  ...rest
 }: SegmentedProps<T>) {
   return (
     <div
       role="radiogroup"
       aria-label={ariaLabel}
+      {...rest}
       {...stylex.props(styles.group, s === "sm" && styles.sm)}
     >
       {options.map((option) => {
@@ -69,6 +80,7 @@ export function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={active}
+            disabled={disabled || option.disabled === true}
             onClick={() => {
               onChange(option.value);
             }}

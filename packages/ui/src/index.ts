@@ -1,28 +1,65 @@
 // @kortex/ui 公共 API 白名单（包结构规范 §3 前端包约定 + UI 规范 §7 共享组件视觉基线 + §8 布局常量）。
-// 壳级与基线组件落本包；域组件落 form-designer / form-runtime，互不依赖；实现细节退出公共面。
+// 壳级与基线组件落本包；域组件落 form-designer / form-runtime 并消费本包基线组件，互不依赖；
+// 实现细节退出公共面。基础组件单源（2026-12-06 裁定）：裸交互元素（button / input / select /
+// textarea / a / table）只允许出现在本包内部——架构守卫 architecture.test.ts 执法。
 
 export { Button } from "./button";
 export type { ButtonProps, ButtonSize, ButtonVariant } from "./button";
+export { Breadcrumbs } from "./breadcrumbs";
+export type { Crumb } from "./breadcrumbs";
+export { Checkbox } from "./checkbox";
+export type { CheckboxProps } from "./checkbox";
+export { DataTable } from "./data-table";
+export type { DataTableColumn, DataTableProps } from "./data-table";
 export { Dialog } from "./dialog";
 export type { DialogProps } from "./dialog";
+export { DetailGrid } from "./detail-grid";
 export { Empty } from "./empty";
 export type { EmptyProps } from "./empty";
+export { FilterBar, FilterField } from "./filter-bar";
+export type { FilterBarProps } from "./filter-bar";
+export { FormField } from "./form-field";
+export type { FormFieldProps } from "./form-field";
+export { FormSection, FormSectionItem } from "./form-section";
+export type { FormSectionItemProps, FormSectionProps } from "./form-section";
 export { FieldHint, Input, Textarea } from "./input";
 export type { FieldSize, InputProps, TextareaProps } from "./input";
+export { IconButton } from "./icon-button";
+export type { IconButtonProps, IconButtonSize, IconButtonVariant } from "./icon-button";
+export { Link } from "./link";
+export type { LinkProps } from "./link";
+export { LinkButton } from "./link-button";
+export type { LinkButtonProps, LinkButtonTone } from "./link-button";
+export { ListRow } from "./list-row";
+export type { ListRowProps, ListRowVariant } from "./list-row";
+export { RowActions } from "./row-actions";
+export type { RowActionsProps } from "./row-actions";
+export { PageHeader } from "./page-header";
+export type { PageHeaderProps, PageHeaderStatus } from "./page-header";
 export { Panel } from "./panel";
 export type { PanelProps } from "./panel";
 export { Pagination } from "./pagination";
 export type { PaginationProps } from "./pagination";
+export { RadioGroup } from "./radio-group";
+export type { RadioGroupOption, RadioGroupProps } from "./radio-group";
+export { RouteTabs } from "./route-tabs";
+export type { RouteTabItem } from "./route-tabs";
 export { Segmented } from "./segmented";
 export type { SegmentedOption, SegmentedProps } from "./segmented";
 export { Select } from "./select";
 export type { SelectOption, SelectProps } from "./select";
+export { SideNav } from "./side-nav";
+export type { SideNavItem, SideNavGroup } from "./side-nav";
+
 export { Stepbar, StepbarMini } from "./stepbar";
 export type { StepbarMiniProps, StepbarProps, StepbarState, StepbarStep } from "./stepbar";
 export { KeyCap, Tag } from "./tag";
 export type { KeyCapTone, TagProps, TagTone } from "./tag";
 export { Tabs } from "./tabs";
 export type { TabItem } from "./tabs";
+export { Table, TBody, Td, Th, THead, Tr } from "./table";
+export type { TableProps, TdProps, ThProps, TrProps } from "./table";
+export { ToolbarRow } from "./toolbar-row";
 export { radius, size, spacing, typo } from "./tokens";
 export { clearToasts, toast, ToastHost } from "./toast";
 export type { ToastTone } from "./toast";
@@ -31,4 +68,4 @@ export type { SplitProps } from "./split";
 export { Switch } from "./switch";
 export type { SwitchProps } from "./switch";
 export { TopNav } from "./top-nav";
-export type { TopNavItem, TopNavSection } from "./top-nav";
+export type { TopNavZone } from "./top-nav";

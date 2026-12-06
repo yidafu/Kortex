@@ -241,7 +241,14 @@ export function Stepbar({
                 <span aria-hidden="true" {...stylex.props(styles.stepIndex)}>
                   {index + 1}
                 </span>
-                <span {...stylex.props(styles.label, stateLabelStyle[step.state])}>
+                <span
+                  {...stylex.props(
+                    styles.label,
+                    // 硬锁向导：locked 步统一 muted（lock 图标 + 降不透明度）——底层资产态（blocked 等）
+                    // 不再透传文字色，防「未解锁」误渲染成 danger 红过载（UI 规范 §7 R14-j locked 口径）
+                    locked ? styles.labelMuted : stateLabelStyle[step.state],
+                  )}
+                >
                   {step.label}
                 </span>
               </span>

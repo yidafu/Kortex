@@ -1,7 +1,15 @@
 // 文本输入基线（UI 规范 §7 表单控件：高 32/sm 28；focus = primary 2px 外描边（focus-visible）；
 // 校验错误 = danger 描边；mono 变体承 §1.4 mono 字体栈——键名/表达式录入位）。
+// 原生属性全透传（readOnly / maxLength / data-* 等——页面与 form-runtime 控件不再因缺属性回退裸 input）。
 import * as stylex from "@stylexjs/stylex";
-import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
+import type {
+  CSSProperties,
+  InputHTMLAttributes,
+  ReactNode,
+  Ref,
+  TextareaHTMLAttributes,
+} from "react";
+import { joinClassName } from "./class-name";
 
 const styles = stylex.create({
   field: {
@@ -68,73 +76,86 @@ const styles = stylex.create({
 
 export type FieldSize = "sm" | "md";
 
-export interface InputProps extends Pick<
+export interface InputProps extends Omit<
   InputHTMLAttributes<HTMLInputElement>,
-  "type" | "min" | "max" | "step" | "id"
+  "style" | "className" | "size" | "value" | "onChange"
 > {
   value: string;
-  onChange: (value: string) => void;
+  /** 值变更（缺省可省——只读回显位；控件仍受控，React 不告警） */
+  onChange?: (value: string) => void;
+  ref?: Ref<HTMLInputElement>;
+  /** 失焦回调（blur 提交语义——属性面板等草稿态提交位） */
+  onBlur?: () => void;
   size?: FieldSize;
   /** 校验错误态（danger 描边；说明文案由调用方以行内 12px danger 呈现） */
   invalid?: boolean;
   /** mono 变体（键名 / 表达式 / SQL 录入位——§1.4） */
   mono?: boolean;
-  placeholder?: string;
-  disabled?: boolean;
   ariaLabel?: string;
+  /** 宽度覆写（缺省 100% 撑满宿主；筛选栏等内联场景给定值防拉满整行——§4 P1 筛选栏内联 sm 档） */
+  width?: string | number;
+  /** 行内尺寸/边距微调 */
+  style?: CSSProperties;
+  className?: string;
 }
 
 export function Input({
   value,
   onChange,
+  onBlur,
   size: s = "md",
   invalid = false,
   mono = false,
-  placeholder,
-  disabled = false,
-  type = "text",
   ariaLabel,
-  id,
+  width,
+  disabled = false,
+  style,
+  className,
+  type = "text",
+  ...rest
 }: InputProps) {
+  const cls = stylex.props(
+    styles.field,
+    styles.placeholder,
+    s === "md" ? styles.md : styles.sm,
+    mono && styles.mono,
+    invalid && styles.invalid,
+    disabled && styles.disabled,
+  ).className;
   return (
     <input
-      id={id}
       type={type}
       value={value}
-      placeholder={placeholder}
       disabled={disabled}
       aria-label={ariaLabel}
       aria-invalid={invalid || undefined}
       onChange={(event) => {
-        onChange(event.target.value);
+        onChange?.(event.target.value);
       }}
-      {...stylex.props(
-        styles.field,
-        styles.placeholder,
-        s === "md" ? styles.md : styles.sm,
-        mono && styles.mono,
-        invalid && styles.invalid,
-        disabled && styles.disabled,
-      )}
+      onBlur={onBlur}
+      {...rest}
+      className={joinClassName(cls, className)}
+      style={{ ...(width !== undefined ? { width } : {}), ...style }}
     />
   );
 }
 
-export interface TextareaProps extends Pick<
+export interface TextareaProps extends Omit<
   TextareaHTMLAttributes<HTMLTextAreaElement>,
-  "rows" | "id"
+  "style" | "className" | "value" | "onChange"
 > {
   value: string;
-  onChange: (value: string) => void;
+  /** 值变更（缺省可省——只读回显位；控件仍受控，React 不告警） */
+  onChange?: (value: string) => void;
+  ref?: Ref<HTMLTextAreaElement>;
   /** 校验错误态（danger 描边） */
   invalid?: boolean;
   /** mono 变体（脚本三键编辑器 = CodeEditor 形态：mono + 固定行数——§2-3） */
   mono?: boolean;
-  placeholder?: string;
-  disabled?: boolean;
-  /** 只读回显（导出快照预览位） */
-  readOnly?: boolean;
   ariaLabel?: string;
+  /** 行内尺寸/边距微调 */
+  style?: CSSProperties;
+  className?: string;
 }
 
 /** 多行文本（脚本编辑器 = mono + 固定行数形态，纵向可拉伸） */
@@ -144,33 +165,33 @@ export function Textarea({
   rows = 4,
   invalid = false,
   mono = false,
-  placeholder,
-  disabled = false,
-  readOnly = false,
   ariaLabel,
-  id,
+  disabled = false,
+  style,
+  className,
+  ...rest
 }: TextareaProps) {
+  const cls = stylex.props(
+    styles.field,
+    styles.placeholder,
+    styles.textarea,
+    mono && styles.mono,
+    invalid && styles.invalid,
+    disabled && styles.disabled,
+  ).className;
   return (
     <textarea
-      id={id}
       rows={rows}
       value={value}
-      placeholder={placeholder}
       disabled={disabled}
-      readOnly={readOnly}
       aria-label={ariaLabel}
       aria-invalid={invalid || undefined}
       onChange={(event) => {
-        onChange(event.target.value);
+        onChange?.(event.target.value);
       }}
-      {...stylex.props(
-        styles.field,
-        styles.placeholder,
-        styles.textarea,
-        mono && styles.mono,
-        invalid && styles.invalid,
-        disabled && styles.disabled,
-      )}
+      {...rest}
+      className={joinClassName(cls, className)}
+      style={style}
     />
   );
 }

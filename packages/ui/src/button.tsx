@@ -1,6 +1,9 @@
 // 按钮基线（UI 规范 §7：主/次/危险/文字四型 × sm/md 两档；hover = deep 档；禁用 = muted 前景 + surface-2 底）。
+// 原生属性全透传（承 v1 形态：StyleX 视觉变体层，无行为拦截）——页面不得再因缺 aria-label / title /
+// style / aria-pressed 等能力回退裸 button（2026-12-06 基础组件单源裁定）。
 import * as stylex from "@stylexjs/stylex";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, CSSProperties } from "react";
+import { joinClassName } from "./class-name";
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 export type ButtonSize = "sm" | "md";
@@ -8,6 +11,7 @@ export type ButtonSize = "sm" | "md";
 const styles = stylex.create({
   base: {
     alignItems: "center",
+    appearance: "none",
     borderStyle: "solid",
     borderWidth: 1,
     borderRadius: 6,
@@ -18,6 +22,8 @@ const styles = stylex.create({
     justifyContent: "center",
     gap: 6,
     transition: "background-color .12s ease, border-color .12s ease, color .12s ease",
+    whiteSpace: "nowrap",
+    ":focusVisible": { outline: "2px solid var(--kx-primary)", outlineOffset: 2 },
   },
   md: {
     fontSize: 13,
@@ -67,37 +73,35 @@ const styles = stylex.create({
   },
 });
 
-export interface ButtonProps extends Pick<ButtonHTMLAttributes<HTMLButtonElement>, "type"> {
+export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "style"> {
   variant?: ButtonVariant;
   size?: ButtonSize;
-  disabled?: boolean;
-  onClick?: () => void;
-  children: ReactNode;
+  /** 行内尺寸/边距微调（色与字号走 variant / size，不在此覆写） */
+  style?: CSSProperties;
 }
 
 export function Button({
   variant = "secondary",
-  size: s = "md",
+  size = "md",
   disabled = false,
-  onClick,
+  style,
+  className,
   type = "button",
-  children,
+  ...rest
 }: ButtonProps) {
+  const cls = stylex.props(
+    styles.base,
+    size === "md" ? styles.md : styles.sm,
+    styles[variant],
+    disabled && styles.disabled,
+  ).className;
   return (
     <button
       type={type}
       disabled={disabled}
-      onClick={() => {
-        if (!disabled) onClick?.();
-      }}
-      {...stylex.props(
-        styles.base,
-        s === "md" ? styles.md : styles.sm,
-        styles[variant],
-        disabled && styles.disabled,
-      )}
-    >
-      {children}
-    </button>
+      {...rest}
+      className={joinClassName(cls, className)}
+      style={style}
+    />
   );
 }

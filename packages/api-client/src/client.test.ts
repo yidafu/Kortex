@@ -97,6 +97,47 @@ describe("createKortexClient 统一信封解包", () => {
     expect((thrown as ApiError).code).toBe(40401);
     expect((thrown as ApiError).httpStatus).toBe(401);
   });
+
+  it("42201 字段级明细随 ApiError.issues 透出（保存失败可逐字段/逐节点回显）", async () => {
+    const thrown = await probe(async () =>
+      envelope(
+        {
+          code: 42201,
+          message: "节点分派保存校验未通过（2 项）",
+          data: [
+            { field: "task-review", message: "节点 task-review 步骤 0 config 缺必填" },
+            {
+              field: "task-apply",
+              message: "节点 task-apply 兜底链非法（REGION/SUPERIOR/DISPATCH_CENTER 封闭集）：MOON",
+            },
+          ],
+          traceId: "t",
+        },
+        422,
+      ),
+    )
+      .GET("/probe")
+      .catch((error: unknown) => error);
+    expect(thrown).toBeInstanceOf(ApiError);
+    expect((thrown as ApiError).issues).toEqual([
+      { field: "task-review", message: "节点 task-review 步骤 0 config 缺必填" },
+      {
+        field: "task-apply",
+        message: "节点 task-apply 兜底链非法（REGION/SUPERIOR/DISPATCH_CENTER 封闭集）：MOON",
+      },
+    ]);
+  });
+
+  it("非明细形态的 data 不误吞为 issues（null / 对象 / 畸形项一律空集）", async () => {
+    for (const data of [null, { any: "object" }, [{ field: "a" }, { message: "b" }, "raw"]]) {
+      const thrown = await probe(async () =>
+        envelope({ code: 42201, message: "校验失败", data, traceId: "t" }, 422),
+      )
+        .GET("/probe")
+        .catch((error: unknown) => error);
+      expect((thrown as ApiError).issues).toEqual([]);
+    }
+  });
 });
 
 describe("X-Actor-Id 集中注入", () => {

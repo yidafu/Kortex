@@ -65,6 +65,14 @@ export const size = {
   workbenchAside: 296,
   /** 会话上下文条高（R14-i） */
   sessionBar: 38,
+  /** 左侧二级导航展开宽（路由布局方案 §2.1；折叠 48） */
+  sideNav: 216,
+  /** 左侧二级导航折叠宽 */
+  sideNavCollapsed: 48,
+  /** 面包屑行高 */
+  breadcrumb: 32,
+  /** 详情右栏宽（模板 B；L2b 区间 280–360 收口值） */
+  detailRail: 320,
 } as const;
 
 /** 圆角四档（§1.6：控件 6 / 卡片 10 / 浮层 12 / 药丸 999） */

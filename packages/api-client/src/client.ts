@@ -6,19 +6,41 @@ export type { paths, components } from "./gen/design";
 // 多域类型面（R8 多域契约切片——各域 d.ts 同构导出 paths/components，域前缀别名防同名冲突）：
 export type { paths as dispatchPaths, components as dispatchComponents } from "./gen/dispatch";
 
+/** 校验失败字段级明细单项（common.yaml FieldIssue 同构——42201 信封 data 承载） */
+export type ApiFieldIssue = { field: string; message: string };
+
 /** 平台业务错误（错误信封解包产物；httpStatus = 线上 HTTP 状态，code = 五位业务码） */
 export class ApiError extends Error {
   readonly httpStatus: number;
   readonly code: number;
   readonly messageKey?: string;
+  /** 42201 字段级明细（其余错误码为空——调用侧可据此逐字段/逐节点回显） */
+  readonly issues: readonly ApiFieldIssue[];
 
-  constructor(httpStatus: number, code: number, message: string, messageKey?: string) {
+  constructor(
+    httpStatus: number,
+    code: number,
+    message: string,
+    messageKey?: string,
+    issues: readonly ApiFieldIssue[] = [],
+  ) {
     super(message);
     this.name = "ApiError";
     this.httpStatus = httpStatus;
     this.code = code;
     this.messageKey = messageKey;
+    this.issues = issues;
   }
+}
+
+/** 信封 data → 字段级明细（形态守卫：仅收 {field,message} 双字符串项，其余静默丢弃） */
+function parseFieldIssues(data: unknown): ApiFieldIssue[] {
+  if (!Array.isArray(data)) return [];
+  return data.flatMap((item) => {
+    if (item === null || typeof item !== "object") return [];
+    const { field, message } = item as { field?: unknown; message?: unknown };
+    return typeof field === "string" && typeof message === "string" ? [{ field, message }] : [];
+  });
 }
 
 /**
@@ -80,7 +102,13 @@ export function createKortexClient<
         messageKey?: string;
       };
       if (envelope.code !== 0) {
-        throw new ApiError(response.status, envelope.code, envelope.message, envelope.messageKey);
+        throw new ApiError(
+          response.status,
+          envelope.code,
+          envelope.message,
+          envelope.messageKey,
+          parseFieldIssues(envelope.data),
+        );
       }
       return new Response(JSON.stringify(envelope.data ?? null), {
         status: response.status,

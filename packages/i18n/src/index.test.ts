@@ -11,7 +11,7 @@ describe("i18n zh-CN 基线", () => {
     expect(i18next.t(TABLES_TITLE)).toBe("数据表建模");
     expect(i18next.t("workbench.launch.title")).toBe("发起工单");
     expect(i18next.t("flowForms.wbSteps.s7")).toBe("校验与发布");
-    expect(i18next.t("flowForms.dispatcher.capacity")).toBe("容量 capacity");
+    expect(i18next.t("flowForms.s6Title")).toBe("节点分派");
   });
 
   it("插值文案按参数展开，不吞占位符", async () => {
