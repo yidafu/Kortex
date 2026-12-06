@@ -1,47 +1,11 @@
 // 类型树导航（R14-b：会话从类型树进入——L2a 左栏 240；树位 + 启用态；一期全量树 scope=full）。
+import { ListRow } from "@kortex/ui";
 import { useTranslation } from "react-i18next";
 import * as stylex from "@stylexjs/stylex";
 
 const styles = stylex.create({
   wrap: { display: "flex", flexDirection: "column", minWidth: 0, height: "100%" },
   scroll: { flex: "1 1 0%", overflowY: "auto", minHeight: 0, paddingBottom: 12 },
-  node: {
-    alignItems: "center",
-    backgroundColor: "transparent",
-    borderStyle: "none",
-    borderRadius: 6,
-    color: "var(--kx-fg)",
-    cursor: "pointer",
-    display: "flex",
-    fontFamily: "var(--kx-font-sans)",
-    fontSize: 13,
-    gap: 6,
-    minHeight: 28,
-    paddingInline: 8,
-    textAlign: "left",
-    width: "100%",
-    ":hover": { backgroundColor: "var(--kx-surface-2)" },
-    ":focusVisible": { outline: "2px solid var(--kx-primary)", outlineOffset: -2 },
-  },
-  active: {
-    backgroundColor: "var(--kx-primary-soft)",
-    color: "var(--kx-primary)",
-    fontWeight: 500,
-    ":hover": { backgroundColor: "var(--kx-primary-soft)" },
-  },
-  disabledType: {
-    color: "var(--kx-fg-muted)",
-    opacity: 0.7,
-  },
-  caret: {
-    backgroundColor: "transparent",
-    borderStyle: "none",
-    color: "var(--kx-fg-muted)",
-    cursor: "pointer",
-    fontSize: 12,
-    padding: 0,
-    width: 14,
-  },
   leafDot: {
     flexShrink: 0,
   },
@@ -106,24 +70,25 @@ function TreeBranch({
         aria-selected={node.typeCode === activeTypeCode}
         aria-expanded={hasChildren ? true : undefined}
       >
-        <button
-          type="button"
+        <ListRow
+          depth={depth}
+          selected={node.typeCode === activeTypeCode}
           onClick={() => {
             onSelect(node.typeCode);
           }}
-          {...stylex.props(
-            styles.node,
-            node.typeCode === activeTypeCode && styles.active,
-            !enabled && styles.disabledType,
-          )}
-          style={{ paddingInlineStart: 8 + depth * 14 }}
           title={node.typeCode}
+          style={{
+            fontSize: 13,
+            gap: 6,
+            minHeight: 28,
+            ...(!enabled ? { color: "var(--kx-fg-muted)", opacity: 0.7 } : {}),
+          }}
         >
           <span aria-hidden="true" {...stylex.props(styles.leafDot)}>
             {hasChildren ? "▸" : "·"}
           </span>
           <span {...stylex.props(styles.name)}>{node.name}</span>
-        </button>
+        </ListRow>
       </div>
       {hasChildren &&
         children.map((child) => (

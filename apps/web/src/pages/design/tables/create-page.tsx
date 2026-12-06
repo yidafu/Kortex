@@ -1,84 +1,41 @@
+import { PageHeader } from "@kortex/ui";
+import { useNavigate } from "@tanstack/react-router";
 import * as stylex from "@stylexjs/stylex";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "@tanstack/react-router";
-import { TABLES_TITLE } from "@kortex/i18n";
+import { ensureDesignStrings } from "../strings";
 import { CreateTableForm } from "./create-table-form";
 
-// 新建表独立页面（列表页「新建表」跳转目标——成表单为常驻主内容，不再走弹框；
-// 成功后跳该表的建模画布继续列绑定）。
+// 新建表页（/design/tables/new——路由布局方案 §5.3 模板 C：统一页头 + 表单卡族 + sticky 操作条）：
+// 创建的是结构草稿，成功后跳该表的结构页继续「生成方案 → 审核 → 执行」。
 
 const styles = stylex.create({
   page: {
     display: "flex",
     flexDirection: "column",
-    flex: 1,
     minWidth: 0,
-  },
-  crumbbar: {
-    alignItems: "center",
-    display: "flex",
-    gap: 10,
-    padding: "8px 24px 0",
-  },
-  crumbLink: {
-    backgroundColor: "transparent",
-    borderStyle: "none",
-    color: "var(--kx-primary)",
-    cursor: "pointer",
-    fontFamily: "var(--kx-font-sans)",
-    fontSize: 12,
-    padding: 0,
-    textDecoration: "underline",
-  },
-  crumb: {
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-  },
-  crumbCurrent: {
-    color: "var(--kx-fg)",
-    fontWeight: 500,
-  },
-  panel: {
-    display: "flex",
-    flexDirection: "column",
-    flex: 1,
-    minWidth: 0,
-    padding: "16px 24px 8px",
-  },
-  p1: {
-    display: "flex",
-    flexDirection: "column",
-    maxWidth: 1560,
-    margin: "0 auto",
     width: "100%",
   },
 });
 
 export function TableCreatePage() {
+  ensureDesignStrings();
   const { t } = useTranslation();
   const navigate = useNavigate();
   return (
     <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.crumbbar)}>
-        <button
-          type="button"
-          {...stylex.props(styles.crumbLink)}
-          onClick={() => void navigate({ to: "/design/tables" })}
-        >
-          {t(TABLES_TITLE)}
-        </button>
-        <span {...stylex.props(styles.crumb)}>/</span>
-        <span {...stylex.props(styles.crumbCurrent)}>{t("tables.btnCreate")}</span>
-      </div>
-      <div {...stylex.props(styles.panel)}>
-        <div {...stylex.props(styles.p1)}>
-          <CreateTableForm
-            onCreated={(tableName) => {
-              void navigate({ to: "/design/tables/$tableKey", params: { tableKey: tableName } });
-            }}
-          />
-        </div>
-      </div>
+      <PageHeader
+        title={t("tables.btnCreate")}
+        desc={t("design.tables.create.desc")}
+        backLabel={t("tables.backToList")}
+        onBack={() => {
+          void navigate({ to: "/design/tables" });
+        }}
+      />
+      <CreateTableForm
+        onCreated={(tableName) => {
+          void navigate({ to: "/design/tables/$tableKey", params: { tableKey: tableName } });
+        }}
+      />
     </div>
   );
 }

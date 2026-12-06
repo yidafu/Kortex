@@ -1,6 +1,6 @@
 // 类型卡（R14-b 会话锚摘要呈现 + 深链——树位 / 前缀 / 启用态 / 绑定表单；
 // 字典与类型管理深链随管理页落地转真，流程画布随 packages/bpmn 批转真页签锚）。
-import { KeyCap, Panel, Tag } from "@kortex/ui";
+import { KeyCap, Link, LinkButton, Panel, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useTranslation } from "react-i18next";
 
@@ -79,22 +79,9 @@ export function TypeCard({
           <div {...stylex.props(styles.label)}>{t("modeling.cardForm")}</div>
           <div {...stylex.props(styles.value)}>
             {boundForm !== null ? (
-              <button
-                type="button"
-                onClick={onOpenDesigner}
-                style={{
-                  backgroundColor: "transparent",
-                  borderStyle: "none",
-                  color: "var(--kx-primary)",
-                  cursor: "pointer",
-                  fontFamily: "var(--kx-font-sans)",
-                  fontSize: 13,
-                  padding: 0,
-                  textDecoration: "underline",
-                }}
-              >
+              <LinkButton underline style={{ fontSize: 13 }} onClick={onOpenDesigner}>
                 {boundForm.name}
-              </button>
+              </LinkButton>
             ) : (
               <span style={{ color: "var(--kx-fg-muted)" }}>{t("modeling.cardNoForm")}</span>
             )}
@@ -102,28 +89,16 @@ export function TypeCard({
         </div>
       </div>
       <div {...stylex.props(styles.links)}>
-        <a href="/design/tables?from=modeling" style={linkStyle}>
+        <Link href="/design/tables?from=modeling" style={{ fontSize: 12.5 }}>
           {t("modeling.deepTables")}
-        </a>
-        <a href="/admin/dicts?from=modeling" style={linkStyle}>
+        </Link>
+        <Link href="/admin/dicts?from=modeling" style={{ fontSize: 12.5 }}>
           {t("modeling.deepDicts")}
-        </a>
+        </Link>
         {onOpenFlow !== undefined ? (
-          <button
-            type="button"
-            onClick={onOpenFlow}
-            style={{
-              ...linkStyle,
-              backgroundColor: "transparent",
-              borderStyle: "none",
-              cursor: "pointer",
-              fontFamily: "var(--kx-font-sans)",
-              padding: 0,
-              textDecoration: "underline",
-            }}
-          >
+          <LinkButton underline style={{ fontSize: 12.5 }} onClick={onOpenFlow}>
             {t("modeling.deepFlow")}
-          </button>
+          </LinkButton>
         ) : (
           <span style={{ color: "var(--kx-fg-muted)", fontSize: 12.5 }}>
             {t("modeling.deepFlow")}
@@ -133,8 +108,3 @@ export function TypeCard({
     </Panel>
   );
 }
-
-const linkStyle = {
-  color: "var(--kx-primary)",
-  fontSize: 12.5,
-} as const;

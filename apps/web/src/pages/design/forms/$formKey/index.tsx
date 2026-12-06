@@ -2,28 +2,38 @@
 // @kortex/form-designer 消费；R14-i 起兼作建模工作台内嵌画布的深链宿主——sessionBar 槽位承载
 // 会话上下文条）。写护栏：服务端权威（状态反映矩阵呈现拒绝），前端只呈现不复制状态机。
 import { createKortexClient } from "@kortex/api-client";
+import { ApiError } from "@kortex/api-client";
 import { defaultWidgetMapOf, type FormFieldDef, type WidgetMeta } from "@kortex/form-runtime";
-import { useBlocker, useParams } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useBlocker, useNavigate, useParams } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { Empty } from "@kortex/ui";
+import { Empty, toast } from "@kortex/ui";
 import type { FormDesignContext, PublishConfigDraft } from "@kortex/form-designer";
 import { useEscalations, useSlaPolicies } from "../../../admin/sla/api";
+import { useWoTypeTree } from "../../../admin/meta/api";
+import { useProcessDefinitions } from "../../processes/api";
 import { DesignerMetaBar } from "./components/designer-meta-bar";
-import { FinalizeCard } from "./components/finalize-card";
 import { ModelingSplit } from "./components/modeling-split";
-import { ReadinessCard } from "./components/readiness-card";
-import { SemanticMarksCard } from "./components/semantic-marks-card";
+import { RailStatusStrip } from "./components/rail-status-strip";
 import { PreviewDialog } from "./dialogs/preview-dialog";
 import { PublishResultDialog } from "./dialogs/publish-result-dialog";
 import { SchemaIoDialog } from "./dialogs/schema-io-dialog";
-import { VersionDrawer } from "./dialogs/version-drawer";
 import { useFormDesigner } from "./hooks/use-form-designer";
 import { useFormPageActions } from "./hooks/use-form-page-actions";
 
 const client = createKortexClient("/api");
+
+// 左栏组件面板折叠态记忆（§5 约束 4 状态进用户偏好；zone-layout 侧栏折叠同款存取口径）
+const WIDGET_PANEL_KEY = "kx.designer.widget-panel.collapsed";
+function initWidgetPanelCollapsed(): boolean {
+  try {
+    return localStorage.getItem(WIDGET_PANEL_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 /** ACTIVE 表列缓存（columnsOf/columnTypeOf 同步读；预取于 tables 装载副作用） */
 const columnCache = new Map<string, { columnName: string; pgType: string; nullable: boolean }[]>();
@@ -58,13 +68,22 @@ function compatReasonOf(
 }
 
 const styles = stylex.create({
-  page: { display: "flex", flex: "1 1 0%", flexDirection: "column", minHeight: 0 },
+  /* 满高链（§2-10）：页面 overflow:hidden——滚动收口到画布栏与属性卡区（T0.2）；
+   * AppShell 不加全局高度（回归面控制——高度链只落在设计器两个挂载点） */
+  page: {
+    display: "flex",
+    flex: "1 1 0%",
+    flexDirection: "column",
+    minHeight: 0,
+    overflow: "hidden",
+  },
   body: {
     display: "flex",
     flex: "1 1 0%",
     flexDirection: "column",
     gap: 12,
     minHeight: 0,
+    overflow: "hidden",
     padding: "16px 24px",
   },
   banner: {
@@ -96,8 +115,29 @@ export interface FormDesignerPageProps {
   formKey?: string;
 }
 
+/**
+ * 独立路由满高包装（§2-10 高度链：calc(100vh - 48px) 顶栏让位——AppShell 不加全局
+ * height:100vh，全站页面滚动行为零变化；高度链只落在设计器两个挂载点）。
+ * routes.tsx 指向本组件；建模工作台内嵌不走此包装，由画布 tab 包装层 height:100% 供给。
+ */
+export function FormDesignerRoute() {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        height: "calc(100vh - 48px)",
+        overflow: "hidden",
+      }}
+    >
+      <FormDesignerPage />
+    </div>
+  );
+}
+
 export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesignerPageProps) {
   const params = useParams({ strict: false }) as { formKey?: string };
+  const navigate = useNavigate();
   const formKey = formKeyProp ?? params.formKey ?? "";
   const designer = useFormDesigner(formKey);
   const { publish, saveAs, finalize } = useFormPageActions(
@@ -141,8 +181,32 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
   // 发布配置下拉数据源（storage 卡④段——SLA 管理页资产清单复用同键缓存；含停用标注）
   const slaPolicies = useSlaPolicies();
   const escalationAssets = useEscalations();
+  // 发布配置·办结闸审批模板数据源（approvalGates[COMPLETION].approvalKey——已发布流程定义清单）
+  const approvalDefs = useProcessDefinitions(1, 200, "PUBLISHED");
+  // 类型绑定数据源（R10 单值绑定——绑定节点限二级/三级且启用，FormDefService.assertBindingCandidate 同口径）
+  const woTypeTree = useWoTypeTree();
+  const queryClient = useQueryClient();
+  const bindWoType = useMutation({
+    mutationFn: async (woTypeCode: string | null): Promise<void> => {
+      await client.PUT("/forms/{formKey}/binding", {
+        params: { path: { formKey } },
+        body: { woTypeCode },
+      });
+    },
+    onSuccess: (_data, woTypeCode) => {
+      toast(woTypeCode === null ? "已解绑工单类型" : "工单类型绑定成功", "success");
+      void queryClient.invalidateQueries({ queryKey: ["form", formKey] });
+      void queryClient.invalidateQueries({ queryKey: ["forms"] });
+    },
+    onError: (err) => {
+      toast(
+        `类型绑定失败——${err instanceof ApiError ? `${err.message}（${err.code}）` : String(err)}`,
+        "danger",
+      );
+    },
+  });
 
-  // 发布声明草稿（PublishConfigView slaKey/escalationKey 两键——storage 卡④段编辑；
+  // 发布声明草稿（PublishConfigView 声明位——storage 卡④段编辑；
   // null = 未触碰，publish 沿用库现值；触碰后合并库现值其余键整视图下发——后端
   // updatePublishConfig 为全量替换语义，只发两键会抹掉 dataWrite*/approvalKey 声明）
   const [publishDraft, setPublishDraft] = useState<PublishConfigDraft | null>(null);
@@ -153,11 +217,15 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
       publishDraft ?? {
         slaKey: designer.form?.publishConfig?.slaKey ?? null,
         escalationKey: designer.form?.publishConfig?.escalationKey ?? null,
+        completionGateKey:
+          designer.form?.publishConfig?.approvalGates?.find((gate) => gate.gate === "COMPLETION")
+            ?.approvalKey ?? null,
       },
     [
       publishDraft,
       designer.form?.publishConfig?.slaKey,
       designer.form?.publishConfig?.escalationKey,
+      designer.form?.publishConfig?.approvalGates,
     ],
   );
   const changePublishDraft = (next: PublishConfigDraft): void => {
@@ -198,6 +266,10 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
         value: entry.escalationKey,
         label: `${entry.name}（${entry.escalationKey}）${entry.enabled ? "" : " · 停用"}`,
       })),
+      approvalTemplateOptions: (approvalDefs.data?.items ?? []).map((def) => ({
+        value: def.defKey,
+        label: `${def.name}（${def.defKey}）`,
+      })),
       publishConfigDraft: publishDisplay,
       onPublishConfigDraftChange: changePublishDraft,
     }),
@@ -209,11 +281,24 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
       compat.data,
       slaPolicies.data,
       escalationAssets.data,
+      approvalDefs.data,
       publishDisplay,
       designer.schema,
       designer.bindingsDraft,
       designer.changeBindings,
     ],
+  );
+
+  // 类型绑定选项（level≥2 且启用——FormDefService.assertBindingCandidate 同口径；mode FULL 平面清单）
+  const woTypeOptions = useMemo(
+    () =>
+      (woTypeTree.data ?? [])
+        .filter((node) => node.level >= 2 && node.status === "ENABLED")
+        .map((node) => ({
+          value: node.typeCode,
+          label: `${node.name}（${node.typeCode}${node.prefix != null && node.prefix !== "" ? ` · ${node.prefix}` : ""}）`,
+        })),
+    [woTypeTree.data],
   );
 
   // ACTIVE 表列清单预取（columnsOf 同步缓存读——低频管理面整表预取足够；
@@ -247,7 +332,20 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
     enableBeforeUnload: () => dirty,
   });
 
-  const [dialog, setDialog] = useState<"none" | "preview" | "schemaIo" | "versions">("none");
+  const [dialog, setDialog] = useState<"none" | "preview" | "schemaIo">("none");
+  // 左栏组件面板折叠（P3 三栏——工具条左端钮切换，localStorage 记忆）
+  const [widgetPanelCollapsed, setWidgetPanelCollapsed] = useState(initWidgetPanelCollapsed);
+  const toggleWidgetPanel = (): void => {
+    setWidgetPanelCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(WIDGET_PANEL_KEY, next ? "1" : "0");
+      } catch {
+        // 存取失败忽略——会话内仍生效
+      }
+      return next;
+    });
+  };
   const [publishResult, setPublishResult] =
     useState<Parameters<typeof PublishResultDialog>[0]["result"]>(null);
   const emptyContainers = useMemo(() => {
@@ -287,6 +385,11 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
         status={form.status}
         currentVersion={form.currentVersion}
         bizPrefix={form.bizPrefix ?? null}
+        woTypeCode={form.woTypeCode ?? null}
+        woTypeOptions={woTypeOptions}
+        onWoTypeChange={(code) => {
+          bindWoType.mutate(code === "" ? null : code);
+        }}
         dirty={dirty}
         saving={designer.saving}
         schemaReady={form.schemaReady === true}
@@ -299,8 +402,11 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
           setDialog("schemaIo");
         }}
         onVersions={() => {
-          setDialog("versions");
+          // 版本页深链（路由布局方案 §4.2——抽屉升页；href 形态待路由接线后可转 to）
+          void navigate({ href: `/design/forms/${formKey}/versions` });
         }}
+        widgetPanelCollapsed={widgetPanelCollapsed}
+        onToggleWidgetPanel={toggleWidgetPanel}
         onSaveAs={() => {
           saveAs.mutate();
         }}
@@ -309,7 +415,9 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
         }}
         onPublish={() => {
           // 发布声明随 publish 请求体锁定（storage 卡④段草稿触碰后合并库现值整视图下发——
-          // 后端 updatePublishConfig 全量替换；未触碰 = undefined 沿用库现值）
+          // 后端 updatePublishConfig 全量替换；未触碰 = undefined 沿用库现值）。
+          // 办结闸声明重建 approvalGates：COMPLETION 项随草稿值替换，其余闸位保留库现值；
+          // 清空 = 剥除 COMPLETION 项（空数组 = 未声明）。
           const declaration =
             publishDraft === null
               ? undefined
@@ -317,6 +425,19 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
                   ...(form.publishConfig ?? {}),
                   slaKey: publishDraft.slaKey,
                   escalationKey: publishDraft.escalationKey,
+                  approvalGates: [
+                    ...(publishDraft.completionGateKey
+                      ? [
+                          {
+                            gate: "COMPLETION" as const,
+                            approvalKey: publishDraft.completionGateKey,
+                          },
+                        ]
+                      : []),
+                    ...(form.publishConfig?.approvalGates ?? []).filter(
+                      (gate) => gate.gate !== "COMPLETION",
+                    ),
+                  ],
                 };
           void publish.mutateAsync(declaration).then((result) => {
             setPublishResult(result);
@@ -343,6 +464,7 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
             schema={designer.schema}
             context={ctx}
             onChange={designer.change}
+            widgetPanelCollapsed={widgetPanelCollapsed}
             defaultWidgets={
               formMeta.data !== undefined ? defaultWidgetMapOf(formMeta.data) : undefined
             }
@@ -350,22 +472,17 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
               columnCache.get(tableName)?.find((column) => column.columnName === columnName)
                 ?.pgType ?? null
             }
-            asideCards={
-              <>
-                <SemanticMarksCard fields={designer.schema.fields} />
-                <FinalizeCard
-                  fieldsFinalized={form.fieldsFinalized === true}
-                  emptyCount={emptyContainers.length}
-                  onFinalize={() => {
-                    void finalize(designer.schema);
-                  }}
-                />
-                <ReadinessCard
-                  fields={designer.schema.fields}
-                  bindings={designer.bindingsDraft}
-                  schemaReady={form.schemaReady === true}
-                />
-              </>
+            railFooter={
+              <RailStatusStrip
+                fields={designer.schema.fields}
+                bindings={designer.bindingsDraft}
+                schemaReady={form.schemaReady === true}
+                fieldsFinalized={form.fieldsFinalized === true}
+                emptyCount={emptyContainers.length}
+                onFinalize={() => {
+                  void finalize(designer.schema);
+                }}
+              />
             }
           />
         )}
@@ -382,14 +499,6 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
       )}
       {dialog === "schemaIo" && (
         <SchemaIoDialog
-          formKey={formKey}
-          onClose={() => {
-            setDialog("none");
-          }}
-        />
-      )}
-      {dialog === "versions" && (
-        <VersionDrawer
           formKey={formKey}
           onClose={() => {
             setDialog("none");

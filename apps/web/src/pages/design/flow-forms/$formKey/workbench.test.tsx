@@ -7,6 +7,7 @@ import { stubFetch } from "@kortex/test-utils/stub-fetch";
 import { afterEach, describe, expect, it } from "vitest";
 import { renderWithRouter } from "../../../../test/render-with-router";
 import { FlowFormWorkbench } from "./index";
+import type { FlowFormDetail } from "../api";
 import type { ReadinessStep } from "../session";
 
 // ---- 桩件 ----
@@ -51,6 +52,7 @@ const detail = (readinessFlags: boolean[]) => ({
         ownerFormKey: null,
       },
     ],
+    versionNo: 3,
   },
   blocks: [
     { blockKey: "basic", title: "基本信息", sortNo: 0 },
@@ -117,14 +119,90 @@ const tableDef = (tableName: string) => ({
 
 let stub: ReturnType<typeof stubFetch>;
 
-function mountWorkbench(flags: boolean[]) {
+function mountWorkbench(flags: boolean[], initialPath = "/design/flow-forms/device-change") {
   stub.on("GET", /\/api\/flow-forms\/device-change\/table-group$/, () => envelope({ tables: [] }));
   stub.on("GET", /\/api\/flow-forms\/device-change$/, () => envelope(detail(flags)));
   stub.on("GET", /\/api\/tables\/wo_alarm_record$/, () => envelope(tableDef("wo_alarm_record")));
   stub.on("GET", /\/api\/tables/, () => envelope(tableEntries));
   stub.on("GET", /\/api\/forms\/device-change\/fields$/, () => envelope([]));
+  stub.on("GET", /\/api\/dispatch-dispatchers$/, () =>
+    envelope([
+      {
+        typeKey: "org",
+        title: "组织子树圈人",
+        family: "GENERATING",
+        enabled: true,
+        supportedRoles: ["HANDLER"],
+        supportedOps: ["REPLACE", "UNION", "INTERSECT"],
+        inputVarCount: 1,
+        referencedRules: 0,
+      },
+      {
+        typeKey: "person",
+        title: "直接指定人",
+        family: "GENERATING",
+        enabled: true,
+        supportedRoles: ["HANDLER"],
+        supportedOps: ["REPLACE", "UNION"],
+        inputVarCount: 1,
+        referencedRules: 0,
+      },
+    ]),
+  );
+  stub.on("GET", /\/api\/dispatch-dispatchers\/org$/, () =>
+    envelope({
+      typeKey: "org",
+      title: "组织子树圈人",
+      family: "GENERATING",
+      enabled: true,
+      supportedRoles: ["HANDLER"],
+      supportedOps: ["REPLACE", "UNION", "INTERSECT"],
+      inputVars: [],
+      configSchema: {
+        type: "object",
+        title: "组织子树圈人",
+        properties: {
+          orgKeys: {
+            type: "array",
+            title: "组织键集",
+            items: { type: "string" },
+            "x-keyCatalog": "ORG",
+          },
+        },
+      },
+      mappableKeys: ["orgKeys"],
+      referencedRules: [],
+      recentDecisions7d: 0,
+    }),
+  );
+  stub.on("GET", /\/api\/dispatch-dispatchers\/person$/, () =>
+    envelope({
+      typeKey: "person",
+      title: "直接指定人",
+      family: "GENERATING",
+      enabled: true,
+      supportedRoles: ["HANDLER"],
+      supportedOps: ["REPLACE", "UNION"],
+      inputVars: [],
+      configSchema: {
+        type: "object",
+        title: "直接指定人",
+        properties: {
+          usernames: {
+            type: "array",
+            title: "指定人员",
+            items: { type: "string" },
+            "x-keyCatalog": "PERSON",
+          },
+        },
+      },
+      mappableKeys: ["usernames"],
+      referencedRules: [],
+      recentDecisions7d: 0,
+    }),
+  );
   return renderWithRouter({
-    initialPath: "/design/flow-forms/device-change",
+    initialPath,
     mounts: {
       "/design/flow-forms/$formKey": <FlowFormWorkbench formKey="device-change" />,
       "/design/flow-forms/$formKey/preview": <div>PREVIEW_PAGE_STUB</div>,
@@ -142,7 +220,7 @@ describe("流程表单七步工作台", () => {
     stub = stubFetch();
     mountWorkbench([true, true, false, false, false, false, false]);
     await waitFor(() => {
-      expect(screen.getByText("流程表单 · 第 3 步")).toBeTruthy();
+      expect(screen.getAllByText("第 3 步 · 表单块").length).toBeGreaterThan(0);
     });
     const step7 = screen.getByText("校验与发布").closest("button") as HTMLButtonElement;
     expect(step7.disabled).toBe(true);
@@ -204,9 +282,10 @@ describe("流程表单七步工作台", () => {
       expect(saved).toBe(true);
     });
     // openapi-fetch 0.17 经 Request 对象调 fetch——载荷断言走 stub.calls 记录（C8 实证口径）
+    // versionNo = 详情出参（fixture 3）——CAS 期望值源修复回归：不再本地从 0 起
     const put = stub.calls.find((c) => c.method === "PUT" && c.url.includes("/table-group"));
     expect(put?.body).toMatchObject({
-      versionNo: 0,
+      versionNo: 3,
       tables: [
         { tableName: "kx_work_order", role: "MAIN", parentTableName: null, joinColumn: null },
         {
@@ -216,6 +295,127 @@ describe("流程表单七步工作台", () => {
           joinColumn: "business_key",
         },
       ],
+    });
+  });
+
+  it("步④解绑→绑定/创建拆分：已绑态收起表单只留解绑出口，解绑后表单回归（坏键/已删过滤，创建坏键即拒）", async () => {
+    await initLocale();
+    stub = stubFetch();
+    // 可变 detail 桩（首匹配优先——先于 mountWorkbench 注册；解绑后翻转为未绑投影）
+    let currentDetail: FlowFormDetail = detail([true, true, true, false, false, false, false]);
+    stub.on("GET", /\/api\/flow-forms\/device-change$/, () => envelope(currentDetail));
+    // 定义清单桩（含 DELETED 与 CJK 坏键——下拉过滤口径回归钉）
+    stub.on("GET", /\/api\/process-definitions\?/, () =>
+      envelope({
+        items: [
+          {
+            defKey: "flow-alpha",
+            name: "流程A",
+            categoryKey: null,
+            description: null,
+            status: "PUBLISHED",
+            source: "CUSTOM",
+            latestVersion: 1,
+          },
+          {
+            defKey: "测试流程",
+            name: "坏键定义",
+            categoryKey: null,
+            description: null,
+            status: "EDITING",
+            source: "CUSTOM",
+            latestVersion: 0,
+          },
+          {
+            defKey: "flow-gone",
+            name: "已删定义",
+            categoryKey: null,
+            description: null,
+            status: "DELETED",
+            source: "CUSTOM",
+            latestVersion: 0,
+          },
+        ],
+        page: 1,
+        size: 200,
+        total: 3,
+        totalPages: 1,
+      }),
+    );
+    stub.on("PUT", /\/api\/flow-forms\/device-change\/process$/, () =>
+      envelope({
+        formKey: "device-change",
+        processDefKey: "flow-alpha",
+        name: null,
+        processVersion: null,
+        status: "EDITING",
+      }),
+    );
+    stub.on("DELETE", /\/api\/flow-forms\/device-change\/process$/, () => ({
+      status: 200,
+      body: { code: 0, message: "OK", data: null, traceId: "t" },
+    }));
+    mountWorkbench([true, true, true, false, false, false, false]);
+    // 已绑状态标签（回归钉：此前误用「尚未绑定流程定义」渲染已绑键——2026-11-25 走查）
+    await waitFor(() => {
+      expect(screen.getAllByText("已绑定流程定义").length).toBeGreaterThan(0);
+    });
+    // 已绑态：绑定表单收起（1:1 守卫下必然 42201——2026-11-26 死局修复），只留解绑出口
+    expect(screen.getByRole("button", { name: "解绑" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "绑定流程" })).toBeNull();
+    // 解绑 → DELETE 端点；预置未绑投影供明细失效重取（wire null 键缺席口径——键省略非 null）
+    const base = detail([true, true, true, false, false, false, false]);
+    const { processDefKey: _omitted, ...summaryRest } = base.summary;
+    currentDetail = { ...base, summary: summaryRest };
+    fireEvent.click(screen.getByRole("button", { name: "解绑" }));
+    await waitFor(() => {
+      expect(stub.calls.some((c) => c.method === "DELETE" && c.url.includes("/process"))).toBe(
+        true,
+      );
+    });
+    // 未绑态：绑定/创建表单回归
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "绑定流程" })).toBeTruthy();
+    });
+    // 下拉过滤：合法键在选、CJK 坏键与 DELETED 不在（坏键绑定 = 画布死局；先等清单查询 settle）
+    await waitFor(() => {
+      const select = screen.getByLabelText("流程定义键") as HTMLSelectElement;
+      const optionTexts = [...select.options].map((o) => o.text);
+      expect(optionTexts.some((txt) => txt.includes("flow-alpha"))).toBe(true);
+    });
+    const select = screen.getByLabelText("流程定义键") as HTMLSelectElement;
+    const optionTexts = [...select.options].map((o) => o.text);
+    expect(optionTexts.some((txt) => txt.includes("测试流程"))).toBe(false);
+    expect(optionTexts.some((txt) => txt.includes("flow-gone"))).toBe(false);
+    // 绑定载荷：createIfAbsent=false + name null（创建语义只在「新建流程」模式）
+    fireEvent.change(select, { target: { value: "flow-alpha" } });
+    fireEvent.click(screen.getByRole("button", { name: "绑定流程" }));
+    await waitFor(() => {
+      const put = stub.calls.find((c) => c.method === "PUT" && c.url.includes("/process"));
+      expect(put?.body).toMatchObject({
+        processDefKey: "flow-alpha",
+        name: null,
+        createIfAbsent: false,
+      });
+    });
+    // 切「新建流程」：坏键创建钮禁用（前端同门校验）；合法键 → createIfAbsent=true 载荷
+    fireEvent.click(screen.getByRole("radio", { name: "新建流程" }));
+    const keyInput = screen.getByLabelText("流程定义键") as HTMLInputElement;
+    fireEvent.change(keyInput, { target: { value: "测试流程" } });
+    expect((screen.getByRole("button", { name: "创建流程" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    fireEvent.change(keyInput, { target: { value: "flow-beta" } });
+    fireEvent.change(screen.getByLabelText("定义名称"), { target: { value: "流程B" } });
+    fireEvent.click(screen.getByRole("button", { name: "创建流程" }));
+    await waitFor(() => {
+      const puts = stub.calls.filter((c) => c.method === "PUT" && c.url.includes("/process"));
+      expect(puts.length).toBe(2);
+      expect(puts[1]?.body).toMatchObject({
+        processDefKey: "flow-beta",
+        name: "流程B",
+        createIfAbsent: true,
+      });
     });
   });
 
@@ -231,7 +431,63 @@ describe("流程表单七步工作台", () => {
     await waitFor(() => {
       expect(screen.getByText("表组草稿已被他处修改，请刷新重试（40902）")).toBeTruthy();
     });
-    expect(screen.getByText("刷新")).toBeTruthy();
+    // 冲突横幅刷新入口 + 可选表面板头常驻刷新位（两处并存取全集断言）
+    expect(screen.getAllByText("刷新").length).toBeGreaterThan(0);
+  });
+
+  it("步②可选表 ownerFormKey 缺席键归一：wire 省略空值不误判占用 + 新建表入口常驻", async () => {
+    // 后端 explicitNulls=false 省略空值字段——无主表 ownerFormKey 键整个缺席（≠ null）。
+    // 回归钉：2026-11-25 走查，ACTIVE 无主 wo_table_1 可用却报「无可用表」（严格 === null 滤出）
+    await initLocale();
+    stub = stubFetch();
+    // 先注册本用例的表清单桩（stub 先登记者先命中，压过 mountWorkbench 缺省桩）
+    stub.on("GET", /\/api\/tables/, () =>
+      envelope({
+        items: [
+          {
+            tableName: "wo_table_1",
+            displayName: "表1",
+            status: "ACTIVE",
+            role: "MAIN",
+            platform: false,
+            currentStructureVersion: 1,
+            driftStatus: "CONSISTENT",
+            // ownerFormKey 缺席——真实后端 wire 形态
+          },
+          {
+            tableName: "wo_taken",
+            displayName: "被占表",
+            status: "ACTIVE",
+            role: "MAIN",
+            platform: false,
+            currentStructureVersion: 1,
+            ownerFormKey: "another-form",
+            driftStatus: "CONSISTENT",
+          },
+        ],
+        page: 1,
+        size: 200,
+        total: 2,
+        totalPages: 1,
+      }),
+    );
+    mountWorkbench([true, false, false, false, false, false, false]);
+    // 无主表进可选表（缺席键视同无主）——行渲染操作钮（草稿已有主表 → 设为主表置灰属正常）
+    await waitFor(() => {
+      expect(screen.getByText("wo_table_1")).toBeTruthy();
+    });
+    expect(screen.getByRole("button", { name: "设为主表" })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "添加子表" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    // 他族占用表呈现锁定提示（非空 owner 照常禁选）
+    expect(screen.getByText("已被 another-form 占用（发布锁定）")).toBeTruthy();
+    const lockedRow = screen.getByText("wo_taken").closest("div") as HTMLElement;
+    // 锁定行不渲染操作按钮（设为主表/添加子表 仅非锁定行出现）
+    expect(lockedRow.querySelector("button")).toBeNull();
+    // 面板头操作位：「刷新」+「新建表」常驻（空态死路兜底——跳 /design/tables/new）
+    expect(screen.getByRole("button", { name: "刷新" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "新建表" })).toBeTruthy();
   });
 
   it("步⑤矩阵：单元格三态循环 + PUT node-bindings 全量载荷 + 40980 CAS 横幅", async () => {
@@ -289,6 +545,128 @@ describe("流程表单七步工作台", () => {
     });
   });
 
+  it("步⑥分派：configSchema 参数表单录入（键集 Input）并入步骤载荷 + 跨节点切换后双配同单保存", async () => {
+    await initLocale();
+    stub = stubFetch();
+    mountWorkbench(
+      [true, true, true, true, true, false, false],
+      "/design/flow-forms/device-change?step=6",
+    );
+    await waitFor(() => {
+      expect(screen.getByText("填写申请")).toBeTruthy();
+    });
+    // 节点①填写申请：加步骤 + 选指定人 + 键集参数（configSchema 表单——无 JSON 文本域）
+    fireEvent.click(screen.getByRole("button", { name: "＋ 添加分派步骤" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "分派器" }), {
+      target: { value: "person" },
+    });
+    const usernamesInput = await screen.findByRole("textbox", { name: "person.usernames" });
+    fireEvent.change(usernamesInput, { target: { value: "demo-bob" } });
+    expect(screen.queryByRole("textbox", { name: "config（JSON）" })).toBeNull();
+    // 切节点②审核：加步骤 + 选指定人 + 键集参数（全量替换两节点须同单齐配）
+    fireEvent.click(screen.getByText("审核", { exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "＋ 添加分派步骤" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "分派器" }), {
+      target: { value: "person" },
+    });
+    fireEvent.change(await screen.findByRole("textbox", { name: "person.usernames" }), {
+      target: { value: "demo-alice" },
+    });
+    let saved = false;
+    stub.on("PUT", /\/api\/flow-forms\/device-change\/node-dispatchers$/, () => {
+      saved = true;
+      return envelope([
+        {
+          nodeKey: "task-apply",
+          steps: [
+            {
+              dispatcher: "person",
+              op: "REPLACE",
+              runIf: "ALWAYS",
+              config: { usernames: ["demo-bob"] },
+            },
+          ],
+          multiPersonStrategy: null,
+          fallbackChain: [],
+          condition: null,
+          enabled: true,
+        },
+        {
+          nodeKey: "task-review",
+          steps: [
+            {
+              dispatcher: "person",
+              op: "REPLACE",
+              runIf: "ALWAYS",
+              config: { usernames: ["demo-alice"] },
+            },
+          ],
+          multiPersonStrategy: null,
+          fallbackChain: [],
+          condition: null,
+          enabled: true,
+        },
+      ]);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存分派" }));
+    await waitFor(() => {
+      expect(saved).toBe(true);
+    });
+    const put = stub.calls.find((c) => c.method === "PUT" && c.url.includes("/node-dispatchers"));
+    expect(put?.body).toMatchObject({
+      versionNo: 3,
+      nodes: [
+        {
+          nodeKey: "task-apply",
+          steps: [
+            {
+              dispatcher: "person",
+              op: "REPLACE",
+              runIf: "ALWAYS",
+              config: { usernames: ["demo-bob"] },
+            },
+          ],
+        },
+        {
+          nodeKey: "task-review",
+          steps: [
+            {
+              dispatcher: "person",
+              op: "REPLACE",
+              runIf: "ALWAYS",
+              config: { usernames: ["demo-alice"] },
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("步⑥分派：42201 字段级明细逐节点回显（不再只说「N 项」）", async () => {
+    await initLocale();
+    stub = stubFetch();
+    mountWorkbench(
+      [true, true, true, true, true, false, false],
+      "/design/flow-forms/device-change?step=6",
+    );
+    await waitFor(() => {
+      expect(screen.getByText("填写申请")).toBeTruthy();
+    });
+    stub.on("PUT", /\/api\/flow-forms\/device-change\/node-dispatchers$/, () => ({
+      status: 422,
+      body: {
+        code: 42201,
+        message: "节点分派保存校验未通过（1 项）",
+        data: [{ field: "task-review", message: "节点 task-review 步骤 0 config 缺必填" }],
+        traceId: "t",
+      },
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "保存分派" }));
+    await waitFor(() => {
+      expect(screen.getByText(/节点 task-review 步骤 0 config 缺必填/)).toBeTruthy();
+    });
+  });
+
   it("「按节点预览」按钮 → navigate 独立预览页路由（§11.5 侧板拆页）", async () => {
     await initLocale();
     stub = stubFetch();
@@ -301,5 +679,42 @@ describe("流程表单七步工作台", () => {
       expect(router.state.location.pathname).toBe("/design/flow-forms/device-change/preview");
     });
     expect(screen.getByText("PREVIEW_PAGE_STUB")).toBeTruthy();
+  });
+
+  it("步骤状态进 URL：?step=N 落在解锁域内采纳；点步导航带 step 位", async () => {
+    await initLocale();
+    stub = stubFetch();
+    // 全就绪（unlockedThrough = 6）——?step=3 合法采纳（表单块步内容呈现）
+    const mounted = mountWorkbench(
+      [true, true, true, true, true, true, true],
+      "/design/flow-forms/device-change?step=3",
+    );
+    await waitFor(() => {
+      // 步③表单块内容（块分节标题呈现——基本信息块 Panel）
+      expect(screen.getAllByText("基本信息").length).toBeGreaterThan(0);
+    });
+    // router.state.location.search = 解析对象（history 序列化对纯数字值保持基元形态）
+    const stepOf = (search: unknown): string | number | undefined =>
+      (search as { step?: string | number }).step;
+    expect(Number(stepOf(mounted.router.state.location.search))).toBe(3);
+    // 点步④ → URL step 位更新（步骤状态可分享/可回退）
+    fireEvent.click(screen.getByText("流程图").closest("button") as HTMLButtonElement);
+    await waitFor(() => {
+      expect(Number(stepOf(mounted.router.state.location.search))).toBe(4);
+    });
+  });
+
+  it("步骤 URL 越解锁域不采纳：?step=7 于未就绪会话回落派生 current（硬锁不破）", async () => {
+    await initLocale();
+    stub = stubFetch();
+    mountWorkbench(
+      [true, false, false, false, false, false, false],
+      "/design/flow-forms/device-change?step=7",
+    );
+    // 派生 current = 步②（首个未就绪步）——而非越权的步⑦
+    await waitFor(() => {
+      expect(screen.getByText("保存表组")).toBeTruthy();
+    });
+    expect(screen.getAllByText("第 2 步 · 表组与关系").length).toBeGreaterThan(0);
   });
 });

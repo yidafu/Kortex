@@ -1,59 +1,22 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "@tanstack/react-router";
-import { Pagination } from "@kortex/ui";
+import { useParams } from "@tanstack/react-router";
+import { Button, Input, ListRow, Pagination } from "@kortex/ui";
 import { PlanStatusChip } from "./status-chips";
 import { usePlanMutations, useSchemaPlanDetail, useSchemaPlans } from "./api";
+import { TableDetailScaffold } from "./$tableKey/detail-scaffold";
 
-// 方案与审核页（/design/tables/$tableKey/plans——路由化拆分，服务端按表过滤方案清单）。
-// L3 主从联动（7:5）：左 = 方案列表（planNo + 状态徽章，点击选中），右 = 审核单详情
-// （批准 / 驳回〔意见必填 inline〕/ 执行 + 执行完成回显）。选中态本地持有，缺省取第一条。
+// 方案与审核页（/design/tables/$tableKey/plans = 表详情「变更方案」页签——统一详情页头 + 页签脚手架；
+// 服务端按表过滤方案清单）。L3 主从联动（7:5）：左 = 方案列表（planNo + 状态徽章，点击选中），
+// 右 = 审核单详情（批准 / 驳回〔意见必填 inline〕/ 执行 + 执行完成回显）。选中态本地持有，缺省取第一条。
 
 const styles = stylex.create({
-  page: {
-    display: "flex",
-    flexDirection: "column",
-    flex: 1,
-    minWidth: 0,
-  },
-  crumbbar: {
-    alignItems: "center",
-    display: "flex",
-    gap: 10,
-    padding: "8px 24px 0",
-  },
-  crumbLink: {
-    backgroundColor: "transparent",
-    borderStyle: "none",
-    color: "var(--kx-primary)",
-    cursor: "pointer",
-    fontFamily: "var(--kx-font-sans)",
-    fontSize: 12,
-    padding: 0,
-    textDecoration: "underline",
-  },
-  crumb: {
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-  },
-  crumbMono: {
-    color: "var(--kx-fg-muted)",
-    fontFamily: "var(--kx-font-mono)",
-    fontSize: 12,
-  },
-  crumbCurrent: {
-    color: "var(--kx-fg)",
-    fontWeight: 500,
-  },
   panel: {
     display: "flex",
     flex: 1,
     flexDirection: "column",
-    marginInline: "auto",
-    maxWidth: 1560,
     minWidth: 0,
-    padding: "16px 24px 8px",
     width: "100%",
   },
   l3: {
@@ -83,18 +46,6 @@ const styles = stylex.create({
     marginBottom: 10,
     paddingBottom: 8,
   },
-  listItem: {
-    borderColor: "var(--kx-border)",
-    borderRadius: 6,
-    borderStyle: "solid",
-    borderWidth: 1,
-    cursor: "pointer",
-    marginBottom: 6,
-    padding: "8px 10px",
-  },
-  listItemActive: {
-    borderColor: "var(--kx-primary)",
-  },
   listName: {
     display: "block",
     fontFamily: "var(--kx-font-mono)",
@@ -116,32 +67,6 @@ const styles = stylex.create({
     backgroundColor: "var(--kx-violet-soft)",
     borderColor: "color-mix(in srgb, var(--kx-violet) 30%, transparent)",
     color: "var(--kx-violet)",
-  },
-  btn: {
-    alignItems: "center",
-    backgroundColor: "var(--kx-surface)",
-    borderColor: "var(--kx-border-2)",
-    borderRadius: 6,
-    borderStyle: "solid",
-    borderWidth: 1,
-    color: "var(--kx-fg)",
-    cursor: "pointer",
-    display: "inline-flex",
-    fontFamily: "var(--kx-font-sans)",
-    fontSize: 12,
-    gap: 5,
-    minHeight: 28,
-    padding: "3px 10px",
-  },
-  btnPrimary: {
-    backgroundColor: "var(--kx-primary)",
-    borderColor: "var(--kx-primary)",
-    color: "var(--kx-primary-fg)",
-  },
-  btnDanger: {
-    backgroundColor: "var(--kx-danger)",
-    borderColor: "var(--kx-danger)",
-    color: "var(--kx-primary-fg)",
   },
   note: {
     backgroundColor: "var(--kx-surface-2)",
@@ -177,7 +102,6 @@ const styles = stylex.create({
 
 export function TablePlansPage() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   // from = 本路由自身 id（平铺兄弟路由下，父段路由不在匹配树——from 指向 $tableKey 会抛错）
   const { tableKey } = useParams({ from: "/design/tables/$tableKey/plans" });
   // 服务端分页（GET /schema-plans 契约 page/size + tableName 过滤；tableName 随翻页保留）
@@ -195,20 +119,7 @@ export function TablePlansPage() {
   const { data: detail } = useSchemaPlanDetail(selectedPlanId);
 
   return (
-    <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.crumbbar)}>
-        <button
-          type="button"
-          {...stylex.props(styles.crumbLink)}
-          onClick={() => void navigate({ to: "/design/tables" })}
-        >
-          {t("tables.backToList")}
-        </button>
-        <span {...stylex.props(styles.crumb)}>/</span>
-        <span {...stylex.props(styles.crumbMono)}>{tableKey}</span>
-        <span {...stylex.props(styles.crumb)}>/</span>
-        <span {...stylex.props(styles.crumbCurrent)}>{t("tables.tabPlans")}</span>
-      </div>
+    <TableDetailScaffold tableKey={tableKey} active="plans">
       <div {...stylex.props(styles.panel)}>
         <div {...stylex.props(styles.l3)}>
           <aside {...stylex.props(styles.block)}>
@@ -219,12 +130,11 @@ export function TablePlansPage() {
               <span {...stylex.props(styles.muted)}>{t("tables.plansEmpty")}</span>
             ) : (
               plans.map((plan) => (
-                <div
+                <ListRow
                   key={plan.planId}
-                  {...stylex.props(
-                    styles.listItem,
-                    plan.planId === selectedPlanId && styles.listItemActive,
-                  )}
+                  variant="card"
+                  selected={plan.planId === selectedPlanId}
+                  style={{ display: "block", marginBottom: 6 }}
                   onClick={() => {
                     setSelectedId(plan.planId);
                     setRejecting(false);
@@ -233,7 +143,7 @@ export function TablePlansPage() {
                 >
                   <span {...stylex.props(styles.listName)}>{plan.planNo}</span>
                   <PlanStatusChip status={plan.status} />
-                </div>
+                </ListRow>
               ))
             )}
             {plansTotal > 0 && (
@@ -290,18 +200,16 @@ export function TablePlansPage() {
                 )}
                 {rejecting ? (
                   <div {...stylex.props(styles.statusCell)} style={{ marginTop: 10 }}>
-                    <input
-                      {...stylex.props(styles.btn)}
-                      style={{ flex: 1, minHeight: 28 }}
+                    <Input
                       value={reason}
-                      onChange={(e) => {
-                        setReason(e.target.value);
-                      }}
+                      onChange={setReason}
+                      ariaLabel="驳回意见（必填，留痕）"
                       placeholder="驳回意见（必填，留痕）"
+                      style={{ flex: 1 }}
                     />
-                    <button
-                      type="button"
-                      {...stylex.props(styles.btn, styles.btnDanger)}
+                    <Button
+                      variant="danger"
+                      size="sm"
                       disabled={reason.trim() === ""}
                       onClick={() => {
                         void reject
@@ -316,15 +224,15 @@ export function TablePlansPage() {
                       }}
                     >
                       确认驳回
-                    </button>
+                    </Button>
                   </div>
                 ) : (
                   <div {...stylex.props(styles.statusCell)} style={{ marginTop: 10 }}>
                     {detail.plan.status === "PENDING_REVIEW" && (
                       <>
-                        <button
-                          type="button"
-                          {...stylex.props(styles.btn, styles.btnPrimary)}
+                        <Button
+                          variant="primary"
+                          size="sm"
                           onClick={() => {
                             void approve.mutateAsync(detail.plan.planId).catch((e: unknown) => {
                               setMsg(e instanceof Error ? e.message : String(e));
@@ -332,22 +240,22 @@ export function TablePlansPage() {
                           }}
                         >
                           {t("tables.btnApprove")}
-                        </button>
-                        <button
-                          type="button"
-                          {...stylex.props(styles.btn, styles.btnDanger)}
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
                           onClick={() => {
                             setRejecting(true);
                           }}
                         >
                           {t("tables.btnReject")}
-                        </button>
+                        </Button>
                       </>
                     )}
                     {detail.plan.status === "APPROVED" && (
-                      <button
-                        type="button"
-                        {...stylex.props(styles.btn, styles.btnPrimary)}
+                      <Button
+                        variant="primary"
+                        size="sm"
                         disabled={execute.isPending}
                         onClick={() => {
                           void execute
@@ -361,7 +269,7 @@ export function TablePlansPage() {
                         }}
                       >
                         {t("tables.btnExecute")}
-                      </button>
+                      </Button>
                     )}
                     {msg !== null && <span {...stylex.props(styles.note)}>{msg}</span>}
                   </div>
@@ -377,6 +285,6 @@ export function TablePlansPage() {
           </div>
         </div>
       </div>
-    </div>
+    </TableDetailScaffold>
   );
 }

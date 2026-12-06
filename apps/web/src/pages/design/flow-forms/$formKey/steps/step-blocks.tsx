@@ -1,57 +1,64 @@
-// 步③ 表单块（R15 一期口径——块编辑主入口 = 既有表单设计器；工作台呈现块目录 + 字段行只读 +
+// 步③ 表单块（R15 一期口径——块编辑主入口 = 既有表单设计器；工作台呈现块目录 + 字段行 +
 // 深链精修。字段行来自 GET /forms/{formKey}/fields（groupName ↔ blockKey 归属，R13 块模型）。
-import { Empty, Panel, Tag } from "@kortex/ui";
+// 2026-12-02 布局收口：左=块目录（含未分组）+ 中=块卡片 + 右=本步达标 / 字段属性。
+import { Button, Empty, KeyCap, ListRow, Panel, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormFields, type FlowFormDetail } from "../../api";
 import { readinessMap } from "../../session";
+import { KvRow, RailEmpty, ReadinessCard, StepIntro } from "./step-chrome";
+import { StepScaffold } from "./step-scaffold";
 
 const styles = stylex.create({
-  banner: {
-    borderColor: "var(--kx-warning)",
-    borderRadius: 10,
+  blockCard: { minWidth: 0 },
+  blockHead: {
+    alignItems: "center",
+    display: "flex",
+    gap: 8,
+    justifyContent: "space-between",
+    paddingBottom: 8,
+  },
+  blockTitle: { alignItems: "baseline", display: "flex", gap: 8 },
+  fieldMain: { display: "flex", flexDirection: "column", gap: 1, minWidth: 0 },
+  fieldLabel: { fontSize: 12.5, fontWeight: 500 },
+  fieldSub: {
+    color: "var(--kx-fg-muted)",
+    fontFamily: "var(--kx-font-mono)",
+    fontSize: 11,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  fieldMeta: { alignItems: "center", display: "flex", flexShrink: 0, gap: 6 },
+  fieldsBox: { display: "flex", flexDirection: "column", minWidth: 0 },
+  footer: { alignItems: "center", display: "flex", gap: 10, paddingTop: 4 },
+  meta: { color: "var(--kx-fg-muted)", fontSize: 12 },
+  sectionHint: { color: "var(--kx-fg-muted)", fontSize: 11.5 },
+  spacer: { flex: 1 },
+  ungroupedNote: {
+    backgroundColor: "var(--kx-warning-soft)",
+    borderColor: "color-mix(in srgb, var(--kx-warning) 30%, transparent)",
+    borderRadius: 8,
     borderStyle: "solid",
     borderWidth: 1,
-    fontSize: 12.5,
-    marginBottom: 12,
-    padding: "6px 10px",
+    color: "var(--kx-warning)",
+    fontSize: 12,
+    lineHeight: 1.6,
+    padding: "7px 9px",
   },
-  head: { alignItems: "center", display: "flex", gap: 10, marginBottom: 12 },
-  muted: { color: "var(--kx-fg-muted)", fontSize: 12 },
-  spacer: { flex: 1 },
-  table: { width: "100%", borderCollapse: "collapse", fontSize: 12.5 },
-  th: {
-    backgroundColor: "var(--kx-surface-2)",
-    borderBottom: "1px solid var(--kx-border)",
-    borderTop: "1px solid var(--kx-border)",
-    color: "var(--kx-fg-muted)",
-    fontWeight: 400,
-    padding: "6px 10px",
-    textAlign: "left",
-  },
-  td: { borderBottom: "1px solid var(--kx-border)", color: "var(--kx-fg)", padding: "6px 10px" },
-  mono: { fontFamily: "var(--kx-font-mono)", fontSize: 12 },
-  link: {
-    backgroundColor: "transparent",
-    borderStyle: "none",
-    color: "var(--kx-primary)",
-    cursor: "pointer",
-    fontFamily: "var(--kx-font-sans)",
-    fontSize: 12.5,
-    padding: 0,
-    textDecoration: "underline",
-  },
-  blocks: { display: "flex", flexDirection: "column", gap: 12 },
 });
 
 export function StepBlocks({
   formKey,
   detail,
   onOpenDesigner,
+  onNext,
 }: {
   formKey: string;
   detail: FlowFormDetail;
   onOpenDesigner: () => void;
+  onNext?: () => void;
 }) {
   const { t } = useTranslation();
   const fields = useFormFields(formKey, true);
@@ -67,90 +74,251 @@ export function StepBlocks({
       (row.groupName === null || row.groupName === undefined || !blockKeys.has(row.groupName)) &&
       row.deprecated !== true,
   );
-
-  return (
-    <div>
-      {!step3.ready && (
-        <div {...stylex.props(styles.banner)}>
-          {t("flowForms.stepNotReady", { reason: step3.reason })}
-        </div>
-      )}
-      <div {...stylex.props(styles.head)}>
-        <span {...stylex.props(styles.muted)}>{t("flowForms.s3RefineHint")}</span>
-        <div {...stylex.props(styles.spacer)} />
-        <button type="button" {...stylex.props(styles.link)} onClick={onOpenDesigner}>
-          {t("flowForms.s3Refine")} →
-        </button>
-      </div>
-      {blocks.length === 0 ? (
-        <Empty text={t("flowForms.s3NoBlocks")} />
-      ) : (
-        <div {...stylex.props(styles.blocks)}>
-          {blocks.map((block) => {
-            const blockFields = fieldsOf(block.blockKey);
-            return (
-              <Panel
-                key={block.blockKey}
-                title={block.title}
-                hint={block.blockKey}
-                actions={
-                  <Tag tone="violet">{`${blockFields.length} ${t("flowForms.s3Fields")}`}</Tag>
-                }
-              >
-                <table {...stylex.props(styles.table)}>
-                  <thead>
-                    <tr>
-                      <th {...stylex.props(styles.th)}>{t("flowForms.colFieldKey")}</th>
-                      <th {...stylex.props(styles.th)}>{t("flowForms.colLabel")}</th>
-                      <th {...stylex.props(styles.th)}>{t("flowForms.colWidget")}</th>
-                      <th {...stylex.props(styles.th)}>{t("flowForms.colDataType")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {blockFields.map((row) => (
-                      <tr key={row.fieldKey}>
-                        <td {...stylex.props(styles.td, styles.mono)}>{row.fieldKey}</td>
-                        <td {...stylex.props(styles.td)}>{row.label}</td>
-                        <td {...stylex.props(styles.td, styles.mono)}>{row.widget}</td>
-                        <td {...stylex.props(styles.td, styles.mono)}>{row.dataType}</td>
-                      </tr>
-                    ))}
-                    {blockFields.length === 0 && (
-                      <tr>
-                        <td colSpan={4} {...stylex.props(styles.td, styles.muted)}>
-                          {t("flowForms.issueEmpty")}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </Panel>
-            );
-          })}
-          {ungrouped.length > 0 && (
-            <Panel title={t("flowForms.s3Ungrouped")}>
-              <table {...stylex.props(styles.table)}>
-                <thead>
-                  <tr>
-                    <th {...stylex.props(styles.th)}>{t("flowForms.colFieldKey")}</th>
-                    <th {...stylex.props(styles.th)}>{t("flowForms.colLabel")}</th>
-                    <th {...stylex.props(styles.th)}>{t("flowForms.colWidget")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ungrouped.map((row) => (
-                    <tr key={row.fieldKey}>
-                      <td {...stylex.props(styles.td, styles.mono)}>{row.fieldKey}</td>
-                      <td {...stylex.props(styles.td)}>{row.label}</td>
-                      <td {...stylex.props(styles.td, styles.mono)}>{row.widget}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Panel>
-          )}
-        </div>
-      )}
-    </div>
+  const [selectedBlock, setSelectedBlock] = useState<string>("__all__");
+  const [selectedFieldKey, setSelectedFieldKey] = useState<string | null>(
+    () => rows.find((row) => row.deprecated !== true)?.fieldKey ?? null,
   );
+  const visibleBlocks =
+    selectedBlock === "__all__"
+      ? blocks
+      : blocks.filter((block) => block.blockKey === selectedBlock);
+  const selectedField =
+    rows.find((row) => row.fieldKey === selectedFieldKey) ??
+    rows.find((row) => row.deprecated !== true) ??
+    null;
+
+  const checks = [
+    {
+      label: t("flowForms.s3CheckBlocks"),
+      state: blocks.length > 0 ? ("ok" as const) : ("bad" as const),
+      hint: t("flowForms.s3CheckBlocksHint", { count: blocks.length }),
+    },
+    {
+      label: t("flowForms.s3CheckFields"),
+      state: rows.length > 0 ? ("ok" as const) : ("bad" as const),
+      hint: t("flowForms.s3CheckFieldsHint", { count: rows.length }),
+    },
+    {
+      label: t("flowForms.s3CheckGrouped"),
+      state: ungrouped.length === 0 ? ("ok" as const) : ("warn" as const),
+      hint:
+        ungrouped.length === 0
+          ? t("flowForms.s3CheckGroupedOk")
+          : t("flowForms.s3CheckGroupedHint", { count: ungrouped.length }),
+    },
+  ];
+
+  const blockPanel = (blockKey: string, title: string) => {
+    const blockFields = fieldsOf(blockKey);
+    return (
+      <Panel
+        key={blockKey}
+        title={title}
+        hint={blockKey}
+        actions={
+          <Tag tone="violet">
+            {blockFields.length} {t("flowForms.s3Fields")}
+          </Tag>
+        }
+      >
+        {blockFields.length === 0 ? (
+          <div {...stylex.props(styles.meta)}>{t("flowForms.issueEmpty")}</div>
+        ) : (
+          <div {...stylex.props(styles.fieldsBox)}>
+            {blockFields.map((row) => (
+              <ListRow
+                key={row.fieldKey}
+                selected={selectedFieldKey === row.fieldKey}
+                onClick={() => setSelectedFieldKey(row.fieldKey)}
+              >
+                <span {...stylex.props(styles.fieldMain)}>
+                  <span {...stylex.props(styles.fieldLabel)}>{row.label}</span>
+                  <span {...stylex.props(styles.fieldSub)}>
+                    {row.fieldKey} · {row.dataType}
+                  </span>
+                </span>
+                <span {...stylex.props(styles.fieldMeta)}>
+                  {row.required === true && <Tag tone="danger">必填</Tag>}
+                  <Tag tone="muted">{row.widget}</Tag>
+                  {row.semanticRole != null && <Tag tone="primary">{row.semanticRole}</Tag>}
+                </span>
+              </ListRow>
+            ))}
+          </div>
+        )}
+      </Panel>
+    );
+  };
+
+  const left = (
+    <Panel title={t("flowForms.s3BlockDirectory")} hint={`${blocks.length} / 32`} flush>
+      <div style={{ padding: "4px 8px 10px" }}>
+        {blocks.length === 0 ? (
+          <RailEmpty text={t("flowForms.s3NoBlocks")} />
+        ) : (
+          <>
+            <ListRow
+              selected={selectedBlock === "__all__"}
+              onClick={() => setSelectedBlock("__all__")}
+            >
+              <span {...stylex.props(styles.fieldMain)}>
+                <span {...stylex.props(styles.fieldLabel)}>{t("flowForms.s3AllBlocks")}</span>
+                <span {...stylex.props(styles.fieldSub)}>
+                  {blocks.length} {t("flowForms.s3BlocksUnit")} · {rows.length}{" "}
+                  {t("flowForms.s3Fields")}
+                </span>
+              </span>
+            </ListRow>
+            {blocks.map((block) => {
+              const count = fieldsOf(block.blockKey).length;
+              return (
+                <ListRow
+                  key={block.blockKey}
+                  selected={selectedBlock === block.blockKey}
+                  onClick={() => setSelectedBlock(block.blockKey)}
+                >
+                  <span {...stylex.props(styles.fieldMain)}>
+                    <span {...stylex.props(styles.fieldLabel)}>{block.title}</span>
+                    <span {...stylex.props(styles.fieldSub)}>
+                      {block.blockKey} · {count} {t("flowForms.s3Fields")}
+                    </span>
+                  </span>
+                  {count === 0 && <Tag tone="warning">空</Tag>}
+                </ListRow>
+              );
+            })}
+            {ungrouped.length > 0 && (
+              <ListRow
+                selected={selectedBlock === "__ungrouped__"}
+                onClick={() => setSelectedBlock("__ungrouped__")}
+              >
+                <span {...stylex.props(styles.fieldMain)}>
+                  <span {...stylex.props(styles.fieldLabel)}>{t("flowForms.s3Ungrouped")}</span>
+                  <span {...stylex.props(styles.fieldSub)}>
+                    {ungrouped.length} {t("flowForms.s3Fields")}
+                  </span>
+                </span>
+                <Tag tone="warning">!</Tag>
+              </ListRow>
+            )}
+          </>
+        )}
+      </div>
+    </Panel>
+  );
+
+  const center = (
+    <>
+      <StepIntro
+        step={3}
+        title={t("flowForms.s3Title")}
+        description={t("flowForms.s3RefineHint")}
+        actions={
+          <Button size="sm" variant="primary" onClick={onOpenDesigner}>
+            {t("flowForms.s3Refine")} →
+          </Button>
+        }
+      />
+      {blocks.length === 0 && ungrouped.length === 0 ? (
+        <Panel title={t("flowForms.s3Title")}>
+          <Empty text={t("flowForms.s3NoBlocks")} />
+        </Panel>
+      ) : selectedBlock === "__ungrouped__" ? (
+        <Panel
+          title={t("flowForms.s3Ungrouped")}
+          actions={<Tag tone="warning">{`${ungrouped.length} ${t("flowForms.s3Fields")}`}</Tag>}
+        >
+          <div {...stylex.props(styles.ungroupedNote)}>{t("flowForms.s3UngroupedNote")}</div>
+          <div {...stylex.props(styles.fieldsBox)}>
+            {ungrouped.map((row) => (
+              <ListRow
+                key={row.fieldKey}
+                selected={selectedFieldKey === row.fieldKey}
+                onClick={() => setSelectedFieldKey(row.fieldKey)}
+              >
+                <span {...stylex.props(styles.fieldMain)}>
+                  <span {...stylex.props(styles.fieldLabel)}>{row.label}</span>
+                  <span {...stylex.props(styles.fieldSub)}>
+                    {row.fieldKey} · {row.dataType}
+                  </span>
+                </span>
+              </ListRow>
+            ))}
+          </div>
+        </Panel>
+      ) : (
+        visibleBlocks.map((block) => blockPanel(block.blockKey, block.title))
+      )}
+      <div {...stylex.props(styles.footer)}>
+        <span {...stylex.props(styles.meta)}>{t("flowForms.s3FooterHint")}</span>
+        <div {...stylex.props(styles.spacer)} />
+        {onNext !== undefined && (
+          <Button variant="primary" size="sm" disabled={!step3.ready} onClick={onNext}>
+            {t("flowForms.s3Next")} →
+          </Button>
+        )}
+      </div>
+    </>
+  );
+
+  const right = (
+    <>
+      <ReadinessCard ready={step3.ready} reason={step3.reason} checks={checks} />
+      <Panel
+        title={t("flowForms.s3FieldDetail")}
+        actions={
+          selectedField !== null ? <Tag tone="muted">{selectedField.widget}</Tag> : undefined
+        }
+      >
+        {selectedField === null ? (
+          <div {...stylex.props(styles.meta)}>{t("flowForms.s3FieldDetailEmpty")}</div>
+        ) : (
+          <>
+            <KvRow label={t("flowForms.colLabel")} value={selectedField.label} />
+            <KvRow
+              label="fieldKey"
+              value={<KeyCap tone="muted">{selectedField.fieldKey}</KeyCap>}
+            />
+            <KvRow
+              label={t("flowForms.colDataType")}
+              value={
+                <span style={{ fontFamily: "var(--kx-font-mono)" }}>{selectedField.dataType}</span>
+              }
+            />
+            <KvRow label={t("flowForms.colWidget")} value={selectedField.widget} />
+            <KvRow
+              label={t("flowForms.s3Required")}
+              value={
+                selectedField.required === true ? (
+                  <Tag tone="danger">必填</Tag>
+                ) : (
+                  <span {...stylex.props(styles.meta)}>否</span>
+                )
+              }
+            />
+            <KvRow
+              label={t("flowForms.colGroup")}
+              value={selectedField.groupName ?? t("flowForms.s3Ungrouped")}
+            />
+            {selectedField.dictKey != null && (
+              <KvRow label={t("flowForms.s3Dict")} value={selectedField.dictKey} />
+            )}
+            {selectedField.semanticRole != null && (
+              <KvRow label={t("flowForms.s3Semantic")} value={selectedField.semanticRole} />
+            )}
+            <div style={{ marginTop: 8 }} {...stylex.props(styles.sectionHint)}>
+              {t("flowForms.s3EditInDesigner")}
+            </div>
+            <div style={{ marginTop: 8 }}>
+              <Button size="sm" onClick={onOpenDesigner}>
+                {t("flowForms.s3Refine")} →
+              </Button>
+            </div>
+          </>
+        )}
+      </Panel>
+    </>
+  );
+
+  return <StepScaffold left={left} center={center} right={right} />;
 }

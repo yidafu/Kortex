@@ -2,57 +2,21 @@ import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "@tanstack/react-router";
+import { Button, Table, TBody, Td, Th, THead, Tr } from "@kortex/ui";
 import { usePlanMutations, useTable } from "./api";
+import { TableDetailScaffold } from "./$tableKey/detail-scaffold";
 
-// 建模画布页（/design/tables/$tableKey——路由化拆分：清单页是切换入口，本页不再保留左栏表清单）。
-// L1 纵向堆叠块：列定义 / 索引定义 / 表组拓扑；操作行 = 生成方案（成功跳方案与审核页）。
+// 建模画布页（/design/tables/$tableKey = 表详情「结构」页签——统一详情页头 + 页签脚手架）。
+// L1 纵向堆叠块：列定义 / 索引定义 / 表组拓扑；操作行 = 生成方案（成功跳方案与审核页签）。
 
 const styles = stylex.create({
-  page: {
-    display: "flex",
-    flexDirection: "column",
-    flex: 1,
-    minWidth: 0,
-  },
-  crumbbar: {
-    alignItems: "center",
-    display: "flex",
-    gap: 10,
-    padding: "8px 24px 0",
-  },
-  crumbLink: {
-    backgroundColor: "transparent",
-    borderStyle: "none",
-    color: "var(--kx-primary)",
-    cursor: "pointer",
-    fontFamily: "var(--kx-font-sans)",
-    fontSize: 12,
-    padding: 0,
-    textDecoration: "underline",
-  },
-  crumb: {
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-  },
-  crumbMono: {
-    color: "var(--kx-fg-muted)",
-    fontFamily: "var(--kx-font-mono)",
-    fontSize: 12,
-  },
-  crumbCurrent: {
-    color: "var(--kx-fg)",
-    fontWeight: 500,
-  },
   panel: {
     display: "flex",
     flexDirection: "column",
     flex: 1,
     minWidth: 0,
-    maxWidth: 1560,
-    marginInline: "auto",
     width: "100%",
     gap: 12,
-    padding: "16px 24px 8px",
   },
   block: {
     backgroundColor: "var(--kx-surface)",
@@ -75,34 +39,6 @@ const styles = stylex.create({
     marginBottom: 10,
     paddingBottom: 8,
   },
-  cols: {
-    borderCollapse: "collapse",
-    fontSize: 12.5,
-    width: "100%",
-  },
-  colsTh: {
-    backgroundColor: "var(--kx-surface-2)",
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    borderTopColor: "var(--kx-border)",
-    borderTopStyle: "solid",
-    borderTopWidth: 1,
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-    fontWeight: 400,
-    padding: "6px 8px",
-    textAlign: "left",
-  },
-  colsTd: {
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    fontFamily: "var(--kx-font-mono)",
-    fontVariantNumeric: "tabular-nums",
-    padding: "6px 8px",
-    verticalAlign: "top",
-  },
   muted: {
     color: "var(--kx-fg-muted)",
   },
@@ -110,27 +46,6 @@ const styles = stylex.create({
     alignItems: "center",
     display: "flex",
     gap: 8,
-  },
-  btn: {
-    alignItems: "center",
-    backgroundColor: "var(--kx-surface)",
-    borderColor: "var(--kx-border-2)",
-    borderRadius: 6,
-    borderStyle: "solid",
-    borderWidth: 1,
-    color: "var(--kx-fg)",
-    cursor: "pointer",
-    display: "inline-flex",
-    fontFamily: "var(--kx-font-sans)",
-    fontSize: 12,
-    gap: 5,
-    minHeight: 28,
-    padding: "3px 10px",
-  },
-  btnPrimary: {
-    backgroundColor: "var(--kx-primary)",
-    borderColor: "var(--kx-primary)",
-    color: "var(--kx-primary-fg)",
   },
   note: {
     backgroundColor: "var(--kx-surface-2)",
@@ -151,20 +66,7 @@ export function TableModelingPage() {
   const [msg, setMsg] = useState<string | null>(null);
 
   return (
-    <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.crumbbar)}>
-        <button
-          type="button"
-          {...stylex.props(styles.crumbLink)}
-          onClick={() => void navigate({ to: "/design/tables" })}
-        >
-          {t("tables.backToList")}
-        </button>
-        <span {...stylex.props(styles.crumb)}>/</span>
-        <span {...stylex.props(styles.crumbMono)}>{tableKey}</span>
-        <span {...stylex.props(styles.crumb)}>/</span>
-        <span {...stylex.props(styles.crumbCurrent)}>{t("tables.tabModeling")}</span>
-      </div>
+    <TableDetailScaffold tableKey={tableKey} active="structure">
       <div {...stylex.props(styles.panel)}>
         <div {...stylex.props(styles.block)}>
           <div {...stylex.props(styles.blockTitle)}>
@@ -175,32 +77,32 @@ export function TableModelingPage() {
           ) : isError || def === null ? (
             <span {...stylex.props(styles.muted)}>{t("tables.modelNotFound")}</span>
           ) : (
-            <table {...stylex.props(styles.cols)}>
-              <thead>
-                <tr>
-                  <th {...stylex.props(styles.colsTh)}>列名</th>
-                  <th {...stylex.props(styles.colsTh)}>类型</th>
-                  <th {...stylex.props(styles.colsTh)}>可空</th>
-                  <th {...stylex.props(styles.colsTh)}>注释</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table ariaLabel="列定义">
+              <THead>
+                <Tr>
+                  <Th>列名</Th>
+                  <Th>类型</Th>
+                  <Th>可空</Th>
+                  <Th>注释</Th>
+                </Tr>
+              </THead>
+              <TBody>
                 {def.columns.map((col) => (
-                  <tr key={col.columnName}>
-                    <td {...stylex.props(styles.colsTd)}>{col.columnName}</td>
-                    <td>
+                  <Tr key={col.columnName}>
+                    <Td mono>{col.columnName}</Td>
+                    <Td mono>
                       {col.columnType}
                       {col.length !== undefined && col.length !== null ? `(${col.length})` : ""}
                       {col.columnType === "decimal"
                         ? `(${col.precision ?? ""},${col.scale ?? ""})`
                         : ""}
-                    </td>
-                    <td>{col.nullable ? "是" : "否"}</td>
-                    <td {...stylex.props(styles.muted)}>{col.comment ?? "—"}</td>
-                  </tr>
+                    </Td>
+                    <Td>{col.nullable ? "是" : "否"}</Td>
+                    <Td style={{ color: "var(--kx-fg-muted)" }}>{col.comment ?? "—"}</Td>
+                  </Tr>
                 ))}
-              </tbody>
-            </table>
+              </TBody>
+            </Table>
           )}
           <div {...stylex.props(styles.note)}>{t("tables.hintWhitelist")}</div>
         </div>
@@ -226,9 +128,9 @@ export function TableModelingPage() {
           </div>
         </div>
         <div {...stylex.props(styles.toolrow)}>
-          <button
-            type="button"
-            {...stylex.props(styles.btn, styles.btnPrimary)}
+          <Button
+            variant="primary"
+            size="sm"
             disabled={generate.isPending}
             onClick={() => {
               void generate
@@ -245,10 +147,10 @@ export function TableModelingPage() {
             }}
           >
             {t("tables.btnGenerate")}
-          </button>
+          </Button>
           {msg !== null && <span {...stylex.props(styles.note)}>{msg}</span>}
         </div>
       </div>
-    </div>
+    </TableDetailScaffold>
   );
 }

@@ -1,5 +1,8 @@
 // 设计器元条（§2-2 三态反映矩阵呈现位：状态/版本/业务前缀只读 + 动作组 + 脏标记）。
-import { Button, KeyCap, Tag } from "@kortex/ui";
+// P3 工具条承载左右栏折叠钮（路由布局方案 §5.4——折叠钮内嵌工具条两端；本条左端 =
+// 组件面板折叠切换，属性轨折叠挂账）。工单类型绑定内联位（R10 单值绑定——绑定/换绑唯一
+// 入口在表单侧，kx_form_def.wo_type_code；绑定节点限二级/三级且启用，后端守卫同口径）。
+import { Button, IconButton, KeyCap, Select, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 
 const styles = stylex.create({
@@ -14,6 +17,8 @@ const styles = stylex.create({
   },
   name: { fontSize: 14, fontWeight: 600 },
   meta: { alignItems: "center", display: "flex", gap: 8 },
+  woTypeBind: { alignItems: "center", display: "flex", gap: 6 },
+  woTypeLabel: { color: "var(--kx-fg-muted)", fontSize: 12, flexShrink: 0 },
   spacer: { flex: 1 },
   actions: { alignItems: "center", display: "flex", gap: 8 },
 });
@@ -35,6 +40,15 @@ export interface DesignerMetaBarProps {
   onSaveAs: () => void;
   onPublish: () => void;
   onFinalize: () => void;
+  /** 工单类型绑定现值（null = 未绑定；随宿主 form 读面刷新） */
+  woTypeCode?: string | null;
+  /** 绑定候选（level≥2 且启用——宿主过滤；缺省不渲染绑定位——建模会话 mount 未接时） */
+  woTypeOptions?: readonly { value: string; label: string }[];
+  /** 绑定/换绑回传（"" = 解绑——仅草稿态放行，已发布 40927 由后端拒） */
+  onWoTypeChange?: (code: string) => void;
+  /** 左栏组件面板折叠切换（P3 工具条左端钮；缺省不渲染——建模会话 mount 未接三栏折叠时） */
+  widgetPanelCollapsed?: boolean;
+  onToggleWidgetPanel?: () => void;
 }
 
 export function DesignerMetaBar({
@@ -54,9 +68,27 @@ export function DesignerMetaBar({
   onSaveAs,
   onPublish,
   onFinalize,
+  woTypeCode,
+  woTypeOptions,
+  onWoTypeChange,
+  widgetPanelCollapsed = false,
+  onToggleWidgetPanel,
 }: DesignerMetaBarProps) {
   return (
     <div {...stylex.props(styles.bar)}>
+      {onToggleWidgetPanel !== undefined && (
+        <IconButton
+          variant="secondary"
+          size="md"
+          aria-label={widgetPanelCollapsed ? "展开组件面板" : "收起组件面板"}
+          aria-pressed={widgetPanelCollapsed}
+          title={widgetPanelCollapsed ? "展开组件面板" : "收起组件面板"}
+          style={{ flexShrink: 0 }}
+          onClick={onToggleWidgetPanel}
+        >
+          {widgetPanelCollapsed ? "»" : "«"}
+        </IconButton>
+      )}
       <span {...stylex.props(styles.name)}>{name}</span>
       <KeyCap>{formKey}</KeyCap>
       <div {...stylex.props(styles.meta)}>
@@ -80,6 +112,20 @@ export function DesignerMetaBar({
           <Tag tone="warning" dot>
             未保存
           </Tag>
+        )}
+        {woTypeOptions !== undefined && onWoTypeChange !== undefined && (
+          <div {...stylex.props(styles.woTypeBind)}>
+            <span {...stylex.props(styles.woTypeLabel)}>工单类型</span>
+            <Select
+              value={woTypeCode ?? ""}
+              onChange={onWoTypeChange}
+              size="sm"
+              width={260}
+              ariaLabel="绑定工单类型"
+              placeholder="未绑定"
+              options={woTypeOptions}
+            />
+          </div>
         )}
       </div>
       <span {...stylex.props(styles.spacer)} />

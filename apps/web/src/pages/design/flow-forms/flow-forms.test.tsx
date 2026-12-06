@@ -90,10 +90,19 @@ describe("流程表单清单页", () => {
     });
     fireEvent.change(screen.getByLabelText("工单类型（编码）"), { target: { value: "010204" } });
     fireEvent.change(screen.getByLabelText("状态"), { target: { value: "PUBLISHED" } });
+    // 骨架化批：筛选卡值经「查询」统一下推（模板 A——查询/重置固定行尾）
+    fireEvent.click(screen.getByRole("button", { name: "查询" }));
     await waitFor(() => {
       const last = stub.calls.filter((c) => c.url.includes("/api/flow-forms")).at(-1);
       expect(last?.url).toContain("status=PUBLISHED");
       expect(last?.url).toContain("woType=010204");
+    });
+    // 重置：参数剥除
+    fireEvent.click(screen.getByRole("button", { name: "重置" }));
+    await waitFor(() => {
+      const last = stub.calls.filter((c) => c.url.includes("/api/flow-forms")).at(-1);
+      expect(last?.url).not.toContain("status=PUBLISHED");
+      expect(last?.url).not.toContain("woType=010204");
     });
   });
 
@@ -121,7 +130,8 @@ describe("流程表单清单页", () => {
       expect(screen.getByText("device-change 名称")).toBeTruthy();
     });
     // total 自响应 Page 载体带出渲染（21 > 当前页 items.length）
-    expect(screen.getByText("共 21 条")).toBeTruthy();
+    // 页头描述与分页条都给总数（模板 A 页头 desc + Pagination 条）——两处并存
+    expect(screen.getAllByText("共 21 条").length).toBeGreaterThan(0);
     expect(screen.queryByText("alarm-handle 名称")).toBeNull();
     // 翻页 = setState → queryKey 变化 → 真实 refetch（第二次请求带 page=2）
     fireEvent.click(screen.getByRole("button", { name: "下一页" }));

@@ -23,7 +23,7 @@ const detail = {
     latestReleaseVersion: null,
     updatedAt: "2026-11-14T10:00:00Z",
   },
-  tableGroup: { tables: [] },
+  tableGroup: { tables: [], versionNo: 0 },
   blocks: [
     { blockKey: "basic", title: "基本信息", sortNo: 0 },
     { blockKey: "detail", title: "明细", sortNo: 1 },

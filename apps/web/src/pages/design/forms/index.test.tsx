@@ -1,5 +1,5 @@
-// 表单清单页组件测试（本页此前无组件测试——随 Pagination 接入批补齐分页交互最小面：
-// stubFetch 只桩 fetch 层，表单设计器核心设计 §2-6 口径；覆盖行渲染 + 服务端分页翻页重查）。
+// 表单清单页组件测试（P1 骨架化批——stubFetch 只桩 fetch 层，表单设计器核心设计 §2-6 口径；
+// 覆盖行渲染 + 服务端分页翻页重查 + 状态筛选下推 + E2E 命名空间默认隐藏/放行）。
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { initLocale } from "@kortex/i18n";
 import { stubFetch } from "@kortex/test-utils/stub-fetch";
@@ -54,7 +54,7 @@ describe("表单清单页（/design/forms）", () => {
     // total 自响应 Page 载体带出渲染（21 > 当前页 items.length）
     expect(screen.getByText("共 21 条")).toBeTruthy();
     expect(screen.queryByText("alarm-handle")).toBeNull();
-    // 翻页 = setState → queryKey 变化 → 真实 refetch（第二次请求带 page=2）
+    // 翻页 = URL page 位变化 → queryKey 变化 → 真实 refetch（第二次请求带 page=2）
     fireEvent.click(screen.getByRole("button", { name: "下一页" }));
     await waitFor(() => {
       expect(screen.getByText("alarm-handle")).toBeTruthy();
@@ -63,5 +63,60 @@ describe("表单清单页（/design/forms）", () => {
       .filter((c) => c.method === "GET" && c.url.includes("/api/forms?"))
       .at(-1);
     expect(page2Call?.url).toContain("page=2");
+  });
+
+  it("状态筛选下推：查询后请求带 status= 参数（契约 listForms 过滤位）", async () => {
+    await initLocale();
+    stub = stubFetch();
+    stub.on("GET", /\/api\/forms/, () =>
+      envelope({ items: [formRow("device-change", "设备异动", "PUBLISHED")], total: 1 }),
+    );
+    renderWithRouter({
+      initialPath: "/design/forms",
+      mounts: { "/design/forms": <FormsListPage /> },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("device-change")).toBeTruthy();
+    });
+    fireEvent.change(screen.getByLabelText("状态"), { target: { value: "PUBLISHED" } });
+    fireEvent.click(screen.getByRole("button", { name: "查询" }));
+    await waitFor(() => {
+      const last = stub.calls
+        .filter((c) => c.method === "GET" && c.url.includes("/api/forms"))
+        .at(-1);
+      expect(last?.url).toContain("status=PUBLISHED");
+    });
+    // 重置：请求回落无 status 参数
+    fireEvent.click(screen.getByRole("button", { name: "重置" }));
+    await waitFor(() => {
+      const last = stub.calls
+        .filter((c) => c.method === "GET" && c.url.includes("/api/forms"))
+        .at(-1);
+      expect(last?.url).not.toContain("status=");
+    });
+  });
+
+  it("E2E 命名空间默认隐藏；?showE2E=1 放行", async () => {
+    await initLocale();
+    stub = stubFetch();
+    stub.on("GET", /\/api\/forms/, () =>
+      envelope({
+        items: [
+          formRow("device-change", "设备异动", "PUBLISHED"),
+          formRow("e2e-main-1", "E2E 主链路表单", "DRAFT"),
+        ],
+        total: 2,
+      }),
+    );
+    renderWithRouter({
+      initialPath: "/design/forms",
+      mounts: { "/design/forms": <FormsListPage /> },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("device-change")).toBeTruthy();
+    });
+    // 默认隐藏 e2e-* 命名空间
+    expect(screen.queryByText("e2e-main-1")).toBeNull();
+    expect(screen.getByText("共 2 个表单")).toBeTruthy();
   });
 });

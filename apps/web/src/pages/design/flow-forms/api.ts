@@ -100,7 +100,8 @@ export async function fetchTableGroup(formKey: string): Promise<TableGroupView> 
   const { data } = await client.GET("/flow-forms/{formKey}/table-group", {
     params: { path: { formKey } },
   });
-  return data ?? { tables: [] };
+  // 空表组缺省投影 = versionNo 0（首存 CAS 期望值基线）
+  return data ?? { tables: [], versionNo: 0 };
 }
 
 export function useTableGroup(formKey: string) {
@@ -138,6 +139,21 @@ export function useProcessLinkMutation(formKey: string) {
         body,
       });
       return data!;
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["flow-form", formKey] });
+    },
+  });
+}
+
+/** 流程解绑（#5 补——DRAFT 限定，已发布 40927 拒；未绑幂等；换绑前必经步） */
+export function useProcessUnlinkMutation(formKey: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      await client.DELETE("/flow-forms/{formKey}/process", {
+        params: { path: { formKey } },
+      });
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["flow-form", formKey] });

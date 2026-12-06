@@ -1,0 +1,407 @@
+// 画布属性面板（选中节点驱动——kortex: 扩展三卡：表单绑定 / 办理人 / 操作开关）。
+// 写通道统一走 writeKortexExtension（modeling.updateProperties——extension-write 注：
+// 不直改 businessObject）；文本输入本地草稿 + blur 提交（避免逐键命令污染撤销栈），
+// 开关 / 分段即改即写（提交态显式传参——state 异步不依赖）。空值语义 = 整卡摘除扩展、
+// 引擎缺省接管（办理人四键空 = 未指定；操作缺省 = 双开 + JUMP + 空白名单可驳至任意
+// 已经过节点）。
+import {
+  readKortexExtension,
+  removeKortexExtension,
+  writeKortexExtension,
+  type Modeler,
+} from "@kortex/bpmn";
+import { Input, Segmented, Switch } from "@kortex/ui";
+import * as stylex from "@stylexjs/stylex";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+/** 选中图元最小面（diagram-js shape——businessObject 承 kortex 扩展） */
+export interface SelectedShape {
+  id: string;
+  businessObject: { $type: string };
+}
+
+/** moddle 扩展属性读取（字符串归一——数字属性如 fixedVersion / Boolean 属性转 string 回显） */
+function attrOf(ext: object | undefined, key: string): string {
+  const value = (ext as Record<string, unknown> | undefined)?.[key];
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return "";
+}
+
+/** 仅保留非空属性（空串属性不落 XML——保持草稿面干净） */
+function compact(
+  attrs: Record<string, string | number | boolean>,
+): Record<string, string | number | boolean> {
+  return Object.fromEntries(
+    Object.entries(attrs).filter(([, v]) => v !== "" && v !== null && v !== undefined),
+  );
+}
+
+const styles = stylex.create({
+  card: {
+    borderBottom: "1px solid var(--kx-border)",
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+    padding: "10px 0",
+  },
+  cardTitle: { fontSize: 12, fontWeight: 600 },
+  hint: { color: "var(--kx-fg-muted)", fontSize: 11, lineHeight: 1.5 },
+  fieldCol: { display: "flex", flexDirection: "column", gap: 4 },
+  label: { color: "var(--kx-fg-muted)", fontSize: 12 },
+  switchRow: {
+    alignItems: "center",
+    display: "flex",
+    gap: 8,
+    justifyContent: "space-between",
+  },
+});
+
+type ExtensionCarrier = Parameters<typeof readKortexExtension>[0];
+
+export function FlowPropertiesPanel({
+  modeler,
+  element,
+}: {
+  modeler: Modeler;
+  element: SelectedShape;
+}) {
+  const { t } = useTranslation();
+  const boType = element.businessObject.$type;
+  const isStart = boType === "bpmn:StartEvent";
+  const isUserTask = boType === "bpmn:UserTask";
+  return (
+    <div>
+      {!isStart && !isUserTask && (
+        <div {...stylex.props(styles.card)}>
+          <span {...stylex.props(styles.hint)}>
+            {t("flowForms.panelNoEditable", { type: boType })}
+          </span>
+        </div>
+      )}
+      {isStart && <FormBindingCard key={`${element.id}:fb`} modeler={modeler} element={element} />}
+      {isUserTask && (
+        <>
+          <FormBindingCard key={`${element.id}:fb`} modeler={modeler} element={element} />
+          <AssigneeCard key={`${element.id}:as`} modeler={modeler} element={element} />
+          <OperationsCard key={`${element.id}:op`} modeler={modeler} element={element} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** 表单绑定卡（kortex:formBinding——Start/UserTask；V2：发起节点必须绑发起表单） */
+function FormBindingCard({ modeler, element }: { modeler: Modeler; element: SelectedShape }) {
+  const { t } = useTranslation();
+  const ext = readKortexExtension(element.businessObject as ExtensionCarrier, "kortex:FormBinding");
+  const [formKey, setFormKey] = useState(attrOf(ext, "formKey"));
+  const [policy, setPolicy] = useState<"FOLLOW_LATEST" | "FIXED">(
+    attrOf(ext, "versionPolicy") === "FIXED" ? "FIXED" : "FOLLOW_LATEST",
+  );
+  const [fixedVersion, setFixedVersion] = useState(attrOf(ext, "fixedVersion"));
+  const [blocks, setBlocks] = useState(attrOf(ext, "blocks"));
+  const [editableBlocks, setEditableBlocks] = useState(attrOf(ext, "editableBlocks"));
+
+  const commit = (next: {
+    formKey: string;
+    policy: "FOLLOW_LATEST" | "FIXED";
+    fixedVersion: string;
+    blocks: string;
+    editableBlocks: string;
+  }) => {
+    if (
+      next.formKey.trim() === "" &&
+      next.blocks.trim() === "" &&
+      next.editableBlocks.trim() === ""
+    ) {
+      removeKortexExtension(modeler, element, "kortex:FormBinding");
+      return;
+    }
+    writeKortexExtension(
+      modeler,
+      element,
+      "kortex:FormBinding",
+      compact({
+        formKey: next.formKey.trim(),
+        versionPolicy: next.policy,
+        fixedVersion:
+          next.policy === "FIXED" && next.fixedVersion.trim() !== ""
+            ? Number(next.fixedVersion.trim())
+            : "",
+        blocks: next.blocks.trim(),
+        editableBlocks: next.editableBlocks.trim(),
+      }),
+    );
+  };
+
+  const snapshot = (overrides?: Partial<Parameters<typeof commit>[0]>) => ({
+    formKey,
+    policy,
+    fixedVersion,
+    blocks,
+    editableBlocks,
+    ...overrides,
+  });
+
+  return (
+    <div {...stylex.props(styles.card)}>
+      <span {...stylex.props(styles.cardTitle)}>{t("flowForms.panelFormBinding")}</span>
+      <div {...stylex.props(styles.fieldCol)}>
+        <span {...stylex.props(styles.label)}>{t("flowForms.panelFormKey")}</span>
+        <Input
+          value={formKey}
+          onChange={setFormKey}
+          mono
+          ariaLabel={t("flowForms.panelFormKey")}
+          onBlur={() => commit(snapshot())}
+        />
+      </div>
+      <div {...stylex.props(styles.fieldCol)}>
+        <span {...stylex.props(styles.label)}>{t("flowForms.panelVersionPolicy")}</span>
+        <Segmented<"FOLLOW_LATEST" | "FIXED">
+          value={policy}
+          onChange={(next) => {
+            setPolicy(next);
+            commit(snapshot({ policy: next }));
+          }}
+          options={[
+            { value: "FOLLOW_LATEST", label: t("flowForms.panelPolicyFollow") },
+            { value: "FIXED", label: t("flowForms.panelPolicyFixed") },
+          ]}
+          ariaLabel={t("flowForms.panelVersionPolicy")}
+        />
+      </div>
+      {policy === "FIXED" && (
+        <div {...stylex.props(styles.fieldCol)}>
+          <span {...stylex.props(styles.label)}>{t("flowForms.panelFixedVersion")}</span>
+          <Input
+            value={fixedVersion}
+            onChange={setFixedVersion}
+            mono
+            ariaLabel={t("flowForms.panelFixedVersion")}
+            onBlur={() => commit(snapshot())}
+          />
+        </div>
+      )}
+      <div {...stylex.props(styles.fieldCol)}>
+        <span {...stylex.props(styles.label)}>{t("flowForms.panelBlocks")}</span>
+        <Input
+          value={blocks}
+          onChange={setBlocks}
+          mono
+          ariaLabel={t("flowForms.panelBlocks")}
+          onBlur={() => commit(snapshot())}
+        />
+        <span {...stylex.props(styles.hint)}>{t("flowForms.panelBlocksHint")}</span>
+      </div>
+      <div {...stylex.props(styles.fieldCol)}>
+        <span {...stylex.props(styles.label)}>{t("flowForms.panelEditableBlocks")}</span>
+        <Input
+          value={editableBlocks}
+          onChange={setEditableBlocks}
+          mono
+          ariaLabel={t("flowForms.panelEditableBlocks")}
+          onBlur={() => commit(snapshot())}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** 办理人卡（kortex:assignee——四键；引擎优先序 ruleKey > fixedUsers > role > expression） */
+function AssigneeCard({ modeler, element }: { modeler: Modeler; element: SelectedShape }) {
+  const { t } = useTranslation();
+  const ext = readKortexExtension(element.businessObject as ExtensionCarrier, "kortex:Assignee");
+  const [fixedUsers, setFixedUsers] = useState(attrOf(ext, "fixedUsers"));
+  const [ruleKey, setRuleKey] = useState(attrOf(ext, "ruleKey"));
+  const [role, setRole] = useState(attrOf(ext, "role"));
+  const [expression, setExpression] = useState(attrOf(ext, "expression"));
+
+  const commit = (next: {
+    fixedUsers: string;
+    ruleKey: string;
+    role: string;
+    expression: string;
+  }) => {
+    if (
+      next.fixedUsers.trim() === "" &&
+      next.ruleKey.trim() === "" &&
+      next.role.trim() === "" &&
+      next.expression.trim() === ""
+    ) {
+      removeKortexExtension(modeler, element, "kortex:Assignee");
+      return;
+    }
+    writeKortexExtension(
+      modeler,
+      element,
+      "kortex:Assignee",
+      compact({
+        fixedUsers: next.fixedUsers.trim(),
+        ruleKey: next.ruleKey.trim(),
+        role: next.role.trim(),
+        expression: next.expression.trim(),
+      }),
+    );
+  };
+
+  const snapshot = (overrides?: Partial<Parameters<typeof commit>[0]>) => ({
+    fixedUsers,
+    ruleKey,
+    role,
+    expression,
+    ...overrides,
+  });
+
+  return (
+    <div {...stylex.props(styles.card)}>
+      <span {...stylex.props(styles.cardTitle)}>{t("flowForms.panelAssignee")}</span>
+      <div {...stylex.props(styles.fieldCol)}>
+        <span {...stylex.props(styles.label)}>{t("flowForms.panelFixedUsers")}</span>
+        <Input
+          value={fixedUsers}
+          onChange={setFixedUsers}
+          mono
+          ariaLabel={t("flowForms.panelFixedUsers")}
+          onBlur={() => commit(snapshot())}
+        />
+        <span {...stylex.props(styles.hint)}>{t("flowForms.panelAssigneeHint")}</span>
+      </div>
+      <div {...stylex.props(styles.fieldCol)}>
+        <span {...stylex.props(styles.label)}>{t("flowForms.panelRuleKey")}</span>
+        <Input
+          value={ruleKey}
+          onChange={setRuleKey}
+          mono
+          ariaLabel={t("flowForms.panelRuleKey")}
+          onBlur={() => commit(snapshot())}
+        />
+      </div>
+      <div {...stylex.props(styles.fieldCol)}>
+        <span {...stylex.props(styles.label)}>{t("flowForms.panelRole")}</span>
+        <Input
+          value={role}
+          onChange={setRole}
+          mono
+          ariaLabel={t("flowForms.panelRole")}
+          onBlur={() => commit(snapshot())}
+        />
+      </div>
+      <div {...stylex.props(styles.fieldCol)}>
+        <span {...stylex.props(styles.label)}>{t("flowForms.panelExpression")}</span>
+        <Input
+          value={expression}
+          onChange={setExpression}
+          mono
+          ariaLabel={t("flowForms.panelExpression")}
+          onBlur={() => commit(snapshot())}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** 操作开关卡（kortex:operations——缺省双开 + JUMP + 空白名单；全缺省态 = 摘除扩展） */
+function OperationsCard({ modeler, element }: { modeler: Modeler; element: SelectedShape }) {
+  const { t } = useTranslation();
+  const ext = readKortexExtension(element.businessObject as ExtensionCarrier, "kortex:Operations");
+  const [rejectEnabled, setRejectEnabled] = useState(attrOf(ext, "rejectEnabled") !== "false");
+  const [transferEnabled, setTransferEnabled] = useState(
+    attrOf(ext, "transferEnabled") !== "false",
+  );
+  const [rejectMode, setRejectMode] = useState<"JUMP" | "TERMINATE">(
+    attrOf(ext, "rejectMode") === "TERMINATE" ? "TERMINATE" : "JUMP",
+  );
+  const [rejectToNodes, setRejectToNodes] = useState(attrOf(ext, "rejectToNodes"));
+
+  const commit = (next: {
+    rejectEnabled: boolean;
+    transferEnabled: boolean;
+    rejectMode: "JUMP" | "TERMINATE";
+    rejectToNodes: string;
+  }) => {
+    if (
+      next.rejectEnabled &&
+      next.transferEnabled &&
+      next.rejectMode === "JUMP" &&
+      next.rejectToNodes.trim() === ""
+    ) {
+      removeKortexExtension(modeler, element, "kortex:Operations");
+      return;
+    }
+    writeKortexExtension(modeler, element, "kortex:Operations", {
+      rejectEnabled: next.rejectEnabled,
+      transferEnabled: next.transferEnabled,
+      rejectMode: next.rejectMode,
+      rejectToNodes: next.rejectToNodes.trim(),
+    });
+  };
+
+  const snapshot = (overrides?: Partial<Parameters<typeof commit>[0]>) => ({
+    rejectEnabled,
+    transferEnabled,
+    rejectMode,
+    rejectToNodes,
+    ...overrides,
+  });
+
+  return (
+    <div {...stylex.props(styles.card)}>
+      <span {...stylex.props(styles.cardTitle)}>{t("flowForms.panelOperations")}</span>
+      <div {...stylex.props(styles.switchRow)}>
+        <span {...stylex.props(styles.label)}>{t("flowForms.panelRejectEnabled")}</span>
+        <Switch
+          checked={rejectEnabled}
+          ariaLabel={t("flowForms.panelRejectEnabled")}
+          onChange={(next) => {
+            setRejectEnabled(next);
+            commit(snapshot({ rejectEnabled: next }));
+          }}
+        />
+      </div>
+      <div {...stylex.props(styles.switchRow)}>
+        <span {...stylex.props(styles.label)}>{t("flowForms.panelTransferEnabled")}</span>
+        <Switch
+          checked={transferEnabled}
+          ariaLabel={t("flowForms.panelTransferEnabled")}
+          onChange={(next) => {
+            setTransferEnabled(next);
+            commit(snapshot({ transferEnabled: next }));
+          }}
+        />
+      </div>
+      {rejectEnabled && (
+        <>
+          <div {...stylex.props(styles.fieldCol)}>
+            <span {...stylex.props(styles.label)}>{t("flowForms.panelRejectMode")}</span>
+            <Segmented<"JUMP" | "TERMINATE">
+              value={rejectMode}
+              onChange={(next) => {
+                setRejectMode(next);
+                commit(snapshot({ rejectMode: next }));
+              }}
+              options={[
+                { value: "JUMP", label: t("flowForms.panelRejectJump") },
+                { value: "TERMINATE", label: t("flowForms.panelRejectTerminate") },
+              ]}
+              ariaLabel={t("flowForms.panelRejectMode")}
+            />
+          </div>
+          <div {...stylex.props(styles.fieldCol)}>
+            <span {...stylex.props(styles.label)}>{t("flowForms.panelRejectToNodes")}</span>
+            <Input
+              value={rejectToNodes}
+              onChange={setRejectToNodes}
+              mono
+              ariaLabel={t("flowForms.panelRejectToNodes")}
+              onBlur={() => commit(snapshot())}
+            />
+            <span {...stylex.props(styles.hint)}>{t("flowForms.panelRejectToNodesHint")}</span>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

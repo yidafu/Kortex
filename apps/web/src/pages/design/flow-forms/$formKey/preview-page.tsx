@@ -2,7 +2,7 @@
 // 节点切换 START/用户任务/HISTORY（复用侧板期 pv 键与交互形）+ GET /flow-forms/{formKey}/preview
 // 消费（PreviewView：visibleBlocks/editableBlockKeys/sampleData）；错误/空态口径承 preview-panel 期。
 import { ApiError } from "@kortex/api-client";
-import { Empty, KeyCap, Panel, Select, Tag } from "@kortex/ui";
+import { Empty, KeyCap, LinkButton, Panel, Select, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -26,16 +26,6 @@ const styles = stylex.create({
     flexShrink: 0,
     flexWrap: "wrap",
     gap: 10,
-  },
-  back: {
-    backgroundColor: "transparent",
-    borderStyle: "none",
-    color: "var(--kx-primary)",
-    cursor: "pointer",
-    fontFamily: "var(--kx-font-sans)",
-    fontSize: 12.5,
-    padding: 0,
-    textDecoration: "underline",
   },
   title: { fontSize: 14, fontWeight: 600 },
   pageTitle: { color: "var(--kx-fg-muted)", fontSize: 12.5 },
@@ -94,13 +84,12 @@ export function FlowFormNodePreviewPage() {
   return (
     <div {...stylex.props(styles.page)}>
       <div {...stylex.props(styles.header)}>
-        <button
-          type="button"
-          {...stylex.props(styles.back)}
+        <LinkButton
+          underline
           onClick={() => void navigate({ to: "/design/flow-forms/$formKey", params: { formKey } })}
         >
           {t("flowForms.pvBackWorkbench")}
-        </button>
+        </LinkButton>
         {detail.data != null && (
           <>
             <span {...stylex.props(styles.title)}>{detail.data.summary.name}</span>

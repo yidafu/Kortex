@@ -12,6 +12,9 @@ const idemKey = (): string =>
 
 export type TableEntry = import("@kortex/api-client").components["schemas"]["TableEntry"];
 export type TableEntryPage = import("@kortex/api-client").components["schemas"]["TableEntryPage"];
+export type TableStatus = import("@kortex/api-client").components["schemas"]["TableStatus"];
+export type DriftStatus = import("@kortex/api-client").components["schemas"]["DriftStatus"];
+export type TableRole = import("@kortex/api-client").components["schemas"]["TableRole"];
 export type TableDef = import("@kortex/api-client").components["schemas"]["TableDef"];
 export type TableCreate = import("@kortex/api-client").components["schemas"]["TableCreate"];
 export type TableDefUpdate = import("@kortex/api-client").components["schemas"]["TableDefUpdate"];
@@ -33,13 +36,36 @@ export function useTables() {
   });
 }
 
-/** 表清单分页查询（服务端分页——Page 载体 total 随响应带出；翻页 = queryKey 变化真实 refetch） */
-export function useTablesPage(page: number, pageSize: number) {
+/** 表清单分页查询（服务端分页 + status/driftStatus/keyword 过滤下推——契约 listTables 全参数；
+ * Page 载体 total 随响应带出；翻页/筛选项变更 = queryKey 变化真实 refetch） */
+export function useTablesPage(
+  page: number,
+  pageSize: number,
+  filters: { status?: string; driftStatus?: string; keyword?: string } = {},
+) {
   return useQuery({
-    queryKey: ["tables", "page", page, pageSize],
+    queryKey: [
+      "tables",
+      "page",
+      page,
+      pageSize,
+      filters.status ?? "",
+      filters.driftStatus ?? "",
+      filters.keyword ?? "",
+    ],
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<TableEntryPage> => {
-      const { data } = await client.GET("/tables", { params: { query: { page, size: pageSize } } });
+      const { data } = await client.GET("/tables", {
+        params: {
+          query: {
+            page,
+            size: pageSize,
+            status: filters.status as TableStatus | undefined,
+            driftStatus: filters.driftStatus as DriftStatus | undefined,
+            keyword: filters.keyword || undefined,
+          },
+        },
+      });
       return data ?? { items: [], page, size: pageSize, total: 0, totalPages: 0 };
     },
   });

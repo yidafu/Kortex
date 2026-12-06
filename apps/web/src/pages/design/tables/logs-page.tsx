@@ -1,58 +1,22 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "@tanstack/react-router";
-import { Pagination } from "@kortex/ui";
+import { useParams } from "@tanstack/react-router";
+import { Pagination, Table, TBody, Td, Th, THead, Tr } from "@kortex/ui";
 import { useDdlLogs } from "./api";
+import { TableDetailScaffold } from "./$tableKey/detail-scaffold";
+import { fmtDateTime } from "../../../lib/fmt";
 
-// DDL 台账页（/design/tables/$tableKey/ddl-logs——路由化拆分，服务端按表过滤只读流水）。
-// kx_ddl_change_log 只追加——应用层仅 INSERT，成功失败均落行。
+// DDL 台账页（/design/tables/$tableKey/ddl-logs = 表详情「DDL 台账」页签——统一详情页头 + 页签脚手架；
+// 服务端按表过滤只读流水）。kx_ddl_change_log 只追加——应用层仅 INSERT，成功失败均落行。
 
 const styles = stylex.create({
-  page: {
-    display: "flex",
-    flexDirection: "column",
-    flex: 1,
-    minWidth: 0,
-  },
-  crumbbar: {
-    alignItems: "center",
-    display: "flex",
-    gap: 10,
-    padding: "8px 24px 0",
-  },
-  crumbLink: {
-    backgroundColor: "transparent",
-    borderStyle: "none",
-    color: "var(--kx-primary)",
-    cursor: "pointer",
-    fontFamily: "var(--kx-font-sans)",
-    fontSize: 12,
-    padding: 0,
-    textDecoration: "underline",
-  },
-  crumb: {
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-  },
-  crumbMono: {
-    color: "var(--kx-fg-muted)",
-    fontFamily: "var(--kx-font-mono)",
-    fontSize: 12,
-  },
-  crumbCurrent: {
-    color: "var(--kx-fg)",
-    fontWeight: 500,
-  },
   panel: {
     display: "flex",
     flexDirection: "column",
     flex: 1,
     minWidth: 0,
-    maxWidth: 1560,
-    marginInline: "auto",
     width: "100%",
-    padding: "16px 24px 8px",
   },
   block: {
     backgroundColor: "var(--kx-surface)",
@@ -63,34 +27,6 @@ const styles = stylex.create({
     boxShadow: "var(--kx-shadow-card)",
     overflowX: "auto",
     padding: 12,
-  },
-  cols: {
-    borderCollapse: "collapse",
-    fontSize: 12.5,
-    width: "100%",
-  },
-  colsTh: {
-    backgroundColor: "var(--kx-surface-2)",
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    borderTopColor: "var(--kx-border)",
-    borderTopStyle: "solid",
-    borderTopWidth: 1,
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-    fontWeight: 400,
-    padding: "6px 8px",
-    textAlign: "left",
-  },
-  colsTd: {
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    fontFamily: "var(--kx-font-mono)",
-    fontVariantNumeric: "tabular-nums",
-    padding: "6px 8px",
-    verticalAlign: "top",
   },
   chip: {
     backgroundColor: "var(--kx-surface-2)",
@@ -117,6 +53,10 @@ const styles = stylex.create({
   muted: {
     color: "var(--kx-fg-muted)",
   },
+  paginationRow: {
+    // 分页条与表格行脱开（卡内底部留白——与 forms 清单卡同款间距口径）
+    marginTop: 10,
+  },
   note: {
     backgroundColor: "var(--kx-surface-2)",
     borderRadius: 6,
@@ -129,7 +69,6 @@ const styles = stylex.create({
 
 export function TableDdlLogsPage() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   // from = 本路由自身 id（平铺兄弟路由下，父段路由不在匹配树——from 指向 $tableKey 会抛错）
   const { tableKey } = useParams({ from: "/design/tables/$tableKey/ddl-logs" });
   // 服务端分页（GET /ddl-change-logs 契约 page/size + tableName 过滤；只追加流水按页拉取）
@@ -140,20 +79,7 @@ export function TableDdlLogsPage() {
   const logsTotal = logsQuery.data?.total ?? 0;
 
   return (
-    <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.crumbbar)}>
-        <button
-          type="button"
-          {...stylex.props(styles.crumbLink)}
-          onClick={() => void navigate({ to: "/design/tables" })}
-        >
-          {t("tables.backToList")}
-        </button>
-        <span {...stylex.props(styles.crumb)}>/</span>
-        <span {...stylex.props(styles.crumbMono)}>{tableKey}</span>
-        <span {...stylex.props(styles.crumb)}>/</span>
-        <span {...stylex.props(styles.crumbCurrent)}>{t("tables.tabLogs")}</span>
-      </div>
+    <TableDetailScaffold tableKey={tableKey} active="ddl-logs">
       <div {...stylex.props(styles.panel)}>
         <div {...stylex.props(styles.block)}>
           {logsQuery.isPending ? (
@@ -161,28 +87,36 @@ export function TableDdlLogsPage() {
           ) : logs.length === 0 ? (
             <span {...stylex.props(styles.muted)}>{t("tables.logsEmpty")}</span>
           ) : (
-            <table {...stylex.props(styles.cols)}>
-              <thead>
-                <tr>
-                  <th {...stylex.props(styles.colsTh)}>时间</th>
-                  <th {...stylex.props(styles.colsTh)}>方案</th>
-                  <th {...stylex.props(styles.colsTh)}>表</th>
-                  <th {...stylex.props(styles.colsTh)}>操作</th>
-                  <th {...stylex.props(styles.colsTh)}>DDL</th>
-                  <th {...stylex.props(styles.colsTh)}>操作人</th>
-                  <th {...stylex.props(styles.colsTh)}>结果</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table ariaLabel="DDL 台账">
+              <THead>
+                <Tr>
+                  <Th>时间</Th>
+                  <Th>方案</Th>
+                  <Th>表</Th>
+                  <Th>操作</Th>
+                  <Th>DDL</Th>
+                  <Th>操作人</Th>
+                  <Th>结果</Th>
+                </Tr>
+              </THead>
+              <TBody>
                 {logs.map((log) => (
-                  <tr key={log.logId}>
-                    <td {...stylex.props(styles.colsTd)}>{log.createTime}</td>
-                    <td {...stylex.props(styles.colsTd)}>{log.planNo ?? "—"}</td>
-                    <td {...stylex.props(styles.colsTd)}>{log.tableName}</td>
-                    <td>{log.operation}</td>
-                    <td {...stylex.props(styles.muted)}>{log.ddlText.slice(0, 80)}</td>
-                    <td>{log.operator}</td>
-                    <td>
+                  <Tr key={log.logId}>
+                    <Td mono style={{ verticalAlign: "top" }}>
+                      {fmtDateTime(log.createTime)}
+                    </Td>
+                    <Td mono style={{ verticalAlign: "top" }}>
+                      {log.planNo ?? "—"}
+                    </Td>
+                    <Td mono style={{ verticalAlign: "top" }}>
+                      {log.tableName}
+                    </Td>
+                    <Td style={{ verticalAlign: "top" }}>{log.operation}</Td>
+                    <Td style={{ verticalAlign: "top", color: "var(--kx-fg-muted)" }}>
+                      {log.ddlText.slice(0, 80)}
+                    </Td>
+                    <Td style={{ verticalAlign: "top" }}>{log.operator}</Td>
+                    <Td style={{ verticalAlign: "top" }}>
                       <span
                         {...stylex.props(
                           styles.chip,
@@ -191,23 +125,25 @@ export function TableDdlLogsPage() {
                       >
                         {log.result}
                       </span>
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 ))}
-              </tbody>
-            </table>
+              </TBody>
+            </Table>
           )}
           {logsTotal > 0 && (
-            <Pagination
-              page={page}
-              pageSize={pageSize}
-              total={logsTotal}
-              onChange={(nextPage, nextPageSize) => {
-                setPage(nextPage);
-                setPageSize(nextPageSize);
-              }}
-              ariaLabel="DDL 台账分页"
-            />
+            <div {...stylex.props(styles.paginationRow)}>
+              <Pagination
+                page={page}
+                pageSize={pageSize}
+                total={logsTotal}
+                onChange={(nextPage, nextPageSize) => {
+                  setPage(nextPage);
+                  setPageSize(nextPageSize);
+                }}
+                ariaLabel="DDL 台账分页"
+              />
+            </div>
           )}
         </div>
         <div {...stylex.props(styles.note)}>
@@ -215,6 +151,6 @@ export function TableDdlLogsPage() {
           operator/checksum/duration_ms）。
         </div>
       </div>
-    </div>
+    </TableDetailScaffold>
   );
 }

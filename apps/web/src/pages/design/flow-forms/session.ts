@@ -214,22 +214,9 @@ export function issuesFromReadiness(readiness: readonly ReadinessStep[]): IssueL
   }));
 }
 
-// ---- 步⑥ 分派器封闭集（BuiltinDispatcherKeys 12 键——kortex-api AtomicDispatcher 同源词表） ----
-
-export const DISPATCHER_KEYS: readonly string[] = [
-  "org",
-  "role",
-  "crew",
-  "person",
-  "region-mapping",
-  "roster-duty",
-  "expression",
-  "skill",
-  "initiator-superior",
-  "prev-handler-superior",
-  "capacity",
-  "active",
-];
+// ---- 步⑥ 分派 DSL 词表封闭集（NodeDispatchDsl OPS / RUN_IFS / MULTI_PERSON_STRATEGIES /
+// FALLBACK_STEPS 同值）。分派器清单不在此列——可选集来自分派器目录接口（GET /dispatch-dispatchers），
+// 前端零硬编码词表（2026-12-06：原硬编码 12 键缺 GRID，随 configSchema 表单批一并退役）。
 
 export const DISPATCH_OP_KEYS: readonly string[] = ["REPLACE", "UNION", "INTERSECT"];
 export const DISPATCH_RUNIF_KEYS: readonly string[] = ["ALWAYS", "ONLY_IF_EMPTY"];
@@ -242,8 +229,3 @@ export const MULTI_PERSON_STRATEGY_KEYS: readonly string[] = [
   "DUTY_SEQUENCE",
 ];
 export const FALLBACK_CHAIN_KEYS: readonly string[] = ["REGION", "SUPERIOR", "DISPATCH_CENTER"];
-
-/** 分派器 label i18n 键（flowForms.dispatcher.org 等——词表封闭无动态拼接风险） */
-export function dispatcherLabelKey(dispatcher: string): string {
-  return `flowForms.dispatcher.${dispatcher}`;
-}

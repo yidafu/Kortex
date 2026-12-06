@@ -23,6 +23,12 @@ export interface PublishResult {
   issues?: PublishIssue[] | null;
 }
 
+/** 中后置审批闸声明条目（design.yaml PublishConfigView.approvalGates 同构） */
+export type ApprovalGateDeclaration = {
+  gate: "PRE" | "COMPLETION" | "TERMINATION" | "TRANSFER" | "RETURN_ORDER" | "REPORT";
+  approvalKey: string;
+};
+
 /** 发布声明载体（design.yaml PublishConfigView 同构——发布时声明锁定；宿主合并下发） */
 export interface PublishConfigDeclaration {
   dataWriteKey?: string | null;
@@ -31,6 +37,8 @@ export interface PublishConfigDeclaration {
   slaKey?: string | null;
   escalationKey?: string | null;
   approvalKey?: string | null;
+  /** 中后置审批闸声明（§4.11.13——[{gate, approvalKey}]；空数组 = 未声明） */
+  approvalGates?: ApprovalGateDeclaration[];
 }
 
 export function useFormPageActions(
