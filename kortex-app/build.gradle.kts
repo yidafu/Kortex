@@ -69,6 +69,9 @@ dependencies {
     }
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
+    // 后端架构守卫（ArchUnit JVM）：生产主源码单文件行数预算门禁——arch/SourceFileLineBudgetTest
+    // 消费，随 test 进 check 链；例外走测试内棘轮清单逐条写拆分理由
+    testImplementation(libs.archunit)
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -77,4 +80,20 @@ dependencies {
 tasks.test {
     // 迁移 runner 显式开启（默认 true，测试同生产口径——schema 真实经迁移通道建立）
     systemProperty("kortex.migration.enabled", "true")
+    // 行数门禁源码根锚点：arch/SourceFileLineBudgetTest 以此定位手写主源码树
+    systemProperty("kortex.repo.root", rootDir.absolutePath)
+}
+
+// 单 JAR 打包（tools/package.sh，2026-11-26）：前端 Vite 产物（apps/web/dist）并入 bootJar
+// classpath:/static——前后端同源单进程部署，/api 前缀不变，api-client baseUrl 同源相对形态开箱即用。
+// 仅 -Pkortex.webInclude=true 时并入：缺省构建零变化（双链互不感知纪律保持）；dist 由打包脚本
+// 先跑 pnpm build 产出，Gradle 不感知前端构建链（不调 pnpm，只取产物）。SPA 路由回退见
+// assembly/web/SpaFallbackConfiguration（classpath 缺 index.html 时整体不激活——bootRun 纯后端形态零扰动）
+val webInclude = providers.gradleProperty("kortex.webInclude").getOrElse("false").toBoolean()
+tasks.processResources {
+    if (webInclude) {
+        from(rootProject.layout.projectDirectory.dir("apps/web/dist")) {
+            into("static")
+        }
+    }
 }

@@ -24,6 +24,8 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Component
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 
 /*
  * SLA 域装配桥（app 装配层——8b 批 S3/S4/S6 消费端口生产面；FlowInstanceEventBridge 读域仓 /
@@ -42,11 +44,19 @@ import org.springframework.stereotype.Component
 @Component
 class SlaDocumentReadAdapter(
     private val orderRepository: WorkOrderRepository,
+    transactionManager: PlatformTransactionManager,
 ) : SlaDocumentReadPort {
+    // 仓层查询须在事务上下文内执行（Exposed 无环境事务即抛）——调用方扫描器跑在调度线程，
+    // REQUIRED 短读：外层有事务（IT）则加入保同事务语义，无事务则自立短读。
+    private val readTx = TransactionTemplate(transactionManager)
+
+    // execute 的 T 非空契约（Spring 7 JSpecify：块结果非空时成功即返回、失败即抛）——无 null 兜底臂
     override fun byBusinessKeys(businessKeys: Collection<String>): Map<String, DocumentDimensions> =
-        orderRepository
-            .findByBusinessKeys(businessKeys)
-            .associate { it.businessKey to it.toDimensions() }
+        readTx.execute { _ ->
+            orderRepository
+                .findByBusinessKeys(businessKeys)
+                .associate { it.businessKey to it.toDimensions() }
+        }
 }
 
 private fun WorkOrderRow.toDimensions(): DocumentDimensions =
@@ -66,8 +76,14 @@ private fun WorkOrderRow.toDimensions(): DocumentDimensions =
 class UrgeRecipientAdapter(
     private val decisionRepository: DispatchDecisionRepository,
     private val orderRepository: WorkOrderRepository,
+    transactionManager: PlatformTransactionManager,
 ) : UrgeRecipientPort {
-    override fun resolve(businessKey: String): List<String> {
+    // 同 SlaDocumentReadAdapter——决策行 + 工单回查两段裸读须包事务上下文
+    private val readTx = TransactionTemplate(transactionManager)
+
+    override fun resolve(businessKey: String): List<String> = readTx.execute { resolveWithinTx(businessKey) }
+
+    private fun resolveWithinTx(businessKey: String): List<String> {
         val resolved = mutableListOf<String>()
         val decisions =
             decisionRepository
@@ -111,13 +127,19 @@ class SlaActionBridge(
     private val orderRepository: WorkOrderRepository,
     private val dispatchPort: WorkOrderDispatchPort,
     private val commandService: WorkOrderCommandService,
+    transactionManager: PlatformTransactionManager,
 ) : SlaDocumentActionPort {
+    // 命令面（execute/changePriority）@Transactional 自管事务；此处仅签收守卫的仓层裸读需要事务上下文
+    private val readTx = TransactionTemplate(transactionManager)
+
     override fun autoAssign(
         businessKey: String,
         actor: String,
     ): SlaActionOutcome =
         runCatching {
-            val order = orderRepository.findByBusinessKey(businessKey) ?: return SlaActionOutcome.Skipped("单据不存在")
+            val order =
+                readTx.execute { orderRepository.findByBusinessKey(businessKey) }
+                    ?: return SlaActionOutcome.Skipped("单据不存在")
             if (order.handlerActor != null || order.status != PENDING_DISPATCH) {
                 return SlaActionOutcome.Skipped("已签收不自动改派（status=${order.status}）")
             }
@@ -143,7 +165,9 @@ class SlaActionBridge(
         actor: String,
     ): SlaActionOutcome =
         runCatching {
-            val order = orderRepository.findByBusinessKey(businessKey) ?: return SlaActionOutcome.Skipped("单据不存在")
+            val order =
+                readTx.execute { orderRepository.findByBusinessKey(businessKey) }
+                    ?: return SlaActionOutcome.Skipped("单据不存在")
             val resolved = resolveForEscalation(order, actor)
             // 重走管道刷新候选（决策行由管道留痕），不落 assignee
             SlaActionOutcome.Success(resolved.candidates.map { it.username }, "候选刷新（不落 assignee）")
@@ -182,26 +206,36 @@ class SlaActionBridge(
 
 /** 任务面查询生产适配器（kx_flow_task 活动集 = state ∈ {CREATED, CLAIMED}——止表兜底差集源） */
 @Component
-class FlowTaskQueryAdapter : TaskQueryPort {
+class FlowTaskQueryAdapter(
+    transactionManager: PlatformTransactionManager,
+) : TaskQueryPort {
+    // 直查 kx_flow_task 裸 DSL——扫描器调度线程无环境事务，REQUIRED 短读同前三适配器口径
+    private val readTx = TransactionTemplate(transactionManager)
+
     override fun activeTasks(
         page: Int,
         size: Int,
     ): List<String> =
-        FlowTaskTable
-            .selectAll()
-            .where { FlowTaskTable.state inList ACTIVE_STATES }
-            .orderBy(FlowTaskTable.id to SortOrder.ASC)
-            .limit(size)
-            .offset(((page - 1).coerceAtLeast(0)).toLong() * size)
-            .map { it[FlowTaskTable.id].toString() }
+        readTx.execute { _ ->
+            FlowTaskTable
+                .selectAll()
+                .where { FlowTaskTable.state inList ACTIVE_STATES }
+                .orderBy(FlowTaskTable.id to SortOrder.ASC)
+                .limit(size)
+                .offset(((page - 1).coerceAtLeast(0)).toLong() * size)
+                .map { it[FlowTaskTable.id].toString() }
+        }
 
     override fun getTask(taskId: String): TaskRef? {
         val id = taskId.toLongOrNull() ?: return null
-        return FlowTaskTable
-            .selectAll()
-            .where { FlowTaskTable.id eq id }
-            .firstOrNull()
-            ?.let { TaskRef(taskId = it[FlowTaskTable.id].toString(), assignee = it[FlowTaskTable.assignee]) }
+        // 块结果可空（任务未命中）→ execute T 即可空，直返不设兜底臂
+        return readTx.execute { _ ->
+            FlowTaskTable
+                .selectAll()
+                .where { FlowTaskTable.id eq id }
+                .firstOrNull()
+                ?.let { TaskRef(taskId = it[FlowTaskTable.id].toString(), assignee = it[FlowTaskTable.assignee]) }
+        }
     }
 
     private companion object {

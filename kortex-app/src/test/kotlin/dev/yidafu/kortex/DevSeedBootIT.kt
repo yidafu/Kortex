@@ -91,8 +91,10 @@ class DevSeedBootIT {
             // 入链——22 文件；
             // V24 中后置审批闸 kx_wo_gate_instance（表单域核心设计 §4.11.13——todo 11 P0-1）入链——23 文件；
             // V25 SLA 8b 三表（kx_urge_record / kx_escalation_execution / kx_task_deadline）
-            // + kx_wo_deadline.response_breached_at 入链——24 文件）
-            assertEquals(24, count("kx_migration_history"))
+            // + kx_wo_deadline.response_breached_at 入链——24 文件；
+            // V26 远传表报警（小表 90600）流程表单演示种子入链——25 文件；
+            // V27 异常上报（10100 族代表码 101000）流程表单演示种子入链——26 文件）
+            assertEquals(26, count("kx_migration_history"))
         }
     }
 
@@ -187,7 +189,10 @@ class DevSeedBootIT {
                             rs.getInt(1)
                         }
                     }
-            assertEquals(0, count("kx_form_table_group"))
+            // 表组 = 演示种子 2 行（V26 wo_remote_meter_alarm / V27 wo_abnormal_report，均 MAIN）；
+            // 节点绑定/发布台账仍空——二者由真实联合发布管线产生，SQL 不可伪造
+            // （种子停在「草稿就绪、待⑦发布」态）
+            assertEquals(2, count("kx_form_table_group"))
             assertEquals(0, count("kx_node_binding"))
             assertEquals(0, count("kx_flow_form_release"))
             val hasReleaseId =
@@ -204,6 +209,147 @@ class DevSeedBootIT {
                             }
                     }
             assertEquals(1, hasReleaseId)
+        }
+    }
+
+    @Test
+    fun `V26 演示种子——远传表报警（小表）流程表单设计资产与流程草稿在库`() {
+        // §1 类型树 → §2 表 → §3 表单 → §4 表组 → §5 流程草稿 五组资产一次读证（V26 单文件自足：
+        // 空库门控开即得「READY 待⑦发布」演示态；IR/台账不可 SQL 伪造，故此面只证设计态）
+        dataSource.connection.use { conn ->
+            fun scalar(sql: String): String? =
+                conn
+                    .createStatement()
+                    .use { st ->
+                        st.executeQuery(sql).use { rs -> if (rs.next()) rs.getString(1) else null }
+                    }
+            // ① 类型树：二级 900600 小表报警，前缀 SBCS，挂 900000 容器
+            assertEquals(
+                "小表报警|2|900000|SBCS|ENABLED",
+                scalar(
+                    "SELECT name || '|' || level || '|' || parent_code || '|' || prefix || '|' || status " +
+                        "FROM kx_wo_type WHERE type_code = '900600'",
+                ),
+            )
+            // ② 表：ACTIVE + MAIN + owner 预锁演示表单 + 结构版本 1 + 漂移已复核（#11 发布闸前置）
+            assertEquals(
+                "ACTIVE|MAIN|remote-meter-alarm|1|CONSISTENT",
+                scalar(
+                    "SELECT status || '|' || role || '|' || owner_form_key || '|' || current_structure_version " +
+                        "|| '|' || drift_status FROM kx_table_registry WHERE table_name = 'wo_remote_meter_alarm'",
+                ),
+            )
+            // ③ 表单：已发布 v1 + 绑 900600 + approvalKey 指向演示流程
+            assertEquals(
+                "PUBLISHED|1|900600|remote-meter-alarm-flow",
+                scalar(
+                    "SELECT status || '|' || current_version || '|' || wo_type_code || '|' || (publish_config->>'approvalKey') " +
+                        "FROM kx_form_def WHERE form_key = 'remote-meter-alarm'",
+                ),
+            )
+            // 字段 7 + 绑定 7（强制全绑定）+ 块目录 2
+            assertEquals(
+                "7|7|2",
+                scalar(
+                    "SELECT (SELECT count(*) FROM kx_form_field WHERE form_key = 'remote-meter-alarm') || '|' || " +
+                        "(SELECT count(*) FROM kx_form_field_binding WHERE form_key = 'remote-meter-alarm') || '|' || " +
+                        "(SELECT jsonb_array_length(layout_tree->'blocks') FROM kx_form_layout WHERE form_key = 'remote-meter-alarm')",
+                ),
+            )
+            // ④ 表组 MAIN 1 行 + 快照 tableGroup 段随 v1 冻结（联合发布 manifest 拷贝源）
+            assertEquals(
+                "1|wo_remote_meter_alarm|MAIN|1",
+                scalar(
+                    "SELECT (SELECT count(*) FROM kx_form_table_group WHERE form_key = 'remote-meter-alarm') || '|' || " +
+                        "(SELECT snapshot->'json'->'tableGroup'->0->>'tableName' FROM kx_form_version " +
+                        "WHERE form_key = 'remote-meter-alarm' AND version = 1) || '|' || " +
+                        "(SELECT snapshot->'json'->'tableGroup'->0->>'role' FROM kx_form_version " +
+                        "WHERE form_key = 'remote-meter-alarm' AND version = 1) || '|' || " +
+                        "(SELECT (snapshot->'json'->'tableVersions'->>'wo_remote_meter_alarm') FROM kx_form_version " +
+                        "WHERE form_key = 'remote-meter-alarm' AND version = 1)",
+                ),
+            )
+            // ⑤ 流程草稿：两 userTask + formBinding/dispatch 扩展齐备（节点⑤矩阵 / ⑥分派读面来源）
+            assertEquals(
+                "EDITING|2|2|1",
+                scalar(
+                    "SELECT status || '|' || " +
+                        "(SELECT count(*) FROM regexp_matches(draft_xml, '<bpmn:userTask ', 'g')) || '|' || " +
+                        "(SELECT count(*) FROM regexp_matches(draft_xml, '<kortex:dispatch>', 'g')) || '|' || " +
+                        "draft_version_no FROM kx_process_def WHERE process_def_key = 'remote-meter-alarm-flow'",
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `V27 演示种子——异常上报流程表单设计资产与流程草稿在库`() {
+        // §1 类型树 → §2 表 → §3 表单 → §4 表组 → §5 流程草稿 五组资产一次读证（V27 单文件自足：
+        // 空库门控开即得「READY 待⑦发布」演示态；IR/台账不可 SQL 伪造，故此面只证设计态）
+        dataSource.connection.use { conn ->
+            fun scalar(sql: String): String? =
+                conn
+                    .createStatement()
+                    .use { st ->
+                        st.executeQuery(sql).use { rs -> if (rs.next()) rs.getString(1) else null }
+                    }
+            // ① 类型树：二级 101000 水表维护，前缀 YCSB，挂 100000 异常上报容器
+            assertEquals(
+                "水表维护|2|100000|YCSB|ENABLED",
+                scalar(
+                    "SELECT name || '|' || level || '|' || parent_code || '|' || prefix || '|' || status " +
+                        "FROM kx_wo_type WHERE type_code = '101000'",
+                ),
+            )
+            // ② 表：ACTIVE + MAIN + owner 预锁演示表单 + 结构版本 1 + 漂移已复核（#11 发布闸前置）
+            assertEquals(
+                "ACTIVE|MAIN|abnormal-report|1|CONSISTENT",
+                scalar(
+                    "SELECT status || '|' || role || '|' || owner_form_key || '|' || current_structure_version " +
+                        "|| '|' || drift_status FROM kx_table_registry WHERE table_name = 'wo_abnormal_report'",
+                ),
+            )
+            // ③ 表单：已发布 v1 + 绑 101000 + approvalKey 指向演示流程
+            assertEquals(
+                "PUBLISHED|1|101000|abnormal-report-flow",
+                scalar(
+                    "SELECT status || '|' || current_version || '|' || wo_type_code || '|' || (publish_config->>'approvalKey') " +
+                        "FROM kx_form_def WHERE form_key = 'abnormal-report'",
+                ),
+            )
+            // 字段 20 + 绑定 20（强制全绑定）+ 块目录 3（上报信息/现场处理/审核意见）
+            assertEquals(
+                "20|20|3",
+                scalar(
+                    "SELECT (SELECT count(*) FROM kx_form_field WHERE form_key = 'abnormal-report') || '|' || " +
+                        "(SELECT count(*) FROM kx_form_field_binding WHERE form_key = 'abnormal-report') || '|' || " +
+                        "(SELECT jsonb_array_length(layout_tree->'blocks') FROM kx_form_layout WHERE form_key = 'abnormal-report')",
+                ),
+            )
+            // ④ 表组 MAIN 1 行 + 快照 tableGroup 段随 v1 冻结（联合发布 manifest 拷贝源）
+            assertEquals(
+                "1|wo_abnormal_report|MAIN|1",
+                scalar(
+                    "SELECT (SELECT count(*) FROM kx_form_table_group WHERE form_key = 'abnormal-report') || '|' || " +
+                        "(SELECT snapshot->'json'->'tableGroup'->0->>'tableName' FROM kx_form_version " +
+                        "WHERE form_key = 'abnormal-report' AND version = 1) || '|' || " +
+                        "(SELECT snapshot->'json'->'tableGroup'->0->>'role' FROM kx_form_version " +
+                        "WHERE form_key = 'abnormal-report' AND version = 1) || '|' || " +
+                        "(SELECT (snapshot->'json'->'tableVersions'->>'wo_abnormal_report') FROM kx_form_version " +
+                        "WHERE form_key = 'abnormal-report' AND version = 1)",
+                ),
+            )
+            // ⑤ 流程草稿：四 userTask（上报/上报审核/问题处理/处理审核）+ formBinding/dispatch 扩展齐备
+            // （节点⑤矩阵 / ⑥分派读面来源）
+            assertEquals(
+                "EDITING|4|4|1",
+                scalar(
+                    "SELECT status || '|' || " +
+                        "(SELECT count(*) FROM regexp_matches(draft_xml, '<bpmn:userTask ', 'g')) || '|' || " +
+                        "(SELECT count(*) FROM regexp_matches(draft_xml, '<kortex:dispatch>', 'g')) || '|' || " +
+                        "draft_version_no FROM kx_process_def WHERE process_def_key = 'abnormal-report-flow'",
+                ),
+            )
         }
     }
 

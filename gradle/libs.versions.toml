@@ -25,6 +25,9 @@ quickjsKt = "1.0.15"
 kotlinxCoroutines = "1.11.0"
 # 分派域 geo：JTS 拓扑库（几何有效性校验修复 buffer(0)、PreparedGeometry 线性扫；GRID/REGION_MAPPING 消费）
 jts = "1.20.0"
+# 后端架构守卫（ArchUnit JVM，2026-12-06）：生产主源码单文件行数预算硬门禁——承前端 ArchUnitTS
+# 同款口径落 Kotlin 侧，随 kortex-app test 进 check 链（app 类路径汇入全部域模块 = 全仓生产类）
+archunit = "1.5.1"
 
 [libraries]
 # Spring Boot BOM：非 boot 子工程经 platform() 引入，与 kortex-app 同源同版取 Spring 生态坐标
@@ -46,6 +49,9 @@ quickjs-kt = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjsKt"
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 # 分派域 geo 匹配基元（区域几何校验/包含判定）
 jts-core = { module = "org.locationtech.jts:jts-core", version.ref = "jts" }
+# 后端架构守卫：单文件行数预算（kortex-app arch/SourceFileLineBudgetTest 消费；纯类模型扫描，
+# 不引 junit5 集成件——普通 @Test 直跑即可）
+archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

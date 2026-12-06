@@ -103,6 +103,19 @@ class EnvelopeWireIT {
             .retrieve()
             .body(String::class.java)!!
 
+    /** 4xx 不抛——取原样错误信封体（错误面断言用） */
+    private fun putErrorBody(
+        uri: String,
+        body: Any,
+    ): String =
+        client
+            .put()
+            .uri(uri)
+            .body(jsonBody(body))
+            .retrieve()
+            .onStatus({ it.isError }) { _, _ -> }
+            .body(String::class.java)!!
+
     private fun envelopeCode(body: String): Int =
         KJson.default
             .parseToJsonElement(body)
@@ -143,6 +156,41 @@ class EnvelopeWireIT {
                 .jsonArray
         assertEquals(1, dataArray.size)
         assertEquals("it_title", dataArray[0].jsonObject["fieldKey"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `错误信封 42201 字段级明细为结构化对象（非 toString 串）`() {
+        val formKey = "envwire-issue-${System.nanoTime()}"
+        assertEquals(
+            0,
+            envelopeCode(post("/api/forms", "envwire-idem-$formKey", mapOf("formKey" to formKey, "name" to "明细信封"))),
+        )
+        val rows =
+            listOf(
+                mapOf<String, Any?>(
+                    "fieldKey" to "bad_type",
+                    "parentFieldKey" to null,
+                    "label" to "非法类型",
+                    "dataType" to "json",
+                    "widget" to "input",
+                    "required" to false,
+                    "readonly" to false,
+                    "hidden" to false,
+                    "dictKey" to null,
+                    "dictLeafOnly" to true,
+                    "semanticRole" to null,
+                    "sensitiveLevel" to "NONE",
+                    "sortNo" to 0,
+                    "extJson" to null,
+                ),
+            )
+        val errorBody = putErrorBody("/api/forms/$formKey/fields", rows)
+        val root = KJson.default.parseToJsonElement(errorBody).jsonObject
+        assertEquals(42201, root["code"]!!.jsonPrimitive.content.toInt(), "dataType 封闭集越界 → 42201")
+        // 明细须为 {field,message} 对象数组——信封转换器的运行时 walker 掉 toString 时此处回退成字符串
+        val issue = root["data"]!!.jsonArray.single().jsonObject
+        assertEquals("bad_type", issue["field"]!!.jsonPrimitive.content)
+        assertTrue(issue["message"]!!.jsonPrimitive.content.contains("dataType 不在封闭集"))
     }
 
     @Test
