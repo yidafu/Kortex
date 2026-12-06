@@ -47,16 +47,19 @@ class RoleDispatcher(
         val roleKeys = stringsConfig(ctx, config, "roleKeys")
         if (roleKeys.isEmpty()) return candidates.also { ctx.note("role 未声明 roleKeys——原样") }
         return when (op) {
-            StepOp.INTERSECT ->
+            StepOp.INTERSECT -> {
                 candidates.filter { candidate ->
                     val profile = personProfileApi.byUsername(candidate.username)
                     profile != null && profile.roleKeys.any { it in roleKeys }
                 }
-            else ->
+            }
+
+            else -> {
                 roleKeys
                     .flatMap { roleKey -> personProfileApi.listByRoleKey(roleKey).map { it.username } }
                     .distinct()
                     .map { username -> ScoredTarget(username, reason = "role:${roleKeys.joinToString(",")}") }
+            }
         }
     }
 }

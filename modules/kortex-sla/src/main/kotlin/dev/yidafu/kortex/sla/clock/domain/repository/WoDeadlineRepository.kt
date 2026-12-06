@@ -49,7 +49,7 @@ class WoDeadlineRepository {
     ): WoDeadlineRow {
         val existing = findByBusinessKey(businessKey)
         when {
-            existing == null ->
+            existing == null -> {
                 WoDeadlineTable.insert {
                     it[WoDeadlineTable.businessKey] = businessKey
                     it[WoDeadlineTable.deadlineAt] = deadlineAt
@@ -57,7 +57,9 @@ class WoDeadlineRepository {
                     it[WoDeadlineTable.slaKey] = slaKey
                     it.stampCreated(WoDeadlineTable, actor)
                 }
-            existing.status == DeadlineStatus.INVALID ->
+            }
+
+            existing.status == DeadlineStatus.INVALID -> {
                 WoDeadlineTable.update({ WoDeadlineTable.businessKey eq businessKey }) {
                     it[WoDeadlineTable.deadlineAt] = deadlineAt
                     it[WoDeadlineTable.docStatus] = docStatus.name
@@ -74,7 +76,9 @@ class WoDeadlineRepository {
                     it[WoDeadlineTable.status] = DeadlineStatus.ACTIVE.name
                     it.stampUpdated(WoDeadlineTable, actor)
                 }
-            else ->
+            }
+
+            else -> {
                 // ACTIVE 同键（重新发起沿用编号等）= deadline 副本/绑定/状态投影同步，不重置标记（单行生命周期）
                 WoDeadlineTable.update({ WoDeadlineTable.businessKey eq businessKey }) {
                     it[WoDeadlineTable.deadlineAt] = deadlineAt
@@ -82,6 +86,7 @@ class WoDeadlineRepository {
                     it[WoDeadlineTable.slaKey] = slaKey
                     it.stampUpdated(WoDeadlineTable, actor)
                 }
+            }
         }
         return requireByBusinessKey(businessKey)
     }

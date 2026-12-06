@@ -86,7 +86,9 @@ class IdempotencyAspect(
                 replayOf(joinPoint, begin, idemKey)
             }
 
-            IdempotencyBegin.Conflict -> throw KortexException(ErrorCodes.IDEMPOTENCY_DIGEST_MISMATCH, "幂等键冲突（同键异摘要或处理中）")
+            IdempotencyBegin.Conflict -> {
+                throw KortexException(ErrorCodes.IDEMPOTENCY_DIGEST_MISMATCH, "幂等键冲突（同键异摘要或处理中）")
+            }
         }
     }
 

@@ -28,8 +28,14 @@ internal object EscalationPlanPure {
         dwellAnchor: OffsetDateTime?,
     ): Boolean =
         when (tier.triggerType) {
-            EscalationTrigger.TTO_BREACH -> ttoBreach
-            EscalationTrigger.TTR_BREACH -> ttrBreach
+            EscalationTrigger.TTO_BREACH -> {
+                ttoBreach
+            }
+
+            EscalationTrigger.TTR_BREACH -> {
+                ttrBreach
+            }
+
             EscalationTrigger.DOC_DWELL, EscalationTrigger.TASK_DWELL -> {
                 val threshold = tier.threshold?.let { runCatching { Duration.parse(it) }.getOrNull() } ?: return false
                 val anchor = dwellAnchor ?: return false

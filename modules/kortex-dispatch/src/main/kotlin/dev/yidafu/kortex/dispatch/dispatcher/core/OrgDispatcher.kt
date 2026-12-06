@@ -62,11 +62,13 @@ class OrgDispatcher(
                     }
                 }
             }
-            else ->
+
+            else -> {
                 orgKeys
                     .flatMap { orgKey -> targetExpander.expand("ORG", orgKey, ctx.role) }
                     .distinct()
                     .map { username -> ScoredTarget(username, reason = "org:${orgKeys.joinToString(",")}") }
+            }
         }
     }
 }

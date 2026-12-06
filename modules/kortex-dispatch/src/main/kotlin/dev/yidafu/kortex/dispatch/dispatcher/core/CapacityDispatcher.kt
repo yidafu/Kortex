@@ -87,10 +87,16 @@ class CapacityDispatcher(
         val result =
             when {
                 // 生成通道：按容量余量选人（选人模式随配置；缺省 LEAST）
-                op != StepOp.INTERSECT -> pickByMode(ctx, config, scored, within)
+                op != StepOp.INTERSECT -> {
+                    pickByMode(ctx, config, scored, within)
+                }
+
                 // 收窄通道：在办计数 ≥ 上限者淘汰；全超容豁免放行并列最少者（exempt 缺省 true）
-                within.isNotEmpty() -> within.map { (username, _) -> candidates.first { it.username == username } }
-                else ->
+                within.isNotEmpty() -> {
+                    within.map { (username, _) -> candidates.first { it.username == username } }
+                }
+
+                else -> {
                     if (booleanConfig(ctx, config, "exempt", configSource.capacityExempt())) {
                         minGroup(scored)
                             .map { (username, _) -> candidates.first { it.username == username } }
@@ -98,6 +104,7 @@ class CapacityDispatcher(
                     } else {
                         emptyList()
                     }
+                }
             }
         return result
     }

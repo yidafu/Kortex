@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.json.KJson
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -71,7 +72,10 @@ object NodeDispatchDsl {
     /**
      * 形态校验（§7.4 七臂中编译器/注册表无关的臂 + 降级注记臂）：
      * ① steps 空（用户任务须有办理人来源）；② op/runIf 封闭集；③ INTERSECT 首步；
-     * ④ 多人策略/兜底链封闭集；⑤ config 非空 object（configSchema 词表一期降级——仅形态非空校验）；
+     * ④ 多人策略/兜底链封闭集；⑤ config 须为 object（空对象 / 缺省 null / JSON null 均合法——2026-12-06
+     * 「非空 object」一期降级解除：configSchema 全部键可选〔双通道取参：留空 = 读投影同名变量〕，
+     * 免配置类〔null schema：ACTIVE / INITIATOR_SUPERIOR〕的合法形态即空对象，configSchema 表单化后
+     * 不再有手写假键的旁路；词表外键与值类型校验随分派域注册表端口批——保存面在 design 域不可达注册表）；
      * ⑥ 条件形态/变量越界/脚本编译（[compile] 缺省 null = 跳过编译臂——保存档口径；发布档注入）。
      *
      * @param allowedVars 变量引用集（表单快照字段键；null = 跳过变量越界臂——字段集不可得场景）
@@ -94,8 +98,8 @@ object NodeDispatchDsl {
                 issues += "节点 $node 首步禁用 INTERSECT（池空恒空——分派域既有语义）"
             }
             val config = step.config
-            if (config !is JsonObject || config.isEmpty()) {
-                issues += "节点 $node 步骤 $index config 缺必填（configSchema 词表一期降级为非空 object 校验）"
+            if (config != null && config != JsonNull && config !is JsonObject) {
+                issues += "节点 $node 步骤 $index config 须为 object（分派器 configSchema 键值载体）：${config::class.simpleName}"
             }
         }
         spec.multiPersonStrategy?.takeIf { it !in MULTI_PERSON_STRATEGIES }?.let {
@@ -142,9 +146,18 @@ object NodeDispatchDsl {
 
         fun walk(current: ConditionNode) {
             when (current) {
-                is ConditionNode.And -> current.children.forEach(::walk)
-                is ConditionNode.Or -> current.children.forEach(::walk)
-                is ConditionNode.Not -> walk(current.child)
+                is ConditionNode.And -> {
+                    current.children.forEach(::walk)
+                }
+
+                is ConditionNode.Or -> {
+                    current.children.forEach(::walk)
+                }
+
+                is ConditionNode.Not -> {
+                    walk(current.child)
+                }
+
                 is ConditionNode.Leaf -> {
                     val varKey = current.`var`
                     if (varKey.isNotBlank() && !varKey.startsWith(DSL_KX_VAR_PREFIX) && varKey !in allowedVars) {

@@ -68,20 +68,38 @@ class EscalationActionExecutor(
     fun execute(ctx: EscalationActionContext): TierOutcome {
         val actor = SCANNER_ACTOR
         return when (ctx.tier.action) {
-            Actions.REMIND, Actions.NOTIFY -> publishTierEvent(ctx, ctx.tier.action)
-            Actions.MANUAL_QUEUE -> publishTierEvent(ctx, ctx.tier.action)
-            Actions.AUTO_ASSIGN -> runDocAction { port -> port.autoAssign(objectKeyOf(ctx), actor) }
-            Actions.RECALL_REDISPATCH -> runDocAction { port -> port.recallRedispatch(objectKeyOf(ctx), actor) }
-            Actions.CHANGE_PRIORITY -> changePriority(ctx, actor)
-            Actions.AUTO_APPROVE, Actions.AUTO_REJECT ->
+            Actions.REMIND, Actions.NOTIFY -> {
+                publishTierEvent(ctx, ctx.tier.action)
+            }
+
+            Actions.MANUAL_QUEUE -> {
+                publishTierEvent(ctx, ctx.tier.action)
+            }
+
+            Actions.AUTO_ASSIGN -> {
+                runDocAction { port -> port.autoAssign(objectKeyOf(ctx), actor) }
+            }
+
+            Actions.RECALL_REDISPATCH -> {
+                runDocAction { port -> port.recallRedispatch(objectKeyOf(ctx), actor) }
+            }
+
+            Actions.CHANGE_PRIORITY -> {
+                changePriority(ctx, actor)
+            }
+
+            Actions.AUTO_APPROVE, Actions.AUTO_REJECT -> {
                 // 执行器缺位供给恒 SKIPPED + detail 注记（§7-5 裁定——流程域 SYSTEM 通道语义保留）
                 TierOutcome.Skipped("AUTO_${ctx.tier.action.substring(5)} 执行器缺位（流程域 SYSTEM 通道随批接入）")
-            else ->
+            }
+
+            else -> {
                 // 插件键：REMIND 兜底 + 告警（D16 同口径）
                 runCatching {
                     log.warn("升级链插件动作键无路由（REMIND 兜底）action={}", ctx.tier.action)
                     publishTierEvent(ctx, Actions.REMIND)
                 }.getOrElse { TierOutcome.Skipped("插件动作兜底发射失败：${it.message?.take(200)}") }
+            }
         }
     }
 

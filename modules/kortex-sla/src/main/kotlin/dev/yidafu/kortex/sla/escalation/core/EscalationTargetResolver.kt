@@ -47,19 +47,22 @@ class EscalationTargetResolver(
         val orgs = orgQueryApi.ifAvailable ?: return emptyList()
         val persons = personProfileApi.ifAvailable ?: return emptyList()
         return when (target.type) {
-            dev.yidafu.kortex.sla.policy.domain.table.TargetType.ROLE ->
+            dev.yidafu.kortex.sla.policy.domain.table.TargetType.ROLE -> {
                 persons.listByRoleKey(target.ref ?: return emptyList()).map { it.username }
+            }
 
             dev.yidafu.kortex.sla.policy.domain.table.TargetType.ORG -> {
                 val org = orgs.getOrgByKey(target.ref ?: return emptyList()) ?: return emptyList()
                 orgs.listOrgMembers(org.orgId).map { it.username }
             }
 
-            dev.yidafu.kortex.sla.policy.domain.table.TargetType.SUPERVISOR ->
+            dev.yidafu.kortex.sla.policy.domain.table.TargetType.SUPERVISOR -> {
                 listOfNotNull(superiorOf(subject, target.level ?: 1, persons, orgs))
+            }
 
-            dev.yidafu.kortex.sla.policy.domain.table.TargetType.REGION_DISPATCH_CENTER ->
+            dev.yidafu.kortex.sla.policy.domain.table.TargetType.REGION_DISPATCH_CENTER -> {
                 centerOf(orgs, persons, orgs.getOrgByKey(target.ref ?: return emptyList())?.orgId)
+            }
 
             dev.yidafu.kortex.sla.policy.domain.table.TargetType.COMPANY_DISPATCH_CENTER -> {
                 val overrideOrg = target.ref?.let { orgs.getOrgByKey(it) }

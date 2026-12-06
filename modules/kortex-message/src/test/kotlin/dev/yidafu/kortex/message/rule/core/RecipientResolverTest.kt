@@ -45,13 +45,20 @@ class RecipientResolverTest {
             includeDisabled: Boolean,
         ): List<OrgUnitView> =
             when (orgKey) {
-                "org-a" ->
+                "org-a" -> {
                     listOf(
                         OrgUnitView(1L, "org-a", "A", OrgType.DEPT, null, "/1", OrgStatus.ENABLED),
                         OrgUnitView(2L, "org-b", "B", OrgType.DEPT, 1L, "/1/2", OrgStatus.ENABLED),
                     )
-                "boom" -> error("圈人契约异常注入")
-                else -> emptyList()
+                }
+
+                "boom" -> {
+                    error("圈人契约异常注入")
+                }
+
+                else -> {
+                    emptyList()
+                }
             }
 
         override fun resolveCompany(orgId: Long): OrgUnitView? = null

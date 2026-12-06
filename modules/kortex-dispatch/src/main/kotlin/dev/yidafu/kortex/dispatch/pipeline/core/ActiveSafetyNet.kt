@@ -47,8 +47,14 @@ class ActiveSafetyNet(
         for (target in keys) {
             val profile = profiles[target.username]
             when {
-                profile == null -> removed += FilterRemovedTarget(target.username, "画像缺失")
-                profile.status == PersonStatus.RESIGNED -> removed += FilterRemovedTarget(target.username, "离职")
+                profile == null -> {
+                    removed += FilterRemovedTarget(target.username, "画像缺失")
+                }
+
+                profile.status == PersonStatus.RESIGNED -> {
+                    removed += FilterRemovedTarget(target.username, "离职")
+                }
+
                 profile.status == PersonStatus.LEAVE -> {
                     val proxy =
                         proxyApi?.findActiveProxy(
@@ -61,7 +67,10 @@ class ActiveSafetyNet(
                         kept += ScoredTarget(proxy, reason = "代理:${target.username}")
                     }
                 }
-                else -> kept += target
+
+                else -> {
+                    kept += target
+                }
             }
         }
         return SafetyNetResult(kept, FilterStepTrace(dimension = DIMENSION, removed = removed, keptCount = kept.size))

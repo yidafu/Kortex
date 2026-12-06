@@ -309,7 +309,7 @@ class EscalationScanScheduler(
         now: OffsetDateTime,
     ): EscalationExecutionRow =
         when (this) {
-            is TierOutcome.Success ->
+            is TierOutcome.Success -> {
                 EscalationExecutionRow(
                     id = 0,
                     escalationKey = ref.escalationKey,
@@ -324,8 +324,9 @@ class EscalationScanScheduler(
                     detail = detail?.take(500),
                     executedAt = now,
                 )
+            }
 
-            is TierOutcome.Skipped ->
+            is TierOutcome.Skipped -> {
                 EscalationExecutionRow(
                     id = 0,
                     escalationKey = ref.escalationKey,
@@ -340,6 +341,7 @@ class EscalationScanScheduler(
                     detail = reason.take(500),
                     executedAt = now,
                 )
+            }
         }
 
     private fun logOnceDeclarationReadAbsent() {

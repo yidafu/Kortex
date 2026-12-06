@@ -36,10 +36,17 @@ class MultiPersonStrategy(
         val selected =
             when (strategy) {
                 MultiPersonStrategyType.ALL -> keys
+
                 MultiPersonStrategyType.ROUND_ROBIN -> roundRobin(ctx, keys)
+
                 MultiPersonStrategyType.RANDOM -> listOf(keys.shuffled().first())
-                MultiPersonStrategyType.LEAST_LOAD -> keys // 负载快照面随 WorkloadApi 供给（无快照不参与比较=全保留）
-                MultiPersonStrategyType.SUPERIOR_FIRST -> keys.sortedBy { it.reason?.startsWith("代理:") == true } // 主管在前：非代理者优先
+
+                MultiPersonStrategyType.LEAST_LOAD -> keys
+
+                // 负载快照面随 WorkloadApi 供给（无快照不参与比较=全保留）
+                MultiPersonStrategyType.SUPERIOR_FIRST -> keys.sortedBy { it.reason?.startsWith("代理:") == true }
+
+                // 主管在前：非代理者优先
                 MultiPersonStrategyType.DUTY_SEQUENCE -> keys // 值班序产出已在 ROSTER_DUTY 步骤定序——保序透传
             }
         return selected.distinctBy { it.username } to strategy.name

@@ -54,11 +54,13 @@ class SkillDispatcher(
         val skillKeys = stringsConfig(ctx, config, "skillKeys")
         if (skillKeys.isEmpty()) return candidates.also { ctx.note("skill 未声明 skillKeys——原样") }
         return when (op) {
-            StepOp.INTERSECT ->
+            StepOp.INTERSECT -> {
                 candidates.filter { candidate ->
                     val profile = personProfileApi.byUsername(candidate.username)
                     profile != null && profile.skills.any { it in skillKeys }
                 }
+            }
+
             else -> {
                 val domain =
                     buildList {

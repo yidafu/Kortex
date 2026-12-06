@@ -88,7 +88,10 @@ class RosterDutyDispatcher(
                     }
                 }
             }
-            else -> ordered.distinct().map { username -> ScoredTarget(username, reason = "roster:${sequence.rosterKey}") }
+
+            else -> {
+                ordered.distinct().map { username -> ScoredTarget(username, reason = "roster:${sequence.rosterKey}") }
+            }
         }
     }
 

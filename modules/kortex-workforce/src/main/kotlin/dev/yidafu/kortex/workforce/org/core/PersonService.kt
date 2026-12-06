@@ -178,11 +178,17 @@ class PersonService(
         val current = person.status
         val target = cmd.status
         when (checkStatusTransition(current, target)) {
-            StatusTransitionCheck.SAME_STATE ->
+            StatusTransitionCheck.SAME_STATE -> {
                 throw KortexException(ErrorCodes.STATE_CONFLICT, "状态未变化：$current")
-            StatusTransitionCheck.TERMINAL_SOURCE ->
+            }
+
+            StatusTransitionCheck.TERMINAL_SOURCE -> {
                 throw KortexException(ErrorCodes.STATE_CONFLICT, "离职为终态，不可逆")
-            StatusTransitionCheck.OK -> Unit
+            }
+
+            StatusTransitionCheck.OK -> {
+                Unit
+            }
         }
         val updated = personRepo.updateStatus(id, target, cmd.version, currentActor())
         if (!updated) throw versionConflict(person.username)

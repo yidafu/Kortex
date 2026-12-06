@@ -110,13 +110,20 @@ class RuleResolver(
         val script = rule.conditionScript
         val node = rule.condition
         return when {
-            script != null ->
+            script != null -> {
                 runCatching {
                     evaluator.evaluate(script, "evaluate", variablesOf(ctx)) as? Boolean
                 }.getOrNull() == true
+            }
+
             // 结构化树解释器全函数无异常出口（D48 密封族穷尽 when + 标量比较全 null 安全）
-            node != null -> evaluateNode(node, ctx)
-            else -> true
+            node != null -> {
+                evaluateNode(node, ctx)
+            }
+
+            else -> {
+                true
+            }
         }
     }
 
@@ -153,13 +160,21 @@ class RuleResolver(
 
     private fun primitiveOrNull(element: JsonElement): Any? =
         when (element) {
-            is JsonPrimitive ->
+            is JsonPrimitive -> {
                 when {
-                    element.isString -> element.content
-                    else ->
+                    element.isString -> {
+                        element.content
+                    }
+
+                    else -> {
                         element.content.toDoubleOrNull() ?: element.content.toBooleanStrictOrNull() ?: element.content
+                    }
                 }
-            else -> element.toString()
+            }
+
+            else -> {
+                element.toString()
+            }
         }
 
     companion object {
@@ -182,9 +197,16 @@ class RuleResolver(
                 val dispatcher = lookup(step.dispatcher) // 未注册/停用 → null：空集留痕不抛
                 val produced: List<ScoredTarget> =
                     when {
-                        dispatcher == null -> emptyList()
-                        step.op !in dispatcher.supportedOps -> emptyList() // 运行期 check 防御拒绝
-                        else ->
+                        dispatcher == null -> {
+                            emptyList()
+                        }
+
+                        step.op !in dispatcher.supportedOps -> {
+                            emptyList()
+                        }
+
+                        // 运行期 check 防御拒绝
+                        else -> {
                             runCatching { dispatcher.resolve(input, step.config, acc, step.op) }
                                 .getOrElse { ex ->
                                     if (step.op == StepOp.INTERSECT) {
@@ -197,6 +219,7 @@ class RuleResolver(
                                     }
                                     onError(step, ex)
                                 }
+                        }
                     }
                 acc =
                     when (step.op) {
@@ -216,9 +239,15 @@ class RuleResolver(
             entries: List<List<ScoredTarget>>,
         ): List<ScoredTarget> =
             when (mode) {
-                CombineMode.CASCADE -> entries.firstOrNull { it.isNotEmpty() }.orEmpty()
-                CombineMode.UNION -> entries.flatten().distinctBy { it.username }
-                CombineMode.INTERSECT ->
+                CombineMode.CASCADE -> {
+                    entries.firstOrNull { it.isNotEmpty() }.orEmpty()
+                }
+
+                CombineMode.UNION -> {
+                    entries.flatten().distinctBy { it.username }
+                }
+
+                CombineMode.INTERSECT -> {
                     if (entries.any { it.isEmpty() }) {
                         emptyList()
                     } else {
@@ -226,6 +255,7 @@ class RuleResolver(
                             entries.drop(1).any { entry -> entry.any { it.username == candidate.username } }
                         }
                     }
+                }
             }
 
         /** 结构化条件树原生解释器（D48 密封族穷尽 when——非法形态解析边界即拒） */
@@ -247,16 +277,37 @@ class RuleResolver(
             val actual: JsonElement? = ctx.ruleInputs[leaf.`var`] ?: ctx.kx[leaf.`var`] ?: ctx.variables[leaf.`var`]
             val expected = leaf.value // null 保留——compareNum/Contains 缺位恒 false 面
             return when (leaf) {
-                is ConditionNode.Eq -> jsonScalar(actual) == jsonScalar(expected)
-                is ConditionNode.Ne -> jsonScalar(actual) != jsonScalar(expected)
-                is ConditionNode.Gt -> compareNum(actual, expected) { a, b -> a > b }
-                is ConditionNode.Ge -> compareNum(actual, expected) { a, b -> a >= b }
-                is ConditionNode.Lt -> compareNum(actual, expected) { a, b -> a < b }
-                is ConditionNode.Le -> compareNum(actual, expected) { a, b -> a <= b }
-                is ConditionNode.In ->
+                is ConditionNode.Eq -> {
+                    jsonScalar(actual) == jsonScalar(expected)
+                }
+
+                is ConditionNode.Ne -> {
+                    jsonScalar(actual) != jsonScalar(expected)
+                }
+
+                is ConditionNode.Gt -> {
+                    compareNum(actual, expected) { a, b -> a > b }
+                }
+
+                is ConditionNode.Ge -> {
+                    compareNum(actual, expected) { a, b -> a >= b }
+                }
+
+                is ConditionNode.Lt -> {
+                    compareNum(actual, expected) { a, b -> a < b }
+                }
+
+                is ConditionNode.Le -> {
+                    compareNum(actual, expected) { a, b -> a <= b }
+                }
+
+                is ConditionNode.In -> {
                     (expected as? JsonArray)?.any { member -> jsonScalar(member) == jsonScalar(actual) } ?: false
-                is ConditionNode.Contains ->
+                }
+
+                is ConditionNode.Contains -> {
                     jsonScalar(actual)?.contains(jsonScalar(expected) ?: return false) ?: false
+                }
             }
         }
 

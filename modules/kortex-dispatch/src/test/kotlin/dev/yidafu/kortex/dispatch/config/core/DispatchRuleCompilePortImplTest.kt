@@ -17,6 +17,7 @@ import dev.yidafu.kortex.dispatch.core.DispatchErrorCodes
 import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -227,6 +228,43 @@ class DispatchRuleCompilePortImplTest {
         assertTrue(ex.message!!.contains("无分派配置"))
         assertEquals(2, ex.issues.orEmpty().size)
         assertTrue(ex.issues.orEmpty().all { it.field == "nodeDispatch" })
+        assertTrue(store.rows.isEmpty())
+    }
+
+    @Test
+    fun `免配置类步骤 config 缺省与 JSON null 均合法——安全转型落 null（非空 object 一期降级解除）`() {
+        val absent = spec(steps = listOf(DispatchDslStep(dispatcher = "INITIATOR_SUPERIOR")))
+        val jsonNull =
+            NodeDispatchSpec(
+                nodeKey = "task_b",
+                nodeName = null,
+                specJson =
+                    """{"nodeKey":"task_b","steps":[{"dispatcher":"ACTIVE","op":"REPLACE","runIf":"ALWAYS","config":null}]}""",
+            )
+        val refs = impl.compileForRelease("form-a", listOf(nodeSpec(absent), jsonNull))
+        assertEquals(2, refs.size)
+        assertEquals(
+            listOf("initiator-superior", "active"),
+            store.rows.flatMap { row -> row.steps.map { it.dispatcher } },
+        )
+        assertTrue(store.rows.all { row -> row.steps.all { it.config == null } })
+    }
+
+    @Test
+    fun `config 非 object（数组形态）校验聚合拒且零行落库`() {
+        val arrayConfig =
+            spec(
+                steps = listOf(DispatchDslStep(dispatcher = "ORG", config = buildJsonArray { add("dept_ops") })),
+            )
+        val ex = assertThrows<KortexException> { impl.compileForRelease("form-a", listOf(nodeSpec(arrayConfig))) }
+        assertTrue(ex.message!!.contains("config 须为 object"))
+        assertTrue(
+            ex.issues
+                .orEmpty()
+                .single()
+                .message
+                .contains("config 须为 object"),
+        )
         assertTrue(store.rows.isEmpty())
     }
 

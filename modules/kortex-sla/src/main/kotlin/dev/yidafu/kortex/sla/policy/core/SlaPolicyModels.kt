@@ -66,29 +66,40 @@ internal object SlaSpecValidator {
     /** TTO 侧：值域 DURATION/AT（拒 ABSOLUTE）；DURATION 需可解析时长、AT 需可解析时刻 */
     fun validateTto(tto: SlaClockSpec) {
         when (tto.type) {
-            ClockType.DURATION ->
+            ClockType.DURATION -> {
                 if (BusinessCalendar.parseDuration(tto.duration) == null) {
                     throw KortexException(ErrorCodes.VALIDATION_FAILED, "TTO DURATION 口径缺可解析时长（ISO-8601，如 PT2H）")
                 }
-            ClockType.AT ->
+            }
+
+            ClockType.AT -> {
                 if (BusinessCalendar.parseAtTime(tto.at) == null) {
                     throw KortexException(ErrorCodes.VALIDATION_FAILED, "TTO AT 口径需合法 HH:mm 时刻")
                 }
-            ClockType.ABSOLUTE ->
+            }
+
+            ClockType.ABSOLUTE -> {
                 throw KortexException(ErrorCodes.VALIDATION_FAILED, "TTO 口径不支持 ABSOLUTE（ABSOLUTE 为 TTR 缺省口径）")
+            }
         }
     }
 
     /** TTR 侧：值域 ABSOLUTE（缺省）/DURATION（拒 AT）；DURATION 需可解析时长 */
     fun validateTtr(ttr: SlaClockSpec) {
         when (ttr.type) {
-            ClockType.DURATION ->
+            ClockType.DURATION -> {
                 if (BusinessCalendar.parseDuration(ttr.duration) == null) {
                     throw KortexException(ErrorCodes.VALIDATION_FAILED, "TTR DURATION 口径缺可解析时长（ISO-8601）")
                 }
-            ClockType.AT ->
+            }
+
+            ClockType.AT -> {
                 throw KortexException(ErrorCodes.VALIDATION_FAILED, "TTR 口径不支持 AT（AT 为 TTO 专属）")
-            ClockType.ABSOLUTE -> Unit
+            }
+
+            ClockType.ABSOLUTE -> {
+                Unit
+            }
         }
     }
 

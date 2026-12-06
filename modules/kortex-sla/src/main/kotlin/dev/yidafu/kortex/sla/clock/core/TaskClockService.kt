@@ -124,7 +124,10 @@ class TaskClockService(
                         calendar.workingMillisBetween(row.startedAt.toInstant(), now.toInstant()) - row.pausedTotalMs
                     elapsed >= threshold.toMillis()
                 }
-                TaskClockType.AT -> calendar.breachedByAt(row.ttoValue, row.startedAt.toInstant(), now.toInstant())
+
+                TaskClockType.AT -> {
+                    calendar.breachedByAt(row.ttoValue, row.startedAt.toInstant(), now.toInstant())
+                }
             }
         return if (breached) SlaConclusion.OVERDUE.name else SlaConclusion.ON_TIME.name
     }
@@ -141,7 +144,10 @@ class TaskClockService(
                 val elapsed = calendar.workingMillisBetween(row.startedAt.toInstant(), now.toInstant()) - row.pausedTotalMs
                 elapsed >= threshold.toMillis()
             }
-            TaskClockType.AT -> calendar.breachedByAt(row.ttoValue, row.startedAt.toInstant(), now.toInstant())
+
+            TaskClockType.AT -> {
+                calendar.breachedByAt(row.ttoValue, row.startedAt.toInstant(), now.toInstant())
+            }
         }
     }
 

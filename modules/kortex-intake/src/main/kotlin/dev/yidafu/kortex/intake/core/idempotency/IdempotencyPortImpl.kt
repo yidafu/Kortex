@@ -55,15 +55,28 @@ class IdempotencyPortImpl(
             val existing = tx.execute { repository.findByKeyAndActor(idemKey, actorId) }
             when {
                 // 冲突行已消失（并发 abandon）：重插一次
-                existing == null -> return IdempotencyBegin.FirstTime(
-                    insertProcessingRow(idemKey, actorId, scope, requestHash).toString(),
-                )
-                existing.requestHash != requestHash -> return IdempotencyBegin.Conflict
-                existing.state == STATE_DONE ->
+                existing == null -> {
+                    return IdempotencyBegin.FirstTime(
+                        insertProcessingRow(idemKey, actorId, scope, requestHash).toString(),
+                    )
+                }
+
+                existing.requestHash != requestHash -> {
+                    return IdempotencyBegin.Conflict
+                }
+
+                existing.state == STATE_DONE -> {
                     return IdempotencyBegin.Replay(existing.responseSnapshot, existing.httpStatus)
+                }
+
                 // PROCESSING：短轮询等待并发请求完成（上限 5s，超时 40903）
-                System.currentTimeMillis() >= deadline -> return IdempotencyBegin.Conflict
-                else -> Thread.sleep(PROCESSING_POLL_MS)
+                System.currentTimeMillis() >= deadline -> {
+                    return IdempotencyBegin.Conflict
+                }
+
+                else -> {
+                    Thread.sleep(PROCESSING_POLL_MS)
+                }
             }
         }
     }

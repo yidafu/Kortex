@@ -186,8 +186,9 @@ class DispatchRuleCompilePortImpl(
     private fun toDispatchStep(step: DispatchDslStep): DispatchStep =
         DispatchStep(
             dispatcher = NodeDispatchDsl.normalizeDispatcher(step.dispatcher),
-            // config 非空 object 由校验段保证（§7.4 分派器 config 缺必填臂）——直转零防御
-            config = step.config as JsonObject,
+            // 校验段保证 config 为 object / null / JSON null（免配置类 / 全部留空）——安全转型归 null；
+            // 分派器取值助手全 null 安全（原「非空 object 直转」随一期降级解除退役）
+            config = step.config as? JsonObject,
             op = StepOp.valueOf(step.op),
             runIf = RunIf.valueOf(step.runIf),
         )

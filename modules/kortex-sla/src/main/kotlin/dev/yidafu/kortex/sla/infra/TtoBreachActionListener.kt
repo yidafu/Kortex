@@ -139,7 +139,7 @@ class TtoBreachActionListener(
                 dispatchTime = kotlinx.datetime.Instant.fromEpochMilliseconds(executedAt.toInstant().toEpochMilli()),
             )
         return when (action) {
-            "AUTO_ASSIGN" ->
+            "AUTO_ASSIGN" -> {
                 if (task.claimed) {
                     ProgramOutcome.Skipped("任务已签收，不自动改派")
                 } else {
@@ -152,6 +152,8 @@ class TtoBreachActionListener(
                         ProgramOutcome.Applied(listOf(candidate.username), null)
                     }
                 }
+            }
+
             "RECALL_REDISPATCH" -> {
                 val resolved = pipeline.resolve(trigger)
                 // 重走管道刷新候选（不落 assignee）——决策行由管道留痕
@@ -162,7 +164,10 @@ class TtoBreachActionListener(
                     ProgramOutcome.Skipped("任务已签收（重走管道守卫）")
                 }
             }
-            else -> ProgramOutcome.Skipped("非程序动作键：$action")
+
+            else -> {
+                ProgramOutcome.Skipped("非程序动作键：$action")
+            }
         }
     }
 

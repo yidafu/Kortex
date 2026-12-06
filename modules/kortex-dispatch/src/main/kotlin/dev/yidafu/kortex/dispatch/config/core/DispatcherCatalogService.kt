@@ -149,8 +149,10 @@ class DispatcherCatalogService(
         ): DispatcherFamilyKind =
             when {
                 supportedOps == setOf(StepOp.INTERSECT) -> DispatcherFamilyKind.NARROWING
+
                 typeKey == dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys.CAPACITY ||
                     typeKey == dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys.GRID -> DispatcherFamilyKind.SPECIAL
+
                 else -> DispatcherFamilyKind.GENERATING
             }
 

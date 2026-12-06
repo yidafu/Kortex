@@ -147,7 +147,7 @@ data class RolePageQuery(
         private val FILTERABLE = setOf("name", "status")
         private val SORTABLE = setOf("name", "status", "createTime")
 
-        /** DSL：sort = `field,asc;field,desc`；filter = `field:eq|contains:v;…`（白名单外 42201 字段级——#31） */
+        /** DSL：sort = `field,asc;field,desc`；filter = `field:eq|contains:v;…`（白名单外 42201 字段级——#31；骨架/排序段/段头单源 PageQueryParsing） */
         fun parse(
             page: Int,
             size: Int,
@@ -155,68 +155,33 @@ data class RolePageQuery(
             filter: String?,
         ): RolePageQuery {
             val issues = mutableListOf<Pair<String, String>>()
-            val sorts =
-                sort
-                    ?.takeIf { it.isNotBlank() }
-                    ?.split(';')
-                    ?.mapIndexedNotNull { index, segment -> parseSort(segment.trim(), index, issues) }
-                    .orEmpty()
+            val sorts = PageQueryParsing.sorts(sort, SORTABLE, issues)
             val filters =
                 filter
                     ?.takeIf { it.isNotBlank() }
                     ?.split(';')
                     ?.mapIndexedNotNull { index, segment -> parseFilter(segment.trim(), index, issues) }
                     .orEmpty()
-            if (issues.isNotEmpty()) {
-                throw KortexException(
-                    ErrorCodes.VALIDATION_FAILED,
-                    "角色列表参数校验失败",
-                    issues.map { FieldIssue(it.first, it.second) },
-                )
-            }
+            PageQueryParsing.reject(issues, "角色列表参数校验失败")
             return RolePageQuery(page.coerceAtLeast(1), size.coerceIn(1, MAX_PAGE_SIZE), sorts, filters)
-        }
-
-        private fun parseSort(
-            segment: String,
-            index: Int,
-            issues: MutableList<Pair<String, String>>,
-        ): Pair<String, Boolean>? {
-            // split 产物首元素恒非缺——substringBefore/After 收口安全调用链的死臂（PersonPageQuery 同款口径）
-            val field = segment.substringBefore(',').trim()
-            if (field.isEmpty() || field !in SORTABLE) {
-                issues += "sort" to "不可排序字段：$field（第 ${index + 1} 段）"
-                return null
-            }
-            val direction = segment.substringAfter(',', "asc").trim().lowercase()
-            if (direction != "asc" && direction != "desc") {
-                issues += "sort" to "排序方向仅支持 asc/desc：$direction（第 ${index + 1} 段）"
-                return null
-            }
-            return field to (direction == "asc")
         }
 
         private fun parseFilter(
             segment: String,
             index: Int,
-            issues: MutableList<Pair<String, String>>,
+            issues: PageQueryIssues,
         ): RoleFilter? {
-            val parts = segment.split(':', limit = 3)
-            // split 产物恒非空首元素——显式 size 判界（内联 getOrNull 探针无源行归因，K2 口径禁用）
-            val field = parts[0].trim()
-            val op = if (parts.size > 1) parts[1].trim().lowercase() else null
-            val value = if (parts.size > 2) parts[2].trim() else null
-            if (field.isEmpty() || field !in FILTERABLE) {
-                issues += "filter" to "不可过滤字段：$field（第 ${index + 1} 段）"
-                return null
-            }
-            if (value.isNullOrEmpty()) {
-                issues += "filter" to "过滤值不可为空：$field（第 ${index + 1} 段）"
-                return null
-            }
+            val (field, op, value) =
+                PageQueryParsing.filterHeader(segment, index, FILTERABLE, "过滤值不可为空", issues) ?: return null
             return when (op) {
-                "eq" -> RoleFilter(field, RoleFilterOp.EQ, value)
-                "contains" -> RoleFilter(field, RoleFilterOp.CONTAINS, value)
+                "eq" -> {
+                    RoleFilter(field, RoleFilterOp.EQ, value)
+                }
+
+                "contains" -> {
+                    RoleFilter(field, RoleFilterOp.CONTAINS, value)
+                }
+
                 else -> {
                     issues += "filter" to "过滤操作符仅支持 eq/contains（第 ${index + 1} 段）"
                     null

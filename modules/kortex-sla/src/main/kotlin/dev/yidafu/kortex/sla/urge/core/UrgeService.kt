@@ -87,12 +87,14 @@ class UrgeService(
         val recordId = (idem as? IdempotencyBegin.FirstTime)?.recordId
         try {
             when (val pass = doUrge(businessKey, comment)) {
-                is UrgePass.ThrottledAll ->
+                is UrgePass.ThrottledAll -> {
                     // 全接收人频控命中——显式拒绝不静默（40975）；幂等 abandon 放行重试
                     throw KortexException(
                         SlaErrorCodes.URGE_THROTTLED,
                         "URGE_THROTTLED:催办频控窗口内，请稍后再试",
                     )
+                }
+
                 is UrgePass.Passed -> {
                     recordId?.let { recordIdNonNull ->
                         idempotencyProvider.ifAvailable?.complete(
@@ -243,10 +245,13 @@ class UrgeService(
                     hash,
                 )
         ) {
-            IdempotencyBegin.Conflict ->
+            IdempotencyBegin.Conflict -> {
                 throw KortexException(ErrorCodes.IDEMPOTENCY_DIGEST_MISMATCH, "幂等键冲突（同键异摘要或处理中超时）")
+            }
 
-            else -> outcome
+            else -> {
+                outcome
+            }
         }
     }
 

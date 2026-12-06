@@ -355,8 +355,14 @@ class DispatchDomainIT {
             groupKey: String?,
         ): Boolean =
             when {
-                taskId == failCandidatesFor -> error("候选写回异常注入：$taskId")
-                claimedTask == taskId -> false
+                taskId == failCandidatesFor -> {
+                    error("候选写回异常注入：$taskId")
+                }
+
+                claimedTask == taskId -> {
+                    false
+                }
+
                 else -> {
                     candidates.getOrPut(taskId) { mutableListOf() }.addAll(users)
                     true

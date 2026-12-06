@@ -64,15 +64,21 @@ internal object EscalationSpecCodec {
             }
         }
         when (tier.target.type) {
-            TargetType.ROLE, TargetType.ORG ->
+            TargetType.ROLE, TargetType.ORG -> {
                 if (tier.target.ref.isNullOrBlank()) {
                     throw KortexException(SlaErrorCodes.ESCALATION_TIER_INVALID, "第 $index 档 ${tier.target.type} 目标 ref 必填")
                 }
-            TargetType.SUPERVISOR ->
+            }
+
+            TargetType.SUPERVISOR -> {
                 if (tier.target.level == null || tier.target.level < 1) {
                     throw KortexException(SlaErrorCodes.ESCALATION_TIER_INVALID, "第 $index 档 SUPERVISOR 目标 level 必填且 ≥1")
                 }
-            TargetType.REGION_DISPATCH_CENTER, TargetType.COMPANY_DISPATCH_CENTER -> Unit
+            }
+
+            TargetType.REGION_DISPATCH_CENTER, TargetType.COMPANY_DISPATCH_CENTER -> {
+                Unit
+            }
         }
         if (tier.repeatIntervalMinutes != null && tier.repeatIntervalMinutes < 1) {
             throw KortexException(SlaErrorCodes.ESCALATION_TIER_INVALID, "第 $index 档 repeatIntervalMinutes 必须 ≥1")

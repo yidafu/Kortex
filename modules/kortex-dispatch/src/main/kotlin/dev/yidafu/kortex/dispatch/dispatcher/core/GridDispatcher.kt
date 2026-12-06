@@ -92,6 +92,7 @@ class GridDispatcher(
                     expand(mappings.sortedByDescending { it.mappingPriority }, ctx, "grid:${hit.regionKey}")
                 }
             }
+
             GridMode.DISTRICT_CREW -> {
                 val district: GeoRegionRow =
                     geoMatcher.nearestAncestorOfType(hit.regionKey, RegionType.JURISDICTION.name)

@@ -205,19 +205,28 @@ internal fun flattenPayload(
         for ((key, value) in payload) {
             val flatKey = if (prefix.isEmpty()) key else "$prefix.$key"
             when (value) {
-                is JsonNull -> Unit
-                is JsonObject ->
+                is JsonNull -> {
+                    Unit
+                }
+
+                is JsonObject -> {
                     if (depth < FLATTEN_MAX_DEPTH) {
                         putAll(flattenPayload(value, flatKey, depth + 1))
                     } else {
                         put(flatKey, value.toString())
                     }
-                is JsonArray ->
+                }
+
+                is JsonArray -> {
                     put(
                         flatKey,
                         value.filter { it !is JsonNull }.map { (it as? JsonPrimitive)?.content.orEmpty() }.joinToString(","),
                     )
-                is JsonPrimitive -> put(flatKey, value.content)
+                }
+
+                is JsonPrimitive -> {
+                    put(flatKey, value.content)
+                }
             }
         }
     }

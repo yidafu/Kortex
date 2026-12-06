@@ -79,7 +79,9 @@ class OpenApiAuthFilter(
                     return
                 }
 
-                is Verification.Ok -> verification.credential
+                is Verification.Ok -> {
+                    verification.credential
+                }
             }
         // sys:* 主体合成（R5：机器通道无人可指——X-Actor-Id 不要求；本过滤器晚于 ActorContextFilter
         // 织入（order -10 > HIGHEST+100），装配即覆盖任何透传头语义）

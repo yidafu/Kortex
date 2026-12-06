@@ -1527,12 +1527,18 @@ class SlaUrgeEscalationTaskIT {
             requestHash: String,
         ): IdempotencyBegin =
             when {
-                idemKey == conflictKey -> IdempotencyBegin.Conflict
+                idemKey == conflictKey -> {
+                    IdempotencyBegin.Conflict
+                }
+
                 store.containsKey(idemKey) -> {
                     val snapshot = store.getValue(idemKey)
                     IdempotencyBegin.Replay(snapshot.first, snapshot.second)
                 }
-                else -> IdempotencyBegin.FirstTime(idemKey)
+
+                else -> {
+                    IdempotencyBegin.FirstTime(idemKey)
+                }
             }
 
         override fun complete(

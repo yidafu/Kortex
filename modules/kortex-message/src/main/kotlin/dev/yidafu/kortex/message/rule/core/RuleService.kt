@@ -187,17 +187,26 @@ class RuleService(
             buildList {
                 defs.forEachIndexed { index, def ->
                     when (def) {
-                        is RecipientRuleDef.FixedUsers ->
+                        is RecipientRuleDef.FixedUsers -> {
                             if (def.users.none { it.isNotBlank() }) add(issue(index, "users 缺失（非空必携）"))
-                        is RecipientRuleDef.DispatchResult ->
+                        }
+
+                        is RecipientRuleDef.DispatchResult -> {
                             if (def.roleKey.isBlank()) add(issue(index, "roleKey 缺失"))
+                        }
+
                         is RecipientRuleDef.OrgRole -> {
                             if (def.orgKey.isBlank()) add(issue(index, "orgKey 缺失"))
                             if (def.roleKey.isBlank()) add(issue(index, "roleKey 缺失"))
                         }
-                        is RecipientRuleDef.Expression ->
+
+                        is RecipientRuleDef.Expression -> {
                             if (def.script.isBlank()) add(issue(index, "script 缺失"))
-                        else -> Unit
+                        }
+
+                        else -> {
+                            Unit
+                        }
                     }
                 }
             }

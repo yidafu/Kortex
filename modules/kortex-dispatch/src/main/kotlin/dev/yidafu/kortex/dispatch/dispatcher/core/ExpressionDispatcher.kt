@@ -96,11 +96,16 @@ class ExpressionDispatcher(
             val whenExpression = (route["when"] as? JsonPrimitive)?.takeIf { it.isString }?.content
             val matched =
                 when (whenExpression) {
-                    null -> true // 常真条目
-                    else ->
+                    null -> {
+                        true
+                    }
+
+                    // 常真条目
+                    else -> {
                         runCatching {
                             evaluator.evaluate(whenExpression, ENTRY_FUNCTION, variablesOf(ctx)) as? Boolean
                         }.getOrNull() == true
+                    }
                 }
             if (matched) return route
         }
@@ -136,14 +141,18 @@ class ExpressionDispatcher(
 
     private fun primitiveValue(element: kotlinx.serialization.json.JsonElement): Any? =
         when (element) {
-            is JsonPrimitive ->
+            is JsonPrimitive -> {
                 when {
                     element.isString -> element.content
                     element.content == "true" -> true
                     element.content == "false" -> false
                     else -> element.content.toDoubleOrNull() ?: element.content
                 }
-            else -> element.toString()
+            }
+
+            else -> {
+                element.toString()
+            }
         }
 
     private fun splitCsvResult(raw: String): List<String>? =
