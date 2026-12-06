@@ -37,15 +37,11 @@ const styles = stylex.create({
     gap: 8,
   },
   logo: {
-    alignItems: "center",
-    backgroundColor: "var(--kx-primary)",
-    borderRadius: 6,
-    color: "var(--kx-primary-fg)",
-    display: "inline-flex",
-    fontSize: 12,
-    fontWeight: 600,
+    // 品牌标复用原仓 Kortex 的 kortex-mark.svg（public/ → 构建产物根），不再用 K2 文字块
+    display: "block",
+    flexShrink: 0,
     height: 24,
-    justifyContent: "center",
+    objectFit: "contain",
     width: 24,
   },
   brandName: {
@@ -109,7 +105,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div {...stylex.props(styles.shell)}>
       <header {...stylex.props(styles.header)}>
         <div {...stylex.props(styles.brand)}>
-          <span {...stylex.props(styles.logo)}>K2</span>
+          <img {...stylex.props(styles.logo)} src="/kortex-mark.svg" alt="" />
           <span {...stylex.props(styles.brandName)}>{t(APP_TITLE)}</span>
         </div>
         <TopNav zones={zones} onNavigate={(to) => void navigate({ to })} />
