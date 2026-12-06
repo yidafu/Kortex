@@ -262,20 +262,46 @@ class DynamicTableGateway(
         fun ph(): String = placeholderOf(column)
         // 算子值域由 PortRowOp 枚举封闭（穷尽 when——未知算子在类型面不可达）
         return when (op) {
-            PortRowOp.EQ -> "$col = ${ph()}".also { params.add(values.single()) }
-            PortRowOp.NE -> "$col <> ${ph()}".also { params.add(values.single()) }
-            PortRowOp.CONTAINS -> "$col LIKE ?".also { params.add("%${values.single()}%") }
-            PortRowOp.GT -> "$col > ${ph()}".also { params.add(values.single()) }
-            PortRowOp.GE -> "$col >= ${ph()}".also { params.add(values.single()) }
-            PortRowOp.LT -> "$col < ${ph()}".also { params.add(values.single()) }
-            PortRowOp.LE -> "$col <= ${ph()}".also { params.add(values.single()) }
-            PortRowOp.BETWEEN ->
+            PortRowOp.EQ -> {
+                "$col = ${ph()}".also { params.add(values.single()) }
+            }
+
+            PortRowOp.NE -> {
+                "$col <> ${ph()}".also { params.add(values.single()) }
+            }
+
+            PortRowOp.CONTAINS -> {
+                "$col LIKE ?".also { params.add("%${values.single()}%") }
+            }
+
+            PortRowOp.GT -> {
+                "$col > ${ph()}".also { params.add(values.single()) }
+            }
+
+            PortRowOp.GE -> {
+                "$col >= ${ph()}".also { params.add(values.single()) }
+            }
+
+            PortRowOp.LT -> {
+                "$col < ${ph()}".also { params.add(values.single()) }
+            }
+
+            PortRowOp.LE -> {
+                "$col <= ${ph()}".also { params.add(values.single()) }
+            }
+
+            PortRowOp.BETWEEN -> {
                 "$col BETWEEN ${ph()} AND ${ph()}".also {
                     params.add(values[0])
                     params.add(values[1])
                 }
-            PortRowOp.IN -> "$col IN (${values.joinToString(", ") { "?" }})".also { params.addAll(values) }
-            PortRowOp.HAS_ANY ->
+            }
+
+            PortRowOp.IN -> {
+                "$col IN (${values.joinToString(", ") { "?" }})".also { params.addAll(values) }
+            }
+
+            PortRowOp.HAS_ANY -> {
                 "(${values.joinToString(" OR ") { "$col::text LIKE ?" }})".also {
                     params.addAll(
                         values.map { v ->
@@ -283,6 +309,7 @@ class DynamicTableGateway(
                         },
                     )
                 }
+            }
         }
     }
 
@@ -293,33 +320,57 @@ class DynamicTableGateway(
 
     internal fun jdbcValue(value: Any?): JsonElement =
         when (value) {
-            null -> JsonNull
-            is Number -> JsonPrimitive(value)
-            is Boolean -> JsonPrimitive(value)
-            is java.sql.Timestamp -> JsonPrimitive(value.toInstant().toString())
-            is java.time.OffsetDateTime -> JsonPrimitive(value.toString())
-            is PGobject ->
+            null -> {
+                JsonNull
+            }
+
+            is Number -> {
+                JsonPrimitive(value)
+            }
+
+            is Boolean -> {
+                JsonPrimitive(value)
+            }
+
+            is java.sql.Timestamp -> {
+                JsonPrimitive(value.toInstant().toString())
+            }
+
+            is java.time.OffsetDateTime -> {
+                JsonPrimitive(value.toString())
+            }
+
+            is PGobject -> {
                 kotlinx.serialization.json.Json
                     .parseToJsonElement(value.value ?: "null")
-            else -> JsonPrimitive(value.toString())
+            }
+
+            else -> {
+                JsonPrimitive(value.toString())
+            }
         }
 
     internal fun bindValue(value: JsonElement): Any? =
         when (value) {
-            is JsonNull -> null
-            is JsonPrimitive ->
+            is JsonNull -> {
+                null
+            }
+
+            is JsonPrimitive -> {
                 when {
                     value.isString -> value.content
                     value.booleanOrNull != null -> value.booleanOrNull
                     value.longOrNull != null -> value.longOrNull
                     else -> value.content.toDoubleOrNull() ?: value.content
                 }
+            }
 
-            is JsonObject, is JsonArray ->
+            is JsonObject, is JsonArray -> {
                 PGobject().apply {
                     type = "jsonb"
                     this.value = value.toString()
                 }
+            }
         }
 
     private fun JsonElement.stringify(): String? =

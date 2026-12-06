@@ -5,8 +5,8 @@ import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
+import dev.yidafu.kortex.common.crypto.CryptoBox
 import dev.yidafu.kortex.common.json.KJson
-import dev.yidafu.kortex.intake.api.IdempotencyBegin
 import dev.yidafu.kortex.intake.api.IdempotencyPort
 import dev.yidafu.kortex.intake.api.IdempotencyScope
 import dev.yidafu.kortex.message.api.KEvent
@@ -28,17 +28,13 @@ import dev.yidafu.kortex.runtime.formdata.core.validation.SubmitViewRequest
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoState
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
-import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.GatewayBusinessDataWritePort
-import java.security.MessageDigest
 import java.time.OffsetDateTime
 import kotlinx.datetime.Instant
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.transaction.support.TransactionSynchronization
-import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /*
  * 提交编排（§4.12.1——创建/更新两时点，单事务）：幂等 → 校验管线 → 发号（创建）→ R11 CREATE
@@ -100,11 +96,17 @@ class DocumentSubmitService(
     private val commandService: dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService,
     private val gateService: dev.yidafu.kortex.runtime.formdata.core.workorder.GateService,
 ) {
+    // 幂等胶水单源（WriteIdempotencySupport 收敛批——回放形态注入：首响应 = DocumentMutationResult 快照）
+    private val idemSupport =
+        WriteIdempotencySupport(idempotency) { snapshot ->
+            DocumentMutationResult.ofJson(KJson.default.parseToJsonElement(snapshot))
+        }
+
     /** 创建（原 START 时点——§4.12.1） */
     @Transactional(rollbackFor = [Exception::class])
     @Suppress("LongMethod", "SwallowedException") // 单事务编排 = §4.12.1 步序原文（拆段割裂事务叙事；分派异常吸收 = PRD 硬约束 3）
     fun create(cmd: DocumentSubmitCommand): DocumentMutationResult {
-        val idemCreate = idemGuard(cmd.idemKey, cmd.actor.username, IdempotencyScope.DOCUMENT_CREATE, digestOf(cmd))
+        val idemCreate = idemSupport.begin(cmd.idemKey, cmd.actor.username, IdempotencyScope.DOCUMENT_CREATE, digestOf(cmd))
         idemCreate.replay?.let { return it }
         val snapshot = snapshotApi.publishedSnapshot(cmd.formKey)
         val prefix =
@@ -167,7 +169,7 @@ class DocumentSubmitService(
             WriteInvocation(
                 trigger = FormDataWriteTrigger.CREATE,
                 businessKey = businessKey,
-                orderRow = order.toSnapshot(),
+                orderRow = order.toOrderSnapshot(),
                 actor = cmd.actor,
                 documentSource =
                     dev.yidafu.kortex.runtime.api
@@ -179,7 +181,7 @@ class DocumentSubmitService(
         )
         val tree = port.readTree(businessKey)
         dataVersionRepo.insert(businessKey, order.docVersion, tree, cmd.actor.username, now)
-        val eventId = sha256("$businessKey|CREATE|${cmd.actor.username}|${cmd.idemKey.orEmpty()}")
+        val eventId = CryptoBox.sha256Hex("$businessKey|CREATE|${cmd.actor.username}|${cmd.idemKey.orEmpty()}")
         outbox.publish(
             KEvent(
                 eventId = eventId,
@@ -194,7 +196,7 @@ class DocumentSubmitService(
             KEvent(
                 // 域事件 id 独立确定性构造（64 上限内——A4 期 "$eventId-wo" 64+3=67 溢出实证坑，A4 期
                 // outbox 尚为 stub 未及爆，D 批全链 E2E 首踩；输入异源即异 id，与数据事件同族不同锚）
-                eventId = sha256("$businessKey|CREATE-WO|${cmd.actor.username}|${cmd.idemKey.orEmpty()}"),
+                eventId = CryptoBox.sha256Hex("$businessKey|CREATE-WO|${cmd.actor.username}|${cmd.idemKey.orEmpty()}"),
                 eventType = RuntimeEvents.ofAction("CREATE"),
                 occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
                 actor = ActorSnapshot(username = cmd.actor.username),
@@ -242,7 +244,7 @@ class DocumentSubmitService(
                 assigneeKey = dispatchOutcome?.assigneeKey,
                 poolKey = dispatchOutcome?.poolKey,
             )
-        completeIdem(idemCreate.recordId, result)
+        idemSupport.complete(idemCreate.recordId, DocumentMutationResult.json(result).toString())
         return result
     }
 
@@ -252,7 +254,7 @@ class DocumentSubmitService(
         val businessKey =
             cmd.businessKey
                 ?: throw KortexException(ErrorCodes.VALIDATION_FAILED, "更新须携带 businessKey")
-        val idemUpdate = idemGuard(cmd.idemKey, cmd.actor.username, IdempotencyScope.DOCUMENT_UPDATE, digestOf(cmd))
+        val idemUpdate = idemSupport.begin(cmd.idemKey, cmd.actor.username, IdempotencyScope.DOCUMENT_UPDATE, digestOf(cmd))
         idemUpdate.replay?.let { return it }
         val order = orderRepo.requireByBusinessKey(businessKey)
         if (order.status == WoState.CLOSED.name || order.status == WoState.CANCELLED.name) {
@@ -267,7 +269,7 @@ class DocumentSubmitService(
             WriteInvocation(
                 trigger = FormDataWriteTrigger.UPDATE,
                 businessKey = businessKey,
-                orderRow = order.toSnapshot(),
+                orderRow = order.toOrderSnapshot(),
                 actor = cmd.actor,
                 documentSource =
                     dev.yidafu.kortex.runtime.api
@@ -287,7 +289,7 @@ class DocumentSubmitService(
         dataVersionRepo.insert(businessKey, updated.docVersion, tree, cmd.actor.username, now)
         outbox.publish(
             KEvent(
-                eventId = sha256("$businessKey|UPDATE|${updated.docVersion}"),
+                eventId = CryptoBox.sha256Hex("$businessKey|UPDATE|${updated.docVersion}"),
                 eventType = RuntimeEvents.FORM_DATA_UPDATED,
                 occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
                 actor = ActorSnapshot(username = cmd.actor.username),
@@ -307,7 +309,7 @@ class DocumentSubmitService(
                 ),
             )
         val result = DocumentMutationResult(businessKey = businessKey, docVersion = updated.docVersion, status = updated.status)
-        completeIdem(idemUpdate.recordId, result)
+        idemSupport.complete(idemUpdate.recordId, DocumentMutationResult.json(result).toString())
         return result
     }
 
@@ -375,86 +377,6 @@ class DocumentSubmitService(
         return "$prefix$date$tail"
     }
 
-    /** 幂等首行判定结果：replay 非 null = 直接返回首响应；recordId = 首行标识（complete/abandon 锚） */
-    private data class IdemGuardOutcome(
-        val replay: DocumentMutationResult?,
-        val recordId: String?,
-    )
-
-    /** intake.api 三结果型（旧 InFlight 40902 独立码随 Conflict 合并退役——impl 5s 轮询后同 40903） */
-    private fun idemGuard(
-        idemKey: String?,
-        actor: String,
-        scope: IdempotencyScope,
-        digest: String,
-    ): IdemGuardOutcome {
-        if (idemKey == null) return IdemGuardOutcome(null, null)
-        return when (val outcome = idempotency.begin(idemKey, actor, scope, digest)) {
-            is IdempotencyBegin.Replay ->
-                IdemGuardOutcome(
-                    runCatching { DocumentMutationResult.ofJson(KJson.default.parseToJsonElement(outcome.responseSnapshot)) }
-                        .getOrElse { throw KortexException(ErrorCodes.INTERNAL_ERROR, "幂等回放快照损坏") },
-                    null,
-                )
-
-            IdempotencyBegin.Conflict ->
-                throw KortexException(ErrorCodes.IDEMPOTENCY_DIGEST_MISMATCH, "幂等键冲突（同键异摘要或处理中超时）")
-
-            is IdempotencyBegin.FirstTime -> {
-                registerRollbackAbandon(outcome.recordId)
-                IdemGuardOutcome(null, outcome.recordId)
-            }
-        }
-    }
-
-    /** 业务回滚放行同键重试（消费侧形态 B——abandon 经 afterCompletion 绑定；自身失败仅吞，清理 Job 兜底） */
-    private fun registerRollbackAbandon(recordId: String) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(
-                object : TransactionSynchronization {
-                    override fun afterCompletion(status: Int) {
-                        if (status == TransactionSynchronization.STATUS_ROLLED_BACK) {
-                            runCatching { idempotency.abandon(recordId) }
-                        }
-                    }
-                },
-            )
-        }
-    }
-
-    private fun completeIdem(
-        recordId: String?,
-        result: DocumentMutationResult,
-    ) {
-        if (recordId != null) idempotency.complete(recordId, DocumentMutationResult.json(result).toString(), 200)
-    }
-
-    private fun digestOf(cmd: DocumentSubmitCommand): String = sha256("${cmd.formKey}|${cmd.businessKey}|${cmd.payload.fields.main}")
-
-    private fun sha256(text: String): String =
-        MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") {
-            (it.toInt() and 0xFF).toString(16).padStart(2, '0')
-        }
-
-    private fun WorkOrderRow.toSnapshot() =
-        dev.yidafu.kortex.runtime.api.OrderRowSnapshot(
-            id = id,
-            businessKey = businessKey,
-            formKey = formKey,
-            formVersion = formVersion,
-            woTypeCode = woTypeCode,
-            woTypeSubCode = woTypeSubCode,
-            deptCode = deptCode,
-            deptName = deptName,
-            status = status,
-            title = title,
-            startedBy = startedBy,
-            startedByName = startedByName,
-            priority = priority,
-            docVersion = docVersion,
-            versionNo = versionNo,
-            longitude = longitude?.toDouble(),
-            latitude = latitude?.toDouble(),
-            coordSystem = coordSystem,
-        )
+    private fun digestOf(cmd: DocumentSubmitCommand): String =
+        CryptoBox.sha256Hex("${cmd.formKey}|${cmd.businessKey}|${cmd.payload.fields.main}")
 }

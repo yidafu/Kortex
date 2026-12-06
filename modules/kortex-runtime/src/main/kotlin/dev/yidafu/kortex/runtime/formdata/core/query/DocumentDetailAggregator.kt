@@ -6,6 +6,8 @@ import dev.yidafu.kortex.runtime.api.FlowExecutionApi
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
 import dev.yidafu.kortex.runtime.api.SlaProjectionPort
 import dev.yidafu.kortex.runtime.formdata.core.extension.parseApprovers
+import dev.yidafu.kortex.runtime.formdata.core.workorder.WoState
+import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderStateMachine
 import dev.yidafu.kortex.runtime.formdata.domain.repository.ExtensionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
@@ -138,14 +140,17 @@ class DocumentDetailAggregator(
             )
         }
 
-    /** operations 三键守卫（§2-11-⑥——update 最小自持判定〔E8 收口挂账〕/ apply 两判据自持 / decide 固化审批人含我） */
+    /** operations 三键守卫（§2-11-⑥——update 最小自持判定〔E8 收口挂账〕/ apply 两判据自持 / decide 固化审批人含我）。
+     * 终态归零修正（WB5 操作批实证）：终态出边零（WorkOrderStateMachine.isTerminal——CLOSED/CANCELLED
+     * 无 from 行），update/apply 双键随终态归零——呈现面不得为终态单据亮操作位 */
     private fun operationsOf(
         order: WorkOrderRow,
         pending: ExtensionRow?,
         actor: String,
     ): OperationsData {
-        val update = actor == order.handlerActor || actor == order.startedBy
-        val apply = order.deadlineAt != null && pending == null
+        val inFlight = !WorkOrderStateMachine.isTerminal(WoState.valueOf(order.status))
+        val update = inFlight && (actor == order.handlerActor || actor == order.startedBy)
+        val apply = inFlight && order.deadlineAt != null && pending == null
         val decide = pending != null && actor in parseApprovers(pending.resolvedApprovers)
         return OperationsData(update, apply, decide)
     }
@@ -175,8 +180,11 @@ class DocumentDetailAggregator(
     ): RenderDataSegmentBuilder.ViewMode =
         when (raw) {
             VIEW_START -> RenderDataSegmentBuilder.ViewMode.START
+
             VIEW_TASK -> RenderDataSegmentBuilder.ViewMode.TASK
+
             VIEW_HISTORY -> RenderDataSegmentBuilder.ViewMode.HISTORY
+
             // 缺省/未知词 = 既有推断（docVersion 携带 = 快照读 HISTORY，否则 EDIT）
             else -> if (history) RenderDataSegmentBuilder.ViewMode.HISTORY else RenderDataSegmentBuilder.ViewMode.EDIT
         }

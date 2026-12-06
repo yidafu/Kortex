@@ -260,9 +260,13 @@ class DataQueryService(
                 ?.key
         val tableType =
             when {
-                !member.hasBusinessKeyColumn -> "MANAGED" // 裸表（无边成员表——无单据维度列，§2-6-2 FROM 裸表分支）
+                !member.hasBusinessKeyColumn -> "MANAGED"
+
+                // 裸表（无边成员表——无单据维度列，§2-6-2 FROM 裸表分支）
                 tableName in group.mainTables -> "MAIN"
+
                 container != null -> "SUB"
+
                 else -> "ASSOC"
             }
         val parentTable = if (tableType == "SUB") group.mainTables.firstOrNull() else null

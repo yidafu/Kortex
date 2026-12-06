@@ -1093,6 +1093,19 @@ class WorkbenchReadIT {
         // 无截止单据 → apply false
         seedOrder("BK-OP-2", startedBy = "alice")
         assertFalse2(inTx { aggregator.aggregate("BK-OP-2", null, "alice") }.operations.extensionApply)
+        // 终态归零（WB5 操作批实证修正——CLOSED 无出边，update/apply 双键随终态归零，
+        // 呈现面不得为终态单据亮操作位；WorkOrderStateMachine.isTerminal 单源）
+        seedOrder("BK-OP-3", startedBy = "alice", handlerActor = "bob", deadlineAt = NOW.plusHours(4))
+        inTx {
+            dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.update({
+                dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.businessKey eq "BK-OP-3"
+            }) {
+                it[dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.status] = "CLOSED"
+            }
+        }
+        val closed = inTx { aggregator.aggregate("BK-OP-3", null, "bob") }
+        assertFalse2(closed.operations.update)
+        assertFalse2(closed.operations.extensionApply)
     }
 
     @Test

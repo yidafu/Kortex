@@ -311,20 +311,27 @@ class TamperDetectRule : SubmitRule {
         submitted: kotlinx.serialization.json.JsonElement,
     ): Boolean =
         when {
-            current is JsonNull && submitted is JsonNull -> true
-            dataType == "date" || dataType == "datetime" ->
-                (current as? JsonPrimitive)?.content?.trim() == (submitted as? JsonPrimitive)?.content?.trim()
+            current is JsonNull && submitted is JsonNull -> {
+                true
+            }
 
-            dataType == "integer" || dataType == "decimal" || dataType == "money" ->
+            dataType == "date" || dataType == "datetime" -> {
+                (current as? JsonPrimitive)?.content?.trim() == (submitted as? JsonPrimitive)?.content?.trim()
+            }
+
+            dataType == "integer" || dataType == "decimal" || dataType == "money" -> {
                 (current as? JsonPrimitive)?.content?.toDoubleOrNull() ==
                     (submitted as? JsonPrimitive)?.content?.toDoubleOrNull()
+            }
 
             current is JsonArray -> {
                 val s = submitted as? JsonArray ?: return false
                 current.size == s.size && current.toSet() == s.toSet()
             }
 
-            else -> current == submitted
+            else -> {
+                current == submitted
+            }
         }
 }
 
@@ -394,30 +401,45 @@ internal object SubmitScriptSupport {
     ): JsonElement {
         val text = value.toString().trim()
         return when (dataType) {
-            "integer" -> text.toLongOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(text)
-            "decimal", "money" -> text.toBigDecimalOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(text)
-            "boolean" ->
+            "integer" -> {
+                text.toLongOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(text)
+            }
+
+            "decimal", "money" -> {
+                text.toBigDecimalOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(text)
+            }
+
+            "boolean" -> {
                 when (text.lowercase()) {
                     "true" -> JsonPrimitive(true)
                     "false" -> JsonPrimitive(false)
                     else -> JsonPrimitive(text)
                 }
+            }
 
-            else -> JsonPrimitive(text)
+            else -> {
+                JsonPrimitive(text)
+            }
         }
     }
 
     private fun JsonElement.toScriptValue(): Any? =
         when (this) {
-            JsonNull -> null
-            is JsonPrimitive ->
+            JsonNull -> {
+                null
+            }
+
+            is JsonPrimitive -> {
                 when {
                     isString -> content
                     booleanOrNull != null -> booleanOrNull
                     doubleOrNull != null -> doubleOrNull
                     else -> content
                 }
+            }
 
-            else -> toString()
+            else -> {
+                toString()
+            }
         }
 }

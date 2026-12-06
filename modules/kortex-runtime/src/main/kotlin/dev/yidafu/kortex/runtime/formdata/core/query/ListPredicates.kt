@@ -104,16 +104,21 @@ object ListPredicates {
                     (WorkOrderTable.deadlineAt less upper)
             }
 
-            "OVERDUE" -> (WorkOrderTable.deadlineAt.isNotNull()) and (WorkOrderTable.deadlineAt less q.now)
+            "OVERDUE" -> {
+                (WorkOrderTable.deadlineAt.isNotNull()) and (WorkOrderTable.deadlineAt less q.now)
+            }
 
-            "BREACHED" ->
+            "BREACHED" -> {
                 if (breachedKeys.isNullOrEmpty()) {
                     Op.FALSE
                 } else {
                     WorkOrderTable.businessKey inList breachedKeys.toList()
                 }
+            }
 
-            else -> null
+            else -> {
+                null
+            }
         }
 
     /** LIKE 通配转义（\ % _ 三字符——列表 keyword 前缀路径同闸；Gateway 面另带 ESCAPE 声明） */

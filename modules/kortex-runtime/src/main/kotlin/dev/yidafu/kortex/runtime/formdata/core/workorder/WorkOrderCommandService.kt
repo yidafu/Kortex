@@ -5,9 +5,9 @@ import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
+import dev.yidafu.kortex.common.crypto.CryptoBox
 import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.dispatch.api.DispatchTriggerType
-import dev.yidafu.kortex.intake.api.IdempotencyBegin
 import dev.yidafu.kortex.intake.api.IdempotencyPort
 import dev.yidafu.kortex.intake.api.IdempotencyScope
 import dev.yidafu.kortex.message.api.KEvent
@@ -19,6 +19,7 @@ import dev.yidafu.kortex.runtime.api.SlaDocumentClockPort
 import dev.yidafu.kortex.runtime.api.WorkOrderApprovalPort
 import dev.yidafu.kortex.runtime.api.WorkOrderDispatchPort
 import dev.yidafu.kortex.runtime.api.WorkOrderDispatchTrigger
+import dev.yidafu.kortex.runtime.formdata.core.WriteIdempotencySupport
 import dev.yidafu.kortex.runtime.formdata.core.event.RuntimeEvents
 import dev.yidafu.kortex.runtime.formdata.domain.repository.HolderUpdate
 import dev.yidafu.kortex.runtime.formdata.domain.repository.TerminalUpdate
@@ -26,7 +27,6 @@ import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderPoolReposit
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderTransitionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
-import java.security.MessageDigest
 import java.time.OffsetDateTime
 import kotlinx.datetime.Instant
 import kotlinx.serialization.Serializable
@@ -35,8 +35,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.transaction.support.TransactionSynchronization
-import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /*
  * 工单状态命令服务（§4.12.3 命令管线执行面）：同事务四件套 = 状态 CAS UPDATE + 迁移日志 INSERT
@@ -93,6 +91,12 @@ class WorkOrderCommandService(
     // @Lazy 断环：结论路由（GateService.onGateConcluded）运行期才触达本服务（ApprovalDecisionBridge 先例）
     @org.springframework.context.annotation.Lazy private val gateService: GateService,
 ) {
+    // 幂等胶水单源（WriteIdempotencySupport 收敛批——回放形态注入：hoisted replayOf 同语义）
+    private val idemSupport =
+        WriteIdempotencySupport(idempotency) { snapshot ->
+            replayOf(snapshot)
+        }
+
     @Transactional(rollbackFor = [Exception::class])
     fun execute(cmd: WorkOrderCommand): WorkOrderCommandResult = doExecute(cmd)
 
@@ -114,20 +118,9 @@ class WorkOrderCommandService(
     private fun doExecute(cmd: WorkOrderCommand): WorkOrderCommandResult {
         // 幂等层①（API Idempotency-Key；begin 判定先于一切写）。intake.api 契约三结果型——旧
         // InFlight 独立码 40902 随 Conflict 合并退役（并发重入经 impl 5s 轮询后同 40903 拒绝）
-        var idemRecordId: String? = null
-        if (cmd.idemKey != null) {
-            when (val outcome = idempotency.begin(cmd.idemKey, cmd.actor.username, IdempotencyScope.DOCUMENT_UPDATE, digestOf(cmd))) {
-                is IdempotencyBegin.Replay -> return replayOf(outcome.responseSnapshot)
-
-                IdempotencyBegin.Conflict ->
-                    throw KortexException(ErrorCodes.IDEMPOTENCY_DIGEST_MISMATCH, "幂等键冲突（同键异摘要或处理中超时）")
-
-                is IdempotencyBegin.FirstTime -> {
-                    idemRecordId = outcome.recordId
-                    registerRollbackAbandon(idemRecordId)
-                }
-            }
-        }
+        val idem =
+            idemSupport.begin(cmd.idemKey, cmd.actor.username, IdempotencyScope.DOCUMENT_UPDATE, digestOf(cmd))
+        idem.replay?.let { return it }
         val order = orderRepo.requireByBusinessKey(cmd.businessKey)
         val transition =
             WorkOrderStateMachine.resolve(WoState.valueOf(order.status), cmd.action)
@@ -137,7 +130,7 @@ class WorkOrderCommandService(
         // 闸位改道（§4.11.13-三——迁移表零改动，guard 分叉改道）：绑定在场 = 同事务闸位编排，
         // 原命令不执行；gateDriven 重入跳过防环。裁定④互斥在 commandGateBinding 前置（40928）。
         gateRedirectOf(order, cmd)?.let { gateResult ->
-            idemRecordId?.let { idempotency.complete(it, WorkOrderCommandResult.json(gateResult).toString(), 200) }
+            idemSupport.complete(idem.recordId, WorkOrderCommandResult.json(gateResult).toString())
             return gateResult
         }
 
@@ -225,7 +218,7 @@ class WorkOrderCommandService(
                 assigneeKey = holder?.handlerActor,
                 poolKey = holder?.poolKey ?: updated.poolKey,
             )
-        idemRecordId?.let { idempotency.complete(it, WorkOrderCommandResult.json(result).toString(), 200) }
+        idemSupport.complete(idem.recordId, WorkOrderCommandResult.json(result).toString())
         return result
     }
 
@@ -276,89 +269,13 @@ class WorkOrderCommandService(
 
     // ------------------------------------------------------------ guard 执行
 
-    @Suppress("ThrowsCount") // guard 规格逐条拒绝（40302/42201 各自语义面——§4.11.4 guard 列）
+    /** 委托位（实现 = WorkOrderGuards.checkGuards 纯判定族，orgPort/poolRepo 参数注入——2026-12-06 拆分批移出） */
     internal fun checkGuards(
         order: WorkOrderRow,
         cmd: WorkOrderCommand,
         transition: WoTransition,
     ) {
-        // 闸位结论驱动（§4.11.13-三-4）：跳过「提交人资格」guard（审批人 ≠ handler / ≠ 申请人），
-        // 资格改验 = GateService.onGateConcluded 行 IN_FLIGHT 复核 + gateInstanceId 唯一置位；
-        // 目标/必填类 guard（TARGET_ACTIVE / REASON_REQUIRED / DISPATCH_RESULT_NON_EMPTY）照常执行
-        val actorGuardsActive = cmd.gateInstanceId == null
-        transition.guards.forEach { guard ->
-            when (guard) {
-                Guard.APPLICANT -> checkApplicantGuard(order, cmd, actorGuardsActive)
-
-                Guard.HANDLER_OR_SUPERVISOR -> checkHandlerOrSupervisorGuard(order, cmd, actorGuardsActive)
-
-                Guard.HANDLER_OR_POOL_MEMBER -> checkHandlerOrPoolMemberGuard(order, cmd, actorGuardsActive)
-
-                Guard.TARGET_ACTIVE -> {
-                    if (cmd.targetHandlerActor != null && !orgPort.isActive(cmd.targetHandlerActor)) {
-                        throw KortexException(ErrorCodes.VALIDATION_FAILED, "目标处理人不在职：${cmd.targetHandlerActor}")
-                    }
-                    if (cmd.targetPoolKey != null && !poolRepo.isEnabled(cmd.targetPoolKey)) {
-                        throw KortexException(ErrorCodes.VALIDATION_FAILED, "目标池不存在或停用：${cmd.targetPoolKey}")
-                    }
-                }
-
-                Guard.REASON_REQUIRED ->
-                    if (cmd.reason.isNullOrBlank()) {
-                        throw KortexException(ErrorCodes.VALIDATION_FAILED, "${cmd.action} 须携带 reason")
-                    }
-
-                // 目标非空在 resolveTarget 判（空结果走不改状态的落池路径）；审批人集 A4 fake 恒过
-                Guard.DISPATCH_RESULT_NON_EMPTY, Guard.APPROVER_SET -> Unit
-            }
-        }
-    }
-
-    /** 申请人资格 guard（#5 撤回——gateDriven 结论驱动跳过：审批人 ≠ 申请人，§4.11.13-三-4） */
-    private fun checkApplicantGuard(
-        order: WorkOrderRow,
-        cmd: WorkOrderCommand,
-        actorGuardsActive: Boolean,
-    ) {
-        if (actorGuardsActive && cmd.actor.username != order.startedBy) {
-            throw KortexException(ErrorCodes.FORBIDDEN, "仅申请人可执行（${cmd.action}）")
-        }
-    }
-
-    /** 处理人/主管资格 guard（#8/#9/#10/#11——gateDriven 跳过，资格改验锚 = gateInstanceId 唯一置位） */
-    private fun checkHandlerOrSupervisorGuard(
-        order: WorkOrderRow,
-        cmd: WorkOrderCommand,
-        actorGuardsActive: Boolean,
-    ) {
-        if (actorGuardsActive &&
-            cmd.actor.username != order.handlerActor &&
-            !orgPort.deptSubtreeOf(cmd.actor.username).contains(order.deptCode)
-        ) {
-            throw KortexException(ErrorCodes.FORBIDDEN, "仅处理人或主管可执行（${cmd.action}）")
-        }
-    }
-
-    /** 认领资格 guard（#7 接单——gateDriven 跳过；无处理人且未落池的结构负臂照常保留） */
-    private fun checkHandlerOrPoolMemberGuard(
-        order: WorkOrderRow,
-        cmd: WorkOrderCommand,
-        actorGuardsActive: Boolean,
-    ) {
-        when {
-            !actorGuardsActive -> Unit
-
-            order.handlerActor == null && order.poolKey == null ->
-                throw KortexException(ErrorCodes.FORBIDDEN, "无处理人且未落池，不可接单")
-
-            order.handlerActor != null && cmd.actor.username != order.handlerActor ->
-                throw KortexException(ErrorCodes.FORBIDDEN, "已有处理人（${order.handlerActor}），他人不可接单")
-
-            order.handlerActor == null && !orgPort.isPoolMember(order.poolKey.orEmpty(), cmd.actor.username) ->
-                throw KortexException(ErrorCodes.FORBIDDEN, "非池成员（${order.poolKey}）不可认领")
-
-            else -> Unit
-        }
+        checkGuards(order, cmd, transition, orgPort, poolRepo)
     }
 
     private data class ResolvedTarget(
@@ -459,7 +376,7 @@ class WorkOrderCommandService(
         cmd: WorkOrderCommand,
         transition: WoTransition,
     ): String =
-        sha256(
+        CryptoBox.sha256Hex(
             "${order.businessKey}|${cmd.action.name}|${order.status}|${transition.to.name}|${cmd.actor.username}|${cmd.idemKey ?: ulid()}",
         )
 
@@ -497,34 +414,22 @@ class WorkOrderCommandService(
                 slaClock.disarm(businessKey)
             }
 
-            WoAction.TRANSFER, WoAction.RETURN_TO_POOL -> slaClock.onTransferred(businessKey)
-            WoAction.CLOSE, WoAction.CANCEL, WoAction.REJECT, WoAction.WITHDRAW -> slaClock.onClosed(businessKey, updatedStatus)
-            WoAction.DISPATCH -> Unit
-        }
-    }
+            WoAction.TRANSFER, WoAction.RETURN_TO_POOL -> {
+                slaClock.onTransferred(businessKey)
+            }
 
-    /** 业务回滚放行同键重试（消费侧形态 B——abandon 经 afterCompletion 绑定；自身失败仅吞，清理 Job 兜底） */
-    private fun registerRollbackAbandon(recordId: String) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(
-                object : TransactionSynchronization {
-                    override fun afterCompletion(status: Int) {
-                        if (status == TransactionSynchronization.STATUS_ROLLED_BACK) {
-                            runCatching { idempotency.abandon(recordId) }
-                        }
-                    }
-                },
-            )
+            WoAction.CLOSE, WoAction.CANCEL, WoAction.REJECT, WoAction.WITHDRAW -> {
+                slaClock.onClosed(businessKey, updatedStatus)
+            }
+
+            WoAction.DISPATCH -> {
+                Unit
+            }
         }
     }
 
     private fun digestOf(cmd: WorkOrderCommand): String =
-        sha256("${cmd.action}|${cmd.targetHandlerActor}|${cmd.targetPoolKey}|${cmd.closeReason}|${cmd.reason}")
-
-    private fun sha256(text: String): String =
-        MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") {
-            (it.toInt() and 0xFF).toString(16).padStart(2, '0')
-        }
+        CryptoBox.sha256Hex("${cmd.action}|${cmd.targetHandlerActor}|${cmd.targetPoolKey}|${cmd.closeReason}|${cmd.reason}")
 
     private fun ulid(): String =
         java.util.UUID
@@ -532,26 +437,3 @@ class WorkOrderCommandService(
             .toString()
             .replace("-", "")
 }
-
-/** 闸位改道动作集（§4.11.13-三——CLOSE→COMPLETION / CANCEL→TERMINATION / TRANSFER→TRANSFER；REPORT 走申报端点不入命令面） */
-internal val GATE_REDIRECT_ACTIONS: Set<WoAction> = setOf(WoAction.CLOSE, WoAction.CANCEL, WoAction.TRANSFER)
-
-/** CAS 0 行重载分类（纯函数——§4.12.3 三臂：已到目标态且 event 行在 = 幂等层② 由调用方返回；本函数只产冲突异常） */
-internal fun conflictOf(
-    reloadedStatus: String,
-    action: WoAction,
-    toStatus: String,
-): KortexException =
-    if (WorkOrderStateMachine.resolve(WoState.valueOf(reloadedStatus), action) != null) {
-        KortexException(ErrorCodes.VERSION_CONFLICT, "并发冲突（版本已变，请重试）")
-    } else {
-        KortexException(ErrorCodes.STATE_CONFLICT, "非法迁移：$reloadedStatus × ${action.name}（目标 $toStatus 不可达）")
-    }
-
-/** 幂等回放快照还原（快照缺失 = 平台数据完整性破坏——INTERNAL_ERROR 显式可辨；hoist 直测） */
-internal fun replayOf(snapshot: String): WorkOrderCommandResult =
-    WorkOrderCommandResult.ofJson(
-        runCatching { KJson.default.parseToJsonElement(snapshot) }.getOrElse {
-            throw KortexException(ErrorCodes.INTERNAL_ERROR, "幂等回放快照损坏")
-        },
-    )

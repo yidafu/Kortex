@@ -4,8 +4,6 @@ import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
-import dev.yidafu.kortex.message.api.KEvent
-import dev.yidafu.kortex.message.api.KEventScope
 import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.ActorInfo
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
@@ -21,11 +19,8 @@ import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateStatus
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
 import java.time.OffsetDateTime
-import java.util.UUID
-import kotlinx.datetime.Instant
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.slf4j.LoggerFactory
@@ -36,9 +31,9 @@ import org.springframework.transaction.annotation.Transactional
 /*
  * 闸位服务（表单域核心设计 §4.11.13——中后置审批闸，todo 11 P0-1 批）：
  * 闸位 = 工单生命周期上的审批闸口，承载 = 按需独立审批实例 + 事件驱动（C-1 全局裁定）。本服务 =
- * 闸位行状态机 + 结论 → 工单命令映射总表（§4.11.13-三「网桥唯一消费点 = GateService」）+
- * 裁定④跨闸位互斥 + REPORT 申报面 + WITHDRAW 操作面；同类型实现 ApprovalDecisionPort = 结论
- * 事件路由入口（网桥直调，PRE/中后置全对齐消除前置特判双路径）。
+ * 闸位行状态机（声明解析/开闸/撤回/读面）+ 结论路由委托 GateConcluder（2026-12-06 行数预算拆分批
+ * ——网桥唯一消费点在结论 bean；载体单源 GateWireSupport）。裁定④跨闸位互斥 + REPORT 申报面 +
+ * WITHDRAW 操作面在本类。
  *
  * 三条红线零突破：六态不扩（闸位不是状态）/ 工单不建流程实例（闸位审批 = 流程域 BPMN 模板实例，
  * 引擎只见「又一个审批实例」）/ 不建通用场外审批聚合表（kx_wo_gate_instance = 工单侧域内表）。
@@ -48,13 +43,9 @@ import org.springframework.transaction.annotation.Transactional
  * 身份 = businessKey 同值 + uk_flow_business_key「同键一实例」语义保持且多闸位并存合法（恒 35
  * 字符零长度分支）；闸位任务的工单回链走 seed_json（GateTaskSeedHook）+ 行 approval_instance_id
  * uk 反查双锚。
- *
- * 结论编排次序（不变式 3/4）：结论事件 → 闸位行反查 → 驱动命令（40901 = 工单先到终态 → 行置
- * ABANDONED 留痕，不报错不重试）→ 行 CAS IN_FLIGHT → 结论态（失配 = 幂等重放静默收口）→
- * concluded 事件；行 CAS 与结论命令同事务（flow 命令事务经 FlowInstanceEventBridge 直调本类）。
  */
 @Service
-@Suppress("LongParameterList") // 闸位编排聚合面 = §4.11.13 依赖全集（仓二件 + 端口四 + 命令面 @Lazy 断环）
+@Suppress("LongParameterList") // 闸位编排聚合面 = §4.11.13 依赖全集（仓二件 + 端口四 + 结论面 + 命令面 @Lazy 断环）
 class GateService(
     private val gateRepo: WoGateRepository,
     private val orderRepo: dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository,
@@ -64,8 +55,8 @@ class GateService(
     @Lazy private val approvalPort: WorkOrderApprovalPort,
     private val outbox: OutboxPublisher,
     private val audit: AuditRecorder,
-    // @Lazy 断环：结论驱动命令在运行期才触达命令服务（ApprovalDecisionBridge 先例——构造环无损）
-    @Lazy private val commands: WorkOrderCommandService,
+    // 结论路由 bean（拆分批——端口方法经本类委托承接，代理面事务注解生效）
+    private val concluder: GateConcluder,
 ) : dev.yidafu.kortex.flow.api.ApprovalDecisionPort {
     private val log = LoggerFactory.getLogger(GateService::class.java)
 
@@ -141,7 +132,7 @@ class GateService(
                 submitDocVersion = snapshot.version,
             ),
         )
-        publishGateEvent(order, WoGate.PRE, newGateEventId(), RuntimeEvents.WO_GATE_OPENED, gateId, engineKey(gateId), defKey)
+        publishGateEvent(outbox, order, WoGate.PRE, newGateEventId(), RuntimeEvents.WO_GATE_OPENED, gateId, engineKey(gateId), defKey)
         audit.record(
             AuditEntry(
                 action = "WO_GATE_OPEN",
@@ -168,7 +159,7 @@ class GateService(
         val payload = requestPayloadOf(gate, cmd)
         openGateRow(order, gate, gateId, binding.approvalKey, payload, cmd.actor)
         val eventId = newGateEventId()
-        publishGateEvent(order, gate, eventId, RuntimeEvents.WO_GATE_OPENED, gateId, engineKey(gateId), binding.approvalKey)
+        publishGateEvent(outbox, order, gate, eventId, RuntimeEvents.WO_GATE_OPENED, gateId, engineKey(gateId), binding.approvalKey)
         audit.record(
             AuditEntry(
                 action = "WO_GATE_OPEN",
@@ -219,7 +210,7 @@ class GateService(
             }
         openGateRow(order, WoGate.REPORT, gateId, binding.approvalKey, payload, actor)
         val eventId = newGateEventId()
-        publishGateEvent(order, WoGate.REPORT, eventId, RuntimeEvents.WO_GATE_OPENED, gateId, engineKey(gateId), binding.approvalKey)
+        publishGateEvent(outbox, order, WoGate.REPORT, eventId, RuntimeEvents.WO_GATE_OPENED, gateId, engineKey(gateId), binding.approvalKey)
         audit.record(
             AuditEntry(
                 action = "WO_GATE_OPEN",
@@ -285,220 +276,34 @@ class GateService(
             }
         }
 
-    // ------------------------------------------------------------ 结论路由（ApprovalDecisionPort 实现——网桥唯一消费点）
-    // 端口三方法各挂 @Transactional（网桥事件事务内 REQUIRED 连接——直调无外层事务时的独立短事务兜底 +
-    // 自调用代理陷阱防御：onGateConcluded 内部事务注解经本层代理面才生效）
+    // ------------------------------------------------------------ 结论路由（ApprovalDecisionPort 实现——委托 GateConcluder 代理面）
 
-    @Transactional(rollbackFor = [Exception::class])
     override fun onApproved(
         approvalInstanceId: String,
         businessKey: String,
         actor: String,
     ) {
-        onGateConcluded(approvalInstanceId, WoGateStatus.APPROVED, actor, null)
+        concluder.onApproved(approvalInstanceId, businessKey, actor)
     }
 
-    @Transactional(rollbackFor = [Exception::class])
     override fun onRejected(
         approvalInstanceId: String,
         businessKey: String,
         actor: String,
         comment: String?,
     ) {
-        onGateConcluded(approvalInstanceId, WoGateStatus.REJECTED, actor, comment)
+        concluder.onRejected(approvalInstanceId, businessKey, actor, comment)
     }
 
-    @Transactional(rollbackFor = [Exception::class])
     override fun onWithdrawn(
         approvalInstanceId: String,
         businessKey: String,
         actor: String,
     ) {
-        onGateConcluded(approvalInstanceId, WoGateStatus.WITHDRAWN, actor, null)
+        concluder.onWithdrawn(approvalInstanceId, businessKey, actor)
     }
 
-    /**
-     * 结论路由（映射总表 §4.11.13-三封闭映射；返 false = 非闸位实例——调用方回落既有直连路径零回归）。
-     * PRE：APPROVED → APPROVE（#3）/ REJECTED → REJECT（#4）/ WITHDRAWN → WITHDRAW（#5，工单侧
-     * 申请人 WITHDRAW 先行的重放态由行 CAS 静默收口）；COMPLETION：APPROVED → CLOSE（#10，携发起时
-     * closeReason）/ REJECTED → 打回非迁移；TERMINATION / RETURN_ORDER：APPROVED → CANCEL（#11，携
-     * 发起时 reason）/ REJECTED → 打回·保持；TRANSFER：APPROVED → TRANSFER（#9，目标 = 发起时暂存
-     * 接手人）/ REJECTED → 保持（转派作废）；REPORT：APPROVED → 报备登记生效（事件 + 审计，状态不变）/
-     * REJECTED → 打回。
-     */
-    @Transactional(rollbackFor = [Exception::class])
-    fun onGateConcluded(
-        approvalInstanceId: String,
-        outcome: WoGateStatus,
-        actor: String,
-        comment: String?,
-    ): Boolean {
-        val row = gateRepo.findByApprovalInstanceId(approvalInstanceId) ?: return false
-        if (row.status != WoGateStatus.IN_FLIGHT) return true // 幂等重放（不变式 4——结论已落，事件重复到达静默收口）
-        val order = orderRepo.requireByBusinessKey(row.businessKey)
-        when (outcome) {
-            WoGateStatus.APPROVED ->
-                when (row.gate) {
-                    WoGate.REPORT -> conclude(row, WoGateStatus.APPROVED, actor, comment)
-
-                    else -> driveConcludedCommand(row, outcome, actor, comment)
-                }
-
-            WoGateStatus.REJECTED ->
-                when (row.gate) {
-                    // PRE 驳回 = 既有 REJECT 迁移（#4 → CANCELLED）；其余闸位驳回 = 打回非迁移（工单保持现态）
-                    WoGate.PRE -> driveConcludedCommand(row, outcome, actor, comment)
-
-                    else -> conclude(row, WoGateStatus.REJECTED, actor, comment)
-                }
-
-            WoGateStatus.WITHDRAWN ->
-                when {
-                    // PRE 撤回：申请人工单侧 WITHDRAW 先行（命令已 CANCELLED）= 事件回传仅闭环行；
-                    // 流程侧 RECALL 直发（工单仍 PENDING_APPROVAL）= 驱动既有 WITHDRAW 迁移（#5）
-                    row.gate == WoGate.PRE && order.status == WoState.PENDING_APPROVAL.name ->
-                        driveConcludedCommand(row, outcome, actor, comment)
-
-                    else -> conclude(row, WoGateStatus.WITHDRAWN, actor, comment)
-                }
-
-            WoGateStatus.IN_FLIGHT, WoGateStatus.ABANDONED -> Unit // 防御位——结论入口只受理三结论态
-        }
-        return true
-    }
-
-    /**
-     * 结论驱动命令（§4.11.13-三-4：跳过「提交人资格」guard——审批人 ≠ handler，gateInstanceId 载体
-     * 即资格改验〔GateService 是唯一合法调用方〕；记账 actor = decided_by）。
-     */
-    private fun driveConcludedCommand(
-        row: WoGateRow,
-        outcome: WoGateStatus,
-        actor: String,
-        comment: String?,
-    ) {
-        val payload = row.requestPayload as? JsonObject
-        val cmd =
-            when (row.gate) {
-                WoGate.PRE ->
-                    WorkOrderCommand(
-                        businessKey = row.businessKey,
-                        action = preOutcomeAction(outcome),
-                        actor = ActorInfo(actor),
-                        reason = comment,
-                        gateInstanceId = row.id,
-                    )
-
-                WoGate.COMPLETION ->
-                    WorkOrderCommand(
-                        businessKey = row.businessKey,
-                        action = WoAction.CLOSE,
-                        actor = ActorInfo(actor),
-                        closeReason = payload?.textContentOf("closeReason"),
-                        gateInstanceId = row.id,
-                    )
-
-                WoGate.TERMINATION, WoGate.RETURN_ORDER ->
-                    WorkOrderCommand(
-                        businessKey = row.businessKey,
-                        action = WoAction.CANCEL,
-                        actor = ActorInfo(actor),
-                        reason = payload?.textContentOf("reason") ?: "闸位审批通过终止",
-                        gateInstanceId = row.id,
-                    )
-
-                WoGate.TRANSFER ->
-                    WorkOrderCommand(
-                        businessKey = row.businessKey,
-                        action = WoAction.TRANSFER,
-                        actor = ActorInfo(actor),
-                        reason = payload?.textContentOf("reason") ?: "闸位审批通过转派",
-                        targetHandlerActor = payload?.textContentOf("targetHandlerActor"),
-                        targetPoolKey = payload?.textContentOf("targetPoolKey"),
-                        gateInstanceId = row.id,
-                    )
-
-                WoGate.REPORT -> return // 不达（APPROVED 已在路由面走登记生效臂；防御位保 when 封闭）
-            }
-        try {
-            commands.executeGateDriven(cmd)
-        } catch (ex: KortexException) {
-            if (ex.errorCode.code == ErrorCodes.STATE_CONFLICT.code) {
-                // 不变式 3 终态兜底：结论事件后到、命令按迁移表 guard 拒 → 闸位行置 ABANDONED + 事件留痕，
-                // 不报错不重试（工单先到终态 / 办结闸先通过关单两类竞态同通道）
-                abandon(row)
-                return
-            }
-            throw ex
-        }
-        conclude(row, outcome, actor, comment)
-        // PRE 通过 → 自动派单补位（approvalBound 建单跳过面；分派异常吸收——PRD 硬约束 3，既有桥同款）
-        if (row.gate == WoGate.PRE && outcome == WoGateStatus.APPROVED) {
-            runCatching {
-                commands.dispatchForWorkOrder(
-                    WorkOrderCommand(
-                        businessKey = row.businessKey,
-                        action = WoAction.DISPATCH,
-                        actor = ActorInfo(actor),
-                    ),
-                )
-            }.onFailure {
-                log.warn("post-gate-approval dispatch degraded: businessKey={} reason={}", row.businessKey, it.message)
-            }
-        }
-    }
-
-    /** PRE 结论动作映射（outcome → 既有迁移 #3/#4/#5） */
-    private fun preOutcomeAction(outcome: WoGateStatus): WoAction =
-        when (outcome) {
-            WoGateStatus.REJECTED -> WoAction.REJECT
-            WoGateStatus.WITHDRAWN -> WoAction.WITHDRAW
-            else -> WoAction.APPROVE
-        }
-
-    /** 结论落行（行 CAS IN_FLIGHT → 结论态 + concluded 事件 + 审计；失配 = 幂等重放静默收口） */
-    private fun conclude(
-        row: WoGateRow,
-        status: WoGateStatus,
-        decidedBy: String,
-        comment: String?,
-    ) {
-        val now = OffsetDateTime.now()
-        if (!gateRepo.casConclude(row.id, status, decidedBy, now, comment, decidedBy)) return
-        val order = orderRepo.requireByBusinessKey(row.businessKey)
-        publishGateEvent(order, row.gate, newGateEventId(), RuntimeEvents.WO_GATE_CONCLUDED, row.id, row.approvalInstanceId, row.defKey) {
-            put("status", status.name)
-            put("decidedBy", decidedBy)
-            putNullable("comment", comment)
-        }
-        audit.record(
-            AuditEntry(
-                action = "WO_GATE_CONCLUDE",
-                businessKey = row.businessKey,
-                actor = decidedBy,
-                detail = gateDetail(row.gate, status, row.id, row.defKey),
-            ),
-        )
-    }
-
-    /** ABANDONED 兜底（不变式 3——机器兜底位，decided_by 恒 null） */
-    private fun abandon(row: WoGateRow) {
-        if (!gateRepo.casConclude(row.id, WoGateStatus.ABANDONED, null, OffsetDateTime.now(), null, "sys:gate")) return
-        val order = orderRepo.requireByBusinessKey(row.businessKey)
-        publishGateEvent(order, row.gate, newGateEventId(), RuntimeEvents.WO_GATE_ABANDONED, row.id, row.approvalInstanceId, row.defKey) {
-            put("status", WoGateStatus.ABANDONED.name)
-        }
-        audit.record(
-            AuditEntry(
-                action = "WO_GATE_ABANDON",
-                businessKey = row.businessKey,
-                actor = "sys:gate",
-                detail = gateDetail(row.gate, WoGateStatus.ABANDONED, row.id, row.defKey),
-            ),
-        )
-    }
-
-    // ------------------------------------------------------------ 载体面（私有）
+    // ------------------------------------------------------------ 载体面（开闸段）
 
     /** 闸位行 insert + 审批实例发起（openGateForCommand / openReportGate 共用编排段；23505 → 40929） */
     @Suppress("LongParameterList") // 编排段 = 闸位行列集平铺 + 发起载体（收参数对象只加解包噪音——runtime 仓同款口径）
@@ -548,93 +353,28 @@ class GateService(
         cmd: WorkOrderCommand,
     ): JsonObject =
         when (gate) {
-            WoGate.COMPLETION ->
+            WoGate.COMPLETION -> {
                 buildJsonObject {
                     putNullable("closeReason", cmd.closeReason)
                 }
+            }
 
-            WoGate.TERMINATION ->
+            WoGate.TERMINATION -> {
                 buildJsonObject {
                     putNullable("reason", cmd.reason)
                 }
+            }
 
-            WoGate.TRANSFER ->
+            WoGate.TRANSFER -> {
                 buildJsonObject {
                     putNullable("targetHandlerActor", cmd.targetHandlerActor)
                     putNullable("targetPoolKey", cmd.targetPoolKey)
                     putNullable("reason", cmd.reason)
                 }
+            }
 
-            else -> JsonObject(emptyMap())
+            else -> {
+                JsonObject(emptyMap())
+            }
         }
-
-    @Suppress("LongParameterList") // 事件载体八参 = KEvent + 闸位锚四键 + 扩展 payload lambda（wire 直映面）
-    private fun publishGateEvent(
-        order: WorkOrderRow,
-        gate: WoGate,
-        eventId: String,
-        eventType: String,
-        gateId: String,
-        approvalInstanceId: String,
-        defKey: String,
-        extra: JsonObjectBuilder.() -> Unit = {},
-    ) {
-        outbox.publish(
-            KEvent(
-                eventId = eventId,
-                eventType = eventType,
-                occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
-                actor = null,
-                scope = KEventScope(businessKey = order.businessKey, formKey = order.formKey),
-                payload =
-                    buildJsonObject {
-                        put("gate", gate.name)
-                        put("gateId", gateId)
-                        put("approvalInstanceId", approvalInstanceId)
-                        put("defKey", defKey)
-                        extra()
-                    },
-            ),
-        )
-    }
-
-    private fun gateDetail(
-        gate: WoGate,
-        status: WoGateStatus,
-        gateId: String,
-        defKey: String,
-    ): JsonObject =
-        buildJsonObject {
-            put("gate", gate.name)
-            put("status", status.name)
-            put("gateId", gateId)
-            put("defKey", defKey)
-        }
-
-    companion object {
-        /** JsonPrimitive 文本提取（payload 值读——非字符串/缺键 = null 不造值） */
-        private fun JsonObject.textContentOf(key: String): String? =
-            (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content
-
-        /** 可空键写（kotlinx 1.12 builder 无 putOrNull——私有单点） */
-        private fun JsonObjectBuilder.putNullable(
-            key: String,
-            value: String?,
-        ) {
-            if (value != null) put(key, value)
-        }
-
-        /**
-         * 中后置闸位引擎键（§4.11.13-九补全一）：`G::{gateId}`——引擎 businessKey / 实例 id / 事件
-         * scope.businessKey 三同值；恒 35 字符，短于 kx_flow_execution / kx_flow_task.business_key
-         * varchar(64) 零长度分支；与 PRE 档（引擎键 = businessKey 原文）恒互异。
-         */
-        fun engineKey(gateId: String): String = "G::$gateId"
-
-        /** 闸位行 id（UUID-hex 32——随机全库唯一；开闸前生成） */
-        fun newGateId(): String = UUID.randomUUID().toString().replace("-", "")
-
-        /** 闸位事件 id（UUID-hex——闸位面事件与 gateId 天然锚定，非迁移行不参与工单幂等层③） */
-        fun newGateEventId(): String = UUID.randomUUID().toString().replace("-", "")
-    }
 }

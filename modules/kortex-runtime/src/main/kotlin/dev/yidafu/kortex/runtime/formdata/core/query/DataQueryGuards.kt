@@ -99,7 +99,7 @@ object DataQueryGuards {
         pgType: String?,
     ) {
         when (op) {
-            "GT", "GE", "LT", "LE", "BETWEEN" ->
+            "GT", "GE", "LT", "LE", "BETWEEN" -> {
                 if (pgType !in ORDERABLE_TYPES) {
                     throw KortexException(
                         ErrorCodes.VALIDATION_FAILED,
@@ -107,8 +107,9 @@ object DataQueryGuards {
                         listOf(FieldIssue("op", "算子×类型不匹配")),
                     )
                 }
+            }
 
-            "CONTAINS" ->
+            "CONTAINS" -> {
                 if (!isTextual(pgType)) {
                     throw KortexException(
                         ErrorCodes.VALIDATION_FAILED,
@@ -116,8 +117,9 @@ object DataQueryGuards {
                         listOf(FieldIssue("op", "算子×类型不匹配")),
                     )
                 }
+            }
 
-            "HAS_ANY" ->
+            "HAS_ANY" -> {
                 if (!isTextual(pgType)) {
                     throw KortexException(
                         ErrorCodes.VALIDATION_FAILED,
@@ -125,8 +127,11 @@ object DataQueryGuards {
                         listOf(FieldIssue("op", "算子×类型不匹配")),
                     )
                 }
+            }
 
-            else -> Unit // EQ/NE/IN 封闭集余项——值全参数绑定无类型约束
+            else -> {
+                Unit
+            } // EQ/NE/IN 封闭集余项——值全参数绑定无类型约束
         }
     }
 

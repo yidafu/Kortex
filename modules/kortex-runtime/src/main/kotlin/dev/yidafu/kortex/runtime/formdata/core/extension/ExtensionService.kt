@@ -146,7 +146,9 @@ class ExtensionService(
                 }
             }
 
-            else -> throw KortexException(ErrorCodes.VALIDATION_FAILED, "未知操作：$operation（APPROVE|REJECT|WITHDRAW）")
+            else -> {
+                throw KortexException(ErrorCodes.VALIDATION_FAILED, "未知操作：$operation（APPROVE|REJECT|WITHDRAW）")
+            }
         }
         val toStatus =
             if (operation == "APPROVE") {

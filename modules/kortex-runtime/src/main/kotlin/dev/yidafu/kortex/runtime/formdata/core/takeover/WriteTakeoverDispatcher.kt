@@ -124,15 +124,18 @@ class WriteTakeoverDispatcher(
                 if (refKey != null) refs[refKey] = id
             }
 
-            is FormDataWriteRowChange.Update ->
+            is FormDataWriteRowChange.Update -> {
                 port.updateRow(
                     table,
                     op.rowId,
                     resolveRefCells(op.cells, refs, orderRowId),
                     op.expectedVersionNo,
                 )
+            }
 
-            is FormDataWriteRowChange.Delete -> port.deleteRow(table, op.rowId)
+            is FormDataWriteRowChange.Delete -> {
+                port.deleteRow(table, op.rowId)
+            }
         }
     }
 

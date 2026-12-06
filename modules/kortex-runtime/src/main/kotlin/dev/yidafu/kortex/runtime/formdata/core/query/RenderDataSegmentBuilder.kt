@@ -93,12 +93,18 @@ class RenderDataSegmentBuilder(
         val editableBlocks = projection?.editableBlocks.orEmpty()
         val editablePaths =
             when {
-                viewMode == ViewMode.HISTORY -> emptyList() // M05 §4 :417——HISTORY 恒只读
+                viewMode == ViewMode.HISTORY -> emptyList()
+
+                // M05 §4 :417——HISTORY 恒只读
                 // R15-6：块投影在场 → 可编辑块展开（替换 E8 缺位的最小白名单判定，收口挂账；
                 // 绑定全 VIEW 时展开为空集 = 只读，不回落 handler 自持臂）
                 narrowed -> visibleFields.filter { it.groupName in editableBlocks }.map { it.fieldKey }
+
                 viewMode == ViewMode.START -> mainFieldKeys
-                isHandler || actor == order.startedBy -> mainFieldKeys // E8 缺位最小自持判定（收口挂账）
+
+                isHandler || actor == order.startedBy -> mainFieldKeys
+
+                // E8 缺位最小自持判定（收口挂账）
                 else -> emptyList()
             }
         val sensitive = sensitiveKeysOf(snapshot, isHandler)
@@ -216,16 +222,25 @@ class RenderDataSegmentBuilder(
 
     private fun resultNode(value: Any): JsonElement =
         when (value) {
-            is Boolean -> JsonPrimitive(value)
-            is Double ->
+            is Boolean -> {
+                JsonPrimitive(value)
+            }
+
+            is Double -> {
                 if (!value.isInfinite() && value == kotlin.math.floor(value) && kotlin.math.abs(value) <= MAX_SAFE_LONG.toDouble()) {
                     JsonPrimitive(value.toLong())
                 } else {
                     JsonPrimitive(value)
                 }
+            }
 
-            is Long -> JsonPrimitive(value)
-            else -> JsonPrimitive(value.toString())
+            is Long -> {
+                JsonPrimitive(value)
+            }
+
+            else -> {
+                JsonPrimitive(value.toString())
+            }
         }
 
     private companion object {
@@ -238,16 +253,22 @@ class RenderDataSegmentBuilder(
 
     private fun JsonElement.toScriptValue(): Any? =
         when (this) {
-            JsonNull -> null
-            is JsonPrimitive ->
+            JsonNull -> {
+                null
+            }
+
+            is JsonPrimitive -> {
                 when {
                     isString -> content
                     booleanOrNull != null -> booleanOrNull
                     doubleOrNull != null -> doubleOrNull
                     else -> content
                 }
+            }
 
-            else -> toString() // 复合值 JSON 文本过界（quickjs-kt 集合不直接过界——SubmitScriptSupport 同口径）
+            else -> {
+                toString()
+            } // 复合值 JSON 文本过界（quickjs-kt 集合不直接过界——SubmitScriptSupport 同口径）
         }
 
     private data class SensitiveResolution(

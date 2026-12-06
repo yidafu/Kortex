@@ -5,18 +5,6 @@ import dev.yidafu.kortex.intake.api.OpenSubmissionResult
 import dev.yidafu.kortex.intake.api.OpenWorkOrderIntakePort
 import dev.yidafu.kortex.intake.api.model.OpenFormDataCreateRequest
 import dev.yidafu.kortex.runtime.api.ActorInfo
-import dev.yidafu.kortex.runtime.api.RowOpType
-import dev.yidafu.kortex.runtime.api.SubmitFields
-import dev.yidafu.kortex.runtime.api.SubmitPackage
-import dev.yidafu.kortex.runtime.api.SubtablePayload
-import java.time.OffsetDateTime
-import java.time.ZoneOffset
-import kotlinx.datetime.Instant
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import org.springframework.stereotype.Component
 
 /*
@@ -49,7 +37,7 @@ class OpenFormDataSubmitAdapter(
 
         // ---------------------------------------------------- 载体换算（wire → 域命令；纯函数单测直测位）
 
-        /** wire → 创建命令映射（机器主体盖戳 + 标准提交集解析——纯函数） */
+        /** wire → 创建命令映射（机器主体盖戳 + 标准提交集解析——纯函数；payload 解析/时间换算 = SubmitWireSupport 单源） */
         internal fun toCommand(
             formData: OpenFormDataCreateRequest,
             credential: OpenIntakeCredential,
@@ -57,7 +45,7 @@ class OpenFormDataSubmitAdapter(
         ): DocumentSubmitCommand =
             DocumentSubmitCommand(
                 formKey = formData.formKey,
-                payload = parseOpenPayload(formData.payload),
+                payload = parseSubmitPayload(formData.payload),
                 title = formData.title,
                 description = formData.description,
                 priority = formData.priority,
@@ -75,38 +63,5 @@ class OpenFormDataSubmitAdapter(
         /** 机器主体合成（sys:<system_key>——R5；display_name 快照随凭证） */
         internal fun machineActor(credential: OpenIntakeCredential): ActorInfo =
             ActorInfo(username = SYS_ACTOR_PREFIX + credential.systemKey, displayName = credential.displayName)
-
-        /**
-         * payload 线格式解析（标准提交集 main/subtables/clearedKeys/rowOperations——FormDataSubmitRequest
-         * 同名同形，与 FormDataController.parsePayload 逐键同构〔人工/机器两通道同一线格式单源语义〕；
-         * 形态不符段丢弃 = 空值语义，越界值交表单域校验管线权威拒绝，此处零校验零翻译）。
-         */
-        internal fun parseOpenPayload(payload: JsonElement): SubmitPackage {
-            val obj = payload as? JsonObject ?: return SubmitPackage()
-            val main = obj["main"] as? JsonObject ?: JsonObject(emptyMap())
-            val subtables =
-                (obj["subtables"] as? JsonArray).orEmpty().mapNotNull { el ->
-                    val sub = el as? JsonObject ?: return@mapNotNull null
-                    SubtablePayload(
-                        key = (sub["key"] as? JsonPrimitive)?.content ?: return@mapNotNull null,
-                        rows = (sub["rows"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>(),
-                    )
-                }
-            val cleared = (obj["clearedKeys"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
-            val rowOps =
-                (obj["rowOperations"] as? JsonArray).orEmpty().mapNotNull { el ->
-                    val op = el as? JsonObject ?: return@mapNotNull null
-                    val subtableKey = (op["subtableKey"] as? JsonPrimitive)?.content ?: return@mapNotNull null
-                    val opName = (op["op"] as? JsonPrimitive)?.content ?: return@mapNotNull null
-                    val rowIds = (op["rowIds"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.longOrNull }
-                    dev.yidafu.kortex.runtime.api
-                        .RowOperationRequest(subtableKey, RowOpType.valueOf(opName), rowIds)
-                }
-            return SubmitPackage(SubmitFields(main, subtables, cleared), rowOps)
-        }
-
-        /** kotlinx Instant → OffsetDateTime（kotlinx-datetime 0.8 无互转扩展——FormDataController 同款换算） */
-        private fun instantToOdt(i: Instant?): OffsetDateTime? =
-            i?.let { OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(it.toEpochMilliseconds()), ZoneOffset.UTC) }
     }
 }

@@ -62,6 +62,7 @@ import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.postgresql.ds.PGSimpleDataSource
@@ -421,6 +422,18 @@ class RuntimeFormdataIT {
 
     @Autowired private lateinit var dataSource: DataSource
 
+    /** 共享 fake 复位（2026-12-06 审查修复——跨用例共享 context 归零统一到 @BeforeEach，取代散点手动复位；差值断言语义不受影响） */
+    @BeforeEach
+    fun resetSharedFakes() {
+        outbox.events.clear()
+        slaClock.calls.clear()
+        orgPort.inactive = emptySet()
+        dispatchPort.outcome = null
+        snapshots.snapshots.clear()
+        writeHandler.invoked = 0
+        writeHandler.lastCtx = null
+    }
+
     private fun cmd(
         formKey: String = "it-form",
         main: JsonObject =
@@ -750,6 +763,51 @@ class RuntimeFormdataIT {
                 WorkOrderCommand(bk, WoAction.DISPATCH, ActorInfo("boss"), targetHandlerActor = "carol", idemKey = "idem-1"),
             )
         }
+    }
+
+    @Test
+    fun `命令幂等回滚放行（业务失败注入后同 idemKey 重试 Proceed——abandon 语义）`() {
+        // 2026-12-06 审查修复批：幂等 begin 以 REQUIRES_NEW 短事务提交 in-flight 标记，命令事务回滚时
+        // 须由 afterCompletion abandon 拆除标记放行同键重试——旧底座「complete 先于业务提交」缺陷的
+        // 反向回归锚（若 abandon 语义被回退，本用例的第二次 execute 即 40903/轮询挂起红）。
+        seedOrg()
+        snapshots.register("it-form")
+        val bk = createDefault().businessKey
+        val dollar = "${'$'}${'$'}"
+        execSql(
+            """
+            CREATE OR REPLACE FUNCTION kortex_it_fail_transition_idem() RETURNS trigger AS $dollar
+            BEGIN
+              IF NEW.business_key = '$bk' THEN
+                RAISE EXCEPTION 'INJECTED_IDEM_ROLLBACK';
+              END IF;
+              RETURN NEW;
+            END;
+            $dollar LANGUAGE plpgsql
+            """.trimIndent(),
+        )
+        execSql(
+            """
+            CREATE TRIGGER trg_it_fail_transition_idem
+            BEFORE INSERT ON kx_wo_transition
+            FOR EACH ROW EXECUTE FUNCTION kortex_it_fail_transition_idem()
+            """.trimIndent(),
+        )
+        val command =
+            { WorkOrderCommand(bk, WoAction.DISPATCH, ActorInfo("boss"), targetHandlerActor = "bob", idemKey = "idem-rollback-1") }
+        try {
+            assertThrows<Exception> { commandService.execute(command()) }
+        } finally {
+            execSql("DROP TRIGGER IF EXISTS trg_it_fail_transition_idem ON kx_wo_transition")
+            execSql("DROP FUNCTION IF EXISTS kortex_it_fail_transition_idem()")
+        }
+        // 同键重试：不得命中失败残留（40903 族）——须作为全新 Proceed 执行成功
+        val retried = commandService.execute(command())
+        assertEquals("PENDING_ACCEPT", retried.toStatus)
+        assertEquals(1, countRows("SELECT COUNT(*)::text FROM kx_wo_transition WHERE business_key = ?", bk), "重试成功后迁移日志恰 1 行")
+        // 全环闭合：成功后同键第三次调用 → Replay 首成功结果
+        val replay = commandService.execute(command())
+        assertEquals(retried.eventId, replay.eventId)
     }
 
     @Test

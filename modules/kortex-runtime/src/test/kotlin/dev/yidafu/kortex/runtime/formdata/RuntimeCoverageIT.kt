@@ -65,6 +65,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.postgresql.ds.PGSimpleDataSource
@@ -463,6 +464,19 @@ class RuntimeCoverageIT {
     @Autowired private lateinit var portFactory: GatewayBusinessDataWritePort
 
     @Autowired private lateinit var dataSource: DataSource
+
+    /** 共享 fake 复位（2026-12-06 审查修复——跨用例共享 context 归零统一到 @BeforeEach，取代散点手动复位） */
+    @BeforeEach
+    fun resetSharedFakes() {
+        woType.prefix = "COV"
+        covOrg.member = true
+        covOrg.dept = DeptRef("D1", "一部")
+        covOrg.subtrees = emptyMap()
+        covDispatch.fail = false
+        covDispatch.outcome = null
+        snapshots.snapshots.clear()
+        readHandler.last = null
+    }
 
     private fun cmd(
         formKey: String = "cov-form",
@@ -1150,6 +1164,8 @@ class RuntimeCoverageIT {
 
     @Test
     fun `延期申请人批与快照缺类型码`() {
+        // 自注册（2026-12-06 复位批：原依赖前序用例的快照注册残留——恰是共享 context 病灶本体）
+        snapshots.simple("cov-form")
         // 快照无 woTypeCode → "000000" 兜底
         val snap = snapshots.publishedSnapshot("cov-form")
         snapshots.snapshots["cov-form"] = snap.copy(woTypeCode = null)

@@ -4,6 +4,7 @@ import dev.yidafu.kortex.intake.api.OpenIntakeCredential
 import dev.yidafu.kortex.intake.api.model.OpenFormDataCreateRequest
 import dev.yidafu.kortex.runtime.api.RowOpType
 import dev.yidafu.kortex.runtime.formdata.core.OpenFormDataSubmitAdapter
+import dev.yidafu.kortex.runtime.formdata.core.parseSubmitPayload
 import kotlinx.datetime.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -92,7 +93,7 @@ class OpenFormDataSubmitAdapterTest {
     @Test
     fun `payload 全段解析（main 子表 清值 行操作）`() {
         val pkg =
-            OpenFormDataSubmitAdapter.parseOpenPayload(
+            parseSubmitPayload(
                 buildJsonObject {
                     put(
                         "main",
@@ -170,16 +171,16 @@ class OpenFormDataSubmitAdapterTest {
     @Test
     fun `非对象载荷与缺段（空包语义）`() {
         // 非对象载荷 = 空包
-        assertTrue(OpenFormDataSubmitAdapter.parseOpenPayload(JsonArray(emptyList())).isEmptyPayload)
+        assertTrue(parseSubmitPayload(JsonArray(emptyList())).isEmptyPayload)
         // 对象缺 main = 空 main；其余段缺省
-        val sparse = OpenFormDataSubmitAdapter.parseOpenPayload(buildJsonObject { put("other", JsonPrimitive("x")) })
+        val sparse = parseSubmitPayload(buildJsonObject { put("other", JsonPrimitive("x")) })
         assertTrue(sparse.fields.main.isEmpty())
         assertTrue(sparse.fields.subtables.isEmpty())
         assertTrue(sparse.rowOperations.isEmpty())
         assertTrue(sparse.isEmptyPayload)
         // 段载体形态不符（main 非对象 / 各段非数组）= 空值语义
         val mismatched =
-            OpenFormDataSubmitAdapter.parseOpenPayload(
+            parseSubmitPayload(
                 buildJsonObject {
                     put("main", JsonPrimitive("不是对象"))
                     put("subtables", JsonPrimitive("不是数组"))
@@ -193,7 +194,7 @@ class OpenFormDataSubmitAdapterTest {
     @Test
     fun `形态不符段防御臂逐一丢弃（空包收口）`() {
         val pkg =
-            OpenFormDataSubmitAdapter.parseOpenPayload(
+            parseSubmitPayload(
                 buildJsonObject {
                     // 子表段：非对象条目 + 有 key 无 rows 条目 + rows 非数组条目 → 形态不符臂全走
                     put(

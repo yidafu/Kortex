@@ -112,11 +112,18 @@ class SubmitValidator(
         val state = initialStateOf(pkg, view, viewRequest.trigger)
         ordered.forEach { rule ->
             when (val verdict = rule.validate(snapshot, pkg, state)) {
-                SubmitVerdict.Pass -> Unit
-                is SubmitVerdict.Strip -> verdict.paths.forEach { path -> strip(state, path) }
-                is SubmitVerdict.Reject ->
+                SubmitVerdict.Pass -> {
+                    Unit
+                }
+
+                is SubmitVerdict.Strip -> {
+                    verdict.paths.forEach { path -> strip(state, path) }
+                }
+
+                is SubmitVerdict.Reject -> {
                     throw dev.yidafu.kortex.common.api
                         .KortexException(verdict.code, verdict.message)
+                }
             }
         }
         return SubmitValidationOutcome(view, normalize(snapshot, state))

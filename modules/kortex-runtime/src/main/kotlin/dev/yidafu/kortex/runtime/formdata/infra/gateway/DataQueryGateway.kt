@@ -141,14 +141,18 @@ class DataQueryGateway(
     private fun fromClause(plan: RowQueryPlan): String {
         val t = quote(plan.tableName)
         return when {
-            plan.tableType == "SUB" && plan.parentTable != null ->
+            plan.tableType == "SUB" && plan.parentTable != null -> {
                 "FROM $t $S JOIN ${quote(plan.parentTable)} $M ON $S.business_key = $M.business_key" +
                     " LEFT JOIN kx_work_order $O ON $M.business_key = $O.business_key"
+            }
 
-            plan.hasBusinessKeyColumn ->
+            plan.hasBusinessKeyColumn -> {
                 "FROM $t $T LEFT JOIN kx_work_order $O ON $T.business_key = $O.business_key"
+            }
 
-            else -> "FROM $t $T"
+            else -> {
+                "FROM $t $T"
+            }
         }
     }
 
@@ -284,7 +288,9 @@ class DataQueryGateway(
                 "(${arms.joinToString(" OR ")})"
             }
 
-            else -> error("未知算子：$op（封闭十值矩阵外——core 守卫前置）")
+            else -> {
+                error("未知算子：$op（封闭十值矩阵外——core 守卫前置）")
+            }
         }
     }
 

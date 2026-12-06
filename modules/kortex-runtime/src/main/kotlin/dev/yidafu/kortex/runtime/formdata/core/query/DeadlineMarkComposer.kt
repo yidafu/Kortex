@@ -29,12 +29,17 @@ object DeadlineMarkComposer {
         now: OffsetDateTime,
     ): String =
         when {
-            pendingExtension -> EXTENSION_PENDING
+            pendingExtension -> {
+                EXTENSION_PENDING
+            }
 
-            degraded ->
+            degraded -> {
                 if (deadlineAt != null && deadlineAt.isBefore(now)) OVERDUE else NONE
+            }
 
-            else -> projection?.mark?.takeIf { it == URGED || it == OVERDUE } ?: NONE
+            else -> {
+                projection?.mark?.takeIf { it == URGED || it == OVERDUE } ?: NONE
+            }
         }
 }
 

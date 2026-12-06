@@ -58,8 +58,10 @@ sourceSets {
 // transition 内 0 行 CAS call-site 臂经评估改注记钉版：同幂等键并发被幂等层①拦截、异键并发败者
 // 语义 = 40902（conflictOf 直测已覆盖其分类语义），真并发窗口 IT 脆性大于收益。余臂三类 =
 // ① SQL 执行面（DataQueryGateway/DynamicTableGateway 算子与行原语负臂——逐算子 IT 扩批挂账
-// kover-100 专项）；② 回滚钩子合成物（registerRollbackAbandon lambda——事务回滚专用路径）；
-// ③ 构造不可达防御臂（renderPackage 装配失败臂——build 抛错构造不可达）。实测 95.5/85.8 钉版。
+// kover-100 专项）；② 回滚钩子（registerRollbackAbandon lambda——2026-12-06 审查修复批已由
+// RuntimeFormdataIT「命令幂等回滚放行」IT 钉住 abandon 生产语义：业务失败注入后同键重试 Proceed +
+// 成功后同键 Replay——非死臂，勿回退「complete 先于业务提交」）；③ 构造不可达防御臂（renderPackage
+// 装配失败臂——build 抛错构造不可达）。实测 95.5/85.8 钉版。
 // C8 读面批注记保留：DocumentListService orgQueryApi 端口抛异常臂已测。
 // 排除口径承 A2/A3：domain 协议层（Table 对象 + Row 纯映射声明——持久化接触点仅伴生 of(ResultRow)、
 // 由 IT 覆盖）与 web 协议层（生成接口装配 + DTO 投影 mapper）不入单测口径；core/infra 全量覆盖。

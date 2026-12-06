@@ -9,6 +9,7 @@ import dev.yidafu.kortex.runtime.api.FormDataReadHandler
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
 import dev.yidafu.kortex.runtime.api.OrgMembershipPort
 import dev.yidafu.kortex.runtime.formdata.core.RuntimeErrorCodes
+import dev.yidafu.kortex.runtime.formdata.core.toOrderSnapshot
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderTransitionRepository
@@ -171,30 +172,6 @@ class DocumentQueryService(
                         .PortRow(id, cells)
                 }
     }
-
-    private fun WorkOrderRow.toOrderSnapshot() =
-        dev.yidafu.kortex.runtime.api.OrderRowSnapshot(
-            id = id,
-            businessKey = businessKey,
-            formKey = formKey,
-            formVersion = formVersion,
-            woTypeCode = woTypeCode,
-            woTypeSubCode = woTypeSubCode,
-            deptCode = deptCode,
-            deptName = deptName,
-            status = status,
-            title = title,
-            startedBy = startedBy,
-            startedByName = startedByName,
-            priority = priority,
-            docVersion = docVersion,
-            versionNo = versionNo,
-            longitude = longitude?.toDouble(),
-            latitude = latitude?.toDouble(),
-            coordSystem = coordSystem,
-            handlerActor = handlerActor,
-            poolKey = poolKey,
-        )
 }
 
 /** 可见域服务（§4.11.8——三类主体可见域谓词单点；查询层下推禁后过滤） */
@@ -233,7 +210,9 @@ class WorkOrderVisibilityService(
                 t.deptCode inList subtree
             }
 
-            else -> throw KortexException(ErrorCodes.VALIDATION_FAILED, "未知 scope：$scope（MINE|POOL|DEPT）")
+            else -> {
+                throw KortexException(ErrorCodes.VALIDATION_FAILED, "未知 scope：$scope（MINE|POOL|DEPT）")
+            }
         }
 
     @Suppress("LongParameterList") // 列表查询参数族 = runtime.yaml listFormData 线参数一一对应

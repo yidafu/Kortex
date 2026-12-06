@@ -252,9 +252,17 @@ object FormDataWriteChangesetCodec {
                 }
             }
 
-            node is JsonObject -> node.values.forEach { walk(it, found) }
-            node is JsonArray -> node.forEach { walk(it, found) }
-            else -> Unit
+            node is JsonObject -> {
+                node.values.forEach { walk(it, found) }
+            }
+
+            node is JsonArray -> {
+                node.forEach { walk(it, found) }
+            }
+
+            else -> {
+                Unit
+            }
         }
     }
 
