@@ -61,8 +61,8 @@ describe("渠道清单（/messages/channels）", () => {
       ]),
     );
     renderWithRouter({
-      initialPath: "/messages/channels",
-      mounts: { "/messages/channels": page(<ChannelsListPage />) },
+      initialPath: "/admin/messages/channels",
+      mounts: { "/admin/messages/channels": page(<ChannelsListPage />) },
     });
     await waitFor(() => {
       expect(screen.getByText("in-site")).toBeTruthy();
@@ -80,9 +80,9 @@ describe("渠道详情（/messages/channels/$channelKey）", () => {
   function renderDetail(overrides: Record<string, unknown> = {}) {
     stub.on("GET", /\/api\/message\/channels\/in-site$/, () => envelope(channel(overrides)));
     return renderWithRouter({
-      initialPath: "/messages/channels/in-site",
+      initialPath: "/admin/messages/channels/in-site",
       mounts: {
-        "/messages/channels/$channelKey": page(<ChannelDetailPage />),
+        "/admin/messages/channels/$channelKey": page(<ChannelDetailPage />),
       },
     });
   }

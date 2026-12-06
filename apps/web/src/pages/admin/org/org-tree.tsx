@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
+import { IconButton, ListRow } from "@kortex/ui";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { orgLayerSorted, useOrgLayer } from "./api";
@@ -24,31 +25,6 @@ const styles = stylex.create({
   },
   rowSelected: {
     backgroundColor: "var(--kx-primary-soft)",
-  },
-  expander: {
-    alignItems: "center",
-    backgroundColor: "transparent",
-    borderStyle: "none",
-    color: "var(--kx-fg-muted)",
-    cursor: "pointer",
-    display: "inline-flex",
-    flexShrink: 0,
-    fontSize: 10,
-    height: 20,
-    justifyContent: "center",
-    padding: 0,
-    width: 20,
-    ":hover": { color: "var(--kx-fg)" },
-  },
-  nameBtn: {
-    backgroundColor: "transparent",
-    borderStyle: "none",
-    color: "var(--kx-fg)",
-    cursor: "pointer",
-    fontSize: 12.5,
-    padding: "2px 4px",
-    textAlign: "left",
-    ":hover": { color: "var(--kx-primary)" },
   },
   nameDisabled: {
     color: "var(--kx-fg-muted)",
@@ -79,6 +55,7 @@ function OrgTreeNode(props: {
   depth: number;
   selectedId: number | null;
   onSelect: (unit: OrgUnit) => void;
+  match: (unit: OrgUnit) => boolean;
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -89,21 +66,21 @@ function OrgTreeNode(props: {
         {...stylex.props(styles.row, props.selectedId === props.unit.id && styles.rowSelected)}
         style={{ paddingLeft: props.depth * 16 }}
       >
-        <button
-          type="button"
-          {...stylex.props(styles.expander)}
-          aria-label={expanded ? undefined : `${props.unit.name} 展开`}
+        <IconButton
+          size="xs"
+          aria-label={expanded ? `${props.unit.name} 折叠` : `${props.unit.name} 展开`}
+          style={{ fontSize: 10 }}
           onClick={() => setExpanded((prev) => !prev)}
         >
           {expanded ? "▾" : "▸"}
-        </button>
-        <button
-          type="button"
-          {...stylex.props(styles.nameBtn, disabled && styles.nameDisabled)}
+        </IconButton>
+        <ListRow
+          className={stylex.props(disabled && styles.nameDisabled).className}
+          style={{ width: "auto", padding: "2px 4px", fontSize: 12.5 }}
           onClick={() => props.onSelect(props.unit)}
         >
           {props.unit.name}
-        </button>
+        </ListRow>
         <span {...stylex.props(styles.typeTag)}>{orgTypeLabel(t, props.unit.orgType)}</span>
         {disabled && <span {...stylex.props(styles.typeTag)}>{t("org.common.disabled")}</span>}
       </div>
@@ -113,6 +90,7 @@ function OrgTreeNode(props: {
           depth={props.depth + 1}
           selectedId={props.selectedId}
           onSelect={props.onSelect}
+          match={props.match}
         />
       )}
     </div>
@@ -124,10 +102,11 @@ function OrgTreeLevel(props: {
   depth: number;
   selectedId: number | null;
   onSelect: (unit: OrgUnit) => void;
+  match: (unit: OrgUnit) => boolean;
 }) {
   const { t } = useTranslation();
   const layer = useOrgLayer(props.parentId);
-  const children = orgLayerSorted(layer.data ?? []);
+  const children = orgLayerSorted(layer.data ?? []).filter((unit) => props.match(unit));
   if (layer.isPending) {
     return <div {...stylex.props(styles.loading)}>{t("org.common.loading")}</div>;
   }
@@ -143,16 +122,23 @@ function OrgTreeLevel(props: {
           depth={props.depth}
           selectedId={props.selectedId}
           onSelect={props.onSelect}
+          match={props.match}
         />
       ))}
     </div>
   );
 }
 
-export function OrgTree(props: { selectedId: number | null; onSelect: (unit: OrgUnit) => void }) {
+export function OrgTree(props: {
+  selectedId: number | null;
+  onSelect: (unit: OrgUnit) => void;
+  /** 渲染期过滤（搜索关键词 + E2E 命名空间——懒加载树只滤已加载层，注释见页族头） */
+  match?: (unit: OrgUnit) => boolean;
+}) {
   const { t } = useTranslation();
   const rootLayer = useOrgLayer(null);
-  const roots = orgLayerSorted(rootLayer.data ?? []);
+  const match = props.match ?? (() => true);
+  const roots = orgLayerSorted(rootLayer.data ?? []).filter((unit) => match(unit));
   return (
     <div {...stylex.props(styles.tree)}>
       {rootLayer.isPending ? (
@@ -167,6 +153,7 @@ export function OrgTree(props: { selectedId: number | null; onSelect: (unit: Org
             depth={0}
             selectedId={props.selectedId}
             onSelect={props.onSelect}
+            match={match}
           />
         ))
       )}

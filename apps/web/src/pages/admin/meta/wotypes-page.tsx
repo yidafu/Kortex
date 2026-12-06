@@ -1,82 +1,31 @@
-import { useNavigate } from "@tanstack/react-router";
-import { Button, Panel, Segmented, Tag, toast } from "@kortex/ui";
+import { useLocation, useNavigate } from "@tanstack/react-router";
+import { Button, Input, ListRow, PageHeader, RowActions, Segmented, Tag, toast } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { errText, useWoTypeMutations, useWoTypeTree } from "./api";
 import type { WoType } from "./api-types";
-import { WoTypeCreateDialog } from "./wotype-create-dialog";
+import { AdminCard, adminStyles, showE2eFromUrl } from "../kit";
+import { ensureAdminStrings } from "../strings";
+import { isE2eName } from "../../../lib/fmt";
 
-// 工单类型树列表页（/admin/wo-types——原 WoTypesPane 左侧树面升格为页主体）：
-// source 筛选 + 三级树（编码即路径；行点击进 /admin/wo-types/$typeCode 详情，
-// 行内启停保留）；类型详情（改名/排序 CAS + 归属表单只读）迁详情页。
+// 工单类型树列表页（/admin/wo-types——模板 A：PageHeader（新建类型 = 主操作，升独立页
+// /admin/wo-types/new）+ 来源 Segmented + 树搜索 + E2E 过滤。行点击进 /admin/wo-types/$typeCode，
+// 行内启停保留）。编码即路径；详情页签化（基本信息 / 表单绑定）。
 
 type SourceFilter = "" | "BUILTIN" | "CUSTOM";
 
 const styles = stylex.create({
-  page: {
-    display: "flex",
-    flexDirection: "column",
-    flex: 1,
-    minWidth: 0,
-  },
-  crumbbar: {
+  filterRow: {
     alignItems: "center",
     display: "flex",
-    gap: 10,
-    padding: "8px 24px 0",
-  },
-  crumb: {
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-  },
-  crumbCurrent: {
-    color: "var(--kx-fg)",
-    fontWeight: 500,
-  },
-  panel: {
-    display: "flex",
-    flexDirection: "column",
-    flex: 1,
-    minHeight: 0,
-    padding: "16px 24px 8px",
-  },
-  p1: {
-    display: "flex",
-    flexDirection: "column",
-    maxWidth: 980,
-    margin: "0 auto",
-    width: "100%",
-  },
-  toolrow: {
-    alignItems: "center",
-    display: "flex",
+    flexWrap: "wrap",
     gap: 8,
     marginBottom: 10,
   },
-  filter: { marginBottom: 10 },
+  searchSlot: { display: "inline-flex", width: 240 },
   tree: { display: "flex", flexDirection: "column", gap: 2 },
-  node: {
-    alignItems: "center",
-    backgroundColor: "transparent",
-    borderStyle: "none",
-    borderRadius: 6,
-    boxSizing: "border-box",
-    color: "var(--kx-fg)",
-    cursor: "pointer",
-    display: "flex",
-    fontFamily: "var(--kx-font-sans)",
-    fontSize: 13,
-    gap: 8,
-    justifyContent: "space-between",
-    minHeight: 30,
-    padding: "3px 8px",
-    width: "100%",
-    textAlign: "left",
-    ":hover": { backgroundColor: "var(--kx-surface-2)" },
-    ":focusVisible": { outline: "2px solid var(--kx-primary)", outlineOffset: -2 },
-  },
   nodeLabel: { alignItems: "baseline", display: "flex", gap: 8, minWidth: 0 },
   nodeName: { fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "pre" },
   nodeCode: {
@@ -88,12 +37,6 @@ const styles = stylex.create({
   nodeDisabled: { opacity: 0.55 },
   nodeOps: { alignItems: "center", display: "flex", flexShrink: 0, gap: 4 },
   disabledHint: { color: "var(--kx-fg-muted)", fontSize: 12 },
-  note: {
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-    lineHeight: 1.55,
-    marginTop: 10,
-  },
   empty: { color: "var(--kx-fg-muted)", fontSize: 12.5 },
 });
 
@@ -117,17 +60,47 @@ function filterBySource(all: WoType[], source: SourceFilter): WoType[] {
   return all.filter((node) => visible.has(node.typeCode));
 }
 
+/** 树搜索（命中 = 名称/编码/前缀包含；命中节点的祖先链保持可见防断链） */
+function filterByKeyword(all: WoType[], keyword: string): WoType[] {
+  const kw = keyword.trim().toLowerCase();
+  if (kw === "") return all;
+  const visible = new Set<string>();
+  for (const node of all) {
+    const hit =
+      node.name.toLowerCase().includes(kw) ||
+      node.typeCode.includes(kw) ||
+      (node.prefix ?? "").toLowerCase().includes(kw);
+    if (!hit) continue;
+    let cursor = node.typeCode;
+    while (cursor.length === 6 && !visible.has(cursor)) {
+      visible.add(cursor);
+      const parent = cursor.endsWith("00")
+        ? cursor.slice(0, 2) + "0000"
+        : cursor.slice(0, 4) + "00";
+      if (parent === cursor) break;
+      cursor = parent;
+    }
+  }
+  return all.filter((node) => visible.has(node.typeCode));
+}
+
 export function WoTypesTreePage() {
+  ensureAdminStrings();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [createOpen, setCreateOpen] = useState(false);
+  const location = useLocation();
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("");
+  const [keyword, setKeyword] = useState("");
 
   const treeQuery = useWoTypeTree();
-  const nodes = useMemo(
-    () => filterBySource(treeQuery.data ?? [], sourceFilter),
-    [treeQuery.data, sourceFilter],
-  );
+  const nodes = useMemo(() => {
+    const showE2e = showE2eFromUrl();
+    void location.search;
+    const base = (treeQuery.data ?? []).filter(
+      (node) => showE2e || !isE2eName(node.name, node.typeCode),
+    );
+    return filterByKeyword(filterBySource(base, sourceFilter), keyword);
+  }, [treeQuery.data, sourceFilter, keyword, location.search]);
 
   const { changeStatus } = useWoTypeMutations();
 
@@ -152,11 +125,11 @@ export function WoTypesTreePage() {
   function renderNode(node: WoType, depth: number): ReactNode {
     const disabled = node.status === "DISABLED";
     return (
-      <button
+      <ListRow
         key={node.typeCode}
-        type="button"
-        {...stylex.props(styles.node)}
-        style={{ paddingLeft: 8 + depth * 20 }}
+        depth={depth}
+        containsInteractive
+        style={{ justifyContent: "space-between", minHeight: 30 }}
         onClick={() =>
           void navigate({ to: "/admin/wo-types/$typeCode", params: { typeCode: node.typeCode } })
         }
@@ -171,7 +144,7 @@ export function WoTypesTreePage() {
             {node.prefix !== null && node.prefix !== undefined ? ` · ${node.prefix}` : ""}
           </span>
         </span>
-        <span {...stylex.props(styles.nodeOps)} onClick={(e) => e.stopPropagation()}>
+        <RowActions className={stylex.props(styles.nodeOps).className}>
           {disabled && (
             <span {...stylex.props(styles.disabledHint)}>
               {t("adminMeta.wotypes.disabledHint")}
@@ -188,56 +161,62 @@ export function WoTypesTreePage() {
           <Tag tone={disabled ? "muted" : "success"} dot>
             {t(disabled ? "adminMeta.common.disabled" : "adminMeta.common.enabled")}
           </Tag>
-        </span>
-      </button>
+        </RowActions>
+      </ListRow>
     );
   }
 
   return (
-    <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.crumbbar)}>
-        <span {...stylex.props(styles.crumb)}>管理 / </span>
-        <span {...stylex.props(styles.crumbCurrent)}>{t("nav.admin.woTypes")}</span>
-      </div>
-      <div {...stylex.props(styles.panel)}>
-        <div {...stylex.props(styles.p1)}>
-          <Panel
-            title={t("adminMeta.wotypes.treeTitle")}
-            hint={t("adminMeta.wotypes.codeImmutable")}
-            actions={
-              <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
-                {t("adminMeta.wotypes.addType")}
-              </Button>
-            }
+    <div {...stylex.props(adminStyles.page)}>
+      <PageHeader
+        title={t("nav.item.admin.woTypes")}
+        actions={
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => void navigate({ to: "/admin/wo-types/new" })}
           >
-            <div {...stylex.props(styles.filter)}>
-              <Segmented
-                value={sourceFilter}
-                onChange={(next) => setSourceFilter(next as SourceFilter)}
-                size="sm"
-                ariaLabel={t("adminMeta.wotypes.sourceFilter")}
-                options={[
-                  { value: "", label: t("adminMeta.wotypes.sourceAll") },
-                  { value: "BUILTIN", label: t("adminMeta.wotypes.sourceBuiltin") },
-                  { value: "CUSTOM", label: t("adminMeta.wotypes.sourceCustom") },
-                ]}
-              />
-            </div>
-            {treeQuery.isLoading ? (
-              <span {...stylex.props(styles.empty)}>{t("adminMeta.common.loading")}</span>
-            ) : (
-              <div {...stylex.props(styles.tree)}>
-                {renderTree(nodes, 0, "", renderNode)}
-                {nodes.length === 0 && (
-                  <span {...stylex.props(styles.empty)}>{t("adminMeta.wotypes.emptyTree")}</span>
-                )}
-              </div>
-            )}
-            <div {...stylex.props(styles.note)}>{t("adminMeta.wotypes.codeRuleNote")}</div>
-          </Panel>
-        </div>
+            {t("adminMeta.wotypes.addType")}
+          </Button>
+        }
+      />
+      <div {...stylex.props(styles.filterRow)}>
+        <Segmented
+          value={sourceFilter}
+          onChange={(next) => setSourceFilter(next as SourceFilter)}
+          size="sm"
+          ariaLabel={t("adminMeta.wotypes.sourceFilter")}
+          options={[
+            { value: "", label: t("adminMeta.wotypes.sourceAll") },
+            { value: "BUILTIN", label: t("adminMeta.wotypes.sourceBuiltin") },
+            { value: "CUSTOM", label: t("adminMeta.wotypes.sourceCustom") },
+          ]}
+        />
+        <span {...stylex.props(styles.searchSlot)}>
+          <Input
+            value={keyword}
+            onChange={setKeyword}
+            placeholder={t("admin.woTypes.searchPlaceholder")}
+            ariaLabel={t("admin.woTypes.searchPlaceholder")}
+            size="sm"
+          />
+        </span>
       </div>
-      {createOpen && <WoTypeCreateDialog onClose={() => setCreateOpen(false)} />}
+      <div {...stylex.props(adminStyles.content)}>
+        <AdminCard ariaLabel={t("adminMeta.wotypes.treeTitle")}>
+          {treeQuery.isLoading ? (
+            <span {...stylex.props(styles.empty)}>{t("adminMeta.common.loading")}</span>
+          ) : (
+            <div {...stylex.props(styles.tree)}>
+              {renderTree(nodes, 0, "", renderNode)}
+              {nodes.length === 0 && (
+                <span {...stylex.props(styles.empty)}>{t("adminMeta.wotypes.emptyTree")}</span>
+              )}
+            </div>
+          )}
+        </AdminCard>
+        <div {...stylex.props(adminStyles.note)}>{t("adminMeta.wotypes.codeRuleNote")}</div>
+      </div>
     </div>
   );
 }

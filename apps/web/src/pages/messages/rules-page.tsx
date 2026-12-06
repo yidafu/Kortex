@@ -1,18 +1,32 @@
-import { Button, Dialog, Empty, Input, Select, Tag } from "@kortex/ui";
+import {
+  Button,
+  Dialog,
+  Empty,
+  Input,
+  PageHeader,
+  Select,
+  Table,
+  TBody,
+  Td,
+  Th,
+  THead,
+  Tr,
+  Tag,
+} from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errText, useMessageRules, useMessageRuleMutations } from "./api";
 import type { MessageRule, MessageRuleUpsert } from "./api-types";
-import { CrumbBar } from "./crumb";
 import { messageEventOptions } from "./events";
 import { pageStyles } from "./page-styles";
 import { ensureMessagesStrings } from "./strings";
 
-// 通知规则清单页（/messages/rules——设计文档 §4.1；后端 N2 已就绪）。
+// 通知规则清单页（/admin/messages/rules——设计文档 §4.1；后端 N2 已就绪）。
 // 状态与发布两轴正交：status=ENABLED/DISPLAYED；published 判据 = lockedTemplateVersion 非空。
-// 行操作 = 编辑（→ /messages/rules/$ruleKey 全量编辑器）/ 发布（锁定模板版本）/ 启停（40972 未发布拒）。
+// 行操作 = 编辑（→ /admin/messages/rules/$ruleKey 全量编辑器）/ 发布（锁定模板版本）/ 启停（40972 未发布拒）。
+// 面包屑由壳层 ZoneLayout 渲染（路由 staticData），页头 = PageHeader（标题与路由 titleKey 同源 nav.item.*）。
 
 const statusOptions = [
   { value: "", label: "-" },
@@ -32,6 +46,7 @@ export function RulesListPage() {
   const rulesQuery = useMessageRules({ eventType, status });
   const { publish, enable, disable } = useMessageRuleMutations();
   const rows = rulesQuery.data?.items ?? [];
+  const total = rulesQuery.data?.total ?? 0;
 
   async function withOpError(action: () => Promise<unknown>): Promise<void> {
     setOpError("");
@@ -56,13 +71,18 @@ export function RulesListPage() {
 
   return (
     <div {...stylex.props(pageStyles.page)}>
-      <CrumbBar segment={t("messages.rules.crumb")} current={t("messages.rules.title")} />
-      <div {...stylex.props(pageStyles.panel)}>
-        <div {...stylex.props(pageStyles.inner)}>
+      <PageHeader
+        title={t("nav.item.admin.messages.rules")}
+        desc={t("messages.common.totalRows", { total })}
+        actions={
+          <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
+            {t("messages.rules.createRule")}
+          </Button>
+        }
+      />
+      <div>
+        <div {...stylex.props(pageStyles.content)}>
           <div {...stylex.props(pageStyles.toolrow)}>
-            <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
-              {t("messages.rules.createRule")}
-            </Button>
             <Input
               value={eventType}
               onChange={setEventType}
@@ -75,6 +95,7 @@ export function RulesListPage() {
               onChange={(value) => setStatus(value as "" | "ENABLED" | "DISABLED")}
               options={statusOptions}
               ariaLabel={t("messages.rules.filterStatus")}
+              width={160}
               placeholder={t("messages.rules.filterStatus")}
               size="sm"
             />
@@ -85,39 +106,31 @@ export function RulesListPage() {
             ) : rows.length === 0 ? (
               <Empty text={t("messages.rules.empty")} />
             ) : (
-              <table {...stylex.props(pageStyles.cols)}>
-                <thead>
-                  <tr>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.rules.colRuleKey")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.common.nameCol")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.rules.colEvent")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.rules.colScope")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>
-                      {t("messages.rules.colRecipients")}
-                    </th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.rules.colSendMode")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.rules.colVersion")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.common.enabledCol")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.common.opCol")}</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <THead>
+                  <Tr>
+                    <Th>{t("messages.rules.colRuleKey")}</Th>
+                    <Th>{t("messages.common.nameCol")}</Th>
+                    <Th>{t("messages.rules.colEvent")}</Th>
+                    <Th>{t("messages.rules.colScope")}</Th>
+                    <Th>{t("messages.rules.colRecipients")}</Th>
+                    <Th>{t("messages.rules.colSendMode")}</Th>
+                    <Th>{t("messages.rules.colVersion")}</Th>
+                    <Th>{t("messages.common.enabledCol")}</Th>
+                    <Th>{t("messages.common.opCol")}</Th>
+                  </Tr>
+                </THead>
+                <TBody>
                   {rows.map((rule: MessageRule) => {
                     const published =
                       rule.lockedTemplateVersion !== null &&
                       rule.lockedTemplateVersion !== undefined;
                     return (
-                      <tr key={rule.ruleKey}>
-                        <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                          {rule.ruleKey}
-                        </td>
-                        <td {...stylex.props(pageStyles.colsTd, pageStyles.nameCell)}>
-                          {rule.name}
-                        </td>
-                        <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                          {rule.eventType}
-                        </td>
-                        <td {...stylex.props(pageStyles.colsTd)}>
+                      <Tr key={rule.ruleKey}>
+                        <Td mono>{rule.ruleKey}</Td>
+                        <Td style={{ fontWeight: 500 }}>{rule.name}</Td>
+                        <Td mono>{rule.eventType}</Td>
+                        <Td>
                           {rule.scopeFormKey === null || rule.scopeFormKey === undefined ? (
                             t("messages.rules.scopeAll")
                           ) : (
@@ -125,8 +138,8 @@ export function RulesListPage() {
                               {t("messages.rules.scopeForm", { formKey: rule.scopeFormKey })}
                             </span>
                           )}
-                        </td>
-                        <td {...stylex.props(pageStyles.colsTd)}>
+                        </Td>
+                        <Td>
                           {rule.ccRules !== null &&
                           rule.ccRules !== undefined &&
                           rule.ccRules.length > 0
@@ -136,13 +149,13 @@ export function RulesListPage() {
                             : t("messages.rules.recipientsSummary", {
                                 count: rule.recipientRules.length,
                               })}
-                        </td>
-                        <td {...stylex.props(pageStyles.colsTd)}>
+                        </Td>
+                        <Td>
                           {rule.sendMode === "MERGE"
                             ? t("messages.rules.sendModeMERGE", { sec: rule.mergeWindowSec ?? 0 })
                             : t("messages.rules.sendModeIMMEDIATE")}
-                        </td>
-                        <td {...stylex.props(pageStyles.colsTd)}>
+                        </Td>
+                        <Td>
                           {published ? (
                             <span {...stylex.props(pageStyles.mono)}>
                               {t("messages.rules.published", {
@@ -155,8 +168,8 @@ export function RulesListPage() {
                               {t("messages.rules.notPublished")}
                             </span>
                           )}
-                        </td>
-                        <td>
+                        </Td>
+                        <Td>
                           <Tag tone={rule.status === "ENABLED" ? "success" : "muted"} dot>
                             {t(
                               rule.status === "ENABLED"
@@ -164,15 +177,15 @@ export function RulesListPage() {
                                 : "messages.common.disabled",
                             )}
                           </Tag>
-                        </td>
-                        <td>
+                        </Td>
+                        <Td>
                           <div {...stylex.props(pageStyles.opsRow)}>
                             <Button
                               size="sm"
                               variant="secondary"
                               onClick={() => {
                                 void navigate({
-                                  to: "/messages/rules/$ruleKey",
+                                  to: "/admin/messages/rules/$ruleKey",
                                   params: { ruleKey: rule.ruleKey },
                                 });
                               }}
@@ -202,12 +215,12 @@ export function RulesListPage() {
                               )}
                             </Button>
                           </div>
-                        </td>
-                      </tr>
+                        </Td>
+                      </Tr>
                     );
                   })}
-                </tbody>
-              </table>
+                </TBody>
+              </Table>
             )}
           </div>
           {opError !== "" && (

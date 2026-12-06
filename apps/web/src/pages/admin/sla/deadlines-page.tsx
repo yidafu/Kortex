@@ -1,4 +1,4 @@
-import { Button, Empty } from "@kortex/ui";
+import { Button, Empty, Input, PageHeader, Table, TBody, Td, Th, THead, Tr } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,9 +18,6 @@ import type { DocumentDeadline, TaskDeadlineRecord } from "./api-types";
 
 const styles = stylex.create({
   page: { display: "flex", flexDirection: "column", flex: 1, minWidth: 0 },
-  crumbbar: { alignItems: "center", display: "flex", gap: 10, padding: "8px 24px 0" },
-  crumb: { color: "var(--kx-fg-muted)", fontSize: 12 },
-  crumbCurrent: { color: "var(--kx-fg)", fontWeight: 500 },
   panel: {
     display: "flex",
     flexDirection: "column",
@@ -40,19 +37,6 @@ const styles = stylex.create({
   filterbar: { alignItems: "flex-end", display: "flex", flexWrap: "wrap", gap: 8 },
   fieldCol: { display: "flex", flexDirection: "column", gap: 4 },
   fieldLabel: { color: "var(--kx-fg-muted)", fontSize: 12 },
-  filterInput: {
-    backgroundColor: "var(--kx-surface)",
-    borderColor: "var(--kx-border)",
-    borderRadius: 6,
-    borderStyle: "solid",
-    borderWidth: 1,
-    color: "var(--kx-fg)",
-    fontFamily: "var(--kx-font-mono)",
-    fontSize: 12.5,
-    height: 28,
-    paddingInline: 8,
-    width: 320,
-  },
   block: {
     backgroundColor: "var(--kx-surface)",
     borderColor: "var(--kx-border)",
@@ -64,30 +48,8 @@ const styles = stylex.create({
     padding: 12,
   },
   sectionTitle: { fontSize: 13, fontWeight: 600, marginBottom: 8 },
-  cols: { borderCollapse: "collapse", fontSize: 12.5, width: "100%" },
-  colsTh: {
-    backgroundColor: "var(--kx-surface-2)",
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    borderTopColor: "var(--kx-border)",
-    borderTopStyle: "solid",
-    borderTopWidth: 1,
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-    fontWeight: 400,
-    padding: "6px 8px",
-    textAlign: "left",
-  },
-  colsTd: {
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    padding: "6px 8px",
-    verticalAlign: "top",
-  },
+  tdTop: { verticalAlign: "top" },
   keyCol: { color: "var(--kx-fg-muted)", fontSize: 12, width: 160 },
-  mono: { fontFamily: "var(--kx-font-mono)" },
   muted: { color: "var(--kx-fg-muted)" },
   error: { color: "var(--kx-danger)", fontSize: 12 },
 });
@@ -142,22 +104,24 @@ export function SlaDeadlinesPage() {
 
   return (
     <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.crumbbar)}>
-        <span {...stylex.props(styles.crumb)}>管理 / {t("nav.admin.sla")} / </span>
-        <span {...stylex.props(styles.crumbCurrent)}>{t("sla.deadlines.title")}</span>
-      </div>
-      <div {...stylex.props(styles.panel)}>
-        <div {...stylex.props(styles.inner)}>
+      <PageHeader
+        title={t("nav.item.admin.sla.deadlines")}
+        desc={t("sla.deadlines.businessKeyLabel")}
+      />
+      <div style={{ paddingTop: 12 }}>
+        <div>
           <div {...stylex.props(styles.filterbar)}>
             <div {...stylex.props(styles.fieldCol)}>
               <span {...stylex.props(styles.fieldLabel)}>
                 {t("sla.deadlines.businessKeyLabel")}
               </span>
-              <input
-                {...stylex.props(styles.filterInput)}
+              <Input
                 value={businessKeyInput}
-                onChange={(e) => setBusinessKeyInput(e.target.value)}
-                aria-label={t("sla.deadlines.businessKeyLabel")}
+                onChange={setBusinessKeyInput}
+                ariaLabel={t("sla.deadlines.businessKeyLabel")}
+                mono
+                size="sm"
+                width={320}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") applyQuery();
                 }}
@@ -182,24 +146,26 @@ export function SlaDeadlinesPage() {
                   {t("sla.deadlines.projectionTitle")}
                 </div>
                 {deadlineReady ? (
-                  <table {...stylex.props(styles.cols)}>
-                    <thead>
-                      <tr>
-                        <th {...stylex.props(styles.colsTh)}>{t("sla.deadlines.colField")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("sla.deadlines.colValue")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                  <Table>
+                    <THead>
+                      <Tr>
+                        <Th>{t("sla.deadlines.colField")}</Th>
+                        <Th>{t("sla.deadlines.colValue")}</Th>
+                      </Tr>
+                    </THead>
+                    <TBody>
                       {deadlineRows(deadline.data).map((row) => (
-                        <tr key={row.label}>
-                          <td {...stylex.props(styles.colsTd, styles.keyCol, styles.mono)}>
+                        <Tr key={row.label}>
+                          <Td mono className={stylex.props(styles.tdTop, styles.keyCol).className}>
                             {row.label}
-                          </td>
-                          <td {...stylex.props(styles.colsTd, styles.mono)}>{row.value}</td>
-                        </tr>
+                          </Td>
+                          <Td mono className={stylex.props(styles.tdTop).className}>
+                            {row.value}
+                          </Td>
+                        </Tr>
                       ))}
-                    </tbody>
-                  </table>
+                    </TBody>
+                  </Table>
                 ) : deadlineNotFound ? (
                   <Empty text={t("sla.deadlines.empty")} />
                 ) : deadline.isPending ? (
@@ -219,56 +185,62 @@ export function SlaDeadlinesPage() {
                 ) : tasksReady && tasks.data.length === 0 ? (
                   <Empty text={t("sla.deadlines.taskEmpty")} />
                 ) : tasksReady ? (
-                  <table {...stylex.props(styles.cols)}>
-                    <thead>
-                      <tr>
-                        <th {...stylex.props(styles.colsTh)}>{t("sla.deadlines.colTaskId")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("sla.deadlines.colNode")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("sla.deadlines.colStartedAt")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("sla.deadlines.colSignedAt")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("sla.deadlines.colStoppedAt")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("sla.deadlines.colConclusion")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("sla.deadlines.colTto")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("sla.deadlines.colRemind")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("sla.common.statusCol")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                  <Table>
+                    <THead>
+                      <Tr>
+                        <Th>{t("sla.deadlines.colTaskId")}</Th>
+                        <Th>{t("sla.deadlines.colNode")}</Th>
+                        <Th>{t("sla.deadlines.colStartedAt")}</Th>
+                        <Th>{t("sla.deadlines.colSignedAt")}</Th>
+                        <Th>{t("sla.deadlines.colStoppedAt")}</Th>
+                        <Th>{t("sla.deadlines.colConclusion")}</Th>
+                        <Th>{t("sla.deadlines.colTto")}</Th>
+                        <Th>{t("sla.deadlines.colRemind")}</Th>
+                        <Th>{t("sla.common.statusCol")}</Th>
+                      </Tr>
+                    </THead>
+                    <TBody>
                       {tasks.data.map((record: TaskDeadlineRecord) => (
-                        <tr key={record.taskId}>
-                          <td {...stylex.props(styles.colsTd, styles.mono)}>{record.taskId}</td>
-                          <td {...stylex.props(styles.colsTd, styles.mono)}>
+                        <Tr key={record.taskId}>
+                          <Td mono className={stylex.props(styles.tdTop).className}>
+                            {record.taskId}
+                          </Td>
+                          <Td mono className={stylex.props(styles.tdTop).className}>
                             {record.nodeKey ?? "—"}
-                          </td>
-                          <td {...stylex.props(styles.colsTd, styles.muted)}>{record.startedAt}</td>
-                          <td {...stylex.props(styles.colsTd, styles.muted)}>
+                          </Td>
+                          <Td className={stylex.props(styles.tdTop, styles.muted).className}>
+                            {record.startedAt}
+                          </Td>
+                          <Td className={stylex.props(styles.tdTop, styles.muted).className}>
                             {record.signedAt ?? "—"}
-                          </td>
-                          <td {...stylex.props(styles.colsTd, styles.muted)}>
+                          </Td>
+                          <Td className={stylex.props(styles.tdTop, styles.muted).className}>
                             {record.stoppedAt ?? "—"}
-                          </td>
-                          <td {...stylex.props(styles.colsTd)}>
+                          </Td>
+                          <Td className={stylex.props(styles.tdTop).className}>
                             {record.conclusion === "ON_TIME"
                               ? t("sla.deadlines.conclusionON_TIME")
                               : record.conclusion === "OVERDUE"
                                 ? t("sla.deadlines.conclusionOVERDUE")
                                 : t("sla.deadlines.conclusionNONE")}
-                          </td>
-                          <td {...stylex.props(styles.colsTd, styles.mono)}>
+                          </Td>
+                          <Td mono className={stylex.props(styles.tdTop).className}>
                             {record.ttoType} {record.ttoValue}
-                          </td>
-                          <td {...stylex.props(styles.colsTd)}>{record.remindCount ?? 0}</td>
-                          <td {...stylex.props(styles.colsTd)}>
+                          </Td>
+                          <Td className={stylex.props(styles.tdTop).className}>
+                            {record.remindCount ?? 0}
+                          </Td>
+                          <Td className={stylex.props(styles.tdTop).className}>
                             {t(
                               record.status === "RUNNING"
                                 ? "sla.deadlines.taskStatusRUNNING"
                                 : "sla.deadlines.taskStatusSTOPPED",
                             )}
-                          </td>
-                        </tr>
+                          </Td>
+                        </Tr>
                       ))}
-                    </tbody>
-                  </table>
+                    </TBody>
+                  </Table>
                 ) : tasks.isPending ? (
                   <span {...stylex.props(styles.muted)}>{t("sla.common.loading")}</span>
                 ) : (

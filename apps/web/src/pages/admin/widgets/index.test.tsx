@@ -80,10 +80,10 @@ function page(node: ReactElement): ReactNode {
   );
 }
 
-function renderPage(initialPath = "/admin/form-widgets") {
+function renderPage(initialPath = "/admin/widgets") {
   return renderWithRouter({
     initialPath,
-    mounts: { "/admin/form-widgets": page(<FormWidgetsAdminPage />) },
+    mounts: { "/admin/widgets": page(<FormWidgetsAdminPage />) },
   });
 }
 
@@ -97,8 +97,8 @@ afterEach(() => {
   stub.restore();
 });
 
-describe("组件注册表清单（/admin/form-widgets）", () => {
-  it("清单列渲染（typeKey/名称/来源/类别/dataType/默认位/状态）+ BUILTIN 编辑禁用态", async () => {
+describe("组件注册表清单（/admin/widgets）", () => {
+  it("清单列渲染（typeKey/名称/来源/dataType/默认位/状态/更新时间位）+ BUILTIN 编辑禁用态", async () => {
     stub.on("GET", /\/api\/form-widgets\?/, () =>
       envelope({
         items: [builtinWidget, customWidget],
@@ -114,7 +114,6 @@ describe("组件注册表清单（/admin/form-widgets）", () => {
     });
     expect(screen.getByText("input")).toBeTruthy();
     expect(screen.getByText("dept-picker")).toBeTruthy();
-    expect(screen.getByText("基础控件")).toBeTruthy();
     expect(screen.getByText("string · text")).toBeTruthy();
     expect(screen.getByText("string")).toBeTruthy();
     // 默认位徽标（名称旁 Tag + 默认位列值）
@@ -147,9 +146,11 @@ describe("组件注册表清单（/admin/form-widgets）", () => {
         .at(-1);
       expect(last?.url).toContain("source=CUSTOM");
     });
+    // 关键词 = FilterBar applied 分离：输入不触发，点「查询」才落参
     fireEvent.change(screen.getByRole("textbox", { name: "关键词" }), {
       target: { value: "dept" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "查询" }));
     await waitFor(() => {
       const last = stub.calls
         .filter((call) => call.method === "GET" && call.url.includes("/api/form-widgets?"))
@@ -174,7 +175,7 @@ describe("组件注册表清单（/admin/form-widgets）", () => {
     await waitFor(() => {
       expect(screen.getByText("单行输入")).toBeTruthy();
     });
-    expect(screen.getByText("共 21 条")).toBeTruthy();
+    expect(screen.getAllByText("共 21 条").length).toBe(2);
     expect(screen.queryByText("机构选择")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "下一页" }));
     await waitFor(() => {
@@ -360,44 +361,5 @@ describe("启停与 40921 错误信封（POST /form-widgets/{widgetKey}/status�
       expect(post?.body).toMatchObject({ status: "ENABLED", version: 2 });
       expect(screen.getByRole("status").textContent).toContain("启用成功");
     });
-  });
-});
-
-describe("引用详情（GET /form-widgets/{widgetKey} references 面）", () => {
-  it("展开行渲染引用清单（表单/字段/状态 + formKey 深链）", async () => {
-    stub.on("GET", /\/api\/form-widgets\?/, () =>
-      envelope({
-        items: [builtinWidget, customWidget],
-        page: 1,
-        size: 20,
-        total: 2,
-        totalPages: 1,
-      }),
-    );
-    stub.on("GET", /\/api\/form-widgets\/dept-picker$/, () => envelope(widgetDetail()));
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText("dept-picker")).toBeTruthy();
-    });
-    const customRow = screen.getByText("dept-picker").closest("tr")!;
-    fireEvent.click(within(customRow).getByRole("button", { name: "引用详情" }));
-    // detail 请求真实发生 + 展开行渲染引用清单
-    await waitFor(() => {
-      expect(
-        stub.calls.some(
-          (call) => call.method === "GET" && /\/api\/form-widgets\/dept-picker$/.test(call.url),
-        ),
-      ).toBe(true);
-      expect(screen.getByText(/引用清单 · dept-picker/)).toBeTruthy();
-    });
-    expect(screen.getByText(/引用 2 处字段/)).toBeTruthy();
-    expect(screen.getByText("装机单")).toBeTruthy();
-    expect(screen.getByText("dept")).toBeTruthy();
-    expect(screen.getByText("DRAFT")).toBeTruthy();
-    expect(screen.getByText("owner_org")).toBeTruthy();
-    // 深链目标（title 承载 /design/forms/<formKey>；点击导航不进组件测试断言）
-    expect(screen.getByTitle("/design/forms/wo-install-form")).toBeTruthy();
-    // 无名表单回退显示 formKey
-    expect(screen.getByText("alarm-form")).toBeTruthy();
   });
 });

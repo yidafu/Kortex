@@ -1,4 +1,17 @@
-import { Button, Empty, Pagination, Tag } from "@kortex/ui";
+import {
+  Button,
+  Empty,
+  Input,
+  PageHeader,
+  Pagination,
+  Table,
+  TBody,
+  Td,
+  Th,
+  THead,
+  Tr,
+  Tag,
+} from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,9 +24,6 @@ import { errText, isNotImplemented, useEscalationExecutionsPage } from "./api";
 
 const styles = stylex.create({
   page: { display: "flex", flexDirection: "column", flex: 1, minWidth: 0 },
-  crumbbar: { alignItems: "center", display: "flex", gap: 10, padding: "8px 24px 0" },
-  crumb: { color: "var(--kx-fg-muted)", fontSize: 12 },
-  crumbCurrent: { color: "var(--kx-fg)", fontWeight: 500 },
   panel: {
     display: "flex",
     flexDirection: "column",
@@ -37,19 +47,7 @@ const styles = stylex.create({
   },
   fieldCol: { display: "flex", flexDirection: "column", gap: 4 },
   fieldLabel: { color: "var(--kx-fg-muted)", fontSize: 12 },
-  filterInput: {
-    backgroundColor: "var(--kx-surface)",
-    borderColor: "var(--kx-border)",
-    borderRadius: 6,
-    borderStyle: "solid",
-    borderWidth: 1,
-    color: "var(--kx-fg)",
-    fontFamily: "var(--kx-font-mono)",
-    fontSize: 12.5,
-    height: 28,
-    paddingInline: 8,
-    width: 240,
-  },
+  tdTop: { verticalAlign: "top" },
   block: {
     backgroundColor: "var(--kx-surface)",
     borderColor: "var(--kx-border)",
@@ -60,29 +58,6 @@ const styles = stylex.create({
     overflowX: "auto",
     padding: 12,
   },
-  cols: { borderCollapse: "collapse", fontSize: 12.5, width: "100%" },
-  colsTh: {
-    backgroundColor: "var(--kx-surface-2)",
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    borderTopColor: "var(--kx-border)",
-    borderTopStyle: "solid",
-    borderTopWidth: 1,
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-    fontWeight: 400,
-    padding: "6px 8px",
-    textAlign: "left",
-  },
-  colsTd: {
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    padding: "6px 8px",
-    verticalAlign: "top",
-  },
-  mono: { fontFamily: "var(--kx-font-mono)" },
   muted: { color: "var(--kx-fg-muted)" },
   error: { color: "var(--kx-danger)", fontSize: 12, marginTop: 8 },
 });
@@ -127,22 +102,24 @@ export function EscalationExecutionsPage() {
 
   return (
     <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.crumbbar)}>
-        <span {...stylex.props(styles.crumb)}>管理 / {t("nav.admin.sla")} / </span>
-        <span {...stylex.props(styles.crumbCurrent)}>{t("sla.executions.title")}</span>
-      </div>
-      <div {...stylex.props(styles.panel)}>
-        <div {...stylex.props(styles.inner)}>
+      <PageHeader
+        title={t("nav.item.admin.sla.executions")}
+        desc={t("sla.executions.filterHint")}
+      />
+      <div style={{ paddingTop: 12 }}>
+        <div>
           <div {...stylex.props(styles.filterbar)}>
             <div {...stylex.props(styles.fieldCol)}>
               <span {...stylex.props(styles.fieldLabel)}>
                 {t("sla.executions.filterBusinessKey")}
               </span>
-              <input
-                {...stylex.props(styles.filterInput)}
+              <Input
                 value={businessKeyInput}
-                onChange={(e) => setBusinessKeyInput(e.target.value)}
-                aria-label={t("sla.executions.filterBusinessKey")}
+                onChange={setBusinessKeyInput}
+                ariaLabel={t("sla.executions.filterBusinessKey")}
+                mono
+                size="sm"
+                width={240}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") applyQuery();
                 }}
@@ -152,11 +129,13 @@ export function EscalationExecutionsPage() {
               <span {...stylex.props(styles.fieldLabel)}>
                 {t("sla.executions.filterEscalationKey")}
               </span>
-              <input
-                {...stylex.props(styles.filterInput)}
+              <Input
                 value={escalationKeyInput}
-                onChange={(e) => setEscalationKeyInput(e.target.value)}
-                aria-label={t("sla.executions.filterEscalationKey")}
+                onChange={setEscalationKeyInput}
+                ariaLabel={t("sla.executions.filterEscalationKey")}
+                mono
+                size="sm"
+                width={240}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") applyQuery();
                 }}
@@ -183,36 +162,44 @@ export function EscalationExecutionsPage() {
             ) : rows.length === 0 ? (
               <Empty text={t("sla.executions.emptyResult")} />
             ) : (
-              <table {...stylex.props(styles.cols)}>
-                <thead>
-                  <tr>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.executions.colId")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.executions.colEscalation")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.executions.colObject")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.executions.colTier")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.executions.colTrigger")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.executions.colAction")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.executions.colTargets")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.executions.colStatus")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.executions.colDetail")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.executions.colExecutedAt")}</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <THead>
+                  <Tr>
+                    <Th>{t("sla.executions.colId")}</Th>
+                    <Th>{t("sla.executions.colEscalation")}</Th>
+                    <Th>{t("sla.executions.colObject")}</Th>
+                    <Th>{t("sla.executions.colTier")}</Th>
+                    <Th>{t("sla.executions.colTrigger")}</Th>
+                    <Th>{t("sla.executions.colAction")}</Th>
+                    <Th>{t("sla.executions.colTargets")}</Th>
+                    <Th>{t("sla.executions.colStatus")}</Th>
+                    <Th>{t("sla.executions.colDetail")}</Th>
+                    <Th>{t("sla.executions.colExecutedAt")}</Th>
+                  </Tr>
+                </THead>
+                <TBody>
                   {rows.map((row) => (
-                    <tr key={row.id}>
-                      <td {...stylex.props(styles.colsTd, styles.mono)}>{row.id}</td>
-                      <td {...stylex.props(styles.colsTd, styles.mono)}>{row.escalationKey}</td>
-                      <td {...stylex.props(styles.colsTd)}>
+                    <Tr key={row.id}>
+                      <Td mono className={stylex.props(styles.tdTop).className}>
+                        {row.id}
+                      </Td>
+                      <Td mono className={stylex.props(styles.tdTop).className}>
+                        {row.escalationKey}
+                      </Td>
+                      <Td className={stylex.props(styles.tdTop).className}>
                         {row.objectType} {row.businessKey ?? row.objectKey}
-                      </td>
-                      <td {...stylex.props(styles.colsTd)}>{row.tierIndex}</td>
-                      <td {...stylex.props(styles.colsTd, styles.mono)}>{row.triggerType}</td>
-                      <td {...stylex.props(styles.colsTd, styles.mono)}>{row.action}</td>
-                      <td {...stylex.props(styles.colsTd, styles.muted)}>
+                      </Td>
+                      <Td className={stylex.props(styles.tdTop).className}>{row.tierIndex}</Td>
+                      <Td mono className={stylex.props(styles.tdTop).className}>
+                        {row.triggerType}
+                      </Td>
+                      <Td mono className={stylex.props(styles.tdTop).className}>
+                        {row.action}
+                      </Td>
+                      <Td className={stylex.props(styles.tdTop, styles.muted).className}>
                         {(row.targets ?? []).join("、") || "—"}
-                      </td>
-                      <td>
+                      </Td>
+                      <Td className={stylex.props(styles.tdTop).className}>
                         <Tag
                           tone={
                             row.status === "SUCCESS"
@@ -224,13 +211,17 @@ export function EscalationExecutionsPage() {
                         >
                           {t(`sla.executions.status${row.status}`)}
                         </Tag>
-                      </td>
-                      <td {...stylex.props(styles.colsTd, styles.muted)}>{row.detail ?? "—"}</td>
-                      <td {...stylex.props(styles.colsTd, styles.muted)}>{row.executedAt}</td>
-                    </tr>
+                      </Td>
+                      <Td className={stylex.props(styles.tdTop, styles.muted).className}>
+                        {row.detail ?? "—"}
+                      </Td>
+                      <Td className={stylex.props(styles.tdTop, styles.muted).className}>
+                        {row.executedAt}
+                      </Td>
+                    </Tr>
                   ))}
-                </tbody>
-              </table>
+                </TBody>
+              </Table>
             )}
           </div>
           {guardHint !== "" && (

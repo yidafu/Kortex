@@ -1,4 +1,17 @@
-import { Button, Empty, Input, Switch, Tag } from "@kortex/ui";
+import {
+  Button,
+  Empty,
+  Input,
+  PageHeader,
+  Switch,
+  Table,
+  TBody,
+  Td,
+  Th,
+  THead,
+  Tr,
+  Tag,
+} from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
@@ -12,11 +25,10 @@ import {
   useMessageChannelMutations,
 } from "./api";
 import type { MessageChannelUpsert } from "./api-types";
-import { CrumbBar } from "./crumb";
 import { pageStyles } from "./page-styles";
 import { ensureMessagesStrings } from "./strings";
 
-// 渠道详情页（/messages/channels/$channelKey——配置按 configSchema 动态渲染，encrypted 字段密码态；
+// 渠道详情页（/admin/messages/channels/$channelKey——配置按 configSchema 动态渲染，encrypted 字段密码态；
 // 字段级合并语义（null 字段保持既有）前端透传；健康检查留痕时间线 + 用量）。
 
 /** configSchema fields[] 载荷（D12/D13 能力自动发现——宽容解析，形态不符即视为无扩展配置） */
@@ -50,7 +62,7 @@ function fieldsOf(configSchema: Record<string, unknown> | null | undefined): Con
 }
 
 export function ChannelDetailPage() {
-  const { channelKey } = useParams({ from: "/messages/channels/$channelKey" });
+  const { channelKey } = useParams({ from: "/admin/messages/channels/$channelKey" });
   ensureMessagesStrings();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -74,9 +86,14 @@ export function ChannelDetailPage() {
   if (channelQuery.isError) {
     return (
       <div {...stylex.props(pageStyles.page)}>
-        <CrumbBar segment={t("messages.channels.crumb")} current={t("messages.channels.title")} />
-        <div {...stylex.props(pageStyles.panel)}>
-          <div {...stylex.props(pageStyles.inner)}>
+        <PageHeader
+          title={t("page.messages.channelDetail")}
+          badge={channelKey}
+          backLabel={t("messages.channelDetail.backToList")}
+          onBack={() => void navigate({ to: "/admin/messages/channels" })}
+        />
+        <div {...stylex.props(pageStyles.content)}>
+          <div>
             <div {...stylex.props(pageStyles.block)}>
               <Empty
                 text={
@@ -168,20 +185,14 @@ export function ChannelDetailPage() {
 
   return (
     <div {...stylex.props(pageStyles.page)}>
-      <CrumbBar
-        segment={
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void navigate({ to: "/messages/channels" })}
-          >
-            {t("messages.channelDetail.backToList")}
-          </Button>
-        }
-        current={t("messages.channelDetail.title", { channelKey })}
+      <PageHeader
+        title={t("page.messages.channelDetail")}
+        badge={channelKey}
+        backLabel={t("messages.channelDetail.backToList")}
+        onBack={() => void navigate({ to: "/admin/messages/channels" })}
       />
-      <div {...stylex.props(pageStyles.panel)}>
-        <div {...stylex.props(pageStyles.inner)}>
+      <div {...stylex.props(pageStyles.content)}>
+        <div>
           {!loaded ? (
             <span {...stylex.props(pageStyles.empty)}>{t("messages.common.loading")}</span>
           ) : (
@@ -384,36 +395,24 @@ export function ChannelDetailPage() {
                 )}
               </div>
               {usageQuery.data !== undefined && (
-                <table {...stylex.props(pageStyles.cols)}>
-                  <thead>
-                    <tr>
-                      <th {...stylex.props(pageStyles.colsTh)}>
-                        {t("messages.channelDetail.usageRules")}
-                      </th>
-                      <th {...stylex.props(pageStyles.colsTh)}>
-                        {t("messages.channelDetail.usageTemplates")}
-                      </th>
-                      <th {...stylex.props(pageStyles.colsTh)}>
-                        {t("messages.channelDetail.usageSent")}
-                      </th>
-                      <th {...stylex.props(pageStyles.colsTh)}>
-                        {t("messages.channelDetail.usageFailed")}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td {...stylex.props(pageStyles.colsTd)}>{usageQuery.data.ruleCount}</td>
-                      <td {...stylex.props(pageStyles.colsTd)}>{usageQuery.data.templateCount}</td>
-                      <td {...stylex.props(pageStyles.colsTd)}>
-                        {usageQuery.data.deliverySentLast24h}
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd)}>
-                        {usageQuery.data.deliveryFailedLast24h}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                <Table>
+                  <THead>
+                    <Tr>
+                      <Th>{t("messages.channelDetail.usageRules")}</Th>
+                      <Th>{t("messages.channelDetail.usageTemplates")}</Th>
+                      <Th>{t("messages.channelDetail.usageSent")}</Th>
+                      <Th>{t("messages.channelDetail.usageFailed")}</Th>
+                    </Tr>
+                  </THead>
+                  <TBody>
+                    <Tr>
+                      <Td>{usageQuery.data.ruleCount}</Td>
+                      <Td>{usageQuery.data.templateCount}</Td>
+                      <Td>{usageQuery.data.deliverySentLast24h}</Td>
+                      <Td>{usageQuery.data.deliveryFailedLast24h}</Td>
+                    </Tr>
+                  </TBody>
+                </Table>
               )}
             </div>
             <div {...stylex.props(pageStyles.block)}>
@@ -423,42 +422,30 @@ export function ChannelDetailPage() {
               {healthQuery.data !== undefined && healthQuery.data.items.length === 0 ? (
                 <Empty text={t("messages.channelDetail.healthEmpty")} />
               ) : healthQuery.data !== undefined ? (
-                <table {...stylex.props(pageStyles.cols)}>
-                  <thead>
-                    <tr>
-                      <th {...stylex.props(pageStyles.colsTh)}>
-                        {t("messages.channelDetail.healthColHealthy")}
-                      </th>
-                      <th {...stylex.props(pageStyles.colsTh)}>
-                        {t("messages.channelDetail.healthColDetail")}
-                      </th>
-                      <th {...stylex.props(pageStyles.colsTh)}>
-                        {t("messages.channelDetail.healthColBy")}
-                      </th>
-                      <th {...stylex.props(pageStyles.colsTh)}>
-                        {t("messages.channelDetail.healthColAt")}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table>
+                  <THead>
+                    <Tr>
+                      <Th>{t("messages.channelDetail.healthColHealthy")}</Th>
+                      <Th>{t("messages.channelDetail.healthColDetail")}</Th>
+                      <Th>{t("messages.channelDetail.healthColBy")}</Th>
+                      <Th>{t("messages.channelDetail.healthColAt")}</Th>
+                    </Tr>
+                  </THead>
+                  <TBody>
                     {healthQuery.data.items.map((record, index) => (
-                      <tr key={`${record.checkedAt}:${index}`}>
-                        <td>
+                      <Tr key={`${record.checkedAt}:${index}`}>
+                        <Td>
                           <Tag tone={record.healthy ? "success" : "danger"} dot>
                             {record.healthy ? "OK" : "FAULT"}
                           </Tag>
-                        </td>
-                        <td {...stylex.props(pageStyles.colsTd)}>{record.detail ?? "—"}</td>
-                        <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                          {record.checkedBy ?? "—"}
-                        </td>
-                        <td {...stylex.props(pageStyles.colsTd, pageStyles.muted)}>
-                          {record.checkedAt}
-                        </td>
-                      </tr>
+                        </Td>
+                        <Td>{record.detail ?? "—"}</Td>
+                        <Td mono>{record.checkedBy ?? "—"}</Td>
+                        <Td style={{ color: "var(--kx-fg-muted)" }}>{record.checkedAt}</Td>
+                      </Tr>
                     ))}
-                  </tbody>
-                </table>
+                  </TBody>
+                </Table>
               ) : (
                 <span {...stylex.props(pageStyles.empty)}>{t("messages.common.loading")}</span>
               )}

@@ -1,17 +1,16 @@
-import { Button, Empty, Tag } from "@kortex/ui";
+import { Button, Empty, PageHeader, Table, TBody, Td, Th, THead, Tr, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { errText, isNotFound, useMessageAuditDetail } from "./api";
-import { CrumbBar } from "./crumb";
 import { pageStyles } from "./page-styles";
 import { ensureMessagesStrings } from "./strings";
 
-// 审计详情页（/messages/audit/$id——三段串联：消息段 → 事件段 → 尝试链升序 + 站内信回执反查；
+// 审计详情页（/admin/messages/audit/$id——三段串联：消息段 → 事件段 → 尝试链升序 + 站内信回执反查；
 // 「为什么没收到」六步口径产品化数据源）。
 
 export function AuditDetailPage() {
-  const params = useParams({ from: "/messages/audit/$id" });
+  const params = useParams({ from: "/admin/messages/audit/$id" });
   const id = Number(params.id);
   ensureMessagesStrings();
   const { t } = useTranslation();
@@ -21,9 +20,14 @@ export function AuditDetailPage() {
   if (detailQuery.isError) {
     return (
       <div {...stylex.props(pageStyles.page)}>
-        <CrumbBar segment={t("messages.audit.crumb")} current={t("messages.audit.title")} />
-        <div {...stylex.props(pageStyles.panel)}>
-          <div {...stylex.props(pageStyles.inner)}>
+        <PageHeader
+          title={t("page.messages.auditDetail")}
+          badge={`#${params.id}`}
+          backLabel={t("messages.auditDetail.backToList")}
+          onBack={() => void navigate({ to: "/admin/messages/audit" })}
+        />
+        <div {...stylex.props(pageStyles.content)}>
+          <div>
             <div {...stylex.props(pageStyles.block)}>
               <Empty
                 text={
@@ -54,20 +58,14 @@ export function AuditDetailPage() {
 
   return (
     <div {...stylex.props(pageStyles.page)}>
-      <CrumbBar
-        segment={
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void navigate({ to: "/messages/audit" })}
-          >
-            {t("messages.auditDetail.backToList")}
-          </Button>
-        }
-        current={t("messages.auditDetail.title", { id })}
+      <PageHeader
+        title={t("page.messages.auditDetail")}
+        badge={`#${id}`}
+        backLabel={t("messages.auditDetail.backToList")}
+        onBack={() => void navigate({ to: "/admin/messages/audit" })}
       />
-      <div {...stylex.props(pageStyles.panel)}>
-        <div {...stylex.props(pageStyles.inner)}>
+      <div {...stylex.props(pageStyles.content)}>
+        <div>
           {detail === undefined ? (
             <span {...stylex.props(pageStyles.empty)}>{t("messages.common.loading")}</span>
           ) : (
@@ -85,13 +83,13 @@ export function AuditDetailPage() {
                 <span {...stylex.props(pageStyles.sectionTitle)}>
                   {t("messages.auditDetail.sectionMessage")}
                 </span>
-                <table {...stylex.props(pageStyles.cols)}>
-                  <tbody>
-                    <tr>
-                      <th {...stylex.props(pageStyles.colsTh)}>{t("messages.audit.colTitle")}</th>
-                      <td {...stylex.props(pageStyles.colsTd)}>{detail.message.title}</td>
-                      <th {...stylex.props(pageStyles.colsTh)}>{t("messages.audit.colStatus")}</th>
-                      <td>
+                <Table>
+                  <TBody>
+                    <Tr>
+                      <Th scope="row">{t("messages.audit.colTitle")}</Th>
+                      <Td>{detail.message.title}</Td>
+                      <Th scope="row">{t("messages.audit.colStatus")}</Th>
+                      <Td>
                         <Tag
                           tone={
                             detail.message.status === "SENT"
@@ -104,58 +102,42 @@ export function AuditDetailPage() {
                         >
                           {t(`messages.audit.status${detail.message.status}`)}
                         </Tag>
-                      </td>
-                    </tr>
-                    <tr>
-                      <th {...stylex.props(pageStyles.colsTh)}>
-                        {t("messages.audit.colRecipient")}
-                      </th>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
+                      </Td>
+                    </Tr>
+                    <Tr>
+                      <Th scope="row">{t("messages.audit.colRecipient")}</Th>
+                      <Td mono>
                         {detail.message.recipientId} · {detail.message.recipientType}
-                      </td>
-                      <th {...stylex.props(pageStyles.colsTh)}>
-                        {t("messages.common.channelCol")}
-                      </th>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                        {detail.message.channelKey}
-                      </td>
-                    </tr>
-                    <tr>
-                      <th {...stylex.props(pageStyles.colsTh)}>uniqueId</th>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                        {detail.message.uniqueId ?? "—"}
-                      </td>
-                      <th {...stylex.props(pageStyles.colsTh)}>traceId</th>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                        {detail.message.traceId ?? "—"}
-                      </td>
-                    </tr>
-                    <tr>
-                      <th {...stylex.props(pageStyles.colsTh)}>{t("messages.audit.colRule")}</th>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
+                      </Td>
+                      <Th scope="row">{t("messages.common.channelCol")}</Th>
+                      <Td mono>{detail.message.channelKey}</Td>
+                    </Tr>
+                    <Tr>
+                      <Th scope="row">uniqueId</Th>
+                      <Td mono>{detail.message.uniqueId ?? "—"}</Td>
+                      <Th scope="row">traceId</Th>
+                      <Td mono>{detail.message.traceId ?? "—"}</Td>
+                    </Tr>
+                    <Tr>
+                      <Th scope="row">{t("messages.audit.colRule")}</Th>
+                      <Td mono>
                         {detail.message.ruleKey} · v{detail.message.ruleVersion}
-                      </td>
-                      <th {...stylex.props(pageStyles.colsTh)}>
-                        {t("messages.audit.colTemplate")}
-                      </th>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
+                      </Td>
+                      <Th scope="row">{t("messages.audit.colTemplate")}</Th>
+                      <Td mono>
                         {detail.message.templateKey} · v{detail.message.templateVersion}
-                      </td>
-                    </tr>
-                    <tr>
-                      <th {...stylex.props(pageStyles.colsTh)}>
-                        {t("messages.audit.colCreateTime")}
-                      </th>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.muted)}>
-                        {detail.message.createTime}
-                      </td>
-                      <th {...stylex.props(pageStyles.colsTh)}>{t("messages.audit.colSentAt")}</th>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.muted)}>
+                      </Td>
+                    </Tr>
+                    <Tr>
+                      <Th scope="row">{t("messages.audit.colCreateTime")}</Th>
+                      <Td style={{ color: "var(--kx-fg-muted)" }}>{detail.message.createTime}</Td>
+                      <Th scope="row">{t("messages.audit.colSentAt")}</Th>
+                      <Td style={{ color: "var(--kx-fg-muted)" }}>
                         {detail.message.sentAt ?? "—"}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                      </Td>
+                    </Tr>
+                  </TBody>
+                </Table>
               </div>
               <div {...stylex.props(pageStyles.block)}>
                 <span {...stylex.props(pageStyles.sectionTitle)}>
@@ -164,23 +146,17 @@ export function AuditDetailPage() {
                 {detail.event === null || detail.event === undefined ? (
                   <Empty text={t("messages.auditDetail.eventMissing")} />
                 ) : (
-                  <table {...stylex.props(pageStyles.cols)}>
-                    <tbody>
-                      <tr>
-                        <th {...stylex.props(pageStyles.colsTh)}>eventId</th>
-                        <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                          {detail.event.eventId}
-                        </td>
-                        <th {...stylex.props(pageStyles.colsTh)}>eventType</th>
-                        <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                          {detail.event.eventType}
-                        </td>
-                      </tr>
-                      <tr>
-                        <th {...stylex.props(pageStyles.colsTh)}>
-                          {t("messages.auditDetail.eventStatus")}
-                        </th>
-                        <td>
+                  <Table>
+                    <TBody>
+                      <Tr>
+                        <Th scope="row">eventId</Th>
+                        <Td mono>{detail.event.eventId}</Td>
+                        <Th scope="row">eventType</Th>
+                        <Td mono>{detail.event.eventType}</Td>
+                      </Tr>
+                      <Tr>
+                        <Th scope="row">{t("messages.auditDetail.eventStatus")}</Th>
+                        <Td>
                           <Tag
                             tone={
                               detail.event.status === "MATCHED"
@@ -199,44 +175,26 @@ export function AuditDetailPage() {
                                   : "messages.auditDetail.eventPendingMatch",
                             )}
                           </Tag>
-                        </td>
-                        <th {...stylex.props(pageStyles.colsTh)}>
-                          {t("messages.auditDetail.matchResult")}
-                        </th>
-                        <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                          {detail.event.matchResult ?? "—"}
-                        </td>
-                      </tr>
-                      <tr>
-                        <th {...stylex.props(pageStyles.colsTh)}>
-                          {t("messages.auditDetail.actorSnapshot")}
-                        </th>
-                        <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                          {detail.event.actorSnapshot ?? "—"}
-                        </td>
-                        <th {...stylex.props(pageStyles.colsTh)}>
-                          {t("messages.auditDetail.formKey")}
-                        </th>
-                        <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                          {detail.event.formKey ?? "—"}
-                        </td>
-                      </tr>
-                      <tr>
-                        <th {...stylex.props(pageStyles.colsTh)}>
-                          {t("messages.auditDetail.matchError")}
-                        </th>
-                        <td {...stylex.props(pageStyles.colsTd, pageStyles.muted)}>
+                        </Td>
+                        <Th scope="row">{t("messages.auditDetail.matchResult")}</Th>
+                        <Td mono>{detail.event.matchResult ?? "—"}</Td>
+                      </Tr>
+                      <Tr>
+                        <Th scope="row">{t("messages.auditDetail.actorSnapshot")}</Th>
+                        <Td mono>{detail.event.actorSnapshot ?? "—"}</Td>
+                        <Th scope="row">{t("messages.auditDetail.formKey")}</Th>
+                        <Td mono>{detail.event.formKey ?? "—"}</Td>
+                      </Tr>
+                      <Tr>
+                        <Th scope="row">{t("messages.auditDetail.matchError")}</Th>
+                        <Td style={{ color: "var(--kx-fg-muted)" }}>
                           {detail.event.matchError ?? "—"}
-                        </td>
-                        <th {...stylex.props(pageStyles.colsTh)}>
-                          {t("messages.auditDetail.taskId")}
-                        </th>
-                        <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                          {detail.event.taskId ?? "—"}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
+                        </Td>
+                        <Th scope="row">{t("messages.auditDetail.taskId")}</Th>
+                        <Td mono>{detail.event.taskId ?? "—"}</Td>
+                      </Tr>
+                    </TBody>
+                  </Table>
                 )}
               </div>
               <div {...stylex.props(pageStyles.block)}>
@@ -246,31 +204,21 @@ export function AuditDetailPage() {
                 {detail.attempts.length === 0 ? (
                   <Empty text={t("messages.auditDetail.attemptsEmpty")} />
                 ) : (
-                  <table {...stylex.props(pageStyles.cols)}>
-                    <thead>
-                      <tr>
-                        <th {...stylex.props(pageStyles.colsTh)}>
-                          {t("messages.auditDetail.attemptCol")}
-                        </th>
-                        <th {...stylex.props(pageStyles.colsTh)}>
-                          {t("messages.audit.colStatus")}
-                        </th>
-                        <th {...stylex.props(pageStyles.colsTh)}>errorCode</th>
-                        <th {...stylex.props(pageStyles.colsTh)}>
-                          {t("messages.channelDetail.healthColDetail")}
-                        </th>
-                        <th {...stylex.props(pageStyles.colsTh)}>
-                          {t("messages.audit.colSentAt")}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                  <Table>
+                    <THead>
+                      <Tr>
+                        <Th>{t("messages.auditDetail.attemptCol")}</Th>
+                        <Th>{t("messages.audit.colStatus")}</Th>
+                        <Th>errorCode</Th>
+                        <Th>{t("messages.channelDetail.healthColDetail")}</Th>
+                        <Th>{t("messages.audit.colSentAt")}</Th>
+                      </Tr>
+                    </THead>
+                    <TBody>
                       {detail.attempts.map((attempt) => (
-                        <tr key={attempt.attemptNo}>
-                          <td {...stylex.props(pageStyles.colsTd)}>
-                            {t("messages.auditDetail.attemptNo", { n: attempt.attemptNo })}
-                          </td>
-                          <td>
+                        <Tr key={attempt.attemptNo}>
+                          <Td>{t("messages.auditDetail.attemptNo", { n: attempt.attemptNo })}</Td>
+                          <Td>
                             <Tag tone={attempt.result === "SUCCESS" ? "success" : "danger"} dot>
                               {t(
                                 attempt.result === "SUCCESS"
@@ -278,20 +226,16 @@ export function AuditDetailPage() {
                                   : "messages.auditDetail.attemptFail",
                               )}
                             </Tag>
-                          </td>
-                          <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                            {attempt.errorCode ?? "—"}
-                          </td>
-                          <td {...stylex.props(pageStyles.colsTd, pageStyles.muted)}>
+                          </Td>
+                          <Td mono>{attempt.errorCode ?? "—"}</Td>
+                          <Td style={{ color: "var(--kx-fg-muted)" }}>
                             {attempt.errorMessage ?? "—"}
-                          </td>
-                          <td {...stylex.props(pageStyles.colsTd, pageStyles.muted)}>
-                            {attempt.sentAt}
-                          </td>
-                        </tr>
+                          </Td>
+                          <Td style={{ color: "var(--kx-fg-muted)" }}>{attempt.sentAt}</Td>
+                        </Tr>
                       ))}
-                    </tbody>
-                  </table>
+                    </TBody>
+                  </Table>
                 )}
               </div>
               <div {...stylex.props(pageStyles.block)}>

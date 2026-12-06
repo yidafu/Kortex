@@ -6,6 +6,7 @@ import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { renderWithRouter } from "../../../test/render-with-router";
 import { CrewTreesPage } from "./crews-page";
+import { CrewDetailPage } from "./crew-detail";
 
 // 班组管理页测试（stubFetch 信封形桩）。覆盖：树清单渲染（crewCount）+ 树内层级
 // （crew_parent_id 邻接组装）、新建班组树 kebab-case 前端拦截与 POST 载荷、
@@ -66,15 +67,20 @@ function page(node: ReactElement): ReactNode {
   );
 }
 
-function renderPage() {
+function renderPage(initialPath = "/admin/org/crews") {
   return renderWithRouter({
-    initialPath: "/admin/org/crews",
-    mounts: { "/admin/org/crews": page(<CrewTreesPage />) },
+    initialPath,
+    mounts: {
+      "/admin/org/crews": page(<CrewTreesPage />),
+      "/admin/org/crews/$treeKey": page(<CrewDetailPage />),
+    },
   });
 }
 
 function stubTreeA(): void {
   stub.on("GET", /\/api\/crew-trees$/, () => envelope([treeA]));
+  // 单树 GET（详情页数据源）须排在树清单前登记不被 $ 锚正则吞掉
+  stub.on("GET", /\/api\/crew-trees\/grid-a$/, () => envelope(treeA.tree));
   stub.on("GET", /\/api\/crew-trees\/grid-a\/org-units/, () => envelope([crewRoot, crewChild]));
 }
 
@@ -90,15 +96,25 @@ afterEach(() => {
 });
 
 describe("班组管理（/admin/org/crews）", () => {
-  it("树清单渲染（treeKey/班组数）+ 选中后树内层级（树内父子组装）", async () => {
-    renderPage();
+  it("树清单渲染（treeKey/班组数/状态列）+ 行点击进详情路由", async () => {
+    const { router } = renderPage();
     await waitFor(() => {
       expect(screen.getByText("配网甲")).toBeTruthy();
     });
-    expect(screen.getByText("grid-a · 班组数 2")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /配网甲/ }));
+    // DataTable 两列分体（名称 + treeKey mono）与班组数列
+    expect(screen.getByText("grid-a")).toBeTruthy();
+    expect(screen.getByText("2")).toBeTruthy();
+    // 行点击 → /admin/org/crews/$treeKey 详情
+    fireEvent.click(screen.getByText("配网甲").closest("tr")!);
     await waitFor(() => {
-      expect(screen.getByText("树内班组")).toBeTruthy();
+      expect(router.state.location.pathname).toBe("/admin/org/crews/grid-a");
+    });
+  });
+
+  it("班组树详情（.../$treeKey）：基本信息 + 树内班组层级（crew_parent_id 邻接组装）", async () => {
+    renderPage("/admin/org/crews/grid-a");
+    await waitFor(() => {
+      expect(screen.getByText("树内班组（成员）")).toBeTruthy();
       // 树内班组取数真实发生
       expect(stub.calls.some((call) => /\/api\/crew-trees\/grid-a\/org-units/.test(call.url))).toBe(
         true,
@@ -145,11 +161,7 @@ describe("班组管理（/admin/org/crews）", () => {
       status: 409,
       body: { code: 40911, message: "树内仍存在班组：crew-a1, crew-a2", traceId: "test" },
     }));
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText("配网甲")).toBeTruthy();
-    });
-    fireEvent.click(screen.getByRole("button", { name: /配网甲/ }));
+    renderPage("/admin/org/crews/grid-a");
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "删除" })).toBeTruthy();
     });
@@ -170,11 +182,7 @@ describe("班组管理（/admin/org/crews）", () => {
     stub.on("PUT", /\/api\/crew-trees\/grid-a\/status$/, () =>
       envelope({ ...treeA.tree, status: "DISABLED", versionNo: 3 }),
     );
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText("配网甲")).toBeTruthy();
-    });
-    fireEvent.click(screen.getByRole("button", { name: /配网甲/ }));
+    renderPage("/admin/org/crews/grid-a");
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "停用" })).toBeTruthy();
     });

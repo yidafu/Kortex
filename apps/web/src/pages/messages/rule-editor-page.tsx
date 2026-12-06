@@ -1,11 +1,10 @@
-import { Button, Empty, Input, Select, Textarea } from "@kortex/ui";
+import { Button, Empty, Input, PageHeader, Select, Textarea } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errText, isNotFound, useMessageRule, useMessageRuleMutations } from "./api";
 import type { MessageRuleUpsert, RecipientRule } from "./api-types";
-import { CrumbBar } from "./crumb";
 import { messageEventOptions } from "./events";
 import { pageStyles } from "./page-styles";
 import { ensureMessagesStrings } from "./strings";
@@ -250,7 +249,7 @@ function RecipientEditor({
 }
 
 export function RuleEditorPage() {
-  const { ruleKey } = useParams({ from: "/messages/rules/$ruleKey" });
+  const { ruleKey } = useParams({ from: "/admin/messages/rules/$ruleKey" });
   ensureMessagesStrings();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -276,9 +275,14 @@ export function RuleEditorPage() {
   if (ruleQuery.isError) {
     return (
       <div {...stylex.props(pageStyles.page)}>
-        <CrumbBar segment={t("messages.rules.crumb")} current={t("messages.rules.title")} />
-        <div {...stylex.props(pageStyles.panel)}>
-          <div {...stylex.props(pageStyles.inner)}>
+        <PageHeader
+          title={t("page.messages.ruleEditor")}
+          badge={ruleKey}
+          backLabel={t("messages.ruleEditor.backToList")}
+          onBack={() => void navigate({ to: "/admin/messages/rules" })}
+        />
+        <div {...stylex.props(pageStyles.content)}>
+          <div>
             <div {...stylex.props(pageStyles.block)}>
               <Empty
                 text={
@@ -287,17 +291,6 @@ export function RuleEditorPage() {
                     : t("messages.ruleEditor.loadFailed")
                 }
               />
-              <div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    void navigate({ to: "/messages/rules" });
-                  }}
-                >
-                  {t("messages.ruleEditor.backToList")}
-                </Button>
-              </div>
             </div>
           </div>
         </div>
@@ -393,20 +386,14 @@ export function RuleEditorPage() {
 
   return (
     <div {...stylex.props(pageStyles.page)}>
-      <CrumbBar
-        segment={
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void navigate({ to: "/messages/rules" })}
-          >
-            {t("messages.ruleEditor.backToList")}
-          </Button>
-        }
-        current={t("messages.ruleEditor.titleEdit", { ruleKey })}
+      <PageHeader
+        title={t("page.messages.ruleEditor")}
+        badge={ruleKey}
+        backLabel={t("messages.ruleEditor.backToList")}
+        onBack={() => void navigate({ to: "/admin/messages/rules" })}
       />
-      <div {...stylex.props(pageStyles.panel)}>
-        <div {...stylex.props(pageStyles.inner)}>
+      <div {...stylex.props(pageStyles.content)}>
+        <div>
           {!loaded ? (
             <span {...stylex.props(pageStyles.empty)}>{t("messages.common.loading")}</span>
           ) : (

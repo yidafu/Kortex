@@ -1,15 +1,27 @@
-import { Button, Empty, Input, Select, Tag } from "@kortex/ui";
+import {
+  Button,
+  Empty,
+  Input,
+  PageHeader,
+  Select,
+  Table,
+  TBody,
+  Td,
+  Th,
+  THead,
+  Tr,
+  Tag,
+} from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errText, useMessageAudit, type AuditFilters } from "./api";
 import type { AuditMessage } from "./api-types";
-import { CrumbBar } from "./crumb";
 import { pageStyles } from "./page-styles";
 import { ensureMessagesStrings } from "./strings";
 
-// 消息审计清单页（/messages/audit——outbox_event → outbox_message → send_log 三段串联的消息段视图）。
+// 消息审计清单页（/admin/messages/audit——outbox_event → outbox_message → send_log 三段串联的消息段视图）。
 // 四键检索（businessKey/eventId/uniqueId/traceId——uniqueId/traceId 走 businessKey 通道下推？否：
 // 契约查询参数 = businessKey/recipientId/ruleKey/channelKey/status——uniqueId/traceId 未开查询参数，
 // 检索四键中前端可下推 businessKey； eventId/uniqueId/traceId 键入 businessKey 位可被服务端语义拒绝，
@@ -55,9 +67,12 @@ export function AuditListPage() {
 
   return (
     <div {...stylex.props(pageStyles.page)}>
-      <CrumbBar segment={t("messages.audit.crumb")} current={t("messages.audit.title")} />
-      <div {...stylex.props(pageStyles.panel)}>
-        <div {...stylex.props(pageStyles.inner)}>
+      <PageHeader
+        title={t("nav.item.admin.messages.audit")}
+        desc={t("messages.audit.filterHint")}
+      />
+      <div {...stylex.props(pageStyles.content)}>
+        <div>
           <div {...stylex.props(pageStyles.toolrow)}>
             <Input
               value={filters.businessKey}
@@ -103,26 +118,26 @@ export function AuditListPage() {
             ) : rows.length === 0 && total === 0 ? (
               <Empty text={t("messages.audit.empty")} />
             ) : (
-              <table {...stylex.props(pageStyles.cols)}>
-                <thead>
-                  <tr>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.audit.colId")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.audit.colTitle")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.audit.colRecipient")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.audit.colRule")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.audit.colTemplate")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.common.channelCol")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.audit.colStatus")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.audit.colRetry")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.audit.colSentAt")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.common.opCol")}</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <THead>
+                  <Tr>
+                    <Th>{t("messages.audit.colId")}</Th>
+                    <Th>{t("messages.audit.colTitle")}</Th>
+                    <Th>{t("messages.audit.colRecipient")}</Th>
+                    <Th>{t("messages.audit.colRule")}</Th>
+                    <Th>{t("messages.audit.colTemplate")}</Th>
+                    <Th>{t("messages.common.channelCol")}</Th>
+                    <Th>{t("messages.audit.colStatus")}</Th>
+                    <Th>{t("messages.audit.colRetry")}</Th>
+                    <Th>{t("messages.audit.colSentAt")}</Th>
+                    <Th>{t("messages.common.opCol")}</Th>
+                  </Tr>
+                </THead>
+                <TBody>
                   {rows.map((message: AuditMessage) => (
-                    <tr key={message.id}>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>{message.id}</td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.nameCell)}>
+                    <Tr key={message.id}>
+                      <Td mono>{message.id}</Td>
+                      <Td style={{ fontWeight: 500 }}>
                         {message.title}
                         {message.lastError !== null && message.lastError !== undefined && (
                           <div {...stylex.props(pageStyles.muted)}>
@@ -139,39 +154,35 @@ export function AuditListPage() {
                             {t("messages.audit.manualResent")}
                           </div>
                         )}
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
+                      </Td>
+                      <Td mono>
                         {message.recipientId}
                         <div {...stylex.props(pageStyles.muted)}>{message.recipientType}</div>
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
+                      </Td>
+                      <Td mono>
                         {message.ruleKey} · v{message.ruleVersion}
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
+                      </Td>
+                      <Td mono>
                         {message.templateKey} · v{message.templateVersion}
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                        {message.channelKey}
-                      </td>
-                      <td>
+                      </Td>
+                      <Td mono>{message.channelKey}</Td>
+                      <Td>
                         <Tag tone={statusTone(message.status)} dot>
                           {t(`messages.audit.status${message.status}`)}
                         </Tag>
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd)}>
+                      </Td>
+                      <Td>
                         {message.retryCount}/{message.maxRetry}
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.muted)}>
-                        {message.sentAt ?? "—"}
-                      </td>
-                      <td>
+                      </Td>
+                      <Td style={{ color: "var(--kx-fg-muted)" }}>{message.sentAt ?? "—"}</Td>
+                      <Td>
                         <div {...stylex.props(pageStyles.opsRow)}>
                           <Button
                             size="sm"
                             variant="secondary"
                             onClick={() => {
                               void navigate({
-                                to: "/messages/audit/$id",
+                                to: "/admin/messages/audit/$id",
                                 params: { id: String(message.id) },
                               });
                             }}
@@ -179,11 +190,11 @@ export function AuditListPage() {
                             {t("messages.audit.detail")}
                           </Button>
                         </div>
-                      </td>
-                    </tr>
+                      </Td>
+                    </Tr>
                   ))}
-                </tbody>
-              </table>
+                </TBody>
+              </Table>
             )}
           </div>
         </div>

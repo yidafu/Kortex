@@ -1,4 +1,4 @@
-import { Button, Dialog, Tag } from "@kortex/ui";
+import { Button, Dialog, PageHeader, Table, TBody, Td, Th, THead, Tr, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { escalationUpsertOf, errText, useEscalationMutations, useEscalations } from "./api";
 import { EscalationFormDialog } from "./escalation-form-dialog";
 import type { EscalationPolicy } from "./api-types";
+import { fmtDateTime } from "../../../lib/fmt";
 
 // 升级链清单页（/admin/sla/escalations——S1 链 CRUD 已就绪；档位编辑 = $escalationKey 编辑器深链）。
 // 清单 = 契约「资产数小全量返回」无分页参数。行操作 = 编辑档位（编辑器深链）/ 启停（PUT 整行回填
@@ -13,9 +14,6 @@ import type { EscalationPolicy } from "./api-types";
 
 const styles = stylex.create({
   page: { display: "flex", flexDirection: "column", flex: 1, minWidth: 0 },
-  crumbbar: { alignItems: "center", display: "flex", gap: 10, padding: "8px 24px 0" },
-  crumb: { color: "var(--kx-fg-muted)", fontSize: 12 },
-  crumbCurrent: { color: "var(--kx-fg)", fontWeight: 500 },
   panel: {
     display: "flex",
     flexDirection: "column",
@@ -41,29 +39,7 @@ const styles = stylex.create({
     overflowX: "auto",
     padding: 12,
   },
-  cols: { borderCollapse: "collapse", fontSize: 12.5, width: "100%" },
-  colsTh: {
-    backgroundColor: "var(--kx-surface-2)",
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    borderTopColor: "var(--kx-border)",
-    borderTopStyle: "solid",
-    borderTopWidth: 1,
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-    fontWeight: 400,
-    padding: "6px 8px",
-    textAlign: "left",
-  },
-  colsTd: {
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    padding: "6px 8px",
-    verticalAlign: "top",
-  },
-  mono: { fontFamily: "var(--kx-font-mono)" },
+  tdTop: { verticalAlign: "top" },
   muted: { color: "var(--kx-fg-muted)" },
   nameCell: { fontWeight: 500 },
   empty: { color: "var(--kx-fg-muted)", fontSize: 12.5 },
@@ -111,49 +87,55 @@ export function EscalationsListPage() {
 
   return (
     <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.crumbbar)}>
-        <span {...stylex.props(styles.crumb)}>管理 / {t("nav.admin.sla")} / </span>
-        <span {...stylex.props(styles.crumbCurrent)}>{t("sla.escalations.title")}</span>
-      </div>
-      <div {...stylex.props(styles.panel)}>
-        <div {...stylex.props(styles.inner)}>
-          <div {...stylex.props(styles.toolrow)}>
-            <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
-              {t("sla.escalations.createEscalation")}
-            </Button>
-          </div>
+      <PageHeader
+        title={t("nav.item.admin.sla.escalations")}
+        desc={t("sla.common.totalRows", { total: rows.length })}
+        actions={
+          <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
+            {t("sla.escalations.createEscalation")}
+          </Button>
+        }
+      />
+      <div>
+        <div>
           <div {...stylex.props(styles.block)}>
             {escalationsQuery.isPending ? (
               <span {...stylex.props(styles.empty)}>{t("sla.common.loading")}</span>
             ) : rows.length === 0 ? (
               <span {...stylex.props(styles.empty)}>{t("sla.escalations.empty")}</span>
             ) : (
-              <table {...stylex.props(styles.cols)}>
-                <thead>
-                  <tr>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.escalations.colKey")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.escalations.colName")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.escalations.colTiers")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.common.statusCol")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.escalations.colUpdated")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.common.opCol")}</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <THead>
+                  <Tr>
+                    <Th>{t("sla.escalations.colKey")}</Th>
+                    <Th>{t("sla.escalations.colName")}</Th>
+                    <Th>{t("sla.escalations.colTiers")}</Th>
+                    <Th>{t("sla.common.statusCol")}</Th>
+                    <Th>{t("sla.escalations.colUpdated")}</Th>
+                    <Th>{t("sla.common.opCol")}</Th>
+                  </Tr>
+                </THead>
+                <TBody>
                   {rows.map((policy: EscalationPolicy) => (
-                    <tr key={policy.escalationKey}>
-                      <td {...stylex.props(styles.colsTd, styles.mono)}>{policy.escalationKey}</td>
-                      <td {...stylex.props(styles.colsTd, styles.nameCell)}>{policy.name}</td>
-                      <td {...stylex.props(styles.colsTd)}>{policy.tiers.length}</td>
-                      <td>
+                    <Tr key={policy.escalationKey}>
+                      <Td mono className={stylex.props(styles.tdTop).className}>
+                        {policy.escalationKey}
+                      </Td>
+                      <Td className={stylex.props(styles.tdTop, styles.nameCell).className}>
+                        {policy.name}
+                      </Td>
+                      <Td className={stylex.props(styles.tdTop).className}>
+                        {policy.tiers.length}
+                      </Td>
+                      <Td className={stylex.props(styles.tdTop).className}>
                         <Tag tone={policy.enabled ? "success" : "muted"} dot>
                           {t(policy.enabled ? "sla.common.enabled" : "sla.common.disabled")}
                         </Tag>
-                      </td>
-                      <td {...stylex.props(styles.colsTd, styles.muted)}>
-                        {policy.updateTime ?? "—"}
-                      </td>
-                      <td>
+                      </Td>
+                      <Td className={stylex.props(styles.tdTop, styles.muted).className}>
+                        {fmtDateTime(policy.updateTime)}
+                      </Td>
+                      <Td className={stylex.props(styles.tdTop).className}>
                         <div {...stylex.props(styles.opsRow)}>
                           <Button
                             size="sm"
@@ -183,11 +165,11 @@ export function EscalationsListPage() {
                             {t("sla.common.remove")}
                           </Button>
                         </div>
-                      </td>
-                    </tr>
+                      </Td>
+                    </Tr>
                   ))}
-                </tbody>
-              </table>
+                </TBody>
+              </Table>
             )}
           </div>
           {opError !== "" && (

@@ -1,13 +1,17 @@
-import { Empty, Input, Pagination, Select, Tag } from "@kortex/ui";
+import { DataTable, Empty, Input, PageHeader, Pagination, Select, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { usePersonsPage, useWorkloads } from "./api";
 import type { PersonStatus } from "./api-types";
+import { AdminCard, adminStyles, showE2eFromUrl } from "../kit";
+import { ensureAdminStrings } from "../strings";
+import { fmtCount, isE2eName } from "../../../lib/fmt";
 
-// 负载快照查询页（/admin/org/workload——GET /workloads?personIds= 批量快照 × 人员清单联排）。
-// 空态语义 = 「无快照者不出现——不落假 0」：无快照人员行显「无快照」徽标（不显 0 列），
-// 整页均无快照时呈 Empty。筛选 = 人员清单过滤（status/keyword）同人员清单页口径。
+// 负载快照页（/admin/org/workload——dashboard 档：KPI 行（模板 E）+ DataTable 明细）。
+// GET /workloads?personIds= 批量快照 × 人员清单联排。空态语义 = 「无快照者不出现——不落假 0」：
+// 无快照人员行显「无快照」徽标（不显 0 列），整页均无快照时呈 Empty。
+// 筛选 = 人员清单过滤（status/keyword）同人员清单页口径；E2E 命名空间默认过滤。
 
 const styles = stylex.create({
   page: {
@@ -16,34 +20,6 @@ const styles = stylex.create({
     flex: 1,
     minWidth: 0,
   },
-  crumbbar: {
-    alignItems: "center",
-    display: "flex",
-    gap: 10,
-    padding: "8px 24px 0",
-  },
-  crumb: {
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-  },
-  crumbCurrent: {
-    color: "var(--kx-fg)",
-    fontWeight: 500,
-  },
-  panel: {
-    display: "flex",
-    flexDirection: "column",
-    flex: 1,
-    minHeight: 0,
-    padding: "12px 24px 16px",
-  },
-  inner: {
-    display: "flex",
-    flexDirection: "column",
-    maxWidth: 1560,
-    margin: "0 auto",
-    width: "100%",
-  },
   toolrow: {
     alignItems: "center",
     display: "flex",
@@ -51,66 +27,40 @@ const styles = stylex.create({
     gap: 8,
     marginBottom: 10,
   },
-  hint: {
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-  },
-  block: {
+  kpiRow: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 },
+  kpiCard: {
     backgroundColor: "var(--kx-surface)",
     borderColor: "var(--kx-border)",
     borderRadius: 10,
     borderStyle: "solid",
     borderWidth: 1,
     boxShadow: "var(--kx-shadow-card)",
-    overflowX: "auto",
-    padding: 12,
-  },
-  cols: {
-    borderCollapse: "collapse",
-    fontSize: 12.5,
-    width: "100%",
-  },
-  colsTh: {
-    backgroundColor: "var(--kx-surface-2)",
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    borderTopColor: "var(--kx-border)",
-    borderTopStyle: "solid",
-    borderTopWidth: 1,
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-    fontWeight: 400,
-    padding: "6px 8px",
-    textAlign: "left",
-  },
-  colsTd: {
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    padding: "6px 8px",
-    verticalAlign: "top",
-  },
-  mono: {
-    fontFamily: "var(--kx-font-mono)",
-  },
-  muted: {
-    color: "var(--kx-fg-muted)",
-  },
-  nameCell: {
-    fontWeight: 500,
-  },
-  numCell: {
-    fontVariantNumeric: "tabular-nums",
-  },
-  badgeRow: {
-    alignItems: "center",
     display: "flex",
+    flexDirection: "column",
     gap: 4,
+    minWidth: 150,
+    padding: "10px 14px",
   },
+  kpiLabel: { color: "var(--kx-fg-muted)", fontSize: 12 },
+  kpiValue: { fontVariantNumeric: "tabular-nums", fontSize: 18, fontWeight: 600 },
 });
 
+type WorkloadRow = {
+  personId: number;
+  name: string;
+  username: string;
+  snapshot: {
+    inFlightCount: number;
+    signedCount: number;
+    candidateCount: number;
+    delegatedCount: number;
+    subtaskCount: number;
+    lastUpdated: string;
+  } | null;
+};
+
 export function WorkloadPage() {
+  ensureAdminStrings();
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -122,7 +72,9 @@ export function WorkloadPage() {
     pageSize,
     filters: { status, keyword },
   });
-  const persons = peopleQuery.data?.items ?? [];
+  const persons = (peopleQuery.data?.items ?? []).filter(
+    (person) => showE2eFromUrl() || !isE2eName(person.name, person.username),
+  );
   const total = peopleQuery.data?.total ?? 0;
   const workloads = useWorkloads(
     persons.map((person) => person.id),
@@ -131,127 +83,166 @@ export function WorkloadPage() {
 
   const snapshotOf = (personId: number) =>
     (workloads.data ?? []).find((entry) => entry.personId === personId) ?? null;
-  const withSnapshot = persons.filter((person) => snapshotOf(person.id) !== null);
+  const rows: WorkloadRow[] = persons.map((person) => ({
+    personId: person.id,
+    name: person.name,
+    username: person.username,
+    snapshot: snapshotOf(person.id),
+  }));
+  const withSnapshot = rows.filter((row) => row.snapshot !== null);
+  const sumInFlight = withSnapshot.reduce(
+    (acc, row) => acc + (row.snapshot?.inFlightCount ?? 0),
+    0,
+  );
+  const sumCandidate = withSnapshot.reduce(
+    (acc, row) => acc + (row.snapshot?.candidateCount ?? 0),
+    0,
+  );
 
   return (
     <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.crumbbar)}>
-        <span {...stylex.props(styles.crumb)}>管理 / {t("nav.admin.org")} / </span>
-        <span {...stylex.props(styles.crumbCurrent)}>{t("org.workload.title")}</span>
+      <PageHeader title={t("nav.item.admin.org.workload")} desc={t("org.workload.hint")} />
+      <div {...stylex.props(styles.toolrow)}>
+        <Select
+          value={status}
+          onChange={(value) => {
+            setPage(1);
+            setStatus(value as PersonStatus | "");
+          }}
+          options={[
+            { value: "", label: t("org.people.filterAll") },
+            { value: "ACTIVE", label: t("org.people.statusACTIVE") },
+            { value: "LEAVE", label: t("org.people.statusLEAVE") },
+            { value: "RESIGNED", label: t("org.people.statusRESIGNED") },
+          ]}
+          ariaLabel={t("org.workload.filterStatus")}
+          size="sm"
+          width={160}
+        />
+        <Input
+          value={keyword}
+          onChange={(value) => {
+            setPage(1);
+            setKeyword(value);
+          }}
+          placeholder={t("org.people.keywordPlaceholder")}
+          ariaLabel={t("org.workload.filterKeyword")}
+          size="sm"
+          width={220}
+        />
       </div>
-      <div {...stylex.props(styles.panel)}>
-        <div {...stylex.props(styles.inner)}>
-          <div {...stylex.props(styles.toolrow)}>
-            <Select
-              value={status}
-              onChange={(value) => {
-                setPage(1);
-                setStatus(value as PersonStatus | "");
-              }}
-              options={[
-                { value: "", label: t("org.people.filterAll") },
-                { value: "ACTIVE", label: t("org.people.statusACTIVE") },
-                { value: "LEAVE", label: t("org.people.statusLEAVE") },
-                { value: "RESIGNED", label: t("org.people.statusRESIGNED") },
-              ]}
-              ariaLabel={t("org.workload.filterStatus")}
-            />
-            <Input
-              value={keyword}
-              onChange={(value) => {
-                setPage(1);
-                setKeyword(value);
-              }}
-              placeholder={t("org.people.keywordPlaceholder")}
-              ariaLabel={t("org.workload.filterKeyword")}
-            />
-            <span {...stylex.props(styles.hint)}>{t("org.workload.hint")}</span>
+      {persons.length === 0 && !peopleQuery.isPending ? (
+        <Empty text={t("org.people.empty")} />
+      ) : withSnapshot.length === 0 && !workloads.isPending ? (
+        <Empty text={t("org.workload.empty")} />
+      ) : (
+        <>
+          <div {...stylex.props(styles.kpiRow)}>
+            <div {...stylex.props(styles.kpiCard)}>
+              <span {...stylex.props(styles.kpiLabel)}>{t("admin.org.workloadKpiPersons")}</span>
+              <span {...stylex.props(styles.kpiValue)}>{fmtCount(total)}</span>
+            </div>
+            <div {...stylex.props(styles.kpiCard)}>
+              <span {...stylex.props(styles.kpiLabel)}>
+                {t("admin.org.workloadKpiWithSnapshot")}
+              </span>
+              <span {...stylex.props(styles.kpiValue)}>{fmtCount(withSnapshot.length)}</span>
+            </div>
+            <div {...stylex.props(styles.kpiCard)}>
+              <span {...stylex.props(styles.kpiLabel)}>{t("admin.org.workloadKpiInFlight")}</span>
+              <span {...stylex.props(styles.kpiValue)}>{fmtCount(sumInFlight)}</span>
+            </div>
+            <div {...stylex.props(styles.kpiCard)}>
+              <span {...stylex.props(styles.kpiLabel)}>{t("admin.org.workloadKpiCandidate")}</span>
+              <span {...stylex.props(styles.kpiValue)}>{fmtCount(sumCandidate)}</span>
+            </div>
           </div>
-          {persons.length === 0 && !peopleQuery.isPending ? (
-            <Empty text={t("org.people.empty")} />
-          ) : withSnapshot.length === 0 && !workloads.isPending ? (
-            <Empty text={t("org.workload.empty")} />
-          ) : (
-            <>
-              <div {...stylex.props(styles.block)}>
-                {peopleQuery.isPending ? (
-                  <span {...stylex.props(styles.muted)}>{t("org.common.loading")}</span>
-                ) : (
-                  <table {...stylex.props(styles.cols)}>
-                    <thead>
-                      <tr>
-                        <th {...stylex.props(styles.colsTh)}>{t("org.workload.colPerson")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("org.workload.colInFlight")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("org.workload.colSigned")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("org.workload.colCandidate")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("org.workload.colDelegated")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("org.workload.colSubtask")}</th>
-                        <th {...stylex.props(styles.colsTh)}>{t("org.workload.colUpdated")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {persons.map((person) => {
-                        const snapshot = snapshotOf(person.id);
-                        return (
-                          <tr key={person.id}>
-                            <td {...stylex.props(styles.colsTd, styles.nameCell)}>
-                              {person.name}
-                              <span {...stylex.props(styles.muted, styles.mono)}>
-                                {" "}
-                                {person.username}
-                              </span>
-                            </td>
-                            {snapshot === null ? (
-                              <td colSpan={6}>
-                                <span {...stylex.props(styles.badgeRow)}>
-                                  <Tag tone="muted">{t("org.workload.noSnapshot")}</Tag>
-                                </span>
-                              </td>
-                            ) : (
-                              <>
-                                <td {...stylex.props(styles.colsTd, styles.numCell)}>
-                                  {snapshot.inFlightCount}
-                                </td>
-                                <td {...stylex.props(styles.colsTd, styles.numCell)}>
-                                  {snapshot.signedCount}
-                                </td>
-                                <td {...stylex.props(styles.colsTd, styles.numCell)}>
-                                  {snapshot.candidateCount}
-                                </td>
-                                <td {...stylex.props(styles.colsTd, styles.numCell)}>
-                                  {snapshot.delegatedCount}
-                                </td>
-                                <td {...stylex.props(styles.colsTd, styles.numCell)}>
-                                  {snapshot.subtaskCount}
-                                </td>
-                                <td {...stylex.props(styles.colsTd, styles.mono)}>
-                                  {snapshot.lastUpdated}
-                                </td>
-                              </>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-              {total > 0 && (
-                <Pagination
-                  page={page}
-                  pageSize={pageSize}
-                  total={total}
-                  onChange={(nextPage, nextPageSize) => {
-                    setPage(nextPage);
-                    setPageSize(nextPageSize);
-                  }}
-                  ariaLabel={t("org.workload.title")}
-                />
-              )}
-            </>
+          <AdminCard ariaLabel={t("nav.item.admin.org.workload")}>
+            <DataTable<WorkloadRow>
+              ariaLabel={t("nav.item.admin.org.workload")}
+              loading={peopleQuery.isPending}
+              rows={rows}
+              rowKey={(row) => String(row.personId)}
+              empty={t("org.workload.empty")}
+              columns={[
+                {
+                  key: "name",
+                  label: t("org.workload.colPerson"),
+                  render: (row) => (
+                    <span>
+                      <span {...stylex.props(adminStyles.nameCell)}>{row.name}</span>
+                      <span {...stylex.props(adminStyles.mono, adminStyles.muted)}>
+                        {" "}
+                        {row.username}
+                      </span>
+                    </span>
+                  ),
+                },
+                {
+                  key: "inFlightCount",
+                  label: t("org.workload.colInFlight"),
+                  align: "right",
+                  render: (row) =>
+                    row.snapshot === null ? (
+                      <Tag tone="muted">{t("org.workload.noSnapshot")}</Tag>
+                    ) : (
+                      String(row.snapshot.inFlightCount)
+                    ),
+                },
+                {
+                  key: "signedCount",
+                  label: t("org.workload.colSigned"),
+                  align: "right",
+                  render: (row) => (row.snapshot === null ? "" : String(row.snapshot.signedCount)),
+                },
+                {
+                  key: "candidateCount",
+                  label: t("org.workload.colCandidate"),
+                  align: "right",
+                  render: (row) =>
+                    row.snapshot === null ? "" : String(row.snapshot.candidateCount),
+                },
+                {
+                  key: "delegatedCount",
+                  label: t("org.workload.colDelegated"),
+                  align: "right",
+                  render: (row) =>
+                    row.snapshot === null ? "" : String(row.snapshot.delegatedCount),
+                },
+                {
+                  key: "subtaskCount",
+                  label: t("org.workload.colSubtask"),
+                  align: "right",
+                  render: (row) => (row.snapshot === null ? "" : String(row.snapshot.subtaskCount)),
+                },
+                {
+                  key: "lastUpdated",
+                  label: t("org.workload.colUpdated"),
+                  align: "right",
+                  render: (row) =>
+                    row.snapshot === null ? (
+                      ""
+                    ) : (
+                      <span {...stylex.props(adminStyles.mono)}>{row.snapshot.lastUpdated}</span>
+                    ),
+                },
+              ]}
+            />
+          </AdminCard>
+          {total > 0 && (
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              onChange={(nextPage, nextPageSize) => {
+                setPage(nextPage);
+                setPageSize(nextPageSize);
+              }}
+              ariaLabel={t("nav.item.admin.org.workload")}
+            />
           )}
-        </div>
-      </div>
+        </>
+      )}
     </div>
   );
 }

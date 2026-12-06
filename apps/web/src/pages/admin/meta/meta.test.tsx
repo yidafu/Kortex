@@ -6,16 +6,20 @@ import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { renderWithRouter } from "../../../test/render-with-router";
 import { AdminDictsListPage } from "./index";
+import { DictItemsTab } from "./dict-items";
 import { DictTypeDetailPage } from "./dict-detail";
+import { WoTypeCreatePage } from "./wotype-new";
 import { WoTypeDetailPage } from "./wotype-detail";
+import { WoTypeFormTab } from "./wotype-form-tab";
 import { WoTypesTreePage } from "./wotypes-page";
 
-// 字典与工单类型管理四页组件测试（stubFetch 信封形桩 + renderWithRouter 内存路由——
-// 单页双页签拆四路由后按页挂载；组件测试只桩 fetch 层，表单设计器核心设计 §2-6 口径）。
-// 覆盖：字典类型表格与「管理项」导航、新建弹框校验/提交、详情页 TREE 渲染/停用引用
-// 清单/子树移动同父拦截、工单类型树渲染/来源筛选/行内停用/行导航、类型详情网格与
-// 改名 CAS、类型新建弹框编码与前缀闸、notFound 空态。
+// 字典与工单类型管理页族组件测试（stubFetch 信封形桩 + renderWithRouter 内存路由）。
+// 覆盖：字典类型表格与「管理项」导航、新建弹框校验/提交、详情 scaffold 页签切换、
+// 字典项页签（TREE 渲染/停用引用清单/子树移动同父拦截）、工单类型树渲染/来源筛选/
+// 行内停用/行导航、新建类型升页（编码与前缀闸）、详情基本信息网格与改名 CAS、
+// 表单绑定页签（R10 只读深链）、notFound 空态。
 // 点击一律走 fireEvent（act 包装同步刷帧——原生 .click() 异步批处理会读不到即时状态）。
+// 页签子路由 = 兄弟叶子路由：mounts 表逐页签登记，页面内 useParams strict:false 读参。
 
 const envelope = (data: unknown) => ({
   status: 200,
@@ -30,6 +34,8 @@ const dictType = (overrides: Record<string, unknown> = {}) => ({
   structure: "TREE",
   status: "ENABLED",
   versionNo: 3,
+  createTime: "2026-11-01T10:00:00Z",
+  updateTime: "2026-11-20T10:00:00Z",
   ...overrides,
 });
 
@@ -128,6 +134,7 @@ function renderDicts(initialPath: string) {
     mounts: {
       "/admin/dicts": page(<AdminDictsListPage />),
       "/admin/dicts/$dictKey": page(<DictTypeDetailPage />),
+      "/admin/dicts/$dictKey/items": page(<DictItemsTab />),
     },
   });
 }
@@ -137,7 +144,9 @@ function renderWoTypes(initialPath: string) {
     initialPath,
     mounts: {
       "/admin/wo-types": page(<WoTypesTreePage />),
+      "/admin/wo-types/new": page(<WoTypeCreatePage />),
       "/admin/wo-types/$typeCode": page(<WoTypeDetailPage />),
+      "/admin/wo-types/$typeCode/form": page(<WoTypeFormTab />),
     },
   });
 }
@@ -153,7 +162,7 @@ afterEach(() => {
 });
 
 describe("字典类型列表页（/admin/dicts）", () => {
-  it("类型表格渲染（名称/dict_key/结构/状态/描述）并可导航到详情", async () => {
+  it("类型表格渲染（名称/dict_key/结构/状态/更新时间）并可导航到详情", async () => {
     stubDicts();
     const { router } = renderDicts("/admin/dicts");
     await waitFor(() => {
@@ -162,11 +171,31 @@ describe("字典类型列表页（/admin/dicts）", () => {
     expect(screen.getByText("fault-category")).toBeTruthy();
     expect(screen.getByText("级联树")).toBeTruthy();
     expect(screen.getByText("启用")).toBeTruthy();
-    expect(screen.getByText("告警故障三级分类")).toBeTruthy();
-    // 「管理项」→ /admin/dicts/$dictKey 详情页挂载并渲染项树
+    // PageHeader 描述 = 集合统计（§7.1：共 N 条）
+    expect(screen.getAllByText("共 1 条").length).toBeGreaterThan(0);
+    // 「管理项」→ /admin/dicts/$dictKey 详情（基本信息页签）挂载
     fireEvent.click(screen.getByRole("button", { name: "管理项" }));
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/admin/dicts/fault-category");
+      expect(screen.getByText("字典项")).toBeTruthy(); // RouteTabs 页签出现
+    });
+  });
+
+  it("scaffold 页签切换：基本信息 → 字典项（URL 变更 + 页签内容换挂）", async () => {
+    stubDicts();
+    const { router } = renderDicts("/admin/dicts/fault-category");
+    await waitFor(() => {
+      // scaffold RouteTabs（aria-label 与路由 titleKey 同源 page.admin.dictDetail）
+      expect(screen.getByRole("tablist", { name: "字典详情" })).toBeTruthy();
+    });
+    // 概览（基本信息）页签：字段网格有 dict_key / 版本
+    await waitFor(() => {
+      expect(screen.getByText("3")).toBeTruthy(); // versionNo 网格值
+    });
+    // 点「字典项」页签 → 子路由 + 项树挂载
+    fireEvent.click(screen.getByRole("tab", { name: "字典项" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/admin/dicts/fault-category/items");
       expect(screen.getByText("网络类")).toBeTruthy();
     });
   });
@@ -224,7 +253,8 @@ describe("字典类型列表页（/admin/dicts）", () => {
     await waitFor(() => {
       expect(screen.getByText("故障类别")).toBeTruthy();
     });
-    expect(screen.getByText("共 21 条")).toBeTruthy();
+    // PageHeader 描述与 Pagination 条数两处同文
+    expect(screen.getAllByText("共 21 条").length).toBe(2);
     expect(screen.queryByText("网络类型")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "下一页" }));
     await waitFor(() => {
@@ -237,8 +267,35 @@ describe("字典类型列表页（/admin/dicts）", () => {
   });
 });
 
-describe("字典类型详情页（/admin/dicts/$dictKey）", () => {
+describe("字典项页签（/admin/dicts/$dictKey/items）", () => {
   it("TREE 级联行渲染 + 停用返回引用清单 toast 不阻断（POST /status body 断言）", async () => {
+    stubDicts();
+    stub.on("POST", /\/api\/dict-types\/fault-category\/status/, () =>
+      envelope({
+        dictType: dictType({ status: "DISABLED", versionNo: 4 }),
+        references: [{ formKey: "f1", fieldKey: "fault", widget: "select", state: "DRAFT" }],
+      }),
+    );
+    renderDicts("/admin/dicts/fault-category/items");
+    await waitFor(() => {
+      expect(screen.getByText("网络类")).toBeTruthy();
+    });
+    // TREE 递归行（根→子→孙）与级联样例全路径
+    expect(screen.getByText("路由器")).toBeTruthy();
+    expect(screen.getByText("光猫故障")).toBeTruthy();
+    expect(screen.getByText(/级联样例/).textContent).toContain("网络类 / 路由器 / 光猫故障");
+    // 字典类型启停动作仍在基本信息页签——本页签只做项级停用（行内启用/停用）
+    fireEvent.click(screen.getAllByRole("button", { name: "停用" })[0]!);
+    await waitFor(() => {
+      const put = stub.calls.find(
+        (call) => call.method === "PUT" && call.url.includes("/items/net"),
+      );
+      expect(put).toBeTruthy();
+      expect(put?.body).toMatchObject({ status: "DISABLED", version: 1 });
+    });
+  });
+
+  it("类型停用（基本信息页签动作区）返回引用清单 toast 不阻断", async () => {
     stubDicts();
     stub.on("POST", /\/api\/dict-types\/fault-category\/status/, () =>
       envelope({
@@ -248,14 +305,9 @@ describe("字典类型详情页（/admin/dicts/$dictKey）", () => {
     );
     renderDicts("/admin/dicts/fault-category");
     await waitFor(() => {
-      expect(screen.getByText("网络类")).toBeTruthy();
+      expect(screen.getByText("3")).toBeTruthy();
     });
-    // TREE 递归行（根→子→孙）与级联样例全路径
-    expect(screen.getByText("路由器")).toBeTruthy();
-    expect(screen.getByText("光猫故障")).toBeTruthy();
-    expect(screen.getByText(/级联样例/).textContent).toContain("网络类 / 路由器 / 光猫故障");
-    // 头部「停用」（Panel 卡头 DOM 序在项行内停用钮之前）
-    fireEvent.click(screen.getAllByRole("button", { name: "停用" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "停用" }));
     await waitFor(() => {
       expect(screen.getByRole("status").textContent).toContain("1 处表单字段仍引用该字典");
     });
@@ -265,7 +317,7 @@ describe("字典类型详情页（/admin/dicts/$dictKey）", () => {
 
   it("字典项子树移动弹框：同父提交被前端拦截不发请求", async () => {
     stubDicts();
-    renderDicts("/admin/dicts/fault-category");
+    renderDicts("/admin/dicts/fault-category/items");
     await waitFor(() => {
       expect(screen.getByText("网络类")).toBeTruthy();
     });
@@ -298,7 +350,8 @@ describe("工单类型树页（/admin/wo-types）", () => {
       expect(screen.getByText("010200 · JZ")).toBeTruthy();
     });
     // 行内停用（010200 行；ops 位 stopPropagation → 不触发行导航）
-    const row = screen.getByText("010200 · JZ").closest("button")!;
+    // 行体 = ListRow containsInteractive → div[role=button]（原生 button 不可嵌套 button）
+    const row = screen.getByText("010200 · JZ").closest('[role="button"]') as HTMLElement;
     fireEvent.click(within(row).getByRole("button", { name: "停用" }));
     await waitFor(() => {
       const post = stub.calls.find(
@@ -309,29 +362,45 @@ describe("工单类型树页（/admin/wo-types）", () => {
     });
     expect(router.state.location.pathname).toBe("/admin/wo-types");
     // 行点击 → /admin/wo-types/$typeCode 详情路由
-    fireEvent.click(screen.getByText("010200 · JZ").closest("button")!);
+    fireEvent.click(screen.getByText("010200 · JZ").closest('[role="button"]') as HTMLElement);
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/admin/wo-types/010200");
     });
     await waitFor(() => {
-      expect(screen.getByText(/绑定\/换绑唯一入口在表单侧/)).toBeTruthy();
+      expect(screen.getByText("表单绑定")).toBeTruthy(); // 详情页 RouteTabs 页签
     });
   });
 
-  it("类型新建弹框：非法编码被前端拦截（42234 同构预检）", async () => {
+  it("树搜索：关键词命中子节点保留祖先链", async () => {
     stubWoTypes();
     renderWoTypes("/admin/wo-types");
     await waitFor(() => {
       expect(screen.getByText("010200 · JZ")).toBeTruthy();
     });
-    fireEvent.click(screen.getByRole("button", { name: "新增类型" }));
-    fireEvent.change(await screen.findByPlaceholderText("010200"), { target: { value: "abc" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "按名称 / 编码 / 前缀检索" }), {
+      target: { value: "装机" },
+    });
+    await waitFor(() => {
+      // 命中 010200 + 祖先 010000 仍在
+      expect(screen.getByText("010000")).toBeTruthy();
+      expect(screen.getByText("010200 · JZ")).toBeTruthy();
+    });
+  });
+
+  it("新建类型升页（/admin/wo-types/new）：非法编码被前端拦截（42234 同构预检）", async () => {
+    stubWoTypes();
+    renderWoTypes("/admin/wo-types/new");
+    await screen.findByPlaceholderText("010200");
+    fireEvent.change(screen.getByPlaceholderText("010200"), { target: { value: "abc" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "名称" }), {
+      target: { value: "宽带装机" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "创建" }));
     expect(screen.getByText(/编码形态非法/)).toBeTruthy();
     expect(stub.calls.some((call) => call.method === "POST")).toBe(false);
   });
 
-  it("类型新建弹框：一级带前缀被拒；合法三级提交带推导父码", async () => {
+  it("新建类型升页：一级带前缀被拒；合法三级提交带推导父码；成功跳详情", async () => {
     stubWoTypes();
     stub.on("POST", /\/api\/wo-types$/, () =>
       envelope({
@@ -345,11 +414,7 @@ describe("工单类型树页（/admin/wo-types）", () => {
         versionNo: 1,
       }),
     );
-    renderWoTypes("/admin/wo-types");
-    await waitFor(() => {
-      expect(screen.getByText("010200 · JZ")).toBeTruthy();
-    });
-    fireEvent.click(screen.getByRole("button", { name: "新增类型" }));
+    const { router } = renderWoTypes("/admin/wo-types/new");
     const codeInput = await screen.findByPlaceholderText("010200");
     fireEvent.change(codeInput, { target: { value: "020000" } });
     fireEvent.change(screen.getByPlaceholderText("SBWX"), { target: { value: "ABCD" } });
@@ -372,17 +437,21 @@ describe("工单类型树页（/admin/wo-types）", () => {
         prefix: "KDJZ",
       });
     });
+    // 创建成功 → 跳详情
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/admin/wo-types/010201");
+    });
   });
 });
 
 describe("工单类型详情页（/admin/wo-types/$typeCode）", () => {
-  it("详情网格渲染（层级/编码/前缀/归属表单深链）+ 改名保存 PUT CAS body 断言", async () => {
+  it("基本信息网格渲染（层级/编码/前缀）+ 改名保存 PUT CAS body 断言", async () => {
     stubWoTypes();
     stub.on("PUT", /\/api\/wo-types\/010200$/, () =>
       envelope({ ...woTypes()[1]!, name: "宽带装机", versionNo: 3 }),
     );
     renderWoTypes("/admin/wo-types/010200");
-    // 树取数完成后详情网格才挂载（加载态面包屑先以 typeCode 兜底渲染）
+    // 树取数完成后详情网格才挂载
     await waitFor(() => {
       expect(screen.getByText("二级")).toBeTruthy();
     });
@@ -390,11 +459,8 @@ describe("工单类型详情页（/admin/wo-types/$typeCode）", () => {
     expect(screen.getAllByText("010200").length).toBeGreaterThan(0);
     expect(screen.getByText("JZ")).toBeTruthy();
     expect(screen.getByText("010000")).toBeTruthy();
-    // 归属表单只读深链
-    await waitFor(() => {
-      expect(screen.getByText("wo-install-form")).toBeTruthy();
-    });
-    expect(screen.getByText(/绑定\/换绑唯一入口在表单侧/)).toBeTruthy();
+    // 归属表单只读不在本页签（迁 .../form 页签）
+    expect(screen.queryByText("wo-install-form")).toBeNull();
     // 改名保存（网格内名称输入 → PUT /wo-types/010200）
     const nameCell = screen.getByText("名称（同级唯一）").parentElement!;
     fireEvent.change(within(nameCell).getByRole("textbox"), { target: { value: "宽带装机" } });
@@ -408,13 +474,31 @@ describe("工单类型详情页（/admin/wo-types/$typeCode）", () => {
     });
   });
 
+  it("表单绑定页签（.../form）：R10 单值绑定只读 + 设计器深链", async () => {
+    stubWoTypes();
+    const { router } = renderWoTypes("/admin/wo-types/010200/form");
+    await waitFor(() => {
+      expect(screen.getByText("wo-install-form")).toBeTruthy();
+    });
+    expect(screen.getByText(/绑定\/换绑唯一入口在表单侧/)).toBeTruthy();
+    // RouteTabs 高亮表单绑定页签（aria-selected）
+    expect(screen.getByRole("tab", { name: "表单绑定" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    // 返回基本信息页签
+    fireEvent.click(screen.getByRole("tab", { name: "基本信息" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/admin/wo-types/010200");
+    });
+  });
+
   it("未匹配 typeCode → notFound 空态与返回列表入口", async () => {
     stubWoTypes();
     renderWoTypes("/admin/wo-types/999999");
     await waitFor(() => {
       expect(screen.getByText("工单类型不存在")).toBeTruthy();
     });
-    // 面包屑返回链接 + 空态主操作按钮（同名文案两处）
+    // 空态主操作（返回列表）
     expect(screen.getAllByRole("button", { name: "工单类型" }).length).toBeGreaterThan(0);
   });
 });

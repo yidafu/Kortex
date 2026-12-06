@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { errText, useOrgMutations } from "./api";
+import { errText, useOrgLayer, useOrgMutations } from "./api";
 import type { OrgUnit } from "./api-types";
 
 // 组织子树移动弹框：目标守卫前端预检（target=self → 42210「不可移动到自身」；
@@ -38,7 +38,13 @@ export function OrgMoveDialog(props: { unit: OrgUnit; onClose: () => void }) {
   const [targetId, setTargetId] = useState<string>("");
   const [error, setError] = useState("");
 
-  const loaded = collectLoadedNodes(qc);
+  // 深链详情页树缓存为空——根层兜底取数（经树进入时命中缓存零请求）
+  const rootLayer = useOrgLayer(null);
+  const byId = new Map<number, OrgUnit>();
+  for (const unit of [...collectLoadedNodes(qc), ...(rootLayer.data ?? [])]) {
+    byId.set(unit.id, unit);
+  }
+  const loaded = [...byId.values()];
   const options = loaded
     .filter((candidate) => candidate.id !== props.unit.id)
     .filter((candidate) => !candidate.path.startsWith(props.unit.path))

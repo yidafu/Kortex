@@ -40,7 +40,6 @@ const zhCN = {
   },
   center: {
     title: "通知中心",
-    crumb: "我的消息",
     summaryTotal: "累计 {{total}} 条 · 未读 {{unread}} 条",
     filterReadStatus: "已读态",
     filterEvent: "事件类型",
@@ -67,7 +66,6 @@ const zhCN = {
   },
   rules: {
     title: "通知规则",
-    crumb: "消息通知",
     createRule: "新建规则",
     colRuleKey: "ruleKey",
     colEvent: "事件类型",
@@ -145,7 +143,6 @@ const zhCN = {
   },
   templates: {
     title: "通知模板",
-    crumb: "消息通知",
     createTemplate: "新建模板",
     colTemplateKey: "templateKey",
     colVersion: "版本",
@@ -188,7 +185,6 @@ const zhCN = {
   },
   channels: {
     title: "通知渠道",
-    crumb: "消息通知",
     colChannelKey: "channelKey",
     colName: "名称",
     colSource: "来源",
@@ -239,7 +235,6 @@ const zhCN = {
   },
   audit: {
     title: "消息审计",
-    crumb: "消息通知",
     filterBusinessKey: "businessKey",
     filterEventId: "eventId",
     filterUniqueId: "uniqueId",
@@ -303,7 +298,6 @@ const zhCN = {
   },
   stats: {
     title: "通知统计",
-    crumb: "消息通知",
     kpiTotal: "全部消息",
     kpiPending: "待发送",
     kpiSending: "发送中",
@@ -322,7 +316,6 @@ const zhCN = {
   },
   outbox: {
     title: "发送与死信",
-    crumb: "消息通知",
     tabMessages: "发送记录（状态机视图）",
     tabDeadLetters: "死信",
     distributionHint: "PENDING / SENDING / SENT / DEAD 分布（stats summary 直读）",
@@ -364,13 +357,21 @@ let registered = false;
 
 /**
  * 注册 messages.* 键段（幂等布尔闸——首包预算钉 ≤160KB：键段不进 packages/i18n 同步资源，
- * 随页面 lazy chunk 在渲染前注册。i18next 必须已 init（main.tsx initLocale 先于首帧；
- * 测试 beforeEach initLocale 先于 render——注册发生在组件函数体首行，时序确定）。
+ * 随页面 lazy chunk 在渲染前注册。i18next 必须已 init：App 侧 initLocale 先于首帧、
+ * lazy chunk 装载更晚，模块级自注册即生效；测试侧 import 先于 beforeEach initLocale
+ * （addResourceBundle 未 init 即调用抛 services undefined——实测坑），此时模块级跳过、
+ * 页面组件首行 ensureMessagesStrings() 兜底，注册幂等。
  */
 export function ensureMessagesStrings(): void {
   if (registered) return;
   registered = true;
   i18next.addResourceBundle("zh-CN", "translation", { messages: zhCN }, true, true);
+}
+
+// 模块级自注册（定义后顶层调用一次——壳层面包屑/document.title 与 lazy chunk 时序解耦：
+// 只要本模块被 import，键段即就位，不依赖各页面记得先调 ensure）
+if (i18next.isInitialized) {
+  ensureMessagesStrings();
 }
 
 export type { MessagesSegment };

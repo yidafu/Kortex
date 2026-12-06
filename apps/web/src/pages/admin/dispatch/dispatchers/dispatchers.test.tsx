@@ -1,11 +1,10 @@
-// 分派器目录页组件测试（stubFetch 只桩 fetch 层——清单三族渲染 / 详情四块 / 启停失败回弹 / 清单失败重试）。
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+// 分派器目录页组件测试（stubFetch 只桩 fetch 层——清单三族渲染 / 详情四块 / 启停失败回弹 / 清单失败重试 / ?type= 深链预选）。
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { clearToasts, ToastHost } from "@kortex/ui";
 import { initLocale } from "@kortex/i18n";
 import { stubFetch } from "@kortex/test-utils/stub-fetch";
-import type { ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { renderWithRouter } from "../../../../test/render-with-router";
 import { DispatcherCatalogPage } from "./index";
 
 const envelope = (data: unknown) => ({
@@ -70,15 +69,21 @@ const detail = (typeKey: string) => ({
 
 let stub: ReturnType<typeof stubFetch>;
 
-function renderPage(): void {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const ui: ReactElement = (
-    <QueryClientProvider client={client}>
-      <ToastHost />
-      <DispatcherCatalogPage />
-    </QueryClientProvider>
-  );
-  render(ui);
+function renderPage(
+  initialPath = "/admin/dispatch/dispatchers",
+): ReturnType<typeof renderWithRouter> {
+  // 路由化装配（页面消费 useSearch ?type= 深链——无 Router 上下文 useSearch 即抛）
+  return renderWithRouter({
+    initialPath,
+    mounts: {
+      "/admin/dispatch/dispatchers": (
+        <>
+          <ToastHost />
+          <DispatcherCatalogPage />
+        </>
+      ),
+    },
+  });
 }
 
 describe("分派器目录页", () => {
@@ -236,5 +241,22 @@ describe("分派器目录页", () => {
     });
     expect(screen.queryByText("disp-09-标题")).toBeNull();
     expect(screen.getByText(/disp-09-标题 · disp-09/)).toBeDefined();
+  });
+
+  it("深链 ?type=<typeKey> 预选详情（规则编辑器/绑定侧跳转锚）", async () => {
+    await initLocale();
+    stub = stubFetch();
+    stub.on("GET", /\/api\/dispatch-dispatchers$/, () =>
+      envelope([catalogItem("org"), catalogItem("role")]),
+    );
+    stub.on("GET", /\/api\/dispatch-dispatchers\/role$/, () => envelope(detail("role")));
+
+    renderPage("/admin/dispatch/dispatchers?type=role");
+
+    // 预选 role 而非默认首条 org——详情区直接渲染 role 四块
+    await waitFor(() => {
+      expect(screen.getByText(/role-标题 · role/)).toBeDefined();
+    });
+    expect(screen.queryByText(/org-标题 · org/)).toBeNull();
   });
 });

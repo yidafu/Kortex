@@ -1,19 +1,18 @@
-import { Button, Dialog, Empty, Input, Tag, Textarea } from "@kortex/ui";
+import { Button, Dialog, Empty, Input, PageHeader, Tag, Textarea } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errText, isNotFound, useMessageTemplate, useMessageTemplateMutations } from "./api";
 import type { MessageTemplateUpsert, TestSendResult } from "./api-types";
-import { CrumbBar } from "./crumb";
 import { pageStyles } from "./page-styles";
 import { ensureMessagesStrings } from "./strings";
 
-// 模板编辑器（/messages/templates/$templateKey——仅 DRAFT 可编辑 40971；发布版本冻结；
+// 模板编辑器（/admin/messages/templates/$templateKey——仅 DRAFT 可编辑 40971；发布版本冻结；
 // test-send 渲染结果回显（宽松预览态——未知键保留原样）+ 渠道 errorCode 诊断）。
 
 export function TemplateEditorPage() {
-  const { templateKey } = useParams({ from: "/messages/templates/$templateKey" });
+  const { templateKey } = useParams({ from: "/admin/messages/templates/$templateKey" });
   ensureMessagesStrings();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -33,9 +32,14 @@ export function TemplateEditorPage() {
   if (templateQuery.isError) {
     return (
       <div {...stylex.props(pageStyles.page)}>
-        <CrumbBar segment={t("messages.templates.crumb")} current={t("messages.templates.title")} />
-        <div {...stylex.props(pageStyles.panel)}>
-          <div {...stylex.props(pageStyles.inner)}>
+        <PageHeader
+          title={t("page.messages.templateEditor")}
+          badge={templateKey}
+          backLabel={t("messages.templateEditor.backToList")}
+          onBack={() => void navigate({ to: "/admin/messages/templates" })}
+        />
+        <div {...stylex.props(pageStyles.content)}>
+          <div>
             <div {...stylex.props(pageStyles.block)}>
               <Empty
                 text={
@@ -44,17 +48,6 @@ export function TemplateEditorPage() {
                     : t("messages.templateEditor.loadFailed")
                 }
               />
-              <div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    void navigate({ to: "/messages/templates" });
-                  }}
-                >
-                  {t("messages.templateEditor.backToList")}
-                </Button>
-              </div>
             </div>
           </div>
         </div>
@@ -102,23 +95,14 @@ export function TemplateEditorPage() {
 
   return (
     <div {...stylex.props(pageStyles.page)}>
-      <CrumbBar
-        segment={
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void navigate({ to: "/messages/templates" })}
-          >
-            {t("messages.templateEditor.backToList")}
-          </Button>
-        }
-        current={t("messages.templateEditor.title", {
-          templateKey,
-          version: template?.version ?? 0,
-        })}
+      <PageHeader
+        title={t("page.messages.templateEditor")}
+        badge={`${templateKey} · v${template?.version ?? 0}`}
+        backLabel={t("messages.templateEditor.backToList")}
+        onBack={() => void navigate({ to: "/admin/messages/templates" })}
       />
-      <div {...stylex.props(pageStyles.panel)}>
-        <div {...stylex.props(pageStyles.inner)}>
+      <div {...stylex.props(pageStyles.content)}>
+        <div>
           {template === undefined || title === null || body === null ? (
             <span {...stylex.props(pageStyles.empty)}>{t("messages.common.loading")}</span>
           ) : (

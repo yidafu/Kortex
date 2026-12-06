@@ -66,8 +66,8 @@ describe("模板清单（/messages/templates）", () => {
       }),
     );
     renderWithRouter({
-      initialPath: "/messages/templates",
-      mounts: { "/messages/templates": page(<TemplatesListPage />) },
+      initialPath: "/admin/messages/templates",
+      mounts: { "/admin/messages/templates": page(<TemplatesListPage />) },
     });
     await waitFor(() => {
       expect(screen.getByText("tpl-urge")).toBeTruthy();
@@ -83,8 +83,8 @@ describe("模板清单（/messages/templates）", () => {
     stub.on("GET", /\/api\/message\/templates(\?|$)/, () => envelope({ items: [], total: 0 }));
     stub.on("POST", /\/api\/message\/templates$/, () => envelope(template()));
     renderWithRouter({
-      initialPath: "/messages/templates",
-      mounts: { "/messages/templates": page(<TemplatesListPage />) },
+      initialPath: "/admin/messages/templates",
+      mounts: { "/admin/messages/templates": page(<TemplatesListPage />) },
     });
     fireEvent.click(await screen.findByRole("button", { name: "新建模板" }));
     fireEvent.change(screen.getByRole("textbox", { name: "templateKey" }), {
@@ -105,9 +105,9 @@ describe("模板编辑器（/messages/templates/$templateKey）", () => {
   function renderEditor(overrides: Record<string, unknown> = {}) {
     stub.on("GET", /\/api\/message\/templates\/tpl-urge$/, () => envelope(template(overrides)));
     return renderWithRouter({
-      initialPath: "/messages/templates/tpl-urge",
+      initialPath: "/admin/messages/templates/tpl-urge",
       mounts: {
-        "/messages/templates/$templateKey": page(<TemplateEditorPage />),
+        "/admin/messages/templates/$templateKey": page(<TemplateEditorPage />),
       },
     });
   }

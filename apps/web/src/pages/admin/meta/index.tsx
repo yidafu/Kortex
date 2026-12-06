@@ -1,38 +1,29 @@
-import { useNavigate } from "@tanstack/react-router";
-import { Button, Pagination, Tag } from "@kortex/ui";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Button,
+  DataTable,
+  FilterBar,
+  FilterField,
+  Input,
+  PageHeader,
+  Pagination,
+  Tag,
+} from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { useDictTypesPage } from "./api";
+import type { DictType } from "./api-types";
 import { DictTypeCreateDialog } from "./dict-type-create-dialog";
+import { AdminCard, RowActions, adminStyles, showE2eFromUrl } from "../kit";
+import { ensureAdminStrings } from "../strings";
+import { fmtDateTime, isE2eName } from "../../../lib/fmt";
 
-// 字典类型列表页（管理区首项 /admin/dicts——原单页双页签拆分后本页只承载类型清单；
-// 项维护迁 /admin/dicts/$dictKey 详情页，工单类型迁 /admin/wo-types 独立路由）。
-// 建模工作台深链（?from=modeling）显示会话上下文条（照 /design/tables 先例——
-// 会话第①步类型配置的资产维护落点）。
-// 分页：GET /dict-types 契约带 page/size → 服务端分页（原全量扫描 + 触顶警示降级退役）。
+// 字典类型列表页（/admin/dicts——模板 A 列表页：PageHeader + FilterBar + DataTable + URL 分页。
+// 路由布局方案 §3.4：page/size/keyword 进 URL（validateSearch listSearch 已注册），刷新/回退/分享保态。
+// 项维护迁 /admin/dicts/$dictKey/items 页签；建模工作台深链（?from=modeling）保留会话上下文条。
 
 const styles = stylex.create({
-  page: {
-    display: "flex",
-    flexDirection: "column",
-    flex: 1,
-    minWidth: 0,
-  },
-  crumbbar: {
-    alignItems: "center",
-    display: "flex",
-    gap: 10,
-    padding: "8px 24px 0",
-  },
-  crumb: {
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-  },
-  crumbCurrent: {
-    color: "var(--kx-fg)",
-    fontWeight: 500,
-  },
   sessionStrip: {
     alignItems: "center",
     backgroundColor: "var(--kx-surface-2)",
@@ -41,123 +32,57 @@ const styles = stylex.create({
     fontSize: 12,
     gap: 10,
     height: 38,
-    marginTop: 6,
-    paddingInline: 24,
+    marginBottom: 10,
+    paddingInline: 12,
   },
   sessionCurrent: {
     color: "var(--kx-primary)",
     fontWeight: 500,
   },
-  panel: {
-    display: "flex",
-    flexDirection: "column",
-    flex: 1,
-    minHeight: 0,
-    padding: "16px 24px 8px",
-  },
-  p1: {
-    display: "flex",
-    flexDirection: "column",
-    maxWidth: 1560,
-    margin: "0 auto",
-    width: "100%",
-  },
-  toolrow: {
-    alignItems: "center",
-    display: "flex",
-    gap: 8,
-    marginBottom: 10,
-  },
-  block: {
-    backgroundColor: "var(--kx-surface)",
-    borderColor: "var(--kx-border)",
-    borderRadius: 10,
-    borderStyle: "solid",
-    borderWidth: 1,
-    boxShadow: "var(--kx-shadow-card)",
-    overflowX: "auto",
-    padding: 12,
-  },
-  cols: {
-    borderCollapse: "collapse",
-    fontSize: 12.5,
-    width: "100%",
-  },
-  colsTh: {
-    backgroundColor: "var(--kx-surface-2)",
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    borderTopColor: "var(--kx-border)",
-    borderTopStyle: "solid",
-    borderTopWidth: 1,
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-    fontWeight: 400,
-    padding: "6px 8px",
-    textAlign: "left",
-  },
-  colsTd: {
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    padding: "6px 8px",
-    verticalAlign: "top",
-  },
-  mono: {
-    fontFamily: "var(--kx-font-mono)",
-  },
-  muted: {
-    color: "var(--kx-fg-muted)",
-  },
-  nameCell: {
-    fontWeight: 500,
-    whiteSpace: "pre",
-  },
-  badgeRow: {
-    alignItems: "center",
-    display: "flex",
-    gap: 4,
-  },
-  descCell: {
-    color: "var(--kx-fg-muted)",
-    whiteSpace: "pre-wrap",
-  },
-  note: {
-    backgroundColor: "var(--kx-surface-2)",
-    borderRadius: 6,
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-    marginTop: 8,
-    padding: "6px 8px",
-  },
-  empty: { color: "var(--kx-fg-muted)", fontSize: 12.5 },
 });
 
 export function AdminDictsListPage() {
+  ensureAdminStrings();
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const search = useSearch({ from: "/admin/dicts" });
   const [createOpen, setCreateOpen] = useState(false);
-  // 服务端分页态（翻页 = setState → queryKey 变化 → 真实 refetch；keepPreviousData 保持翻页平滑）
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  // 关键词草稿态（applied 分离——查询才落 URL，§5.1 筛选纪律）
+  const [keywordDraft, setKeywordDraft] = useState(search.keyword ?? "");
 
-  const typesQuery = useDictTypesPage(page, pageSize);
-  const all = typesQuery.data?.items ?? [];
+  const page = search.page ?? 1;
+  const pageSize = search.size ?? 20;
+  const keyword = search.keyword ?? "";
+
+  const typesQuery = useDictTypesPage(page, pageSize, keyword);
+  const all = (typesQuery.data?.items ?? []).filter(
+    (type) => showE2eFromUrl() || !isE2eName(type.dictKey, type.name),
+  );
   const total = typesQuery.data?.total ?? 0;
-  const fromSession =
-    typeof URLSearchParams !== "undefined" &&
-    new URLSearchParams(typeof window !== "undefined" ? window.location.search : "").get("from") ===
-      "modeling";
+  const fromSession = new URLSearchParams(window.location.search).get("from") === "modeling";
+
+  function applySearch(next: { keyword?: string; page?: number; size?: number }): void {
+    void navigate({
+      to: "/admin/dicts",
+      search: {
+        ...(next.keyword !== undefined && next.keyword !== "" ? { keyword: next.keyword } : {}),
+        ...(next.page !== undefined && next.page !== 1 ? { page: next.page } : {}),
+        ...(next.size !== undefined && next.size !== 20 ? { size: next.size } : {}),
+      },
+    });
+  }
 
   return (
-    <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.crumbbar)}>
-        <span {...stylex.props(styles.crumb)}>
-          {fromSession ? "设计 / 业务建模会话 / " : "管理 / "}
-        </span>
-        <span {...stylex.props(styles.crumbCurrent)}>{t("nav.admin.dicts")}</span>
-      </div>
+    <div {...stylex.props(adminStyles.page)}>
+      <PageHeader
+        title={t("nav.item.admin.dicts")}
+        desc={t("admin.common.totalRows", { total })}
+        actions={
+          <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
+            {t("adminMeta.dicts.createDict")}
+          </Button>
+        }
+      />
       {fromSession && (
         <div {...stylex.props(styles.sessionStrip)} aria-label="建模会话上下文">
           <span {...stylex.props(styles.sessionCurrent)}>①类型配置（本页）</span>
@@ -171,94 +96,115 @@ export function AdminDictsListPage() {
           <span>⑤发布</span>
         </div>
       )}
-      <div {...stylex.props(styles.panel)}>
-        <div {...stylex.props(styles.p1)}>
-          <div {...stylex.props(styles.toolrow)}>
-            <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
-              {t("adminMeta.dicts.createDict")}
-            </Button>
-          </div>
-          <div {...stylex.props(styles.block)}>
-            {typesQuery.isPending ? (
-              <span {...stylex.props(styles.empty)}>{t("adminMeta.common.loading")}</span>
-            ) : all.length === 0 ? (
-              <span {...stylex.props(styles.empty)}>{t("adminMeta.dicts.noTypes")}</span>
-            ) : (
-              <table {...stylex.props(styles.cols)}>
-                <thead>
-                  <tr>
-                    <th {...stylex.props(styles.colsTh)}>{t("adminMeta.common.nameLabel")}</th>
-                    <th {...stylex.props(styles.colsTh)}>dict_key</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("adminMeta.dicts.structure")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("adminMeta.wotypes.statusLabel")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("adminMeta.common.description")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("adminMeta.dicts.manage")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {all.map((type) => (
-                    <tr key={type.dictKey}>
-                      <td {...stylex.props(styles.colsTd, styles.nameCell)}>{type.name}</td>
-                      <td {...stylex.props(styles.colsTd, styles.mono)}>{type.dictKey}</td>
-                      <td>
-                        <span {...stylex.props(styles.badgeRow)}>
-                          <Tag tone={type.structure === "TREE" ? "violet" : "primary"}>
-                            {t(
-                              type.structure === "TREE"
-                                ? "adminMeta.dicts.structureTree"
-                                : "adminMeta.dicts.structureFlat",
-                            )}
-                          </Tag>
-                        </span>
-                      </td>
-                      <td>
-                        <span {...stylex.props(styles.badgeRow)}>
-                          <Tag tone={type.status === "ENABLED" ? "success" : "muted"} dot>
-                            {t(
-                              type.status === "ENABLED"
-                                ? "adminMeta.common.enabled"
-                                : "adminMeta.common.disabled",
-                            )}
-                          </Tag>
-                        </span>
-                      </td>
-                      <td {...stylex.props(styles.colsTd, styles.descCell)}>
-                        {type.description ?? "—"}
-                      </td>
-                      <td>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() =>
-                            void navigate({
-                              to: "/admin/dicts/$dictKey",
-                              params: { dictKey: type.dictKey },
-                            })
-                          }
-                        >
-                          {t("adminMeta.dicts.manage")}
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      <FilterBar
+        onQuery={() => applySearch({ keyword: keywordDraft.trim() })}
+        onReset={() => {
+          setKeywordDraft("");
+          applySearch({ keyword: "" });
+        }}
+      >
+        <FilterField label={t("adminMeta.dicts.keywordFilterLabel")}>
+          <Input
+            value={keywordDraft}
+            onChange={setKeywordDraft}
+            placeholder={t("adminMeta.dicts.keywordPlaceholder")}
+            ariaLabel={t("adminMeta.dicts.keywordFilterLabel")}
+            size="sm"
+          />
+        </FilterField>
+      </FilterBar>
+      <div {...stylex.props(adminStyles.content)}>
+        <AdminCard ariaLabel={t("nav.item.admin.dicts")}>
+          <DataTable<DictType>
+            ariaLabel={t("nav.item.admin.dicts")}
+            loading={typesQuery.isPending}
+            rows={all}
+            rowKey={(type) => type.dictKey}
+            empty={t("adminMeta.dicts.noTypes")}
+            onRowClick={(type) =>
+              void navigate({
+                to: "/admin/dicts/$dictKey",
+                params: { dictKey: type.dictKey },
+              })
+            }
+            columns={[
+              {
+                key: "name",
+                label: t("adminMeta.common.nameLabel"),
+                render: (type) => <span {...stylex.props(adminStyles.nameCell)}>{type.name}</span>,
+              },
+              { key: "dictKey", label: "dict_key", mono: true },
+              {
+                key: "structure",
+                label: t("adminMeta.dicts.structure"),
+                render: (type) => (
+                  <span {...stylex.props(adminStyles.badgeRow)}>
+                    <Tag tone={type.structure === "TREE" ? "violet" : "primary"}>
+                      {t(
+                        type.structure === "TREE"
+                          ? "adminMeta.dicts.structureTree"
+                          : "adminMeta.dicts.structureFlat",
+                      )}
+                    </Tag>
+                  </span>
+                ),
+              },
+              {
+                key: "status",
+                label: t("adminMeta.wotypes.statusLabel"),
+                render: (type) => (
+                  <span {...stylex.props(adminStyles.badgeRow)}>
+                    <Tag tone={type.status === "ENABLED" ? "success" : "muted"} dot>
+                      {t(
+                        type.status === "ENABLED"
+                          ? "adminMeta.common.enabled"
+                          : "adminMeta.common.disabled",
+                      )}
+                    </Tag>
+                  </span>
+                ),
+              },
+              // 项数：清单行契约（DictType）暂无 itemCount 字段——落「—」占位，随契约扩列补
+              { key: "itemCount", label: t("adminMeta.dicts.itemCountCol"), align: "right" },
+              {
+                key: "updateTime",
+                label: t("messages.common.updatedCol"),
+                align: "right",
+                render: (type) => (
+                  <span {...stylex.props(adminStyles.muted)}>{fmtDateTime(type.updateTime)}</span>
+                ),
+              },
+            ]}
+            rowActions={(type) => (
+              <RowActions>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    void navigate({
+                      to: "/admin/dicts/$dictKey",
+                      params: { dictKey: type.dictKey },
+                    })
+                  }
+                >
+                  {t("adminMeta.dicts.manage")}
+                </Button>
+              </RowActions>
             )}
-          </div>
-          {total > 0 && (
-            <Pagination
-              page={page}
-              pageSize={pageSize}
-              total={total}
-              onChange={(nextPage, nextPageSize) => {
-                setPage(nextPage);
-                setPageSize(nextPageSize);
-              }}
-              ariaLabel="字典类型分页"
-            />
-          )}
-          <div {...stylex.props(styles.note)}>{t("adminMeta.dicts.ruleNote")}</div>
-        </div>
+          />
+        </AdminCard>
+        {total > 0 && (
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onChange={(nextPage, nextPageSize) =>
+              applySearch({ page: nextPage, size: nextPageSize })
+            }
+            ariaLabel="字典类型分页"
+          />
+        )}
+        <div {...stylex.props(adminStyles.note)}>{t("adminMeta.dicts.ruleNote")}</div>
       </div>
       {createOpen && <DictTypeCreateDialog onClose={() => setCreateOpen(false)} />}
     </div>

@@ -1,4 +1,19 @@
-import { Button, Empty, Pagination, Segmented, Select, Tag, toast } from "@kortex/ui";
+import {
+  Button,
+  Empty,
+  PageHeader,
+  Pagination,
+  Segmented,
+  Select,
+  Table,
+  TBody,
+  Td,
+  Th,
+  THead,
+  Tr,
+  Tag,
+  toast,
+} from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -12,7 +27,6 @@ import {
   useNotifications,
 } from "./api";
 import type { Notification } from "./api-types";
-import { CrumbBar } from "./crumb";
 import { resolveJumpTarget } from "./jump";
 import { pageStyles } from "./page-styles";
 import { ensureMessagesStrings } from "./strings";
@@ -23,9 +37,6 @@ import { ensureMessagesStrings } from "./strings";
 // 轮询免做——角标轮询在 AppShell（unread-count refetchInterval），本页靠操作后 invalidate 刷新。
 
 const styles = stylex.create({
-  unreadRow: {
-    backgroundColor: "var(--kx-primary-soft)",
-  },
   summaryLine: { alignItems: "center", display: "flex", flexWrap: "wrap", gap: 6 },
 });
 
@@ -128,17 +139,19 @@ export function NotificationCenterPage() {
 
   return (
     <div {...stylex.props(pageStyles.page)}>
-      <CrumbBar segment={t("messages.center.crumb")} current={t("messages.center.title")} />
-      <div {...stylex.props(pageStyles.panel)}>
-        <div {...stylex.props(pageStyles.inner)}>
+      <PageHeader
+        title={t("page.messages.center")}
+        desc={
+          summary !== undefined
+            ? t("messages.center.summaryTotal", { total: summary.total, unread: summary.unread })
+            : undefined
+        }
+      />
+      <div {...stylex.props(pageStyles.content)}>
+        <div>
           {summary !== undefined && (
             <div {...stylex.props(styles.summaryLine, pageStyles.toolrow)}>
-              <Tag tone={summary.unread > 0 ? "primary" : "muted"} dot>
-                {t("messages.center.summaryTotal", {
-                  total: summary.total,
-                  unread: summary.unread,
-                })}
-              </Tag>
+              {/* 总量/未读统计上收 PageHeader 描述行（模板 A desc = 集合统计）——Tag 行只留事件分组 */}
               {summary.groups.map((group) => (
                 <Tag key={group.eventType} tone={group.unread > 0 ? "violet" : "muted"}>
                   <span {...stylex.props(pageStyles.mono)}>
@@ -176,6 +189,7 @@ export function NotificationCenterPage() {
               ariaLabel={t("messages.center.filterEvent")}
               placeholder={t("messages.center.filterEvent")}
               size="sm"
+              width={220}
             />
             <Button
               size="sm"
@@ -200,26 +214,28 @@ export function NotificationCenterPage() {
             ) : rows.length === 0 ? (
               <Empty text={t("messages.center.empty")} />
             ) : (
-              <table {...stylex.props(pageStyles.cols)}>
-                <thead>
-                  <tr>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.center.title")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.common.eventCol")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>businessKey</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.common.timeCol")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>
-                      {t("messages.center.filterReadStatus")}
-                    </th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.common.opCol")}</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <THead>
+                  <Tr>
+                    <Th>{t("messages.center.title")}</Th>
+                    <Th>{t("messages.common.eventCol")}</Th>
+                    <Th>businessKey</Th>
+                    <Th>{t("messages.common.timeCol")}</Th>
+                    <Th>{t("messages.center.filterReadStatus")}</Th>
+                    <Th>{t("messages.common.opCol")}</Th>
+                  </Tr>
+                </THead>
+                <TBody>
                   {rows.map((row: Notification) => (
-                    <tr
+                    <Tr
                       key={row.id}
-                      {...stylex.props(row.readStatus === "UNREAD" ? styles.unreadRow : null)}
+                      style={
+                        row.readStatus === "UNREAD"
+                          ? { backgroundColor: "var(--kx-primary-soft)" }
+                          : undefined
+                      }
                     >
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.nameCell)}>
+                      <Td style={{ fontWeight: 500 }}>
                         {row.title}
                         <div {...stylex.props(pageStyles.muted)}>{row.content}</div>
                         {row.sourceLink !== null && row.sourceLink !== undefined && (
@@ -227,15 +243,11 @@ export function NotificationCenterPage() {
                             {t("messages.center.sourceLinkNote", { link: row.sourceLink })}
                           </div>
                         )}
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>{row.eventType}</td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                        {row.businessKey ?? "—"}
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.muted)}>
-                        {row.createTime}
-                      </td>
-                      <td>
+                      </Td>
+                      <Td mono>{row.eventType}</Td>
+                      <Td mono>{row.businessKey ?? "—"}</Td>
+                      <Td style={{ color: "var(--kx-fg-muted)" }}>{row.createTime}</Td>
+                      <Td>
                         <Tag tone={row.readStatus === "UNREAD" ? "primary" : "muted"} dot>
                           {t(
                             row.readStatus === "UNREAD"
@@ -243,8 +255,8 @@ export function NotificationCenterPage() {
                               : "messages.center.readTag",
                           )}
                         </Tag>
-                      </td>
-                      <td>
+                      </Td>
+                      <Td>
                         <div {...stylex.props(pageStyles.opsRow)}>
                           <Button
                             size="sm"
@@ -266,11 +278,11 @@ export function NotificationCenterPage() {
                             </Button>
                           )}
                         </div>
-                      </td>
-                    </tr>
+                      </Td>
+                    </Tr>
                   ))}
-                </tbody>
-              </table>
+                </TBody>
+              </Table>
             )}
           </div>
           <Pagination

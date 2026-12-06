@@ -1,5 +1,5 @@
 import { ApiError, createKortexClient } from "@kortex/api-client";
-import { Button, Empty, FieldHint, Input, Select, Switch, toast } from "@kortex/ui";
+import { Button, Empty, FieldHint, Input, PageHeader, Select, Switch, toast } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "@tanstack/react-form";
@@ -8,6 +8,8 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { errText, useEscalationMutations } from "./api";
+import { adminStyles } from "../kit";
+import { ensureAdminStrings } from "../strings";
 import type {
   EscalationPolicy,
   EscalationPolicyUpsert,
@@ -100,9 +102,6 @@ function parseActionParams(text: string): { [key: string]: string } {
 
 const styles = stylex.create({
   page: { display: "flex", flexDirection: "column", flex: 1, minWidth: 0 },
-  crumbbar: { alignItems: "center", display: "flex", gap: 10, padding: "8px 24px 0" },
-  crumb: { color: "var(--kx-fg-muted)", fontSize: 12 },
-  crumbCurrent: { color: "var(--kx-fg)", fontWeight: 500 },
   panel: {
     display: "flex",
     flexDirection: "column",
@@ -166,21 +165,26 @@ const styles = stylex.create({
     marginTop: 8,
     padding: "6px 8px",
   },
-  back: { alignSelf: "flex-start" },
 });
 
-function crumbbar(t: (key: string) => string, escalationKey: string): ReactNode {
+/** 页头（PageHeader——面包屑由壳层渲染；标题与路由 titleKey page.admin.slaEscalationEditor 同源） */
+function editorHeader(
+  t: (key: string) => string,
+  escalationKey: string,
+  onBack: () => void,
+): ReactNode {
   return (
-    <div {...stylex.props(styles.crumbbar)}>
-      <span {...stylex.props(styles.crumb)}>
-        管理 / {t("nav.admin.sla")} / {t("sla.escalations.title")} /{" "}
-      </span>
-      <span {...stylex.props(styles.crumbCurrent)}>{escalationKey}</span>
-    </div>
+    <PageHeader
+      title={t("page.admin.slaEscalationEditor")}
+      badge={escalationKey}
+      backLabel={t("sla.editor.backToList")}
+      onBack={onBack}
+    />
   );
 }
 
 export function EscalationEditorPage() {
+  ensureAdminStrings();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const params = useParams({ strict: false }) as { escalationKey?: string };
@@ -197,14 +201,16 @@ export function EscalationEditorPage() {
     },
   });
 
+  const backToList = () => {
+    void navigate({ to: "/admin/sla/escalations" });
+  };
+
   if (detail.isPending) {
     return (
       <div {...stylex.props(styles.page)}>
-        {crumbbar(t, escalationKey)}
-        <div {...stylex.props(styles.panel)}>
-          <div {...stylex.props(styles.inner)}>
-            <span {...stylex.props(styles.crumb)}>{t("sla.common.loading")}</span>
-          </div>
+        {editorHeader(t, escalationKey, backToList)}
+        <div>
+          <span {...stylex.props(adminStyles.muted)}>{t("sla.common.loading")}</span>
         </div>
       </div>
     );
@@ -212,35 +218,26 @@ export function EscalationEditorPage() {
   if (detail.isError || detail.data === undefined) {
     return (
       <div {...stylex.props(styles.page)}>
-        {crumbbar(t, escalationKey)}
-        <div {...stylex.props(styles.panel)}>
-          <div {...stylex.props(styles.inner)}>
-            <Button
-              size="sm"
-              variant="secondary"
-              {...stylex.props(styles.back)}
-              onClick={() => {
-                void navigate({ to: "/admin/sla/escalations" });
-              }}
-            >
-              {t("sla.editor.backToList")}
-            </Button>
-            <Empty text={t("sla.editor.notFound")} />
-            <span {...stylex.props(styles.crumb)}>{errText(detail.error)}</span>
-          </div>
+        {editorHeader(t, escalationKey, backToList)}
+        <div>
+          <Empty
+            text={
+              detail.error instanceof ApiError && detail.error.httpStatus === 404
+                ? t("sla.editor.notFound")
+                : errText(detail.error)
+            }
+            action={
+              <Button size="sm" variant="secondary" onClick={backToList}>
+                {t("sla.editor.backToList")}
+              </Button>
+            }
+          />
         </div>
       </div>
     );
   }
 
-  return (
-    <EscalationEditorForm
-      policy={detail.data}
-      onBack={() => {
-        void navigate({ to: "/admin/sla/escalations" });
-      }}
-    />
-  );
+  return <EscalationEditorForm policy={detail.data} onBack={backToList} />;
 }
 
 function EscalationEditorForm(props: { policy: EscalationPolicy; onBack: () => void }): ReactNode {
@@ -355,17 +352,9 @@ function EscalationEditorForm(props: { policy: EscalationPolicy; onBack: () => v
 
   return (
     <div {...stylex.props(styles.page)}>
-      {crumbbar(t, policy.escalationKey)}
-      <div {...stylex.props(styles.panel)}>
-        <div {...stylex.props(styles.inner)}>
-          <Button
-            size="sm"
-            variant="secondary"
-            {...stylex.props(styles.back)}
-            onClick={props.onBack}
-          >
-            {t("sla.editor.backToList")}
-          </Button>
+      {editorHeader(t, policy.escalationKey, props.onBack)}
+      <div>
+        <div>
           <div {...stylex.props(styles.block)}>
             <div {...stylex.props(styles.sectionTitle)}>
               {t("sla.editor.title", { escalationKey: policy.escalationKey })}

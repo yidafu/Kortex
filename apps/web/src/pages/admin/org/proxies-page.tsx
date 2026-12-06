@@ -1,10 +1,13 @@
-import { Button, Select, Tag } from "@kortex/ui";
+import { Button, DataTable, PageHeader, Select, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { EMPTY_PERSON_FILTERS, usePersonsPage, useProxyConfigs } from "./api";
 import type { Person, ProxyConfig } from "./api-types";
 import { ProxyFormDialog } from "./proxy-form-dialog";
+import { AdminCard, adminStyles, showE2eFromUrl } from "../kit";
+import { ensureAdminStrings } from "../strings";
+import { isE2eName } from "../../../lib/fmt";
 
 // 代理配置页（/admin/org/proxies——代理关系按人员配置：选人 → 清单 → 新建/编辑）。
 // 契约 /proxy-configs 以 personId 为锚（query 必填）；人员候选 = 人员清单首页（size 50，
@@ -16,20 +19,6 @@ const styles = stylex.create({
     flexDirection: "column",
     flex: 1,
     minWidth: 0,
-  },
-  crumbbar: {
-    alignItems: "center",
-    display: "flex",
-    gap: 10,
-    padding: "8px 24px 0",
-  },
-  crumb: {
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-  },
-  crumbCurrent: {
-    color: "var(--kx-fg)",
-    fontWeight: 500,
   },
   panel: {
     display: "flex",
@@ -110,6 +99,7 @@ const styles = stylex.create({
 });
 
 export function ProxiesPage() {
+  ensureAdminStrings();
   const { t } = useTranslation();
   const [personId, setPersonId] = useState("");
   const [dialogTarget, setDialogTarget] = useState<ProxyConfig | null>(null);
@@ -121,7 +111,9 @@ export function ProxiesPage() {
     pageSize: 50,
     filters: { ...EMPTY_PERSON_FILTERS },
   });
-  const persons: Person[] = personsQuery.data?.items ?? [];
+  const persons: Person[] = (personsQuery.data?.items ?? []).filter(
+    (person) => showE2eFromUrl() || !isE2eName(person.name, person.username),
+  );
   const selected = persons.find((person) => String(person.id) === personId) ?? null;
 
   const proxiesQuery = useProxyConfigs(personId === "" ? null : Number(personId));
@@ -133,13 +125,10 @@ export function ProxiesPage() {
   };
 
   return (
-    <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.crumbbar)}>
-        <span {...stylex.props(styles.crumb)}>管理 / {t("nav.admin.org")} / </span>
-        <span {...stylex.props(styles.crumbCurrent)}>{t("org.proxies.title")}</span>
-      </div>
-      <div {...stylex.props(styles.panel)}>
-        <div {...stylex.props(styles.inner)}>
+    <div {...stylex.props(adminStyles.page)}>
+      <PageHeader title={t("nav.item.admin.org.proxies")} desc={t("org.proxies.pickPersonHint")} />
+      <div {...stylex.props(adminStyles.content)}>
+        <div>
           <div {...stylex.props(styles.toolrow)}>
             <Select
               value={personId}
@@ -153,6 +142,8 @@ export function ProxiesPage() {
               }))}
               placeholder={t("org.proxies.pickPerson")}
               ariaLabel={t("org.proxies.pickPerson")}
+              size="sm"
+              width={280}
             />
             {selected !== null && (
               <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
@@ -168,52 +159,45 @@ export function ProxiesPage() {
               <span {...stylex.props(styles.empty)}>{t("org.proxies.noPersons")}</span>
             ) : null
           ) : (
-            <div {...stylex.props(styles.block)}>
-              {proxiesQuery.isPending ? (
-                <span {...stylex.props(styles.empty)}>{t("org.common.loading")}</span>
-              ) : proxies.length === 0 ? (
-                <span {...stylex.props(styles.empty)}>{t("org.proxies.empty")}</span>
-              ) : (
-                <table {...stylex.props(styles.cols)}>
-                  <thead>
-                    <tr>
-                      <th {...stylex.props(styles.colsTh)}>{t("org.proxies.colProxy")}</th>
-                      <th {...stylex.props(styles.colsTh)}>{t("org.proxies.colStart")}</th>
-                      <th {...stylex.props(styles.colsTh)}>{t("org.proxies.colEnd")}</th>
-                      <th {...stylex.props(styles.colsTh)}>{t("org.proxies.reason")}</th>
-                      <th {...stylex.props(styles.colsTh)}>{t("org.common.opCol")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {proxies.map((proxy) => (
-                      <tr key={proxy.id}>
-                        <td {...stylex.props(styles.colsTd)}>
-                          <span {...stylex.props(styles.badgeRow)}>
-                            <Tag tone="primary">{proxyNameOf(proxy.proxyPersonId)}</Tag>
-                          </span>
-                        </td>
-                        <td {...stylex.props(styles.colsTd, styles.mono)}>{proxy.startAt}</td>
-                        <td {...stylex.props(styles.colsTd, styles.mono)}>
-                          {proxy.endAt ?? <Tag tone="violet">{t("org.proxies.colEndOpen")}</Tag>}
-                        </td>
-                        <td {...stylex.props(styles.colsTd, styles.muted)}>
-                          {proxy.reason ?? "—"}
-                        </td>
-                        <td>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => setDialogTarget(proxy)}
-                          >
-                            {t("org.common.edit")}
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
+            <AdminCard ariaLabel={t("nav.item.admin.org.proxies")}>
+              <DataTable<ProxyConfig>
+                ariaLabel={t("nav.item.admin.org.proxies")}
+                loading={proxiesQuery.isPending}
+                rows={proxies}
+                rowKey={(proxy) => String(proxy.id)}
+                empty={t("org.proxies.empty")}
+                columns={[
+                  {
+                    key: "proxyPersonId",
+                    label: t("org.proxies.colProxy"),
+                    render: (proxy) => <Tag tone="primary">{proxyNameOf(proxy.proxyPersonId)}</Tag>,
+                  },
+                  { key: "startAt", label: t("org.proxies.colStart"), mono: true },
+                  {
+                    key: "endAt",
+                    label: t("org.proxies.colEnd"),
+                    render: (proxy) =>
+                      proxy.endAt === null || proxy.endAt === undefined ? (
+                        <Tag tone="violet">{t("org.proxies.colEndOpen")}</Tag>
+                      ) : (
+                        <span {...stylex.props(adminStyles.mono)}>{proxy.endAt}</span>
+                      ),
+                  },
+                  {
+                    key: "reason",
+                    label: t("org.proxies.reason"),
+                    render: (proxy) => (
+                      <span {...stylex.props(adminStyles.muted)}>{proxy.reason ?? "—"}</span>
+                    ),
+                  },
+                ]}
+                rowActions={(proxy) => (
+                  <Button size="sm" variant="secondary" onClick={() => setDialogTarget(proxy)}>
+                    {t("org.common.edit")}
+                  </Button>
+                )}
+              />
+            </AdminCard>
           )}
         </div>
       </div>

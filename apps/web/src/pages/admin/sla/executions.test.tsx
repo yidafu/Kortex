@@ -47,7 +47,10 @@ afterEach(() => {
 describe("档位执行记录查询（/admin/sla/executions）", () => {
   it("空筛选守卫：单号/升级链键均空点查询 → 页内提示且零请求", async () => {
     renderPage();
-    expect(await screen.findByText("单号 / 升级链键至少填其一（契约查询前提）")).toBeTruthy();
+    // PageHeader 描述与筛选行 hint 同源文案两处
+    expect((await screen.findAllByText("单号 / 升级链键至少填其一（契约查询前提）")).length).toBe(
+      2,
+    );
     fireEvent.click(screen.getByRole("button", { name: "查询" }));
     expect(await screen.findByText("请至少输入单号或升级链键再查询")).toBeTruthy();
     expect(

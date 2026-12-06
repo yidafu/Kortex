@@ -6,11 +6,11 @@ import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { renderWithRouter } from "../../../test/render-with-router";
 import { OrgAdminPage } from "./index";
+import { OrgUnitDetailPage } from "./unit-detail";
 
-// 组织架构页测试（stubFetch 信封形桩 + renderWithRouter 内存路由——后端 W0–W3 已就绪，
-// 组件测试只桩 fetch 层消费契约）。覆盖：懒加载树渲染与选中详情、新建子组织 POST 载荷
-// （层级矩阵默认类型 + 幂等头）、移动子树 42210 错误回显（弹框内 errText）、停用 40910
-// 阻断 → blocking-items 同源清单呈现。
+// 组织架构页族测试（stubFetch 信封形桩 + renderWithRouter 内存路由——列表 → 详情纪律：
+// /admin/org/units = 树 + 搜索 + 新建根组织；/admin/org/units/$orgId = 详情页（字段网格 +
+// 新建子组织 / 移动子树 42210 错误回显 / 停用 40910 阻断 → blocking-items 同源清单）。
 // 点击一律走 fireEvent（act 包装同步刷帧——原生 .click() 异步批处理会读不到即时状态）。
 
 const envelope = (data: unknown) => ({
@@ -62,10 +62,13 @@ function page(node: ReactElement): ReactNode {
   );
 }
 
-function renderPage() {
+function renderUnits(initialPath = "/admin/org/units") {
   return renderWithRouter({
-    initialPath: "/admin/org",
-    mounts: { "/admin/org": page(<OrgAdminPage />) },
+    initialPath,
+    mounts: {
+      "/admin/org/units": page(<OrgAdminPage />),
+      "/admin/org/units/$orgId": page(<OrgUnitDetailPage />),
+    },
   });
 }
 
@@ -87,27 +90,25 @@ afterEach(() => {
   stub.restore();
 });
 
-describe("组织架构（/admin/org）", () => {
-  it("懒加载树渲染（根层）+ 选中节点详情六字段呈现", async () => {
+describe("组织架构清单（/admin/org/units）", () => {
+  it("懒加载树渲染（根层）+ 选中即进详情路由", async () => {
     stub.on("GET", /\/api\/org-units\/1$/, () => envelope(orgUnit()));
-    renderPage();
+    const { router } = renderUnits();
     await waitFor(() => {
       expect(screen.getByText("宏图集团")).toBeTruthy();
     });
-    // 详情区初始空态
-    expect(screen.getByText("左侧选择组织单元查看详情与操作")).toBeTruthy();
+    // 树项选中 → /admin/org/units/$orgId 详情路由挂载（详情不再留本地 state）
     fireEvent.click(screen.getByRole("button", { name: "宏图集团" }));
     await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/admin/org/units/1");
       expect(screen.getByText("/group/")).toBeTruthy();
     });
-    expect(screen.getByText("PROMPT_MANUAL")).toBeTruthy();
     // 详情取数真实发生
     expect(stub.calls.some((call) => /\/api\/org-units\/1$/.test(call.url))).toBe(true);
   });
 
-  it("展开子层真实请求（parentId 懒加载）+ 子节点选中", async () => {
-    stub.on("GET", /\/api\/org-units\/2$/, () => envelope(infoDept));
-    renderPage();
+  it("展开子层真实请求（parentId 懒加载）", async () => {
+    renderUnits();
     await waitFor(() => {
       expect(screen.getByText("宏图集团")).toBeTruthy();
     });
@@ -118,19 +119,74 @@ describe("组织架构（/admin/org）", () => {
       ).toBe(true);
       expect(screen.getByRole("button", { name: "信息部" })).toBeTruthy();
     });
-    fireEvent.click(screen.getByRole("button", { name: "信息部" }));
+  });
+
+  it("树搜索：org_key / 名称关键词过滤（命中子节点仍需展开可见——本层直滤）", async () => {
+    renderUnits();
     await waitFor(() => {
-      expect(screen.getByText("/group/info/")).toBeTruthy();
+      expect(screen.getByText("宏图集团")).toBeTruthy();
     });
+    fireEvent.change(screen.getByRole("textbox", { name: "检索组织" }), {
+      target: { value: "不存在" },
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("宏图集团")).toBeNull();
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "检索组织" }), {
+      target: { value: "group" },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("宏图集团")).toBeTruthy();
+    });
+  });
+
+  it("新建根组织 POST 载荷（根层默认类型 + 幂等头）", async () => {
+    stub.on("POST", /\/api\/org-units$/, () => envelope(orgUnit()));
+    renderUnits();
+    await waitFor(() => {
+      expect(screen.getByText("宏图集团")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "新建根组织" }));
+    fireEvent.change(await screen.findByPlaceholderText("hq-rd-center"), {
+      target: { value: "group-root" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "名称" }), {
+      target: { value: "宏图控股" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "创建" }));
+    await waitFor(() => {
+      const post = stub.calls.find(
+        (call) => call.method === "POST" && /\/api\/org-units$/.test(call.url),
+      );
+      expect(post).toBeTruthy();
+      expect(post?.body).toMatchObject({ orgKey: "group-root", name: "宏图控股" });
+      expect(post?.headers["idempotency-key"]).toBeTruthy();
+    });
+  });
+});
+
+describe("组织单元详情（/admin/org/units/$orgId）", () => {
+  it("字段网格呈现（orgKey/类型/路径/父组织/离职转派策略/整组排班）", async () => {
+    stub.on("GET", /\/api\/org-units\/1$/, () => envelope(orgUnit()));
+    renderUnits("/admin/org/units/1");
+    await waitFor(() => {
+      expect(screen.getByText("/group/")).toBeTruthy();
+    });
+    expect(screen.getByText("PROMPT_MANUAL")).toBeTruthy();
+    expect(screen.getByText("（根）")).toBeTruthy();
+    expect(screen.getByText("集团")).toBeTruthy();
+    // 动作区：新建子组织 = primary；编辑/移动/停用/删除齐备
+    expect(screen.getByRole("button", { name: "新建子组织" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "编辑" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "移动子树" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "停用" })).toBeTruthy();
+    // 返回组织架构（PageHeader backLabel）
+    expect(screen.getByRole("button", { name: "返回组织架构" })).toBeTruthy();
   });
 
   it("新建子组织 POST 载荷（parentId/层级矩阵默认类型 + 幂等头）", async () => {
     stub.on("GET", /\/api\/org-units\/1$/, () => envelope(orgUnit()));
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText("宏图集团")).toBeTruthy();
-    });
-    fireEvent.click(screen.getByRole("button", { name: "宏图集团" }));
+    renderUnits("/admin/org/units/1");
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "新建子组织" })).toBeTruthy();
     });
@@ -166,16 +222,7 @@ describe("组织架构（/admin/org）", () => {
       status: 422,
       body: { code: 42210, message: "不可移动到自身子孙节点下", traceId: "test" },
     }));
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText("宏图集团")).toBeTruthy();
-    });
-    // 展开子层使信息部入树 → 选中信息部
-    fireEvent.click(screen.getByRole("button", { name: "宏图集团 展开" }));
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "信息部" })).toBeTruthy();
-    });
-    fireEvent.click(screen.getByRole("button", { name: "信息部" }));
+    renderUnits("/admin/org/units/2");
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "移动子树" })).toBeTruthy();
     });
@@ -183,12 +230,18 @@ describe("组织架构（/admin/org）", () => {
     await waitFor(() => {
       expect(screen.getByText(/移动子树：信息部/)).toBeTruthy();
     });
-    // 候选含集团（非自身子孙）；不含信息部自身
+    // 候选含集团（非自身子孙）；不含信息部自身——根层兜底取数异步到达
     const dialog = screen.getByRole("dialog");
     const combo = within(dialog).getByRole("combobox", { name: "目标父组织" });
-    const optionLabels = Array.from(combo.querySelectorAll("option")).map((o) => o.textContent);
-    expect(optionLabels.join("|")).toContain("集团");
-    expect(optionLabels.join("|")).not.toContain("信息部");
+    await waitFor(() => {
+      const optionLabels = Array.from(combo.querySelectorAll("option")).map((o) => o.textContent);
+      expect(optionLabels.join("|")).toContain("集团");
+    });
+    expect(
+      Array.from(combo.querySelectorAll("option"))
+        .map((o) => o.textContent)
+        .join("|"),
+    ).not.toContain("信息部");
     // 移到根层（占位空值 = targetParentId null——当前父 1 → 变更成立）
     fireEvent.change(combo, { target: { value: "" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "移动子树" }));
@@ -217,11 +270,7 @@ describe("组织架构（/admin/org）", () => {
         enabledSubOrgs: [{ orgId: 2, orgKey: "info", name: "信息部", orgType: "DEPT" }],
       }),
     );
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText("宏图集团")).toBeTruthy();
-    });
-    fireEvent.click(screen.getByRole("button", { name: "宏图集团" }));
+    renderUnits("/admin/org/units/1");
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "停用" })).toBeTruthy();
     });
@@ -243,6 +292,19 @@ describe("组织架构（/admin/org）", () => {
       expect(stub.calls.some((call) => /\/api\/org-units\/1\/blocking-items$/.test(call.url))).toBe(
         true,
       );
+    });
+  });
+
+  it("在册人员深链：/admin/org/people?orgId=（主属 ∪ 兼职口径入口）", async () => {
+    stub.on("GET", /\/api\/org-units\/1$/, () => envelope(orgUnit()));
+    const { router } = renderUnits("/admin/org/units/1");
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "查看在册人员" })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "查看在册人员" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/admin/org/people");
+      expect(router.state.location.search).toMatchObject({ orgId: "1" });
     });
   });
 });

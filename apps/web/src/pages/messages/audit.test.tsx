@@ -89,8 +89,8 @@ describe("审计清单（/messages/audit）", () => {
       }),
     );
     renderWithRouter({
-      initialPath: "/messages/audit",
-      mounts: { "/messages/audit": page(<AuditListPage />) },
+      initialPath: "/admin/messages/audit",
+      mounts: { "/admin/messages/audit": page(<AuditListPage />) },
     });
     await waitFor(() => {
       expect(screen.getByText("催办：告警工单")).toBeTruthy();
@@ -121,8 +121,8 @@ describe("审计清单（/messages/audit）", () => {
       body: { code: 40302, message: "DATA_VIEW_DENIED", traceId: "test" },
     }));
     renderWithRouter({
-      initialPath: "/messages/audit",
-      mounts: { "/messages/audit": page(<AuditListPage />) },
+      initialPath: "/admin/messages/audit",
+      mounts: { "/admin/messages/audit": page(<AuditListPage />) },
     });
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toContain("40302");
@@ -134,8 +134,8 @@ describe("审计详情三段（/messages/audit/$id）", () => {
   function renderDetail(detail: Record<string, unknown>) {
     stub.on("GET", /\/api\/message\/audit\/messages\/11$/, () => envelope(detail));
     return renderWithRouter({
-      initialPath: "/messages/audit/11",
-      mounts: { "/messages/audit/$id": page(<AuditDetailPage />) },
+      initialPath: "/admin/messages/audit/11",
+      mounts: { "/admin/messages/audit/$id": page(<AuditDetailPage />) },
     });
   }
 

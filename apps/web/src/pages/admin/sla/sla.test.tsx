@@ -6,6 +6,9 @@ import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { renderWithRouter } from "../../../test/render-with-router";
 import { SlaPoliciesListPage } from "./sla-page";
+import { SlaPolicyDetailPage } from "./policy-detail";
+import { SlaPolicyTtrTab } from "./policy-ttr-tab";
+import { SlaPolicyEscalationTab } from "./policy-escalation-tab";
 
 // SLA 策略清单页测试（stubFetch 信封形桩）。覆盖：清单渲染、新建 POST 载荷
 // （TTO/TTR/pause 结构 + 幂等头）与键冲突 40993 回显、编辑 CAS PUT 载荷（version 携带）
@@ -44,10 +47,15 @@ function page(node: ReactElement): ReactNode {
   );
 }
 
-function renderPage() {
+function renderPage(initialPath = "/admin/sla/policies") {
   return renderWithRouter({
-    initialPath: "/admin/sla",
-    mounts: { "/admin/sla": page(<SlaPoliciesListPage />) },
+    initialPath,
+    mounts: {
+      "/admin/sla/policies": page(<SlaPoliciesListPage />),
+      "/admin/sla/policies/$slaKey": page(<SlaPolicyDetailPage />),
+      "/admin/sla/policies/$slaKey/ttr": page(<SlaPolicyTtrTab />),
+      "/admin/sla/policies/$slaKey/escalation": page(<SlaPolicyEscalationTab />),
+    },
   });
 }
 
@@ -63,17 +71,44 @@ afterEach(() => {
   stub.restore();
 });
 
-describe("SLA 策略清单（/admin/sla）", () => {
-  it("清单渲染（键/名称/TTO 口径/越限动作/状态）", async () => {
-    renderPage();
+describe("SLA 策略清单（/admin/sla/policies）", () => {
+  it("清单渲染（键/名称/TTO·TTR 口径/升级链/状态/更新时间）+ 行点击进详情", async () => {
+    const { router } = renderPage();
     await waitFor(() => {
       expect(screen.getByText("alert-response")).toBeTruthy();
     });
     expect(screen.getByText("告警响应")).toBeTruthy();
     expect(screen.getByText("DURATION PT2H")).toBeTruthy();
     expect(screen.getByText("ABSOLUTE")).toBeTruthy();
-    expect(screen.getByText("提醒 REMIND")).toBeTruthy();
     expect(screen.getAllByText("启用").length).toBeGreaterThan(0);
+    // 行点击 → /admin/sla/policies/$slaKey 详情路由
+    fireEvent.click(screen.getByText("alert-response").closest("tr")!);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/admin/sla/policies/alert-response");
+    });
+  });
+
+  it("策略详情·概览页签：字段网格 + RouteTabs 三页签（ttr / escalation 切换改 URL）", async () => {
+    // escalation 清单沿用 beforeEach 空档（stubFetch 首登记者胜——档位表正例在 escalations.test 链）
+    const { router } = renderPage("/admin/sla/policies/alert-response");
+    await waitFor(() => {
+      // 概览字段网格（slaKey/口径/越限动作）
+      expect(screen.getByText("提醒 REMIND")).toBeTruthy();
+    });
+    expect(screen.getByRole("tablist", { name: "策略详情" })).toBeTruthy();
+    // 切 TTO·TTR 页签 → 子路由 + 口径只读 + 暂停规则
+    fireEvent.click(screen.getByRole("tab", { name: "TTO / TTR" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/admin/sla/policies/alert-response/ttr");
+      expect(screen.getByText("DURATION PT2H")).toBeTruthy();
+      expect(screen.getByText(/挂起恒暂停/)).toBeTruthy();
+    });
+    // 切升级链页签 → fixture escalationKey null → 未绑定降级空态注记
+    fireEvent.click(screen.getByRole("tab", { name: "升级链" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/admin/sla/policies/alert-response/escalation");
+      expect(screen.getByText(/本策略未绑定升级链/)).toBeTruthy();
+    });
   });
 
   it("新建策略：POST 载荷（TTO DURATION/TTR ABSOLUTE/pause suspended 恒 true）+ 幂等头", async () => {

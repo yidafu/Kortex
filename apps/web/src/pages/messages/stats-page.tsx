@@ -1,12 +1,11 @@
-import { Button, Empty } from "@kortex/ui";
+import { Button, Empty, PageHeader, Table, TBody, Td, Th, THead, Tr } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useTranslation } from "react-i18next";
 import { errText, useMessageStats } from "./api";
-import { CrumbBar } from "./crumb";
 import { pageStyles } from "./page-styles";
 import { ensureMessagesStrings } from "./strings";
 
-// 通知统计页（/messages/stats——stats/summary 11 字段口径直读：KPI 条 + 发件箱状态分布 +
+// 通知统计页（/admin/messages/stats——stats/summary 11 字段口径直读：KPI 条 + 发件箱状态分布 +
 // 今日按渠道发送分布）。看板聚合形态随管理端 D24 归栏扩展。
 
 export function MessageStatsPage() {
@@ -17,15 +16,17 @@ export function MessageStatsPage() {
 
   return (
     <div {...stylex.props(pageStyles.page)}>
-      <CrumbBar segment={t("messages.stats.crumb")} current={t("messages.stats.title")} />
-      <div {...stylex.props(pageStyles.panel)}>
-        <div {...stylex.props(pageStyles.inner)}>
-          <div {...stylex.props(pageStyles.toolrow)}>
-            <Button size="sm" variant="secondary" onClick={() => void statsQuery.refetch()}>
-              {t("messages.stats.refresh")}
-            </Button>
-            <span {...stylex.props(pageStyles.hint)}>{t("messages.stats.note")}</span>
-          </div>
+      <PageHeader
+        title={t("nav.item.admin.messages.stats")}
+        desc={t("messages.stats.note")}
+        actions={
+          <Button size="sm" variant="secondary" onClick={() => void statsQuery.refetch()}>
+            {t("messages.stats.refresh")}
+          </Button>
+        }
+      />
+      <div {...stylex.props(pageStyles.content)}>
+        <div>
           {statsQuery.isError ? (
             <div {...stylex.props(pageStyles.error)} role="alert">
               {t("messages.common.loadFailed", { message: errText(statsQuery.error) })}
@@ -63,26 +64,22 @@ export function MessageStatsPage() {
                 {Object.keys(stats.sentTodayByChannel).length === 0 ? (
                   <Empty text={t("messages.stats.distributionEmpty")} />
                 ) : (
-                  <table {...stylex.props(pageStyles.cols)}>
-                    <thead>
-                      <tr>
-                        <th {...stylex.props(pageStyles.colsTh)}>
-                          {t("messages.common.channelCol")}
-                        </th>
-                        <th {...stylex.props(pageStyles.colsTh)}>
-                          {t("messages.stats.kpiSentToday")}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                  <Table>
+                    <THead>
+                      <Tr>
+                        <Th>{t("messages.common.channelCol")}</Th>
+                        <Th>{t("messages.stats.kpiSentToday")}</Th>
+                      </Tr>
+                    </THead>
+                    <TBody>
                       {Object.entries(stats.sentTodayByChannel).map(([channel, count]) => (
-                        <tr key={channel}>
-                          <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>{channel}</td>
-                          <td {...stylex.props(pageStyles.colsTd)}>{count}</td>
-                        </tr>
+                        <Tr key={channel}>
+                          <Td mono>{channel}</Td>
+                          <Td>{count}</Td>
+                        </Tr>
                       ))}
-                    </tbody>
-                  </table>
+                    </TBody>
+                  </Table>
                 )}
               </div>
             </div>

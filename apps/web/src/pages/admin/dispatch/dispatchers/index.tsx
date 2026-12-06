@@ -5,8 +5,28 @@
 // （挂账：分派域契约扩 page/size 后换服务端分页）；切片翻页不丢选中态——选中项不在当前页时
 // 详情区保留选中渲染，不强制跳页。
 import { ApiError } from "@kortex/api-client";
-import { Button, Empty, Input, Pagination, Panel, Select, Switch, Tag, toast } from "@kortex/ui";
+import {
+  Button,
+  Empty,
+  Input,
+  ListRow,
+  PageHeader,
+  Pagination,
+  Panel,
+  Select,
+  Switch,
+  Table,
+  TBody,
+  Td,
+  Th,
+  THead,
+  Tr,
+  Textarea,
+  Tag,
+  toast,
+} from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
+import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -43,8 +63,9 @@ const styles = stylex.create({
   stack: { display: "flex", flexDirection: "column", gap: 12, minWidth: 0 },
   search: { marginBottom: 8 },
   filterRow: { display: "flex", flexDirection: "column", gap: 6, marginBottom: 10 },
-  filterPair: { alignItems: "center", display: "flex", gap: 8 },
-  filterLabel: { color: "var(--kx-fg-muted)", fontSize: 12, minWidth: 48 },
+  // 窄栏（侧栏 240 档）筛选对：label 上、控件下——同行横排会把 12px label 挤到裁切（截图实证）
+  filterPair: { display: "flex", flexDirection: "column", gap: 4 },
+  filterLabel: { color: "var(--kx-fg-muted)", fontSize: 12 },
   groupTitle: {
     color: "var(--kx-fg-muted)",
     fontSize: 12,
@@ -52,30 +73,6 @@ const styles = stylex.create({
     marginBottom: 4,
     marginTop: 10,
   },
-  pick: {
-    backgroundColor: "transparent",
-    borderColor: "transparent",
-    borderRadius: 6,
-    borderStyle: "solid",
-    borderWidth: 1,
-    color: "var(--kx-fg)",
-    columnGap: 8,
-    cursor: "pointer",
-    display: "grid",
-    fontFamily: "var(--kx-font-sans)",
-    fontSize: 12.5,
-    gridTemplateColumns: "minmax(0, 1fr) auto",
-    padding: "7px 8px",
-    rowGap: 2,
-    textAlign: "left",
-    width: "100%",
-  },
-  pickActive: {
-    backgroundColor: "var(--kx-primary-soft, var(--kx-surface-2))",
-    borderColor: "var(--kx-primary)",
-    fontWeight: 600,
-  },
-  pickOff: { opacity: 0.55 },
   pickMeta: {
     color: "var(--kx-fg-muted)",
     fontSize: 12,
@@ -115,17 +112,6 @@ const styles = stylex.create({
   keyHead: { alignItems: "center", display: "flex", flexWrap: "wrap", gap: 6 },
   keyMeta: { color: "var(--kx-fg-muted)", fontSize: 12 },
   keyControl: { maxWidth: 420 },
-  table: { borderCollapse: "collapse", fontSize: 12.5, width: "100%" },
-  th: {
-    backgroundColor: "var(--kx-surface-2)",
-    borderBottom: "1px solid var(--kx-border)",
-    borderTop: "1px solid var(--kx-border)",
-    color: "var(--kx-fg-muted)",
-    fontWeight: 400,
-    padding: "6px 10px",
-    textAlign: "left",
-  },
-  td: { borderBottom: "1px solid var(--kx-border)", color: "var(--kx-fg)", padding: "6px 10px" },
   mono: { fontFamily: "var(--kx-font-mono)", fontSize: 12 },
   mainColumn: { display: "flex", flexDirection: "column", gap: 12, minWidth: 0 },
 });
@@ -175,12 +161,14 @@ function ControlPreview({ view }: { view: ConfigKeyView }) {
       );
     case "script-multiline":
       return (
-        <textarea
+        <Textarea
+          value=""
+          onChange={() => {}}
           readOnly
           rows={3}
-          aria-label={`${view.key} ${t("dispatchers.controlPreview")}`}
+          ariaLabel={`${view.key} ${t("dispatchers.controlPreview")}`}
           placeholder={t("dispatchers.controlScriptPlaceholder")}
-          {...stylex.props(styles.keyControl, styles.keyCard)}
+          style={{ maxWidth: 420 }}
         />
       );
     case "rows-editor":
@@ -226,11 +214,13 @@ function ControlPreview({ view }: { view: ConfigKeyView }) {
 export function DispatcherCatalogPage() {
   const { t } = useTranslation();
   const catalog = useDispatcherCatalog();
+  // 深链 ?type=<typeKey> 预选（规则编辑器/绑定侧跳转锚；URL 键随 C1 路由 validateSearch 登记）
+  const search = useSearch({ strict: false }) as { type?: string };
   const [keyword, setKeyword] = useState("");
   const [role, setRole] = useState("");
   const [op, setOp] = useState("");
   const [enabled, setEnabled] = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(search.type ?? null);
   // 前端切片分页态（端点无分页参数——降级挂账；page 越界由派生值归一，无 effect）
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -269,8 +259,11 @@ export function DispatcherCatalogPage() {
 
   return (
     <div {...stylex.props(styles.page)}>
+      <PageHeader
+        title={t("nav.item.admin.dispatch.dispatchers")}
+        desc={`共 ${items.length} 类分派器——${t("dispatchers.hintSource")}`}
+      />
       <div {...stylex.props(styles.infoRow)}>
-        <span {...stylex.props(styles.infoChip)}>{t("dispatchers.hintSource")}</span>
         <span {...stylex.props(styles.infoChip)}>{t("dispatchers.hintReadonly")}</span>
       </div>
       <div {...stylex.props(styles.split)}>
@@ -309,15 +302,18 @@ export function DispatcherCatalogPage() {
                   {group.label} {group.items.length}
                 </div>
                 {group.items.map((item) => (
-                  <button
+                  <ListRow
                     key={item.typeKey}
-                    type="button"
-                    {...stylex.props(
-                      styles.pick,
-                      current === item.typeKey && styles.pickActive,
-                      !item.enabled && styles.pickOff,
-                    )}
+                    selected={current === item.typeKey}
                     onClick={() => setSelected(item.typeKey)}
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "minmax(0, 1fr) auto",
+                      columnGap: 8,
+                      rowGap: 2,
+                      padding: "7px 8px",
+                      opacity: item.enabled ? undefined : 0.55,
+                    }}
                   >
                     <span>
                       {item.title}
@@ -340,7 +336,7 @@ export function DispatcherCatalogPage() {
                         refs: item.referencedRules,
                       })}
                     </span>
-                  </button>
+                  </ListRow>
                 ))}
               </div>
             ))}
@@ -432,42 +428,38 @@ export function DispatcherCatalogPage() {
                 {detail.data.inputVars.length === 0 ? (
                   <Empty text={t("dispatchers.inputVarsEmpty")} />
                 ) : (
-                  <table {...stylex.props(styles.table)}>
-                    <thead>
-                      <tr>
-                        <th {...stylex.props(styles.th)}>varKey</th>
-                        <th {...stylex.props(styles.th)}>{t("dispatchers.colName")}</th>
-                        <th {...stylex.props(styles.th)}>{t("dispatchers.colDataType")}</th>
-                        <th {...stylex.props(styles.th)}>{t("dispatchers.colDictKey")}</th>
-                        <th {...stylex.props(styles.th)}>{t("dispatchers.colRequired")}</th>
-                        <th {...stylex.props(styles.th)}>{t("dispatchers.colDefault")}</th>
-                        <th {...stylex.props(styles.th)}>{t("dispatchers.colDescription")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                  <Table>
+                    <THead>
+                      <Tr>
+                        <Th mono>varKey</Th>
+                        <Th>{t("dispatchers.colName")}</Th>
+                        <Th>{t("dispatchers.colDataType")}</Th>
+                        <Th>{t("dispatchers.colDictKey")}</Th>
+                        <Th>{t("dispatchers.colRequired")}</Th>
+                        <Th>{t("dispatchers.colDefault")}</Th>
+                        <Th>{t("dispatchers.colDescription")}</Th>
+                      </Tr>
+                    </THead>
+                    <TBody>
                       {detail.data.inputVars.map((decl) => (
-                        <tr key={decl.varKey}>
-                          <td {...stylex.props(styles.td, styles.mono)}>{decl.varKey}</td>
-                          <td {...stylex.props(styles.td)}>{decl.name}</td>
-                          <td {...stylex.props(styles.td)}>
+                        <Tr key={decl.varKey}>
+                          <Td mono>{decl.varKey}</Td>
+                          <Td>{decl.name}</Td>
+                          <Td>
                             <Tag tone="violet">{decl.dataType}</Tag>
-                          </td>
-                          <td {...stylex.props(styles.td, styles.mono)}>{decl.dictKey ?? "—"}</td>
-                          <td {...stylex.props(styles.td)}>
+                          </Td>
+                          <Td mono>{decl.dictKey ?? "—"}</Td>
+                          <Td>
                             {decl.required === true
                               ? t("dispatchers.required")
                               : t("dispatchers.optional")}
-                          </td>
-                          <td {...stylex.props(styles.td, styles.mono)}>
-                            {decl.defaultValue ?? "—"}
-                          </td>
-                          <td {...stylex.props(styles.td, styles.mono)}>
-                            {decl.description ?? "—"}
-                          </td>
-                        </tr>
+                          </Td>
+                          <Td mono>{decl.defaultValue ?? "—"}</Td>
+                          <Td mono>{decl.description ?? "—"}</Td>
+                        </Tr>
                       ))}
-                    </tbody>
-                  </table>
+                    </TBody>
+                  </Table>
                 )}
                 <div {...stylex.props(styles.note)} style={{ marginTop: 8 }}>
                   {t("dispatchers.inputVarsNote")}
@@ -523,23 +515,23 @@ export function DispatcherCatalogPage() {
                 {referenced.length === 0 ? (
                   <Empty text={t("dispatchers.referencedEmpty")} />
                 ) : (
-                  <table {...stylex.props(styles.table)}>
-                    <thead>
-                      <tr>
-                        <th {...stylex.props(styles.th)}>rule_key</th>
-                        <th {...stylex.props(styles.th)}>{t("dispatchers.colName")}</th>
-                        <th {...stylex.props(styles.th)}>{t("dispatchers.colVersion")}</th>
-                        <th {...stylex.props(styles.th)}>{t("dispatchers.colStatus")}</th>
-                        <th {...stylex.props(styles.th)}>{t("dispatchers.colStep")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                  <Table>
+                    <THead>
+                      <Tr>
+                        <Th mono>rule_key</Th>
+                        <Th>{t("dispatchers.colName")}</Th>
+                        <Th>{t("dispatchers.colVersion")}</Th>
+                        <Th>{t("dispatchers.colStatus")}</Th>
+                        <Th>{t("dispatchers.colStep")}</Th>
+                      </Tr>
+                    </THead>
+                    <TBody>
                       {referenced.map((ref) => (
-                        <tr key={`${ref.ruleKey}#${ref.version}#${ref.stepIndex}`}>
-                          <td {...stylex.props(styles.td, styles.mono)}>{ref.ruleKey}</td>
-                          <td {...stylex.props(styles.td)}>{ref.name}</td>
-                          <td {...stylex.props(styles.td)}>{ref.version}</td>
-                          <td {...stylex.props(styles.td)}>
+                        <Tr key={`${ref.ruleKey}#${ref.version}#${ref.stepIndex}`}>
+                          <Td mono>{ref.ruleKey}</Td>
+                          <Td>{ref.name}</Td>
+                          <Td>{ref.version}</Td>
+                          <Td>
                             <Tag
                               tone={
                                 ref.status === "PUBLISHED"
@@ -552,14 +544,12 @@ export function DispatcherCatalogPage() {
                             >
                               {ref.status}
                             </Tag>
-                          </td>
-                          <td {...stylex.props(styles.td)}>
-                            {t("dispatchers.stepNo", { step: ref.stepIndex + 1 })}
-                          </td>
-                        </tr>
+                          </Td>
+                          <Td>{t("dispatchers.stepNo", { step: ref.stepIndex + 1 })}</Td>
+                        </Tr>
                       ))}
-                    </tbody>
-                  </table>
+                    </TBody>
+                  </Table>
                 )}
                 <div {...stylex.props(styles.note)} style={{ marginTop: 8 }}>
                   {t("dispatchers.referencedNote")}

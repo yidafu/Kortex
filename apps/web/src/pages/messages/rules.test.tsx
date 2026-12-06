@@ -59,8 +59,8 @@ afterEach(() => {
 describe("通知规则清单（/messages/rules）", () => {
   function renderList() {
     return renderWithRouter({
-      initialPath: "/messages/rules",
-      mounts: { "/messages/rules": page(<RulesListPage />) },
+      initialPath: "/admin/messages/rules",
+      mounts: { "/admin/messages/rules": page(<RulesListPage />) },
     });
   }
 
@@ -197,9 +197,9 @@ describe("通知规则清单（/messages/rules）", () => {
 describe("规则编辑器判别渲染（/messages/rules/$ruleKey）", () => {
   function renderEditor() {
     return renderWithRouter({
-      initialPath: "/messages/rules/sla-deadline-urge",
+      initialPath: "/admin/messages/rules/sla-deadline-urge",
       mounts: {
-        "/messages/rules/$ruleKey": page(<RuleEditorPage />),
+        "/admin/messages/rules/$ruleKey": page(<RuleEditorPage />),
       },
     });
   }

@@ -2,26 +2,11 @@ import * as stylex from "@stylexjs/stylex";
 
 // 消息通知页族共享样式（StyleX 字面量内联——本文件即字面量出处，消费位经 stylex.props
 // 引用编译期类名；token 唯一出处 = packages/ui tokens.css + UI 规范 §1 值表）。
-// 口径照 pages/admin/sla/sla-page.tsx 面板/表格基线；风格 token var(--kx-*)。
+// 表格基线（表头 / 单元格 / 行 hover）不在本文件：页面表格一律走 @kortex/ui Table 族
+// （2026-12-06 基础组件单源裁定，原 cols / colsTh / colsTd 手搓键退役）。
 export const pageStyles = stylex.create({
   page: { display: "flex", flexDirection: "column", flex: 1, minWidth: 0 },
-  crumbbar: { alignItems: "center", display: "flex", gap: 10, padding: "8px 24px 0" },
-  crumb: { color: "var(--kx-fg-muted)", fontSize: 12 },
-  crumbCurrent: { color: "var(--kx-fg)", fontWeight: 500 },
-  panel: {
-    display: "flex",
-    flexDirection: "column",
-    flex: 1,
-    minHeight: 0,
-    padding: "12px 24px 16px",
-  },
-  inner: {
-    display: "flex",
-    flexDirection: "column",
-    maxWidth: 1560,
-    margin: "0 auto",
-    width: "100%",
-  },
+  content: { flex: 1, minHeight: 0 },
   toolrow: { alignItems: "center", display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 },
   block: {
     backgroundColor: "var(--kx-surface)",
@@ -33,31 +18,8 @@ export const pageStyles = stylex.create({
     overflowX: "auto",
     padding: 12,
   },
-  cols: { borderCollapse: "collapse", fontSize: 12.5, width: "100%" },
-  colsTh: {
-    backgroundColor: "var(--kx-surface-2)",
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    borderTopColor: "var(--kx-border)",
-    borderTopStyle: "solid",
-    borderTopWidth: 1,
-    color: "var(--kx-fg-muted)",
-    fontSize: 12,
-    fontWeight: 400,
-    padding: "6px 8px",
-    textAlign: "left",
-  },
-  colsTd: {
-    borderBottomColor: "var(--kx-border)",
-    borderBottomStyle: "solid",
-    borderBottomWidth: 1,
-    padding: "6px 8px",
-    verticalAlign: "top",
-  },
   mono: { fontFamily: "var(--kx-font-mono)" },
   muted: { color: "var(--kx-fg-muted)" },
-  nameCell: { fontWeight: 500 },
   empty: { color: "var(--kx-fg-muted)", fontSize: 12.5 },
   opsRow: { display: "flex", flexWrap: "wrap", gap: 4 },
   footer: { display: "flex", gap: 8, justifyContent: "flex-end" },
@@ -84,7 +46,6 @@ export const pageStyles = stylex.create({
   },
   recipientRow: { alignItems: "flex-end", display: "flex", flexWrap: "wrap", gap: 8 },
   typeBox: { minWidth: 220 },
-  smallMono: { fontFamily: "var(--kx-font-mono)", fontSize: 11.5 },
   kpiRow: { display: "flex", flexWrap: "wrap", gap: 8 },
   kpiCard: {
     backgroundColor: "var(--kx-surface)",
@@ -102,5 +63,4 @@ export const pageStyles = stylex.create({
   kpiLabel: { color: "var(--kx-fg-muted)", fontSize: 12 },
   kpiValue: { fontSize: 18, fontWeight: 600 },
   stack: { display: "flex", flexDirection: "column", gap: 10 },
-  tabPanel: { display: "flex", flexDirection: "column", gap: 10, marginTop: 8 },
 });

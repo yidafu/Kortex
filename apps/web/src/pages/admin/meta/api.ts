@@ -44,16 +44,18 @@ export function useDictTypes() {
   });
 }
 
-/** 字典类型分页查询（清单页服务端分页——契约 listDictTypes 带 page/size，Page 载体 total 随响应带出） */
-export function useDictTypesPage(page: number, pageSize: number) {
+/** 字典类型分页查询（清单页服务端分页——契约 listDictTypes 带 page/size/keyword，
+ * Page 载体 total 随响应带出；keyword 服务端检索 dict_key/名称） */
+export function useDictTypesPage(page: number, pageSize: number, keyword = "") {
+  const kw = keyword.trim();
   return useQuery({
-    queryKey: ["dict-types", "page", page, pageSize],
+    queryKey: ["dict-types", "page", page, pageSize, kw],
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<
       import("@kortex/api-client").components["schemas"]["DictTypePage"]
     > => {
       const { data } = await client.GET("/dict-types", {
-        params: { query: { page, size: pageSize } },
+        params: { query: { page, size: pageSize, ...(kw === "" ? {} : { keyword: kw }) } },
       });
       return data ?? { items: [], page, size: pageSize, total: 0, totalPages: 0 };
     },

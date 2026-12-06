@@ -35,8 +35,8 @@ describe("通知统计（/messages/stats）", () => {
   function renderStats(summary: Record<string, unknown>) {
     stub.on("GET", /\/api\/message\/stats\/summary$/, () => envelope(summary));
     return renderWithRouter({
-      initialPath: "/messages/stats",
-      mounts: { "/messages/stats": page(<MessageStatsPage />) },
+      initialPath: "/admin/messages/stats",
+      mounts: { "/admin/messages/stats": page(<MessageStatsPage />) },
     });
   }
 

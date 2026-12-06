@@ -1,14 +1,13 @@
-import { Button, Empty, Tag } from "@kortex/ui";
+import { Button, Empty, PageHeader, Table, TBody, Td, Th, THead, Tr, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useMessageChannels } from "./api";
 import type { MessageChannel } from "./api-types";
-import { CrumbBar } from "./crumb";
 import { pageStyles } from "./page-styles";
 import { ensureMessagesStrings } from "./strings";
 
-// 渠道清单页（/messages/channels——SPI 注册渠道 ∪ 配置行投影，注册资产无新建/删除）。
+// 渠道清单页（/admin/messages/channels——SPI 注册渠道 ∪ 配置行投影，注册资产无新建/删除）。
 // 健康位三态（OK/FAULT/UNKNOWN）；凭证密文不出契约面（configSchema 动态渲染进详情页）。
 
 function healthTone(channel: MessageChannel): "success" | "danger" | "muted" {
@@ -26,9 +25,9 @@ export function ChannelsListPage() {
 
   return (
     <div {...stylex.props(pageStyles.page)}>
-      <CrumbBar segment={t("messages.channels.crumb")} current={t("messages.channels.title")} />
-      <div {...stylex.props(pageStyles.panel)}>
-        <div {...stylex.props(pageStyles.inner)}>
+      <PageHeader title={t("nav.item.admin.messages.channels")} />
+      <div {...stylex.props(pageStyles.content)}>
+        <div>
           <div {...stylex.props(pageStyles.toolrow)}>
             <span {...stylex.props(pageStyles.hint)}>{t("messages.channels.registryNote")}</span>
           </div>
@@ -38,43 +37,29 @@ export function ChannelsListPage() {
             ) : rows.length === 0 ? (
               <Empty text={t("messages.channels.empty")} />
             ) : (
-              <table {...stylex.props(pageStyles.cols)}>
-                <thead>
-                  <tr>
-                    <th {...stylex.props(pageStyles.colsTh)}>
-                      {t("messages.channels.colChannelKey")}
-                    </th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.common.nameCol")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.channels.colSource")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>
-                      {t("messages.channels.colRateLimit")}
-                    </th>
-                    <th {...stylex.props(pageStyles.colsTh)}>
-                      {t("messages.channels.colRetryMax")}
-                    </th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.common.enabledCol")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.channels.colHealth")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>
-                      {t("messages.channels.lastHealthAt")}
-                    </th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.common.opCol")}</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <THead>
+                  <Tr>
+                    <Th>{t("messages.channels.colChannelKey")}</Th>
+                    <Th>{t("messages.common.nameCol")}</Th>
+                    <Th>{t("messages.channels.colSource")}</Th>
+                    <Th>{t("messages.channels.colRateLimit")}</Th>
+                    <Th>{t("messages.channels.colRetryMax")}</Th>
+                    <Th>{t("messages.common.enabledCol")}</Th>
+                    <Th>{t("messages.channels.colHealth")}</Th>
+                    <Th>{t("messages.channels.lastHealthAt")}</Th>
+                    <Th>{t("messages.common.opCol")}</Th>
+                  </Tr>
+                </THead>
+                <TBody>
                   {rows.map((channel: MessageChannel) => (
-                    <tr key={channel.channelKey}>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                        {channel.channelKey}
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.nameCell)}>
-                        {channel.name}
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                        {channel.source}
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd)}>{channel.rateLimitPerMin}</td>
-                      <td {...stylex.props(pageStyles.colsTd)}>{channel.retryMax}</td>
-                      <td>
+                    <Tr key={channel.channelKey}>
+                      <Td mono>{channel.channelKey}</Td>
+                      <Td style={{ fontWeight: 500 }}>{channel.name}</Td>
+                      <Td mono>{channel.source}</Td>
+                      <Td>{channel.rateLimitPerMin}</Td>
+                      <Td>{channel.retryMax}</Td>
+                      <Td>
                         <Tag tone={channel.status === "ENABLED" ? "success" : "muted"} dot>
                           {t(
                             channel.status === "ENABLED"
@@ -82,23 +67,21 @@ export function ChannelsListPage() {
                               : "messages.common.disabled",
                           )}
                         </Tag>
-                      </td>
-                      <td>
+                      </Td>
+                      <Td>
                         <Tag tone={healthTone(channel)} dot>
                           {t(`messages.channels.health${channel.healthStatus}`)}
                         </Tag>
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.muted)}>
-                        {channel.lastHealthAt ?? "—"}
-                      </td>
-                      <td>
+                      </Td>
+                      <Td style={{ color: "var(--kx-fg-muted)" }}>{channel.lastHealthAt ?? "—"}</Td>
+                      <Td>
                         <div {...stylex.props(pageStyles.opsRow)}>
                           <Button
                             size="sm"
                             variant="secondary"
                             onClick={() => {
                               void navigate({
-                                to: "/messages/channels/$channelKey",
+                                to: "/admin/messages/channels/$channelKey",
                                 params: { channelKey: channel.channelKey },
                               });
                             }}
@@ -106,11 +89,11 @@ export function ChannelsListPage() {
                             {t("messages.channels.detail")}
                           </Button>
                         </div>
-                      </td>
-                    </tr>
+                      </Td>
+                    </Tr>
                   ))}
-                </tbody>
-              </table>
+                </TBody>
+              </Table>
             )}
           </div>
         </div>

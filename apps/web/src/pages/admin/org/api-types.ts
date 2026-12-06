@@ -260,6 +260,19 @@ export interface WorkloadList {
   workloads: WorkloadSnapshot[];
 }
 
+/** 组织关系整体替换（调动语义；≥1 主属/唯一主属/主属非班组 42201；PG 部分唯一索引兜底并发双主属） */
+export interface ReplaceOrgRelationsRequest {
+  relations: {
+    orgId: number;
+    relType: PersonOrgRelType;
+  }[];
+}
+
+/** 角色分配整体替换（批量勾选；存在性校验 42201；同步永不覆盖） */
+export interface ReplaceRolesRequest {
+  roleIds: number[];
+}
+
 // ---------- 错误信封（FieldIssue 字段级明细——errFields 消费面） ----------
 export interface FieldIssue {
   field: string;
@@ -406,6 +419,16 @@ export interface WorkforcePaths {
     post: IdParams & {
       requestBody: { content: { "application/json": PersonStatusChangeRequest } };
     } & Json<Person>;
+  };
+  "/persons/{id}/org-relations": {
+    put: IdParams & {
+      requestBody: { content: { "application/json": ReplaceOrgRelationsRequest } };
+    } & NoContent;
+  };
+  "/persons/{id}/roles": {
+    put: IdParams & {
+      requestBody: { content: { "application/json": ReplaceRolesRequest } };
+    } & NoContent;
   };
   "/person-profiles": {
     get: {

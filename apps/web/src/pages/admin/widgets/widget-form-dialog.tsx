@@ -1,6 +1,6 @@
 import { DATA_TYPES, type DataType } from "@kortex/form-runtime";
 import { dataTypeLabel } from "@kortex/form-designer";
-import { Button, Dialog, FieldHint, Input, toast } from "@kortex/ui";
+import { Button, Checkbox, Dialog, FieldHint, Input, toast } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useForm } from "@tanstack/react-form";
 import { useState } from "react";
@@ -28,13 +28,6 @@ const styles = stylex.create({
     display: "flex",
     flexWrap: "wrap",
     rowGap: 4,
-  },
-  checkItem: {
-    alignItems: "center",
-    cursor: "pointer",
-    display: "inline-flex",
-    fontSize: 12.5,
-    gap: 4,
   },
   checkItemDisabled: { color: "var(--kx-fg-muted)", cursor: "default" },
   defaultGrid: { display: "flex", flexWrap: "wrap", gap: 4 },
@@ -228,29 +221,27 @@ export function WidgetFormDialog(props: { widget: FormWidget | null; onClose: ()
             <span {...stylex.props(styles.label)}>{t("widgets.form.dataTypes")}</span>
             <div {...stylex.props(styles.checkGrid)}>
               {DATA_TYPES.map((dt) => (
-                <label
+                <Checkbox
                   key={dt}
-                  {...stylex.props(styles.checkItem, lockAllButSort && styles.checkItemDisabled)}
-                >
-                  <input
-                    type="checkbox"
-                    checked={field.state.value.includes(dt)}
-                    disabled={lockAllButSort}
-                    onChange={(event) => {
-                      if (event.target.checked) {
-                        void field.handleChange([...field.state.value, dt]);
-                      } else {
-                        // 默认位 ⊆ 兼容集：摘除兼容项时同步摘除默认位声明
-                        void field.handleChange(field.state.value.filter((item) => item !== dt));
-                        void form.setFieldValue(
-                          "defaultFor",
-                          form.getFieldValue("defaultFor").filter((item) => item !== dt),
-                        );
-                      }
-                    }}
-                  />
-                  {dataTypeLabel(dt)}
-                </label>
+                  checked={field.state.value.includes(dt)}
+                  disabled={lockAllButSort}
+                  onChange={(checked) => {
+                    if (checked) {
+                      void field.handleChange([...field.state.value, dt]);
+                    } else {
+                      // 默认位 ⊆ 兼容集：摘除兼容项时同步摘除默认位声明
+                      void field.handleChange(field.state.value.filter((item) => item !== dt));
+                      void form.setFieldValue(
+                        "defaultFor",
+                        form.getFieldValue("defaultFor").filter((item) => item !== dt),
+                      );
+                    }
+                  }}
+                  className={
+                    lockAllButSort ? stylex.props(styles.checkItemDisabled).className : undefined
+                  }
+                  label={dataTypeLabel(dt)}
+                />
               ))}
             </div>
             <FieldHint>{t("widgets.form.dataTypesHint")}</FieldHint>
@@ -268,27 +259,28 @@ export function WidgetFormDialog(props: { widget: FormWidget | null; onClose: ()
                 ) : (
                   <div {...stylex.props(styles.checkGrid)}>
                     {dataTypes.map((dt) => (
-                      <label
+                      <Checkbox
                         key={dt}
-                        {...stylex.props(
-                          styles.checkItem,
-                          lockAllButSort && styles.checkItemDisabled,
-                        )}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={field.state.value.includes(dt)}
-                          disabled={lockAllButSort}
-                          onChange={(event) => {
-                            void field.handleChange(
-                              event.target.checked
-                                ? [...field.state.value, dt]
-                                : field.state.value.filter((item) => item !== dt),
-                            );
-                          }}
-                        />
-                        {dataTypeLabel(dt)} · {t("widgets.defaultForBadge")}
-                      </label>
+                        checked={field.state.value.includes(dt)}
+                        disabled={lockAllButSort}
+                        onChange={(checked) => {
+                          void field.handleChange(
+                            checked
+                              ? [...field.state.value, dt]
+                              : field.state.value.filter((item) => item !== dt),
+                          );
+                        }}
+                        className={
+                          lockAllButSort
+                            ? stylex.props(styles.checkItemDisabled).className
+                            : undefined
+                        }
+                        label={
+                          <>
+                            {dataTypeLabel(dt)} · {t("widgets.defaultForBadge")}
+                          </>
+                        }
+                      />
                     ))}
                   </div>
                 )}

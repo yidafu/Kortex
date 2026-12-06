@@ -19,6 +19,8 @@ import type {
   PersonStatusChangeRequest,
   PersonUpsert,
   ProxyConfig,
+  ReplaceOrgRelationsRequest,
+  ReplaceRolesRequest,
   ProxyUpsert,
   RolePage,
   RoleUpsert,
@@ -176,6 +178,20 @@ export function useCrewTrees() {
   });
 }
 
+/** 班组树单条（详情页数据源——40410 CREW_TREE_NOT_FOUND） */
+export function useCrewTree(treeKey: string | null) {
+  return useQuery({
+    queryKey: ["workforce", "crew-tree", treeKey],
+    enabled: treeKey !== null,
+    queryFn: async (): Promise<CrewTree | null> => {
+      const { data } = await client.GET("/crew-trees/{treeKey}", {
+        params: { path: { treeKey: treeKey! } },
+      });
+      return data ?? null;
+    },
+  });
+}
+
 export function useCrewTreeOrgUnits(treeKey: string | null) {
   return useQuery({
     queryKey: ["workforce", "crew-tree-org-units", treeKey],
@@ -258,8 +274,10 @@ export function personFilterOf(filters: PersonFilters): string | undefined {
   if (filters.status !== "") parts.push(`status:eq:${filters.status}`);
   const keyword = filters.keyword.trim();
   if (keyword !== "") parts.push(`name:contains:${keyword}`);
-  const orgId = filters.orgId?.trim();
-  if (orgId !== undefined && orgId !== "") parts.push(`orgId:eq:${orgId}`);
+  // orgId 容错 String()（硬加载深链无 validateSearch 装配下可能解析为 number——测试桩形态）
+  const orgId =
+    filters.orgId === undefined || filters.orgId === null ? "" : String(filters.orgId).trim();
+  if (orgId !== "") parts.push(`orgId:eq:${orgId}`);
   return parts.length > 0 ? parts.join(";") : undefined;
 }
 
@@ -366,7 +384,29 @@ export function usePersonMutations() {
     },
     onSuccess: invalidatePersons,
   });
-  return { create, update, changeStatus };
+  /** 组织关系整体替换（人员新建页一次录入——调动语义；≥1 主属 42201 字段级回显） */
+  const replaceOrgRelations = useMutation({
+    mutationFn: async (args: { id: number; body: ReplaceOrgRelationsRequest }) => {
+      await client.PUT("/persons/{id}/org-relations", {
+        params: { path: { id: args.id } },
+        body: args.body,
+      });
+      return true;
+    },
+    onSuccess: invalidatePersons,
+  });
+  /** 角色分配整体替换（存在性校验 42201） */
+  const replaceRoles = useMutation({
+    mutationFn: async (args: { id: number; body: ReplaceRolesRequest }) => {
+      await client.PUT("/persons/{id}/roles", {
+        params: { path: { id: args.id } },
+        body: args.body,
+      });
+      return true;
+    },
+    onSuccess: invalidatePersons,
+  });
+  return { create, update, changeStatus, replaceOrgRelations, replaceRoles };
 }
 
 // ---------------------------------------------------------------------------

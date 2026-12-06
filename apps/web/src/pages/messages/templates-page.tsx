@@ -1,4 +1,18 @@
-import { Button, Dialog, Empty, Input, Tag, Textarea } from "@kortex/ui";
+import {
+  Button,
+  Dialog,
+  Empty,
+  Input,
+  PageHeader,
+  Table,
+  TBody,
+  Td,
+  Th,
+  THead,
+  Tr,
+  Tag,
+  Textarea,
+} from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -6,11 +20,11 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { errText, useMessageTemplates, useMessageTemplateMutations } from "./api";
 import type { MessageTemplate, MessageTemplateUpsert } from "./api-types";
-import { CrumbBar } from "./crumb";
 import { pageStyles } from "./page-styles";
 import { ensureMessagesStrings } from "./strings";
+import { fmtDateTime } from "../../lib/fmt";
 
-// 模板清单页（/messages/templates——每键最新版投影；渠道差异化多版本形态）。
+// 模板清单页（/admin/messages/templates——每键最新版投影；渠道差异化多版本形态）。
 // 新建 = 同键草稿版本自动递增（不开放指定）；编辑/发布/测试发送进编辑器页。
 
 export function TemplatesListPage() {
@@ -23,21 +37,28 @@ export function TemplatesListPage() {
 
   const templatesQuery = useMessageTemplates(channelKey);
   const rows = templatesQuery.data?.items ?? [];
+  const total = templatesQuery.data?.total ?? 0;
 
   return (
     <div {...stylex.props(pageStyles.page)}>
-      <CrumbBar segment={t("messages.templates.crumb")} current={t("messages.templates.title")} />
-      <div {...stylex.props(pageStyles.panel)}>
-        <div {...stylex.props(pageStyles.inner)}>
+      <PageHeader
+        title={t("nav.item.admin.messages.templates")}
+        desc={t("messages.common.totalRows", { total })}
+        actions={
+          <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
+            {t("messages.templates.createTemplate")}
+          </Button>
+        }
+      />
+      <div {...stylex.props(pageStyles.content)}>
+        <div>
           <div {...stylex.props(pageStyles.toolrow)}>
-            <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
-              {t("messages.templates.createTemplate")}
-            </Button>
             <Input
               value={channelKey}
               onChange={setChannelKey}
               placeholder={t("messages.templates.filterChannel")}
               ariaLabel={t("messages.templates.filterChannel")}
+              width={180}
               size="sm"
             />
           </div>
@@ -47,42 +68,26 @@ export function TemplatesListPage() {
             ) : rows.length === 0 ? (
               <Empty text={t("messages.templates.empty")} />
             ) : (
-              <table {...stylex.props(pageStyles.cols)}>
-                <thead>
-                  <tr>
-                    <th {...stylex.props(pageStyles.colsTh)}>
-                      {t("messages.templates.colTemplateKey")}
-                    </th>
-                    <th {...stylex.props(pageStyles.colsTh)}>
-                      {t("messages.templates.colVersion")}
-                    </th>
-                    <th {...stylex.props(pageStyles.colsTh)}>
-                      {t("messages.templates.colChannel")}
-                    </th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.templates.colTitle")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>
-                      {t("messages.templates.colStatus")}
-                    </th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.common.updatedCol")}</th>
-                    <th {...stylex.props(pageStyles.colsTh)}>{t("messages.common.opCol")}</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <THead>
+                  <Tr>
+                    <Th>{t("messages.templates.colTemplateKey")}</Th>
+                    <Th>{t("messages.templates.colVersion")}</Th>
+                    <Th>{t("messages.templates.colChannel")}</Th>
+                    <Th>{t("messages.templates.colTitle")}</Th>
+                    <Th>{t("messages.templates.colStatus")}</Th>
+                    <Th>{t("messages.common.updatedCol")}</Th>
+                    <Th>{t("messages.common.opCol")}</Th>
+                  </Tr>
+                </THead>
+                <TBody>
                   {rows.map((template: MessageTemplate) => (
-                    <tr key={`${template.templateKey}:${template.version}`}>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                        {template.templateKey}
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                        v{template.version}
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.mono)}>
-                        {template.channelKey}
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.nameCell)}>
-                        {template.title}
-                      </td>
-                      <td>
+                    <Tr key={`${template.templateKey}:${template.version}`}>
+                      <Td mono>{template.templateKey}</Td>
+                      <Td mono>v{template.version}</Td>
+                      <Td mono>{template.channelKey}</Td>
+                      <Td style={{ fontWeight: 500 }}>{template.title}</Td>
+                      <Td>
                         <Tag tone={template.status === "PUBLISHED" ? "success" : "draft"} dot>
                           {t(
                             template.status === "PUBLISHED"
@@ -90,18 +95,18 @@ export function TemplatesListPage() {
                               : "messages.templates.statusDraft",
                           )}
                         </Tag>
-                      </td>
-                      <td {...stylex.props(pageStyles.colsTd, pageStyles.muted)}>
-                        {template.updateTime ?? "—"}
-                      </td>
-                      <td>
+                      </Td>
+                      <Td style={{ color: "var(--kx-fg-muted)" }}>
+                        {fmtDateTime(template.updateTime)}
+                      </Td>
+                      <Td>
                         <div {...stylex.props(pageStyles.opsRow)}>
                           <Button
                             size="sm"
                             variant="secondary"
                             onClick={() => {
                               void navigate({
-                                to: "/messages/templates/$templateKey",
+                                to: "/admin/messages/templates/$templateKey",
                                 params: { templateKey: template.templateKey },
                               });
                             }}
@@ -109,11 +114,11 @@ export function TemplatesListPage() {
                             {t("messages.common.edit")}
                           </Button>
                         </div>
-                      </td>
-                    </tr>
+                      </Td>
+                    </Tr>
                   ))}
-                </tbody>
-              </table>
+                </TBody>
+              </Table>
             )}
           </div>
           {opError !== "" && (
@@ -219,7 +224,7 @@ function TemplateCreateDialog({
       const created = await create.mutateAsync(payload);
       onClose();
       void navigate({
-        to: "/messages/templates/$templateKey",
+        to: "/admin/messages/templates/$templateKey",
         params: { templateKey: created.templateKey },
       });
     } catch (e) {

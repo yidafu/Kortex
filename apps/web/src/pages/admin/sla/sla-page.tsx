@@ -1,4 +1,4 @@
-import { Button, Dialog, Tag } from "@kortex/ui";
+import { Button, DataTable, Dialog, PageHeader, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -6,16 +6,18 @@ import { useTranslation } from "react-i18next";
 import { errText, slaUpsertOf, useSlaPolicies, useSlaPolicyMutations } from "./api";
 import { PolicyFormDialog } from "./policy-form-dialog";
 import type { SlaClockConfig, SlaPolicy } from "./api-types";
+import { AdminCard, RowActions, adminStyles, showE2eFromUrl } from "../kit";
+import { ensureAdminStrings } from "../strings";
+import { fmtDateTime, isE2eName } from "../../../lib/fmt";
 
-// SLA 策略清单页（/admin/sla——管理区 landing，todo-list 任务 8a；后端 S1 策略 CRUD 已就绪）。
+// SLA 策略清单页（/admin/sla/policies——子导航由左栏「SLA」分组承载（§6.3：删除顶层按钮伪页签），
+// 后端 S1 策略 CRUD 已就绪。模板 A：PageHeader + DataTable（slaKey mono/名称/TTO/TTR/升级链/
+// 状态/更新时间），行点击进 /admin/sla/policies/$slaKey 详情（policy-detail 三页签）。
 // 清单 = 契约「资产数小全量返回」无分页参数——不接前端切片降级（口径：契约无 page/size，直接全量渲染）。
-// 行操作 = 编辑（CAS 40994 弹框回显）/ 启停（PUT 整行回填 + version）/ 升级链深链 / 删除（version CAS）。
+// 行操作 = 详情 / 编辑（CAS 40994 弹框回显）/ 启停（PUT 整行回填 + version）/ 删除（version CAS）。
 
 const styles = stylex.create({
   page: { display: "flex", flexDirection: "column", flex: 1, minWidth: 0 },
-  crumbbar: { alignItems: "center", display: "flex", gap: 10, padding: "8px 24px 0" },
-  crumb: { color: "var(--kx-fg-muted)", fontSize: 12 },
-  crumbCurrent: { color: "var(--kx-fg)", fontWeight: 500 },
   panel: {
     display: "flex",
     flexDirection: "column",
@@ -80,6 +82,7 @@ function clockText(clock: SlaClockConfig): string {
 }
 
 export function SlaPoliciesListPage() {
+  ensureAdminStrings();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const policiesQuery = useSlaPolicies();
@@ -89,7 +92,9 @@ export function SlaPoliciesListPage() {
   const [removeTarget, setRemoveTarget] = useState<SlaPolicy | null>(null);
   const [opError, setOpError] = useState("");
 
-  const rows = policiesQuery.data ?? [];
+  const rows = (policiesQuery.data ?? []).filter(
+    (policy) => showE2eFromUrl() || !isE2eName(policy.slaKey, policy.name),
+  );
 
   async function toggleStatus(policy: SlaPolicy): Promise<void> {
     setOpError("");
@@ -114,134 +119,116 @@ export function SlaPoliciesListPage() {
 
   return (
     <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.crumbbar)}>
-        <span {...stylex.props(styles.crumb)}>管理 / {t("nav.admin.sla")} / </span>
-        <span {...stylex.props(styles.crumbCurrent)}>{t("sla.policies.title")}</span>
-      </div>
+      <PageHeader
+        title={t("nav.item.admin.sla.policies")}
+        desc={t("admin.common.totalRows", { total: rows.length })}
+        actions={
+          <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
+            {t("sla.policies.createPolicy")}
+          </Button>
+        }
+      />
       <div {...stylex.props(styles.panel)}>
-        <div {...stylex.props(styles.inner)}>
-          <div {...stylex.props(styles.toolrow)}>
-            <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
-              {t("sla.policies.createPolicy")}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                void navigate({ to: "/admin/sla/escalations" });
-              }}
-            >
-              {t("sla.escalations.title")}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                void navigate({ to: "/admin/sla/executions" });
-              }}
-            >
-              {t("sla.executions.title")}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                void navigate({ to: "/admin/sla/deadlines" });
-              }}
-            >
-              {t("sla.deadlines.title")}
-            </Button>
-          </div>
-          <div {...stylex.props(styles.block)}>
-            {policiesQuery.isPending ? (
-              <span {...stylex.props(styles.empty)}>{t("sla.common.loading")}</span>
-            ) : rows.length === 0 ? (
-              <span {...stylex.props(styles.empty)}>{t("sla.policies.empty")}</span>
-            ) : (
-              <table {...stylex.props(styles.cols)}>
-                <thead>
-                  <tr>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.policies.colKey")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.policies.colName")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.policies.colTto")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.policies.colTtr")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.policies.colBreach")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.policies.colEscalation")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.common.statusCol")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.policies.colUpdated")}</th>
-                    <th {...stylex.props(styles.colsTh)}>{t("sla.common.opCol")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((policy: SlaPolicy) => (
-                    <tr key={policy.slaKey}>
-                      <td {...stylex.props(styles.colsTd, styles.mono)}>{policy.slaKey}</td>
-                      <td {...stylex.props(styles.colsTd, styles.nameCell)}>{policy.name}</td>
-                      <td {...stylex.props(styles.colsTd, styles.mono)}>{clockText(policy.tto)}</td>
-                      <td {...stylex.props(styles.colsTd, styles.mono)}>{clockText(policy.ttr)}</td>
-                      <td {...stylex.props(styles.colsTd)}>
-                        {t(`sla.policies.breach${policy.ttoBreachAction}`)}
-                      </td>
-                      <td {...stylex.props(styles.colsTd)}>
-                        {policy.escalationKey !== null && policy.escalationKey !== undefined ? (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => {
-                              void navigate({
-                                to: "/admin/sla/escalations/$escalationKey",
-                                params: { escalationKey: policy.escalationKey ?? "" },
-                              });
-                            }}
-                          >
-                            {t("sla.policies.viewEscalation")}
-                          </Button>
-                        ) : (
-                          <span {...stylex.props(styles.muted)}>
-                            {t("sla.policies.noEscalation")}
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        <Tag tone={policy.enabled ? "success" : "muted"} dot>
-                          {t(policy.enabled ? "sla.common.enabled" : "sla.common.disabled")}
-                        </Tag>
-                      </td>
-                      <td {...stylex.props(styles.colsTd, styles.muted)}>
-                        {policy.updateTime ?? "—"}
-                      </td>
-                      <td>
-                        <div {...stylex.props(styles.opsRow)}>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => setDialogTarget(policy)}
-                          >
-                            {t("sla.common.edit")}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={update.isPending}
-                            onClick={() => void toggleStatus(policy)}
-                          >
-                            {t(policy.enabled ? "sla.common.disable" : "sla.common.enable")}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => setRemoveTarget(policy)}
-                          >
-                            {t("sla.common.remove")}
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+        <div>
+          <AdminCard ariaLabel={t("nav.item.admin.sla.policies")}>
+            <DataTable<SlaPolicy>
+              ariaLabel={t("nav.item.admin.sla.policies")}
+              loading={policiesQuery.isPending}
+              rows={rows}
+              rowKey={(policy) => policy.slaKey}
+              empty={t("sla.policies.empty")}
+              onRowClick={(policy) =>
+                void navigate({
+                  to: "/admin/sla/policies/$slaKey",
+                  params: { slaKey: policy.slaKey },
+                })
+              }
+              columns={[
+                { key: "slaKey", label: t("sla.policies.colKey"), mono: true },
+                {
+                  key: "name",
+                  label: t("sla.policies.colName"),
+                  render: (policy) => (
+                    <span {...stylex.props(adminStyles.nameCell)}>{policy.name}</span>
+                  ),
+                },
+                {
+                  key: "tto",
+                  label: t("sla.policies.colTto"),
+                  render: (policy) => (
+                    <span {...stylex.props(adminStyles.mono)}>{clockText(policy.tto)}</span>
+                  ),
+                },
+                {
+                  key: "ttr",
+                  label: t("sla.policies.colTtr"),
+                  render: (policy) => (
+                    <span {...stylex.props(adminStyles.mono)}>{clockText(policy.ttr)}</span>
+                  ),
+                },
+                {
+                  key: "escalationKey",
+                  label: t("sla.policies.colEscalation"),
+                  render: (policy) =>
+                    policy.escalationKey !== null && policy.escalationKey !== undefined ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          void navigate({
+                            to: "/admin/sla/escalations/$escalationKey",
+                            params: { escalationKey: policy.escalationKey ?? "" },
+                          });
+                        }}
+                      >
+                        {t("sla.policies.viewEscalation")}
+                      </Button>
+                    ) : (
+                      <span {...stylex.props(adminStyles.muted)}>
+                        {t("sla.policies.noEscalation")}
+                      </span>
+                    ),
+                },
+                {
+                  key: "enabled",
+                  label: t("sla.common.statusCol"),
+                  render: (policy) => (
+                    <Tag tone={policy.enabled ? "success" : "muted"} dot>
+                      {t(policy.enabled ? "sla.common.enabled" : "sla.common.disabled")}
+                    </Tag>
+                  ),
+                },
+                {
+                  key: "updateTime",
+                  label: t("sla.policies.colUpdated"),
+                  align: "right",
+                  render: (policy) => (
+                    <span {...stylex.props(adminStyles.muted)}>
+                      {fmtDateTime(policy.updateTime)}
+                    </span>
+                  ),
+                },
+              ]}
+              rowActions={(policy) => (
+                <RowActions>
+                  <Button size="sm" variant="secondary" onClick={() => setDialogTarget(policy)}>
+                    {t("sla.common.edit")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={update.isPending}
+                    onClick={() => void toggleStatus(policy)}
+                  >
+                    {t(policy.enabled ? "sla.common.disable" : "sla.common.enable")}
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => setRemoveTarget(policy)}>
+                    {t("sla.common.remove")}
+                  </Button>
+                </RowActions>
+              )}
+            />
+          </AdminCard>
           {opError !== "" && (
             <div {...stylex.props(styles.error)} role="alert">
               {opError}
