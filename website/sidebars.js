@@ -13,6 +13,7 @@ const coreDesign = [
   { type: 'doc', id: 'design/包结构规范', label: '包结构规范' },
   { type: 'doc', id: 'design/设计模式与架构模式应用', label: '设计模式' },
   { type: 'doc', id: 'design/UI风格与布局规范', label: 'UI规范' },
+  { type: 'doc', id: 'design/UI后台路由与页面布局方案', label: '后台路由与布局（提案）' },
   { type: 'doc', id: 'design/表单域核心设计', label: '表单域' },
   { type: 'doc', id: 'design/表单设计器核心设计', label: '表单设计器' },
   { type: 'doc', id: 'design/流程表单设计核心设计', label: '流程表单设计' },

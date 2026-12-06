@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>工单列表 · Kortex2 后台框架提案</title>
+    <link rel="stylesheet" href="assets/proposal.css" />
+  </head>
+  <body data-zone="exec" data-page="orders">
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-inbox" viewBox="0 0 24 24">
+        <path d="M4 4h16v16H4z" />
+        <path d="M4 13h4l2 3h4l2-3h4" />
+      </symbol>
+      <symbol id="i-list" viewBox="0 0 24 24">
+        <path d="M8 6h13M8 12h13M8 18h13" />
+        <path d="M3 6h.01M3 12h.01M3 18h.01" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-draft" viewBox="0 0 24 24">
+        <path d="M5 4h9l5 5v11H5z" />
+        <path d="M14 4v5h5" />
+      </symbol>
+      <symbol id="i-db" viewBox="0 0 24 24">
+        <ellipse cx="12" cy="5" rx="8" ry="3" />
+        <path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5" />
+        <path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
+      </symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24">
+        <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />
+      </symbol>
+      <symbol id="i-flow" viewBox="0 0 24 24">
+        <path d="M5 5h5v5H5zM14 14h5v5h-5z" />
+        <path d="M10 7.5h4a2 2 0 0 1 2 2v4" />
+      </symbol>
+      <symbol id="i-book" viewBox="0 0 24 24">
+        <path d="M5 4h13v16H5z" />
+        <path d="M8 4v16M11 8h4M11 12h4" />
+      </symbol>
+      <symbol id="i-users" viewBox="0 0 24 24">
+        <circle cx="9" cy="8" r="3" />
+        <path d="M3 20c0-3 2.7-5 6-5s6 2 6 5" />
+        <path d="M17 8a3 3 0 0 1 0 6M18 20c0-2.5-1-4.2-3-5" />
+      </symbol>
+      <symbol id="i-building" viewBox="0 0 24 24">
+        <path d="M4 21V6l8-3v18M12 21h8V10l-8-4" />
+        <path d="M7 9h2M7 13h2M7 17h2M15 12h2M15 16h2" />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <path d="M12 3l7 3v6c0 5-3 7-7 9-4-2-7-4-7-9V6z" />
+        <path d="M9 12l2 2 4-4" />
+      </symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" />
+        <path d="M12 7v5l3 2" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="6" />
+        <path d="M20 20l-4-4" />
+      </symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24">
+        <path d="M6 17h12l-1.5-3V9a4.5 4.5 0 0 0-9 0v5z" />
+        <path d="M10 20h4" />
+      </symbol>
+      <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24">
+        <circle cx="5" cy="12" r="1" />
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 4v10M8 11l4 4 4-4" />
+        <path d="M5 19h14" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10" /></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24">
+        <path d="M12 4l8 4-8 4-8-4z" />
+        <path d="M4 12l8 4 8-4M4 16l8 4 8-4" />
+      </symbol>
+      <symbol id="i-tag" viewBox="0 0 24 24">
+        <path d="M4 5h9l7 7-7 7H4z" />
+        <path d="M8 9h.01" />
+      </symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24">
+        <path d="M4 6h16v14H4zM4 10h16" />
+        <path d="M8 3v4M16 3v4" />
+      </symbol>
+    </svg>
+
+    <div class="app">
+      <header class="topbar">
+        <a class="brand" href="index.html" title="返回提案目录">
+          <span class="logo">K2</span><span class="brand-name">Kortex2 表单平台</span>
+        </a>
+        <nav class="zones" aria-label="全局导航">
+          <a class="zone is-active" href="orders.html" aria-current="page">工作台</a>
+          <a class="zone" href="designer.html">设计中心</a>
+          <span class="zone is-disabled" aria-disabled="true" title="本次提案未覆盖系统管理"
+            >系统管理</span
+          >
+        </nav>
+        <div class="top-right">
+          <button class="icon-btn" type="button" aria-label="搜索">
+            <svg class="ic ic-sm"><use href="#i-search" /></svg>
+          </button>
+          <button class="icon-btn" type="button" aria-label="通知">
+            <svg class="ic ic-sm"><use href="#i-bell" /></svg><span class="dot">3</span>
+          </button>
+          <div class="user">
+            <span class="avatar">王</span
+            ><span class="user-meta"
+              ><span class="user-name">王伟</span><span class="user-dept">调度中心</span></span
+            >
+          </div>
+        </div>
+      </header>
+
+      <div class="shell">
+        <aside class="side" aria-label="分区导航">
+          <div class="side-group" data-zone="exec">工单</div>
+          <button class="side-item" type="button" data-zone="exec">
+            <svg class="ic ic-sm"><use href="#i-inbox" /></svg><span>我的待办</span
+            ><span class="side-count">3</span>
+          </button>
+          <a
+            class="side-item is-active"
+            href="orders.html"
+            data-zone="exec"
+            data-nav="orders"
+            aria-current="page"
+          >
+            <svg class="ic ic-sm"><use href="#i-list" /></svg><span>工单列表</span>
+          </a>
+          <button class="side-item" type="button" data-zone="exec">
+            <svg class="ic ic-sm"><use href="#i-plus" /></svg><span>发起工单</span>
+          </button>
+          <button class="side-item" type="button" data-zone="exec">
+            <svg class="ic ic-sm"><use href="#i-draft" /></svg><span>草稿箱</span>
+          </button>
+          <div class="side-group" data-zone="exec">数据</div>
+          <button class="side-item" type="button" data-zone="exec">
+            <svg class="ic ic-sm"><use href="#i-db" /></svg><span>数据查询</span>
+          </button>
+          <div class="side-group" data-zone="design">业务建模</div>
+          <button class="side-item" type="button" data-zone="design">
+            <svg class="ic ic-sm"><use href="#i-building" /></svg><span>业务建模</span>
+          </button>
+          <div class="side-group" data-zone="design">资产</div>
+          <a class="side-item" href="designer.html" data-zone="design" data-nav="designer">
+            <svg class="ic ic-sm"><use href="#i-grid" /></svg><span>表单设计</span>
+          </a>
+          <button class="side-item" type="button" data-zone="design">
+            <svg class="ic ic-sm"><use href="#i-flow" /></svg><span>流程表单</span>
+          </button>
+          <a class="side-item" href="table.html" data-zone="design" data-nav="table">
+            <svg class="ic ic-sm"><use href="#i-db" /></svg><span>数据表</span>
+          </a>
+          <button class="side-item" type="button" data-zone="design">
+            <svg class="ic ic-sm"><use href="#i-flow" /></svg><span>流程定义</span>
+          </button>
+          <div class="side-foot">
+            <div class="side-note" data-zone="exec">工单运营 · 一期</div>
+            <div class="side-note" data-zone="design">设计中心 · 一期</div>
+          </div>
+        </aside>
+
+        <main class="content">
+          <section class="page is-active" data-page="orders">
+            <div class="crumbs">工作台 / <b>工单列表</b></div>
+            <div class="page-head">
+              <div class="page-head-main">
+                <div class="page-title-row">
+                  <h1>工单列表</h1>
+                  <span class="tag tag-primary">全部</span>
+                </div>
+                <div class="page-desc">共 1,284 单 · 今日新增 96 · 临期 12 · 超期 4</div>
+              </div>
+              <div class="page-actions">
+                <button class="btn" type="button">
+                  <svg class="ic ic-sm"><use href="#i-download" /></svg>导出
+                </button>
+                <button class="btn btn-primary" type="button">
+                  <svg class="ic ic-sm"><use href="#i-plus" /></svg>发起工单
+                </button>
+              </div>
+            </div>
+
+            <div class="kpis">
+              <div class="kpi">
+                <div class="kpi-label">今日受理</div>
+                <div class="kpi-value">96</div>
+                <div class="kpi-sub"><span class="up">+12.4%</span> 较昨日</div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-label">在途工单</div>
+                <div class="kpi-value">248</div>
+                <div class="kpi-sub">待接单 37 · 处理中 211</div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-label">临期</div>
+                <div class="kpi-value" style="color: var(--kx-warning)">12</div>
+                <div class="kpi-sub">24 小时内到期</div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-label">超期</div>
+                <div class="kpi-value" style="color: var(--kx-danger)">4</div>
+                <div class="kpi-sub">较昨日 <span class="down">+1</span></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-body">
+                <div class="filters">
+                  <div class="field">
+                    <label>关键词</label>
+                    <div class="control is-placeholder">业务号 / 标题</div>
+                  </div>
+                  <div class="field">
+                    <label>工单类型</label>
+                    <div class="control">全部类型</div>
+                  </div>
+                  <div class="field">
+                    <label>状态</label>
+                    <div class="control">全部状态</div>
+                  </div>
+                  <div class="field">
+                    <label>处理人</label>
+                    <div class="control">我相关</div>
+                  </div>
+                  <div class="field">
+                    <label>创建时间</label>
+                    <div class="control">
+                      <svg class="ic ic-sm" style="margin-right: 6px">
+                        <use href="#i-calendar" /></svg
+                      >近 7 天
+                    </div>
+                  </div>
+                  <div class="filter-actions">
+                    <button class="btn" type="button">重置</button>
+                    <button class="btn btn-primary" type="button">
+                      <svg class="ic ic-sm"><use href="#i-search" /></svg>查询
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" style="margin-bottom: 0">
+              <div class="toolbar">
+                <div class="tabs">
+                  <button class="tab is-active" type="button">全部</button>
+                  <button class="tab" type="button">待我处理</button>
+                  <button class="tab" type="button">我发起</button>
+                  <button class="tab" type="button">超期</button>
+                </div>
+                <div class="toolbar-right">
+                  <button class="btn btn-sm" type="button">批量操作</button>
+                  <button class="btn btn-sm" type="button">列设置</button>
+                </div>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width: 190px">业务号</th>
+                    <th>标题</th>
+                    <th style="width: 130px">类型</th>
+                    <th style="width: 100px">状态</th>
+                    <th style="width: 100px">处理人</th>
+                    <th style="width: 160px">截止时间</th>
+                    <th style="width: 110px">更新时间</th>
+                    <th style="width: 96px"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="mono">WO2026112100123</span></td>
+                    <td>DN1200 管道压力异常</td>
+                    <td>一网统管告警</td>
+                    <td><span class="tag tag-primary">处理中</span></td>
+                    <td>李伟</td>
+                    <td class="num">
+                      2026-11-21 18:00
+                      <span class="tag tag-warning" style="margin-left: 4px">临期</span>
+                    </td>
+                    <td class="muted">2 分钟前</td>
+                    <td class="row-actions"><a class="link" href="detail.html">查看</a></td>
+                  </tr>
+                  <tr>
+                    <td><span class="mono">WO2026112100122</span></td>
+                    <td>城东小区水表读数异常复核</td>
+                    <td>营帐业务</td>
+                    <td><span class="tag tag-warning">待分派</span></td>
+                    <td class="muted">—</td>
+                    <td class="num">2026-11-22 09:30</td>
+                    <td class="muted">8 分钟前</td>
+                    <td class="row-actions"><a class="link" href="detail.html">查看</a></td>
+                  </tr>
+                  <tr>
+                    <td><span class="mono">WO2026112100121</span></td>
+                    <td>人民路阀门井盖破损</td>
+                    <td>管网巡检</td>
+                    <td><span class="tag tag-primary">待接单</span></td>
+                    <td>城东管网班</td>
+                    <td class="num" style="color: var(--kx-danger)">
+                      2026-11-21 15:00
+                      <span class="tag tag-danger" style="margin-left: 4px">超期</span>
+                    </td>
+                    <td class="muted">21 分钟前</td>
+                    <td class="row-actions"><a class="link" href="detail.html">查看</a></td>
+                  </tr>
+                  <tr>
+                    <td><span class="mono">WO2026112100120</span></td>
+                    <td>二供泵房压力波动核查</td>
+                    <td>水力模型</td>
+                    <td><span class="tag tag-success">已办结</span></td>
+                    <td>张敏</td>
+                    <td class="num">2026-11-21 12:00</td>
+                    <td class="muted">1 小时前</td>
+                    <td class="row-actions"><a class="link" href="detail.html">查看</a></td>
+                  </tr>
+                  <tr>
+                    <td><span class="mono">WO2026112100119</span></td>
+                    <td>热线转办：水费重复扣款</td>
+                    <td>营帐业务</td>
+                    <td><span class="tag tag-violet">待审批</span></td>
+                    <td class="muted">—</td>
+                    <td class="num">2026-11-22 10:00</td>
+                    <td class="muted">2 小时前</td>
+                    <td class="row-actions"><a class="link" href="detail.html">查看</a></td>
+                  </tr>
+                  <tr>
+                    <td><span class="mono">WO2026112100118</span></td>
+                    <td>南环路施工围挡损坏</td>
+                    <td>管网巡检</td>
+                    <td><span class="tag tag-muted">已取消</span></td>
+                    <td>赵强</td>
+                    <td class="num">—</td>
+                    <td class="muted">3 小时前</td>
+                    <td class="row-actions"><a class="link" href="detail.html">查看</a></td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="pager">
+                <span>共 1,284 条</span><span class="spacer"></span> <span>每页</span
+                ><button class="page-btn" type="button">20</button>
+                <button class="page-btn" type="button">上一页</button>
+                <button class="page-btn is-active" type="button">1</button>
+                <button class="page-btn" type="button">2</button>
+                <button class="page-btn" type="button">3</button>
+                <button class="page-btn" type="button">下一页</button>
+                <span>跳至</span><button class="page-btn" type="button">1</button><span>页</span>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

@@ -100,15 +100,18 @@
 ## 3 应用骨架与全局导航（AppShell）
 
 ```
-┌─ 顶栏 48px：品牌（方标 24px + 产品名）│ 全局导航（执行│设计│管理）│ 弹性区 │ 通知铃 │ 用户（头像+姓名+部门） ┐
-├─ 面包屑（12px muted；一级页省略）                                                              │
+┌─ 顶栏 48px：品牌（方标 24px + 产品名）│ 全局导航（工作台│设计中心│系统管理）│ 弹性区 │ 通知铃 │ 用户（头像+姓名+部门） ┐
+├─ 左栏 216px（折叠 48）：当前分区二级导航（分组标题 12px muted + 菜单项 32px）                    │
+├─ 面包屑行（12px muted；数据源 = 路由 staticData）                                               │
 └─ 主区：按 §4 页面原型分档                                                                       │
 ```
 
-- **全局导航三分区**（承原仓「执行区│管理区」二分区形态，K2 增设设计区）：分区竖线分隔 + 分组下拉面板（浮层档圆角、分组标题 12px muted）；分组内项 = 图标 16px + 名称。
-- 一期启用项（分期裁定 §4.8 范围内）：执行区 = 工单列表（WB1，登录默认落页）/ 发起工单（WB3 向导）/ 待办（切片 D 审批 F0–F5）；设计区 = 表单设计器（C6；流程设计器二期，一期审批模板为种子预置无设计面）；管理区一期为空壳入口收敛（字典与工单类型等管理面随二期启用，导航结构先行登记全量）。
-- 通知铃 / 用户位为壳组件（一期点击占位），通知中心随消息通知域 N 系列二期接入。
-- AppShell 与路由组装落 `apps/web`；壳级组件（顶栏 / 面包屑 / 导航面板）落 `@kortex/ui`。
+- **全局导航三分区**（承原仓「执行区│管理区」二分区形态，K2 增设设计区；2026-11-24 依路由布局方案 §10-1/§10-2 修订）：顶栏分区 = 纯切换钮（分区名 = 工作台/设计中心/系统管理，点击导航分区落点），下拉面板退役；**二级导航常驻左栏**（SideNav，216px 分组标题 + 菜单项，可折叠 48px，折叠态记忆进 localStorage，1024–1279 默认折叠），导航树单一数据源 = `apps/web/src/nav-manifest.ts`。
+- **分区高亮与面包屑唯一数据源 = 路由 `staticData`**（`{ nav, breadcrumb, titleKey, layout, width }`——路由布局方案 §3.2）：左栏高亮读 `staticData.nav`；面包屑由 `useMatches()` 的 staticData 生成（分区 → 分组 → 模块 → 页面标题），**页面内手写 crumb/crumbCurrent 为禁则**；文档标题 = `${页面标题} · Kortex2`。AppShell 不再用 pathname 正则推断分区。
+- **布局档**（staticData.layout）：list/detail=1560、dashboard=1720、form=720、wizard=960、plain=无左栏保留容器（个人通知中心）、designer=全幅出血（隐藏左栏与面包屑，画布自管高度链）。
+- 导航启用面（2026-11-24 全量登记）：工作台 = 我的待办（角标=待办数）/ 工单列表（登录默认落页，占位首页退役）/ 发起工单 / 草稿箱 / 数据查询；设计中心 = 业务建模 / 表单设计 / 流程表单 / 数据表 / 流程定义；系统管理 = 主数据（字典/工单类型/组件库）+ 组织与人员（组织架构/班组/人员/角色/代理/负载）+ SLA（策略/升级链/执行记录/工单时限）+ 分派（规则/分派器/决策台账*/区域与网格*）+ 消息（规则/模板/渠道/投递审计/统计/死信）+ 接入与审计（接入凭证*/操作日志）——带 * 者为下批落页项，导航显式禁用 + 说明（不静默隐藏）。通知中心不进左栏（顶栏铃铛 → `/messages` 个人语义，管理面 `/admin/messages/*` 分前缀——路由布局方案 §10-5）。
+- 通知铃 / 用户位为壳组件：铃铛 = 通知中心入口（未读角标 unread-count 轮询）；头像 = 操作人身份设置（开发档载体）。
+- AppShell 与路由组装落 `apps/web`；壳级组件（顶栏 / 面包屑 / 左栏导航）落 `@kortex/ui`。
 
 ## 4 内容宽度与页面原型（五原型封闭集）
 
@@ -123,6 +126,8 @@
 - 内容区水平居中，左右边距 24；FULL 档 = 100% 视口、无 max-width、画布内滚动（页面级不出滚动条）。
 - P1/P2 的 tab / 页签 = 内容区顶部内联（承稿 tab 面板形态），不占顶栏。
 - **P3 变体 = 业务建模工作台（R14，2026-11-10）**：左 216 = 工单类型树 + 资产面板（可折叠）· 中 1fr = **步骤条（stepbar，§7）横贯顶部** + 会话 tab（表单画布 / 流程画布 / 绑定总览——承载两画布专门面）· 右 296 = 就绪检查 / 上下文（可折叠）；原型级三栏例外同 P3、FULL 出血；一期落页 C6（权威 = 表单设计器核心设计 §2-11）。
+- **P3 变体 = 流程表单七步工作台步骤骨架（R15，2026-11-28 落码注记）**：每步 = StepScaffold 三栏 左 260（资产/导航）· 中 1fr（主内容 + 底部动作条 pinned 常驻）· 右 320（详情/属性，可缺省 = 双栏）；**滚动权下放各栏**（左/右/中各自 overflowY auto，页面级不出滚动条）；一期左右栏不设折叠钮（向导形态栏内容少——§5-4 折叠约定的登记偏离，随重出收口）。载体 `apps/web/.../flow-forms/$formKey/steps/step-scaffold.tsx`。
+- **P3 变体注记 = 流程表单工作台步④ 左右双栏（2026-12-05 用户裁定，落码注记）**：流程图步取步骤骨架的双栏形态——左 = 画布满幅（卡片取景：动作条升卡头，属性轨外置）· 右 320 = 单侧栏〔节点属性 → 节点大纲 → 流程绑定 → 本步达标〕。节点属性限高内滚（大纲 / 绑定不被长属性面板挤出视口）、选中变化时属性卡头滚出视口即回顶；节点大纲点行 = 画布定位选中，与画布 selection 双向同步。其余六步维持三栏。
 - **P3 设计器会话基底（R14-i，2026-11-10）**：表单 / 流程两画布稿经工作台会话进入（面包屑 `设计 / 业务建模 · {wo_type} / 画布`），画布 tab 行之上增**会话上下文条**（高 38：返回工作台 + stepbar 迷你态 §7 + 会话资产锚）；三栏画布本体与工具条不变。
 - 原型混合（如详情页内嵌子表查询）以主原型定档，内嵌块从属主原型约束。
 - 原型只定页面级形态与宽度档；**主体内容区（主区内、页头之下）的结构类型 = §5 封闭集**，逐页登记选型。
@@ -167,20 +172,25 @@
 ## 7 共享组件视觉基线（@kortex/ui 承载）
 
 - **Tag / 徽标**：§6 形态；带状态点时点径 6px 同色。
-- **按钮**：主（primary 实底 + primary-fg）/ 次（surface 底 + border）/ 危险（danger 实底）/ 文字（无底，primary 文本）四型 × sm/md 两档；hover = deep 档；禁用 = muted 前景 + surface-2 底。
+- **按钮**：主（primary 实底 + primary-fg）/ 次（surface 底 + border）/ 危险（danger 实底）/ 文字（无底，primary 文本）四型 × sm/md 两档；hover = deep 档；禁用 = muted 前景 + surface-2 底；`appearance: none` + focus-visible primary 2px 外描边；原生属性全透传（承 v1 形态：StyleX 视觉变体层，无行为拦截）。同族收编形态（2026-12-06）：**图标钮 IconButton**（方形 20 / 24 / 28，可达名必填；ghost / secondary / danger 三型）、**文字链接钮 LinkButton**（无框 12.5px，缺省 hover 才显下划线、`underline` 常显；tone primary / muted / danger）。
+- **可选行 ListRow**：hover 浅底；选中 = primary-soft 底 + 主色字（`aria-pressed`）；形态 plain（通栏行）/ card（描边卡片，选中 = 主色描边 + 1px 环）/ chip（药丸，按内容收宽）；树层级 16px/级缩进；行内含操作钮等交互子元素时降级 `div[role=button]`（原生 button 不可嵌套 button），自带 tabIndex 与 Enter / Space 激活。**行动作容器 RowActions**：阻断点击 / 按键冒泡到行体（行导航与行动作并存纪律）。
 - **卡片**：surface 底 + border + 圆角 10 + 卡片阴影；卡头行 = 14px/600 标题 + 12px muted 提示 + 右侧操作位；卡头卡体以 border 分隔。
-- **数据表**：表头 = surface-2 底 + 12px muted + 上下 border；行分隔 = border；行 hover = surface-2；数值 / 时间列右对齐 + tabular-nums；空单元格占位「—」（muted）。
+- **数据表**：表头 = surface-2 底 + 12px muted + 上下 border；行分隔 = border；行 hover = surface-2；数值 / 时间列右对齐 + tabular-nums；空单元格占位「—」（muted）。**封装表格 Table 族**（Table / THead / TBody / Tr / Th / Td，2026-12-06）= 本基线的样式单源——DataTable（列驱动）与自定义单元格表格（矩阵 / 差异 / 动态列）共用；可点击表体行自带 tabIndex 与 Enter / Space 激活。
 - **步骤条 stepbar**（R14 业务建模工作台首个新组件）：横向；节点 = 图标 16 + 名称 13px + 状态点 6px；连接线 1px muted；五态 = done（success ✓）/ current（primary ●，跟随活动 tab 双向联动）/ todo（muted ○）/ blocked（danger，依赖未满足，步点击 = 依赖提示 + 深链依赖面）/ warn（warning ⚠，跨域预检命中，**可与 done 叠加**）；整条高 ≤40，内嵌主区顶部；步骤集与判据 = 表单设计器核心设计 §2-11-1。**迷你态**（R14-i，画布稿专用）：五 chip（12px 名称 + 12px 态图标 + › 分隔）嵌于画布顶部会话上下文条（高 38），仅位置指示 + warn 角标，不做 blocked 深链——导航回工作台完整 stepbar；落稿 = 表单设计器 / 流程设计器两稿。**硬锁模式**（R14-j，搭建向导专用运行形态）：未解锁步渲染 locked 态（lock 图标 + muted + 禁点 + 不透明度 0.6），当前步达标才解锁下一步、已达标步可回看——组件同源，仅态集收敛为 done/current/locked；**迷你态向导形**：从向导深链进入画布时三稿会话上下文条同步——后续未解锁 chip 渲染锁定形（warn 角标收敛隐藏）+「搭建向导 · 第 N 步」胶囊 + 返回去向改向导页签（画布本体不动）；落稿 = 业务建模工作台稿「搭建向导」页签 + 表单设计器 / 流程设计器 / 流程表单设计三稿会话上下文条（右上「向导态」切换钮演示），判据与进入/退出语义 = 表单设计器核心设计 §2-11-4。
-- **表单控件**：高 32（sm 28）；底 surface（暗主题 surface-2）；focus = primary 2px 外描边（focus-visible 触发，不因鼠标点击出现）；校验错误 = danger 描边 + 12px danger 行内说明。
+- **表单控件**：高 32（sm 28）；底 surface（暗主题 surface-2）；focus = primary 2px 外描边（focus-visible 触发，不因鼠标点击出现）；校验错误 = danger 描边 + 12px danger 行内说明。Input / Textarea / Select 原生属性全透传（readOnly / maxLength / data-* 等）；Checkbox / RadioGroup 行为原语 = 原生控件（accent-color 取主色 token，双主题随 color-scheme）；Switch = Radix Switch；按钮式单选 = Segmented。
+- **表单结构**：FormField（label 13 + 必填星 + 控件 + 提示 / 错误行 12，错误 `role=alert`；结构钩子 data-kx-field / data-kx-required / data-kx-hint / data-kx-error）/ FormSection（节题 14/600 + 多列栅格容器；列数与跨列经 data-columns / data-kx-span 承载，`grid-template-columns: repeat(n, minmax(0,1fr))`，节内沟 12 × 16）/ FormSectionItem（跨列单元）。form-runtime 的 FieldBlock / SectionBlock 即此两件。
+- **文字链接 Link**：主色 + 下划线，hover = deep 档（原生 `<a>` 的 UA 默认色与主题分叉）；路由跳转钮（非导航语义）走 LinkButton。
 - **mono 键名胶囊族**（承原仓家族几何收敛）：mono 12px + padding 1px 6px + 圆角 4 + 1px 描边；前景色按语义从 §1.3 / §6 取（字典键 violet、业务号 muted、表达式 warning 等），族内几何全等。
 - **空态 / 加载**：空态 = 居中 16px 图标（muted）+ 一行 12.5px muted 文案 + 可选主操作；加载 = 骨架屏（surface-2 块）或行内 spinner；错误态 = danger soft 底横幅 + 重试动作。
+
+**基础组件单源（2026-12-06 用户裁定）**：为了主题安全（UA 面）+ 交互一致性 + 单点演进，裸交互元素（`button` / `input` / `select` / `textarea` / `a`）、裸 `table`、可点击的静态元素（div / span / tr 等挂 onClick / onKeyDown）只允许出现在 `@kortex/ui` 内部；页面与域包（form-designer / form-runtime）一律消费本包原语，无存量豁免清单。执法 = `apps/web/src/architecture.test.ts` 三条守卫（随 vitest → `pnpm gate` 硬门禁）。新交互形态先补本包原语再消费，不在页面手搓；`style` / `className` 透传只用于行内尺寸与边距微调，色与字号走 variant / size。
 
 ## 8 StyleX 实装口径与包边界
 
 - **双轨 token**：视觉 token（§1.1–1.3 色与影 + 字体栈）= `packages/ui/src/tokens.css` CSS 变量（`--kx-*` 命名空间，承原仓命名）；布局常量（§1.4–1.6 字号 / 间距 / 尺寸 / 圆角）= `@kortex/ui` 导出的 TS 常量对象（`typo` / `spacing` / `size` / `radius` 四组），编译期入 StyleX 样式。两处字面值互不越界（色不进 TS、布局阶不进 CSS）。
 - **tokens.css 回填时机**：切片 C5 前置步（渲染器为首个消费点）——现脚手架最小集不动（空脚手架边界裁定），回填时以本文 §1 值表为准整体替换并保留文件头口径注释。
 - **样式纪律**：StyleX 原子样式（AGENTS.md 规则 8 不变）；组件内引用一律 `var(--kx-*)` 或常量对象成员；`!important` 禁用；全局选择器仅 tokens.css 与 app.css 基线两处。
-- **包边界**：共享视觉组件（按钮 / Tag / 卡片 / 表格基线 / 空态 / 壳级导航件）落 `@kortex/ui`；form-designer / form-runtime 只产域组件并消费 ui 的 token 与基线组件，互不依赖（包结构规范 §3）；页面组装 / 路由 / AppShell 落 `apps/web`（路由代码式集中，单点路由表）。
+- **包边界**：共享视觉组件（按钮 / Tag / 卡片 / 表格基线 / 空态 / 壳级导航件）落 `@kortex/ui`；form-designer / form-runtime 只产域组件并消费 ui 的 token 与基线组件，ui 不反向依赖域包（包结构规范 §3）；页面组装 / 路由 / AppShell 落 `apps/web`（路由代码式集中，单点路由表）。**2026-12-06 注记**：form-runtime 自本日起直接依赖 `@kortex/ui`——内置 widget 以 ui 基线组件形态实现，C5 批「零样式 headless 语义 DOM + app.css 钩子着装」形态退役（原 app.css 运行时段删除，表单控件基线与 `packages/ui` Input / Select 的双实现合一）；「headless」口径此后仅指 L3 纯函数面（runSubmitPipeline），E11 叠加注册表保留为应用层整体替换组件的定制通道。
 - Radix Primitives 承担行为原语（弹层 / 焦点管理 / 选择器），视觉层全部经 StyleX + token 覆写，不引入组件库自带视觉。
 
 ## 9 设计稿对照义务（docs/design/ui/）

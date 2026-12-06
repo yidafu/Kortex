@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>后台框架提案 · 四页视觉稿</title>
+    <link rel="stylesheet" href="assets/proposal.css" />
+    <style>
+      body.hub {
+        min-height: 100%;
+      }
+      .hub-top {
+        align-items: center;
+        background: var(--kx-surface);
+        border-bottom: 1px solid var(--kx-border);
+        display: flex;
+        gap: 16px;
+        height: 48px;
+        padding: 0 24px;
+        position: sticky;
+        top: 0;
+        z-index: 5;
+      }
+      .hub-top .brand {
+        border-right: 0;
+        padding: 0;
+        width: auto;
+      }
+      .hub-meta {
+        color: var(--kx-muted);
+        font-size: 12px;
+        margin-left: auto;
+      }
+      .hub-main {
+        margin: 0 auto;
+        max-width: 1120px;
+        padding: 40px 24px 56px;
+      }
+      .eyebrow {
+        color: var(--kx-primary);
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .hub-intro h1 {
+        font-size: 26px;
+        line-height: 1.35;
+        margin: 8px 0 10px;
+      }
+      .hub-intro p {
+        color: var(--kx-muted);
+        font-size: 13px;
+        margin: 0;
+        max-width: 760px;
+      }
+      .hub-facts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 18px;
+      }
+      .hub-fact {
+        background: var(--kx-surface);
+        border: 1px solid var(--kx-border);
+        border-radius: 6px;
+        color: var(--kx-muted);
+        font-size: 12px;
+        padding: 5px 9px;
+      }
+      .hub-fact b {
+        color: var(--kx-text);
+        font-family: var(--kx-mono);
+        font-weight: 500;
+      }
+      .hub-grid {
+        display: grid;
+        gap: 16px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-top: 28px;
+      }
+      .hub-card {
+        background: var(--kx-surface);
+        border: 1px solid var(--kx-border);
+        border-radius: 12px;
+        box-shadow: var(--kx-shadow-card);
+        color: inherit;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        text-decoration: none;
+        transition:
+          border-color 120ms ease,
+          box-shadow 120ms ease,
+          transform 120ms ease;
+      }
+      .hub-card:hover {
+        border-color: color-mix(in srgb, var(--kx-primary) 45%, var(--kx-border));
+        box-shadow: var(--kx-shadow-pop);
+        transform: translateY(-1px);
+      }
+      .hub-thumb {
+        aspect-ratio: 16 / 10;
+        background: var(--kx-surface-2);
+        border-bottom: 1px solid var(--kx-border);
+        overflow: hidden;
+        position: relative;
+      }
+      .hub-thumb img {
+        display: block;
+        height: 100%;
+        object-fit: cover;
+        object-position: top left;
+        width: 100%;
+      }
+      .hub-index {
+        align-items: center;
+        background: var(--kx-surface);
+        border: 1px solid var(--kx-border);
+        border-radius: 999px;
+        color: var(--kx-muted);
+        display: inline-flex;
+        font-family: var(--kx-mono);
+        font-size: 11px;
+        height: 22px;
+        justify-content: center;
+        left: 10px;
+        position: absolute;
+        top: 10px;
+        width: 22px;
+      }
+      .hub-card-body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 6px;
+        padding: 14px 16px 16px;
+      }
+      .hub-kicker {
+        color: var(--kx-muted);
+        font-size: 11.5px;
+      }
+      .hub-card h2 {
+        font-size: 16px;
+        font-weight: 600;
+        margin: 0;
+      }
+      .hub-card p {
+        color: var(--kx-muted);
+        font-size: 12.5px;
+        margin: 0;
+      }
+      .hub-route {
+        color: var(--kx-primary);
+        font-family: var(--kx-mono);
+        font-size: 12px;
+        margin-top: 2px;
+      }
+      .hub-open {
+        color: var(--kx-primary);
+        font-size: 12.5px;
+        font-weight: 500;
+        margin-top: auto;
+        padding-top: 8px;
+      }
+      .hub-notes {
+        background: var(--kx-surface);
+        border: 1px solid var(--kx-border);
+        border-radius: 10px;
+        display: grid;
+        gap: 14px 28px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-top: 24px;
+        padding: 16px 18px;
+      }
+      .hub-notes h3 {
+        font-size: 13px;
+        margin: 0 0 4px;
+      }
+      .hub-notes p {
+        color: var(--kx-muted);
+        font-size: 12.5px;
+        margin: 0;
+      }
+      .hub-notes code {
+        background: var(--kx-surface-2);
+        border-radius: 4px;
+        font-family: var(--kx-mono);
+        font-size: 11.5px;
+        padding: 1px 5px;
+      }
+      @media (max-width: 900px) {
+        .hub-grid,
+        .hub-notes {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body class="hub">
+    <header class="hub-top">
+      <div class="brand">
+        <span class="logo">K2</span><span class="brand-name">Kortex2 后台框架提案</span>
+      </div>
+      <span class="hub-meta">四页独立视觉稿 · 1440×900 · light-dark</span>
+    </header>
+
+    <main class="hub-main">
+      <section class="hub-intro">
+        <div class="eyebrow">Web 后台设计规范 · 视觉提案</div>
+        <h1>四个页面，四种后台骨架</h1>
+        <p>
+          按「集合页 → 实例页 → 子资源页签」重排后的页面形态。四份 HTML
+          各自独立、可直接深链，共享同一套 token
+          与壳层；先看列表，再顺着业务号进入详情，最后看设计器与数据表两类资产页。
+        </p>
+        <div class="hub-facts">
+          <span class="hub-fact">顶栏 <b>48px</b></span>
+          <span class="hub-fact">侧栏 <b>216px</b></span>
+          <span class="hub-fact">面包屑 <b>32px</b></span>
+          <span class="hub-fact">内容边距 <b>24px</b></span>
+          <span class="hub-fact">基准字号 <b>13px</b></span>
+        </div>
+      </section>
+
+      <section class="hub-grid">
+        <a class="hub-card" href="orders.html">
+          <div class="hub-thumb">
+            <img src="../shots/proposal-orders.jpg" alt="工单列表页视觉稿" />
+            <span class="hub-index">1</span>
+          </div>
+          <div class="hub-card-body">
+            <span class="hub-kicker">模板 A · 列表页</span>
+            <h2>工单列表</h2>
+            <p>页头主操作唯一；KPI 一行四格；筛选卡四列；状态页签与表格同卡；分页固定在卡底。</p>
+            <span class="hub-route">/workbench/orders</span>
+            <span class="hub-open">打开页面 →</span>
+          </div>
+        </a>
+
+        <a class="hub-card" href="detail.html">
+          <div class="hub-thumb">
+            <img src="../shots/proposal-detail.jpg" alt="工单详情页视觉稿" />
+            <span class="hub-index">2</span>
+          </div>
+          <div class="hub-card-body">
+            <span class="hub-kicker">模板 B · 详情页</span>
+            <h2>工单详情</h2>
+            <p>
+              页头带返回与状态；页签进 URL；主区信息卡 + 处理记录，右栏 320 固定 SLA / 流程 / 动态。
+            </p>
+            <span class="hub-route">/workbench/orders/WO2026112100123</span>
+            <span class="hub-open">打开页面 →</span>
+          </div>
+        </a>
+
+        <a class="hub-card" href="designer.html">
+          <div class="hub-thumb">
+            <img src="../shots/proposal-designer.jpg" alt="表单设计器视觉稿" />
+            <span class="hub-index">3</span>
+          </div>
+          <div class="hub-card-body">
+            <span class="hub-kicker">模板 D · 设计器</span>
+            <h2>表单设计器</h2>
+            <p>全宽三栏 216 / 1fr / 296：左侧组件面板、中间块化画布、右侧属性卡，底部状态条。</p>
+            <span class="hub-route">/design/forms/device-change-apply</span>
+            <span class="hub-open">打开页面 →</span>
+          </div>
+        </a>
+
+        <a class="hub-card" href="table.html">
+          <div class="hub-thumb">
+            <img src="../shots/proposal-table.jpg" alt="数据表详情页视觉稿" />
+            <span class="hub-index">4</span>
+          </div>
+          <div class="hub-card-body">
+            <span class="hub-kicker">模板 B′ · 资源详情 + 页签</span>
+            <h2>数据表详情</h2>
+            <p>结构 / 变更方案 / DDL 台账收进同一详情页签；列定义表格 + 右栏结构摘要与变更记录。</p>
+            <span class="hub-route">/design/tables/kx_work_order/structure</span>
+            <span class="hub-open">打开页面 →</span>
+          </div>
+        </a>
+      </section>
+
+      <section class="hub-notes">
+        <div>
+          <h3>页面关系</h3>
+          <p>
+            列表页「查看」进入详情；详情的「工单列表」面包屑回到列表；设计器与数据表同属设计中心，顶栏
+            「设计中心」为共同入口。系统管理本次不出视觉稿，顶栏保留占位。
+          </p>
+        </div>
+        <div>
+          <h3>文件组织</h3>
+          <p>
+            四页与入口同目录；样式收敛在
+            <code>assets/proposal.css</code>，页面本身零脚本、可离线直开。 截图见
+            <code>../shots/proposal-*.jpg</code>。
+          </p>
+        </div>
+        <div>
+          <h3>配套文档</h3>
+          <p>
+            路由总表、布局模板与迁移阶段见
+            <code>docs/design/UI后台路由与页面布局方案.md</code>；视觉基线仍以
+            <code>docs/design/UI风格与布局规范.md</code> 为权威。
+          </p>
+        </div>
+        <div>
+          <h3>阅读顺序</h3>
+          <p>
+            建议按 1 → 2 → 3 → 4
+            走一遍：先确认列表的信息密度，再确认详情的左右分栏，最后确认两类全宽/半宽资产页。
+          </p>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
