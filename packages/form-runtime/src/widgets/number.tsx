@@ -1,3 +1,4 @@
+import { Input } from "@kortex/ui";
 import type { WidgetRenderContext } from "../contract/widget-contract";
 
 function numberStepOf(ctx: WidgetRenderContext): string {
@@ -9,7 +10,7 @@ function numberStepOf(ctx: WidgetRenderContext): string {
 export function NumberWidget(ctx: WidgetRenderContext) {
   const { field, config, value, disabled, readOnly, onChange, onBlur } = ctx;
   return (
-    <input
+    <Input
       type="number"
       step={numberStepOf(ctx)}
       min={config?.min}
@@ -18,10 +19,9 @@ export function NumberWidget(ctx: WidgetRenderContext) {
       disabled={disabled}
       readOnly={readOnly}
       placeholder={field.placeholder}
-      aria-label={field.label}
+      ariaLabel={field.label}
       data-kx-widget="number-input"
-      onChange={(event) => {
-        const raw = event.currentTarget.value;
+      onChange={(raw) => {
         onChange(raw === "" ? null : Number(raw));
       }}
       onBlur={onBlur}

@@ -4,6 +4,7 @@
  * （全路径平铺）、radio 系 → select，映射见 registry/builtin-widgets。
  */
 
+import { Select } from "@kortex/ui";
 import type { WidgetRenderContext } from "../contract/widget-contract";
 import { selectOptions } from "./shared";
 
@@ -12,23 +13,18 @@ export function SelectWidget(ctx: WidgetRenderContext) {
   const options = selectOptions(ctx);
   const current = value === null || value === undefined ? "" : String(value);
   return (
-    <select
+    <Select
       value={current}
       disabled={disabled || readOnly}
-      aria-label={field.label}
+      ariaLabel={field.label}
       data-kx-widget="select"
-      onChange={(event) => {
-        onChange(event.currentTarget.value === "" ? null : event.currentTarget.value);
+      placeholder={field.placeholder ?? ""}
+      options={options.map((option) => ({ value: option.code, label: option.path }))}
+      onChange={(next) => {
+        onChange(next === "" ? null : next);
         onBlur();
       }}
       onBlur={onBlur}
-    >
-      <option value="">{field.placeholder ?? ""}</option>
-      {options.map((option) => (
-        <option key={option.code} value={option.code}>
-          {option.path}
-        </option>
-      ))}
-    </select>
+    />
   );
 }

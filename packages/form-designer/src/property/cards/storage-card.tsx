@@ -112,7 +112,7 @@ export function StorageCard({ field, context }: PropertyCardProps): ReactNode {
   if (field.dataType === "subtable") return null;
   if (context.bindings === undefined || context.onBindingChange === undefined) {
     return (
-      <CardShell title="数据绑定">
+      <CardShell title="数据绑定" sectionKey="storage">
         <CardHint>绑定数据未接入（FormDesignContext.bindings 未供给）——绑定编辑器不可用。</CardHint>
       </CardShell>
     );
@@ -214,8 +214,31 @@ export function StorageCard({ field, context }: PropertyCardProps): ReactNode {
         disabled: false,
       }));
 
+  // 折叠头摘要（§2-10 分节折叠）：本字段列绑定回显 表.列 · PG 类型；未绑定红字自证——
+  // 绑定完备性由就绪条/发布校验权威，此处只呈现本字段
+  const ownBinding = bindings.find(
+    (binding) => binding.fieldKey === field.key && binding.columnName !== "",
+  );
+  const ownPgType =
+    ownBinding !== undefined
+      ? context
+          .columnsOf?.(ownBinding.tableName)
+          ?.find((column) => column.columnName === ownBinding.columnName)?.pgType
+      : undefined;
+  const boundSummary =
+    ownBinding !== undefined
+      ? `${ownBinding.tableName}.${ownBinding.columnName}${
+          ownPgType !== undefined ? ` · ${ownPgType}` : ""
+        }`
+      : null;
+
   return (
-    <CardShell title="数据绑定">
+    <CardShell
+      title="数据绑定"
+      sectionKey="storage"
+      summary={boundSummary ?? "未绑定"}
+      summaryTone={boundSummary === null ? "danger" : undefined}
+    >
       {/* ---------- ① 选表段 ---------- */}
       <div {...stylex.props(styles.segmentTitle)}>① 选表</div>
       {tables.length === 0 ? (
@@ -356,9 +379,30 @@ export function StorageCard({ field, context }: PropertyCardProps): ReactNode {
               />
             </div>
           </div>
+          <div {...stylex.props(styles.bindRow)}>
+            <span {...stylex.props(styles.bindKey)}>办结闸（审核）</span>
+            <div {...stylex.props(styles.bindSelect)}>
+              <Select
+                value={context.publishConfigDraft.completionGateKey ?? ""}
+                onChange={(next) => {
+                  context.onPublishConfigDraftChange?.({
+                    ...context.publishConfigDraft!,
+                    completionGateKey: next === "" ? null : next,
+                  });
+                }}
+                ariaLabel="发布绑定办结闸审批模板"
+                placeholder="未声明"
+                options={(context.approvalTemplateOptions ?? []).map((option) => ({
+                  value: option.value,
+                  label: option.label,
+                }))}
+              />
+            </div>
+          </div>
           <CardHint>
             发布时声明锁定（publishConfig 随 publish 请求体落库——Check15 键存在性校验）； 清单源 =
-            SLA 管理页资产（含停用标注）。
+            SLA 管理页资产（含停用标注）。办结闸 = COMPLETION 闸位审批模板（§4.11.13——办结申报
+            改道审批，通过后办结 / 驳回退回处理中；清单源 = 已发布流程定义）。
           </CardHint>
         </>
       )}

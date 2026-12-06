@@ -25,9 +25,17 @@ const SENSITIVE_LEVEL_OPTIONS: { value: SensitiveLevel; label: string }[] = [
 export function SemanticCard({ field, onChange }: PropertyCardProps): ReactNode {
   const isDeadline = field.semanticRole === SEMANTIC_ROLE_DEADLINE;
   const deadlineSupported = field.dataType === "datetime";
+  const sensitiveConfigured = field.sensitiveLevel !== undefined && field.sensitiveLevel !== "NONE";
+  const sensitiveLabel = SENSITIVE_LEVEL_OPTIONS.find(
+    (option) => option.value === (field.sensitiveLevel ?? "NONE"),
+  )?.label;
   return (
     <>
-      <CardShell title="业务语义">
+      <CardShell
+        title="业务语义"
+        sectionKey="semantic.role"
+        summary={isDeadline ? "截止时间" : "未配置"}
+      >
         {deadlineSupported ? (
           <>
             <CardRow label="截止时间">
@@ -48,7 +56,11 @@ export function SemanticCard({ field, onChange }: PropertyCardProps): ReactNode 
           <CardHint>截止时间标记仅日期时间（datetime）字段有语义——时分精度支撑催办。</CardHint>
         )}
       </CardShell>
-      <CardShell title="敏感级">
+      <CardShell
+        title="敏感级"
+        sectionKey="semantic.sensitive"
+        summary={sensitiveConfigured ? (sensitiveLabel ?? "未配置") : "未配置"}
+      >
         <Select
           value={field.sensitiveLevel ?? "NONE"}
           onChange={(next) =>

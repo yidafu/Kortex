@@ -1,3 +1,4 @@
+import { Input } from "@kortex/ui";
 import type { WidgetRenderContext } from "../contract/widget-contract";
 import { dateTextOf } from "./shared";
 
@@ -5,15 +6,14 @@ import { dateTextOf } from "./shared";
 export function DateWidget(ctx: WidgetRenderContext) {
   const { field, value, disabled, readOnly, onChange, onBlur } = ctx;
   return (
-    <input
+    <Input
       type="date"
       value={dateTextOf(value)}
       disabled={disabled}
       readOnly={readOnly}
-      aria-label={field.label}
+      ariaLabel={field.label}
       data-kx-widget="date-picker"
-      onChange={(event) => {
-        const raw = event.currentTarget.value;
+      onChange={(raw) => {
         onChange(raw === "" ? null : raw);
       }}
       onBlur={onBlur}

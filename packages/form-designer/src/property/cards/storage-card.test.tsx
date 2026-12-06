@@ -225,21 +225,26 @@ describe("StorageCard（③ 拓扑段——FORM_SUB 声明位）", () => {
   });
 });
 
-describe("StorageCard（④ 发布配置段——PublishConfigView slaKey/escalationKey 声明位）", () => {
+describe("StorageCard（④ 发布配置段——PublishConfigView slaKey/escalationKey/completionGateKey 声明位）", () => {
   const SLA_OPTIONS = [
     { value: "alert-response", label: "告警响应（alert-response）· 停用" },
     { value: "vip-sla", label: "VIP 时效（vip-sla）" },
   ];
   const ESC_OPTIONS = [{ value: "wo-critical-esc", label: "关键单升级链（wo-critical-esc）" }];
+  const APPROVAL_OPTIONS = [
+    { value: "std-approval", label: "标准审批（std-approval）" },
+    { value: "countersign-approval", label: "会签审批（countersign-approval）" },
+  ];
 
   test("数据源 options 传入渲染：SLA/升级链下拉含资产标签（宿主装配注入——包内零 HTTP）", () => {
     renderCard(
       field({}),
       ctx({
-        publishConfigDraft: { slaKey: null, escalationKey: null },
+        publishConfigDraft: { slaKey: null, escalationKey: null, completionGateKey: null },
         onPublishConfigDraftChange: vi.fn(),
         slaOptions: SLA_OPTIONS,
         escalationOptions: ESC_OPTIONS,
+        approvalTemplateOptions: APPROVAL_OPTIONS,
       }),
     );
     const slaSelect = screen.getByLabelText("发布绑定 SLA 策略") as HTMLSelectElement;
@@ -254,10 +259,15 @@ describe("StorageCard（④ 发布配置段——PublishConfigView slaKey/escala
     renderCard(
       field({}),
       ctx({
-        publishConfigDraft: { slaKey: null, escalationKey: "wo-critical-esc" },
+        publishConfigDraft: {
+          slaKey: null,
+          escalationKey: "wo-critical-esc",
+          completionGateKey: "std-approval",
+        },
         onPublishConfigDraftChange,
         slaOptions: SLA_OPTIONS,
         escalationOptions: ESC_OPTIONS,
+        approvalTemplateOptions: APPROVAL_OPTIONS,
       }),
     );
     fireEvent.change(screen.getByLabelText("发布绑定 SLA 策略"), {
@@ -266,11 +276,22 @@ describe("StorageCard（④ 发布配置段——PublishConfigView slaKey/escala
     expect(onPublishConfigDraftChange).toHaveBeenCalledWith({
       slaKey: "vip-sla",
       escalationKey: "wo-critical-esc",
+      completionGateKey: "std-approval",
     });
     fireEvent.change(screen.getByLabelText("发布绑定升级链"), { target: { value: "" } });
     expect(onPublishConfigDraftChange).toHaveBeenCalledWith({
       slaKey: null,
       escalationKey: null,
+      completionGateKey: "std-approval",
+    });
+    fireEvent.change(screen.getByLabelText("发布绑定办结闸审批模板"), {
+      target: { value: "countersign-approval" },
+    });
+    // 卡内 patch 恒展开挂载时 draft（stub 不回写 context）——escalationKey 保持初始值
+    expect(onPublishConfigDraftChange).toHaveBeenCalledWith({
+      slaKey: null,
+      escalationKey: "wo-critical-esc",
+      completionGateKey: "countersign-approval",
     });
   });
 

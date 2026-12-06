@@ -13,10 +13,11 @@
  */
 
 import * as stylex from "@stylexjs/stylex";
-import type { ComponentType, ReactNode } from "react";
+import { createContext, useContext, useId, type ComponentType, type ReactNode } from "react";
 import type { DictBinding } from "../model/schema";
 import type { FieldBinding } from "../model/binding";
 import type { DataType, FormFieldDef, WidgetMeta } from "@kortex/form-runtime";
+import { Button } from "@kortex/ui";
 import { propertyCardStyles } from "../shared/styles";
 
 /** 字典类型目录项（value = dictKey 落库值；label = 目录展示文案「名称（dictKey）」，宿主拼装） */
@@ -92,6 +93,11 @@ export interface FormDesignContext {
   /** 发布配置·升级链选项（escalationKey 下拉数据源——GET /escalation-policies 同上） */
   escalationOptions?: readonly DictKeyOption[];
   /**
+   * 发布配置·审批模板选项（办结闸 approvalGates[COMPLETION].approvalKey 下拉数据源——
+   * GET /process-definitions?status=PUBLISHED 同上；含停用/未发布排除由宿主过滤）
+   */
+  approvalTemplateOptions?: readonly DictKeyOption[];
+  /**
    * 发布配置草稿（PublishConfigView 的 slaKey/escalationKey 声明位——发布时声明锁定，
    * C4 S2 并入：Check15 键存在性校验读本次声明值；apps 层暂存并入 publish 载荷，
    * 独立暂存非 fieldConfig 通道——bindings 同款）。null = 未绑定声明。
@@ -101,11 +107,14 @@ export interface FormDesignContext {
   onPublishConfigDraftChange?: (draft: PublishConfigDraft) => void;
 }
 
-/** 发布声明草稿（PublishConfigView slaKey/escalationKey 两键——dataWrite 键组 / dataRead 键组 /
- * approvalKey 由宿主从库现值透传，设计器不触碰非本批声明键） */
+/** 发布声明草稿（PublishConfigView 声明位——dataWrite 键组 / dataRead 键组 / approvalKey 由宿主
+ * 从库现值透传，设计器不触碰非本批声明键；completionGateKey = approvalGates[COMPLETION]
+ * 闸位声明（§4.11.13 中后置审批闸）——发布时宿主重建 approvalGates 数组下发） */
 export interface PublishConfigDraft {
   slaKey: string | null;
   escalationKey: string | null;
+  /** 办结闸（COMPLETION）审批模板键；null/"" = 未声明闸位（清空 = 剥除库现值 COMPLETION 项） */
+  completionGateKey: string | null;
 }
 
 /** 属性卡统一契约（表单域 §3.6）：field = 当前编辑字段；onChange = 键级 patch 唯一语义 */
@@ -115,14 +124,82 @@ export interface PropertyCardProps {
   onChange: (patch: Partial<FormFieldDef>) => void;
 }
 
-/** 卡壳：组容器 + 组标题（标题可省——多段卡自拼多组）+ 卡体行集 */
-export function CardShell(props: { title?: ReactNode; children: ReactNode }): ReactNode {
+/** 分节折叠通道（PropertyPanel 供给——折叠态唯一持有点，§2-10）；null = 无供给即常开，
+ * 独立卡渲染（卡级单测 / 旧用法）零改动 */
+export interface SectionFoldChannel {
+  isOpen: (key: string) => boolean;
+  toggle: (key: string) => void;
+}
+
+const SectionFoldContext = createContext<SectionFoldChannel | null>(null);
+
+/** 折叠态供给（PropertyPanel 挂载面唯一消费位；包外不暴露） */
+export const SectionFoldProvider = SectionFoldContext.Provider;
+
+/**
+ * 卡壳：组容器 + 组标题（标题可省——多段卡自拼多组）+ 卡体行集。
+ * 双形态（§2-10 分节折叠）：带 sectionKey = 折叠头形态（button aria-expanded/aria-controls +
+ * chevron + 折叠头摘要，body hidden——折叠不改变挂载矩阵，只改展开态；无供给通道即常开）；
+ * 无 sectionKey = 原静态标题形态（既有测试与外部用法零改动）。
+ * 摘要只在折叠态呈现（展开态内容自证）；summaryTone = danger 承载「未绑定」红字摘要。
+ */
+export function CardShell(props: {
+  title?: ReactNode;
+  children: ReactNode;
+  /** 分节折叠键（分节目录 property/sections.ts 唯一出处——一卡多段用「.」复合键） */
+  sectionKey?: string;
+  /** 折叠头摘要（有配置的卡在折叠头自证——`2 条` / dictKey / 表.列；未供省略） */
+  summary?: ReactNode;
+  /** 摘要色调（danger = 未绑定红字——storage 卡） */
+  summaryTone?: "muted" | "danger";
+}): ReactNode {
+  const fold = useContext(SectionFoldContext);
+  const bodyId = useId();
+  if (props.sectionKey === undefined) {
+    return (
+      <section {...stylex.props(propertyCardStyles.group)}>
+        {props.title !== undefined && (
+          <div {...stylex.props(propertyCardStyles.groupTitle)}>{props.title}</div>
+        )}
+        {props.children}
+      </section>
+    );
+  }
+  const open = fold === null ? true : fold.isOpen(props.sectionKey);
   return (
-    <section {...stylex.props(propertyCardStyles.group)}>
-      {props.title !== undefined && (
-        <div {...stylex.props(propertyCardStyles.groupTitle)}>{props.title}</div>
-      )}
-      {props.children}
+    <section {...stylex.props(propertyCardStyles.group, propertyCardStyles.section)}>
+      <Button
+        variant="ghost"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={() => fold?.toggle(props.sectionKey as string)}
+        style={{
+          justifyContent: "flex-start",
+          minHeight: 32,
+          paddingInline: 10,
+          width: "100%",
+        }}
+      >
+        <span aria-hidden="true" {...stylex.props(propertyCardStyles.sectionChevron)}>
+          {open ? "▾" : "▸"}
+        </span>
+        {props.title !== undefined && (
+          <span {...stylex.props(propertyCardStyles.sectionTitle)}>{props.title}</span>
+        )}
+        {!open && props.summary !== undefined && (
+          <span
+            {...stylex.props(
+              propertyCardStyles.sectionSummary,
+              props.summaryTone === "danger" && propertyCardStyles.sectionSummaryDanger,
+            )}
+          >
+            {props.summary}
+          </span>
+        )}
+      </Button>
+      <div id={bodyId} hidden={!open} {...stylex.props(propertyCardStyles.sectionBody)}>
+        {props.children}
+      </div>
     </section>
   );
 }

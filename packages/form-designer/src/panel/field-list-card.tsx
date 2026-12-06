@@ -53,7 +53,7 @@ const styles = stylex.create({
     fontSize: 11,
     gap: 8,
     gridTemplateColumns:
-      "minmax(120px, 1.2fr) minmax(96px, 1fr) 88px 110px minmax(120px, 1fr) 56px minmax(96px, 1fr) 128px",
+      "minmax(120px, 1.2fr) minmax(96px, 1fr) 88px 110px minmax(120px, 1fr) 56px minmax(96px, 1fr) 140px",
     paddingInline: 8,
   },
   inlineForm: { alignItems: "center", display: "flex", gap: 6 },

@@ -3,9 +3,12 @@
  * dictLeafOnly 缺省语义 = 仅叶子可选（级联字典默认）。
  */
 
+import * as stylex from "@stylexjs/stylex";
+import { Input } from "@kortex/ui";
 import type { WidgetRenderContext } from "../contract/widget-contract";
 import { displayLabelOf } from "./shared";
 import { TreePanel } from "./tree-panel";
+import { widgetStyles } from "./widget-layout";
 
 export function TreeSelectWidget(ctx: WidgetRenderContext) {
   const { field, value, disabled, readOnly, onChange, onBlur } = ctx;
@@ -19,11 +22,10 @@ export function TreeSelectWidget(ctx: WidgetRenderContext) {
   const current = value === null || value === undefined ? "" : String(value);
 
   return (
-    <div data-kx-widget="tree-select" onBlur={onBlur}>
-      <input
-        type="text"
+    <div data-kx-widget="tree-select" onBlur={onBlur} {...stylex.props(widgetStyles.column)}>
+      <Input
         readOnly
-        aria-label={field.label}
+        ariaLabel={field.label}
         value={displayLabelOf(options, current) ?? current}
         data-kx-selected=""
       />

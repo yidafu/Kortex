@@ -1,11 +1,12 @@
 /**
- * 内置 widget 组件（headless 语义 HTML 形态）。
+ * 内置 widget 组件（@kortex/ui 基线组件形态）。
  *
- * K2 口径（C5 批）：视觉组件归应用层经叠加注册表注入（E11），本目录内置实现只承担
- * 行为与值契约——受控值进出 / disabled·readOnly / aria-label；零 stylex、零 CSS、
- * 零 @kortex/ui 依赖。行为对齐原仓 widgets/ 同名组件（冻结基线）。
+ * K2 口径（2026-12-06 基础组件单源裁定）：内置实现直接消费 @kortex/ui 原语——视觉基线
+ * 随 ui 单点演进，本目录只承担行为与值契约（受控值进出 / disabled·readOnly / aria-label /
+ * data-kx-widget 钩子）。行为对齐原仓 widgets/ 同名组件（冻结基线）。
  */
 
+import { Input } from "@kortex/ui";
 import type { WidgetRenderContext } from "../contract/widget-contract";
 import { valueToText } from "./shared";
 
@@ -14,16 +15,15 @@ import { valueToText } from "./shared";
 export function InputWidget(ctx: WidgetRenderContext) {
   const { field, config, value, disabled, readOnly, onChange, onBlur } = ctx;
   return (
-    <input
-      type="text"
+    <Input
       value={valueToText(value)}
       disabled={disabled}
       readOnly={readOnly}
       placeholder={field.placeholder}
       maxLength={config?.maxLength}
-      aria-label={field.label}
+      ariaLabel={field.label}
       data-kx-widget="input"
-      onChange={(event) => onChange(event.currentTarget.value)}
+      onChange={onChange}
       onBlur={onBlur}
     />
   );

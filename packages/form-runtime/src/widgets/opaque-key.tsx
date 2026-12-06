@@ -3,27 +3,29 @@
  * 业务键直填（code 直进出，选项解析归服务端）——不白屏、不造目录。
  */
 
+import * as stylex from "@stylexjs/stylex";
+import { FieldHint, Input } from "@kortex/ui";
 import type { ReactNode } from "react";
 import type { WidgetRenderContext } from "../contract/widget-contract";
 import { message } from "../messages";
 import { selectedCodes, valueToText } from "./shared";
+import { widgetStyles } from "./widget-layout";
 
 /** 单值不透明键输入（person/org/region 未注入端口时的降级形态） */
 export function OpaqueKeyInput(ctx: WidgetRenderContext): ReactNode {
   const { field, value, disabled, readOnly, onChange, onBlur } = ctx;
   return (
-    <span data-kx-widget="opaque-key">
-      <input
-        type="text"
+    <div data-kx-widget="opaque-key" {...stylex.props(widgetStyles.column)}>
+      <Input
         value={valueToText(value)}
         disabled={disabled}
         readOnly={readOnly}
-        aria-label={field.label}
-        onChange={(event) => onChange(event.currentTarget.value)}
+        ariaLabel={field.label}
+        onChange={onChange}
         onBlur={onBlur}
       />
-      <span data-kx-hint="opaque">{message("formRuntime.opaqueKeyHint")}</span>
-    </span>
+      <FieldHint>{message("formRuntime.opaqueKeyHint")}</FieldHint>
+    </div>
   );
 }
 
@@ -32,15 +34,13 @@ export function OpaqueKeyMultiInput(ctx: WidgetRenderContext): ReactNode {
   const { field, value, disabled, readOnly, onChange, onBlur } = ctx;
   const codes = selectedCodes(value);
   return (
-    <span data-kx-widget="opaque-key-multi">
-      <input
-        type="text"
+    <div data-kx-widget="opaque-key-multi" {...stylex.props(widgetStyles.column)}>
+      <Input
         value={codes.join(",")}
         disabled={disabled}
         readOnly={readOnly}
-        aria-label={field.label}
-        onChange={(event) => {
-          const raw = event.currentTarget.value;
+        ariaLabel={field.label}
+        onChange={(raw) => {
           const next = raw
             .split(",")
             .map((code) => code.trim())
@@ -49,7 +49,7 @@ export function OpaqueKeyMultiInput(ctx: WidgetRenderContext): ReactNode {
         }}
         onBlur={onBlur}
       />
-      <span data-kx-hint="opaque">{message("formRuntime.opaqueKeyHint")}</span>
-    </span>
+      <FieldHint>{message("formRuntime.opaqueKeyHint")}</FieldHint>
+    </div>
   );
 }

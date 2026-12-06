@@ -8,6 +8,7 @@
  * 行状态管线/表格体/操作条拆见 subtable-rows.ts / subtable-table.tsx / subtable-ops.tsx。
  */
 
+import * as stylex from "@stylexjs/stylex";
 import type { FormFieldDef } from "../contract/schema";
 import type { WidgetRenderContext } from "../contract/widget-contract";
 import type { FieldStates } from "../engine/field-states";
@@ -16,6 +17,7 @@ import { message } from "../messages";
 import { useSubtableRows } from "./subtable-rows";
 import { SubtableTable } from "./subtable-table";
 import { SubtableOps } from "./subtable-ops";
+import { widgetStyles } from "../widgets/widget-layout";
 
 /** 可见列 = 状态镜像过滤 hidden 列（U10 major-5：`父.子` 列级状态，editableFields/联动权威在 field-states 状态机） */
 function visibleColumns(
@@ -44,7 +46,7 @@ export function SubtableWidget(ctx: WidgetRenderContext) {
     useSubtableRows(ctx, field.children);
 
   return (
-    <div>
+    <div {...stylex.props(widgetStyles.subtable)}>
       <SubtableTable
         columns={children}
         visibleChildren={visibleChildren}
@@ -68,7 +70,7 @@ export function SubtableWidget(ctx: WidgetRenderContext) {
         onFile={(file) => void importFile(file)}
       />
       {typeof config?.maxRows === "number" && rows.length > config.maxRows ? (
-        <div role="alert" data-kx-maxrows="">
+        <div role="alert" data-kx-maxrows="" {...stylex.props(widgetStyles.error)}>
           {message("formRuntime.maxRowsNote", { count: config.maxRows })}
         </div>
       ) : null}

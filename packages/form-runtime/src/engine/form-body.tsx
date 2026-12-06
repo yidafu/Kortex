@@ -1,10 +1,12 @@
 /**
  * 字段渲染（DynamicForm 内部管线，DynamicForm 消费）：FormBody 按 layout 分节
- * 渲染字段块（values 订阅内渲染，联动随值重算）。headless 结构——分节/栅格跨列以
- * data 属性承载（data-columns/data-span），视觉排布归应用层；跨字段共享输入经
- * FormPipelineContext 下发，SectionBlock 只承担分节结构，单字段块拆见 field-block。
+ * 渲染字段块（values 订阅内渲染，联动随值重算）。分节 / 栅格跨列 = @kortex/ui
+ * FormSection / FormSectionItem（列数与跨列由 data-columns / data-kx-span 承载，栅格在
+ * ui 落定——2026-12-06 基础组件单源裁定）；跨字段共享输入经 FormPipelineContext 下发，
+ * SectionBlock 只承担分节结构，单字段块拆见 field-block。
  */
 
+import { FormSection, FormSectionItem } from "@kortex/ui";
 import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { evaluateLinkage, type FieldValues, type LinkageEffects } from "../condition/evaluate";
 import { collectDataTypes } from "./render-package";
@@ -211,16 +213,16 @@ function SectionBlock({ section, states, effects, fieldMap }: SectionBlockProps)
     const state = states[key] ?? "readonly";
     if (state === "hidden") return [];
     const block = <FieldBlock key={key} field={field} state={state} effects={effects} />;
-    // 跨列信息以 data-span 承载（收窄到组列数；缺省 1）；宿主样式消费
+    // 跨列信息经 FormSectionItem 承载（收窄到组列数；缺省 1）
     const effectiveSpan =
       section.columns !== undefined && section.columns > 1
         ? Math.min(Math.max(span ?? 1, 1), section.columns)
         : undefined;
     return [
       effectiveSpan !== undefined ? (
-        <div key={key} data-kx-span={effectiveSpan}>
+        <FormSectionItem key={key} span={effectiveSpan}>
           {block}
-        </div>
+        </FormSectionItem>
       ) : (
         block
       ),
@@ -228,13 +230,12 @@ function SectionBlock({ section, states, effects, fieldMap }: SectionBlockProps)
   });
   if (rendered.length === 0) return null;
   return (
-    <section
-      data-kx-section={section.title ?? ""}
-      data-columns={section.columns ?? 1}
-      data-kx-warning={section.warning === true ? "" : undefined}
+    <FormSection
+      title={section.title}
+      columns={section.columns ?? 1}
+      warning={section.warning === true}
     >
-      {section.title && <h4>{section.title}</h4>}
       {rendered}
-    </section>
+    </FormSection>
   );
 }

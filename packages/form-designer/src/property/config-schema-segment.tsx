@@ -44,8 +44,13 @@ export function ConfigSchemaSegment({ field, context, onChange }: PropertyCardPr
     // widgetConfig 整对象替换通道（写通道二分第二通道）——指纹比对在 panel applyPatch
     onChange({ widgetConfig: values as Record<string, unknown> });
   };
+  const configCount = Object.keys(field.widgetConfig ?? {}).length;
   return (
-    <CardShell title="组件配置">
+    <CardShell
+      title="组件配置"
+      sectionKey="config"
+      summary={configCount > 0 ? `${configCount} 项` : "未配置"}
+    >
       {/* key = `${field.key}:${field.widget}` 强制重挂：换字段 / 换组件时 DynamicForm
           整体重置，防上一字段的配置值串入（§2-10-4⑫ 第 ④ 步） */}
       <DynamicForm

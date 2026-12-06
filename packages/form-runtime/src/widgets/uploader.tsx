@@ -4,8 +4,12 @@
  * 未注入或只读视角退化为纯附件清单，不白屏。
  */
 
+import * as stylex from "@stylexjs/stylex";
+import { Input, LinkButton } from "@kortex/ui";
+import { useRef } from "react";
 import type { UploadedFileMeta, WidgetRenderContext } from "../contract/widget-contract";
 import { message } from "../messages";
+import { widgetStyles } from "./widget-layout";
 
 function toMetaList(value: unknown): UploadedFileMeta[] {
   if (!Array.isArray(value)) return [];
@@ -39,6 +43,7 @@ export function UploaderWidget(ctx: WidgetRenderContext) {
   const config = ctx.config ?? {};
   const editable = port !== undefined && !ctx.readOnly && !ctx.disabled;
   const maxCount = typeof config.maxCount === "number" ? config.maxCount : undefined;
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const accept =
     Array.isArray(config.allowedExtensions) && config.allowedExtensions.length > 0
@@ -60,14 +65,18 @@ export function UploaderWidget(ctx: WidgetRenderContext) {
     return <div data-kx-widget="uploader">{message("formRuntime.noAttachment")}</div>;
   }
   return (
-    <div data-kx-widget="uploader">
-      <ul>
+    <div data-kx-widget="uploader" {...stylex.props(widgetStyles.column)}>
+      <ul {...stylex.props(widgetStyles.fileList)}>
         {files.map((file) => (
-          <li key={file.fileKey} data-kx-file={file.fileKey}>
+          <li
+            key={file.fileKey}
+            data-kx-file={file.fileKey}
+            {...stylex.props(widgetStyles.fileItem)}
+          >
             {file.fileName}
             {editable && (
-              <button
-                type="button"
+              <LinkButton
+                tone="danger"
                 aria-label={message("common.delete")}
                 onClick={() => {
                   ctx.onChange(files.filter((item) => item.fileKey !== file.fileKey));
@@ -75,19 +84,23 @@ export function UploaderWidget(ctx: WidgetRenderContext) {
                 }}
               >
                 {message("common.delete")}
-              </button>
+              </LinkButton>
             )}
           </li>
         ))}
       </ul>
       {editable && (
-        <input
+        // 隐藏的文件选择位：经程序化 click 唤起；选中即读 files 并复位（同一文件可重选）
+        <Input
+          ref={fileRef}
           type="file"
           accept={accept}
-          aria-label={ctx.field.label}
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
+          ariaLabel={ctx.field.label}
+          value=""
+          className={stylex.props(widgetStyles.hidden).className}
+          onChange={() => {
+            const file = fileRef.current?.files?.[0];
+            if (fileRef.current) fileRef.current.value = "";
             if (file) void pick(file);
           }}
         />

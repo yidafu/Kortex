@@ -3,10 +3,13 @@
  * 级联下拉；端口未注入时按区划码直填降级（D13 单门）。
  */
 
+import * as stylex from "@stylexjs/stylex";
+import { Select } from "@kortex/ui";
 import type { WidgetRenderContext } from "../contract/widget-contract";
 import { message } from "../messages";
 import { buildOptionTree, findNode, ancestorPathOf } from "../dict/option-tree";
 import { OpaqueKeyInput } from "./opaque-key";
+import { widgetStyles } from "./widget-layout";
 
 export function RegionCascaderWidget(ctx: WidgetRenderContext) {
   const { field, value, disabled, readOnly, onChange, onBlur } = ctx;
@@ -42,29 +45,26 @@ export function RegionCascaderWidget(ctx: WidgetRenderContext) {
       aria-label={message("formRuntime.optionsGroupAria", { label: field.label })}
       data-kx-widget="region-cascader"
       onBlur={onBlur}
+      {...stylex.props(widgetStyles.cascade)}
     >
       {levels.map((entry, index) => (
-        <select
+        <Select
           key={index}
           value={entry.selected}
           disabled={disabled || readOnly}
-          aria-label={message("formRuntime.cascadeLevelAria", {
+          ariaLabel={message("formRuntime.cascadeLevelAria", {
             label: field.label,
             level: index + 1,
           })}
-          onChange={(event) => {
-            const code = event.currentTarget.value;
+          placeholder=""
+          width="auto"
+          style={{ flex: "1 1 140px", minWidth: 0 }}
+          options={entry.nodes.map((node) => ({ value: node.code, label: node.label }))}
+          onChange={(code) => {
             const node = code === "" ? undefined : findNode(roots, code);
             onChange(node === undefined ? null : code);
           }}
-        >
-          <option value="" />
-          {entry.nodes.map((node) => (
-            <option key={node.code} value={node.code}>
-              {node.label}
-            </option>
-          ))}
-        </select>
+        />
       ))}
     </div>
   );

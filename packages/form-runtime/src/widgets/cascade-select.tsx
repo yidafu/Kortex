@@ -3,9 +3,12 @@
  * 末级选中落值。值 = 末级 code（列值单码）。
  */
 
+import * as stylex from "@stylexjs/stylex";
+import { Select } from "@kortex/ui";
 import type { WidgetRenderContext } from "../contract/widget-contract";
 import { message } from "../messages";
 import { buildOptionTree, findNode, ancestorPathOf } from "../dict/option-tree";
+import { widgetStyles } from "./widget-layout";
 
 export function CascadeSelectWidget(ctx: WidgetRenderContext) {
   const { field, value, disabled, readOnly, onChange, onBlur } = ctx;
@@ -45,30 +48,27 @@ export function CascadeSelectWidget(ctx: WidgetRenderContext) {
       aria-label={message("formRuntime.optionsGroupAria", { label: field.label })}
       data-kx-widget="cascade-select"
       onBlur={onBlur}
+      {...stylex.props(widgetStyles.cascade)}
     >
       {levels.map((entry, index) => (
-        <select
+        <Select
           key={index}
           value={entry.selected}
           disabled={disabled || readOnly}
-          aria-label={message("formRuntime.cascadeLevelAria", {
+          ariaLabel={message("formRuntime.cascadeLevelAria", {
             label: field.label,
             level: index + 1,
           })}
-          onChange={(event) => {
-            const code = event.currentTarget.value;
+          placeholder=""
+          width="auto"
+          style={{ flex: "1 1 140px", minWidth: 0 }}
+          options={entry.nodes.map((node) => ({ value: node.code, label: node.label }))}
+          onChange={(code) => {
             // 选非末级 = 展开路径不落值（值仍为末级选中）；选末级 = 落值
-            const node = findNode(roots, code);
+            const node = code === "" ? undefined : findNode(roots, code);
             onChange(code === "" || node === undefined ? null : code);
           }}
-        >
-          <option value="" />
-          {entry.nodes.map((node) => (
-            <option key={node.code} value={node.code}>
-              {node.label}
-            </option>
-          ))}
-        </select>
+        />
       ))}
     </div>
   );

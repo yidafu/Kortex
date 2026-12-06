@@ -1,11 +1,12 @@
 /**
  * 字段行（分节表 / 块分节共用行网格——field-list-section 原行标记上提共用）：
- * role=button + Enter/Space 键盘可达，行内操作钮容器 stopPropagation 防选中误触。
+ * ListRow containsInteractive 承载行选中（div[role=button] + Enter/Space 键盘可达），
+ * 行内操作钮容器 RowActions stopPropagation 防选中误触。
  * 块模式扩展（R13 §4.14.1 呈现面）：assignSlot 渲染「归属」列（八列网格）；unassigned
  * 标红（Check13 发布预检——前端非权威，后端校验链权威）。
  */
 
-import { Button, Tag } from "@kortex/ui";
+import { Button, ListRow, RowActions, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import type { KeyboardEvent, ReactNode } from "react";
 import { dataTypeLabel } from "../model/schema";
@@ -13,32 +14,9 @@ import type { FieldBinding } from "../model/binding";
 import type { FieldPath, FieldRow } from "../model/field-tree";
 
 const styles = stylex.create({
-  row: {
-    alignItems: "center",
-    borderColor: "transparent",
-    borderRadius: 6,
-    borderStyle: "solid",
-    borderWidth: 1,
-    cursor: "pointer",
-    display: "grid",
-    fontSize: 12.5,
-    gap: 8,
-    gridTemplateColumns:
-      "minmax(120px, 1.2fr) minmax(96px, 1fr) 88px 110px minmax(120px, 1fr) 56px 128px",
-    paddingBlock: 5,
-    paddingInline: 8,
-    ":hover": { backgroundColor: "var(--kx-surface-2)" },
-    ":focusVisible": { outline: "2px solid var(--kx-primary)", outlineOffset: -1 },
-  },
-  // 块模式八列网格（归属列插于必填与操作之间）——模板字面量内联（StyleX 纪律：create 内禁常量引用）
-  rowWithAssign: {
-    gridTemplateColumns:
-      "minmax(120px, 1.2fr) minmax(96px, 1fr) 88px 110px minmax(120px, 1fr) 56px minmax(96px, 1fr) 128px",
-  },
-  rowSelected: {
-    backgroundColor: "var(--kx-primary-soft)",
-    borderColor: "var(--kx-primary)",
-  },
+  // 块归属选择器列防网格撑爆（grid item min-width:auto 收口——RowActions 无 style 位，
+  // 布局经 className 覆写；与 ui 内建 actions 样式无同名声明零冲突）
+  rowActions: { minWidth: 0 },
   rowKey: {
     fontFamily: "var(--kx-font-mono)",
     fontSize: 12,
@@ -56,8 +34,6 @@ const styles = stylex.create({
   },
   muted: { color: "var(--kx-fg-muted)" },
   mono: { fontFamily: "var(--kx-font-mono)", fontSize: 12 },
-  ops: { display: "flex", gap: 2 },
-  assignCell: { display: "flex", minWidth: 0 },
 });
 
 export interface FieldListRowProps {
@@ -91,7 +67,9 @@ export function FieldListRow({
   assignSlot,
   unassigned,
 }: FieldListRowProps): ReactNode {
-  const rowKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+  // ListRow onKeyDown 形参为 button 事件形态（containsInteractive 时组件内自 cast 回 div
+  // 事件）——本处理只读 key 与 preventDefault，元素泛型不参与行为
+  const rowKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       onSelect(row.path);
@@ -118,18 +96,26 @@ export function FieldListRow({
   })();
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
+    <ListRow
+      containsInteractive
+      selected={selected}
       aria-label={`字段 ${row.field.label}`}
-      aria-pressed={selected}
-      {...stylex.props(
-        styles.row,
-        assignSlot !== undefined && styles.rowWithAssign,
-        selected && styles.rowSelected,
-      )}
       onClick={() => onSelect(row.path)}
       onKeyDown={rowKeyDown}
+      style={{
+        alignItems: "center",
+        display: "grid",
+        fontSize: 12.5,
+        gap: 8,
+        // 操作列 140px：三枚 sm ghost 钮（上移/下移/删除，各 45px）+ 2px 间距 = 139px 恰好容纳——
+        // 与表头 / 卡头网格模板同值（三处模板须同步：field-list-card / field-list-section / 本行）
+        gridTemplateColumns:
+          assignSlot !== undefined
+            ? "minmax(120px, 1.2fr) minmax(96px, 1fr) 88px 110px minmax(120px, 1fr) 56px minmax(96px, 1fr) 140px"
+            : "minmax(120px, 1.2fr) minmax(96px, 1fr) 88px 110px minmax(120px, 1fr) 56px 140px",
+        paddingBlock: 5,
+        paddingInline: 8,
+      }}
     >
       <span {...stylex.props(styles.rowKey)}>
         {row.parentKey !== undefined && (
@@ -152,21 +138,11 @@ export function FieldListRow({
         )}
       </span>
       {assignSlot !== undefined && (
-        <div
-          {...stylex.props(styles.assignCell)}
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-        >
-          {assignSlot}
-        </div>
+        <RowActions className={stylex.props(styles.rowActions).className}>{assignSlot}</RowActions>
       )}
-      {/* 操作钮容器 stopPropagation：点击操作不触发行选中（键盘可达同款纪律） */}
-      <div
-        {...stylex.props(styles.ops)}
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => event.stopPropagation()}
-      >
-        {/* 按钮可见文本即可达名（ui Button 无 ariaLabel 位——行内查询经 within 收窄） */}
+      {/* 操作钮容器 RowActions：点击操作不触发行选中（键盘可达同款纪律）；间距 2px = 三钮容纳于 140px 操作列 */}
+      <RowActions style={{ gap: 2 }}>
+        {/* 按钮可见文本即可达名（行内查询经 querySelectorAll 收窄） */}
         <Button
           size="sm"
           variant="ghost"
@@ -186,7 +162,7 @@ export function FieldListRow({
         <Button size="sm" variant="ghost" onClick={() => onRemove(row.path)}>
           删除
         </Button>
-      </div>
-    </div>
+      </RowActions>
+    </ListRow>
   );
 }

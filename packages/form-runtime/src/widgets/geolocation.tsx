@@ -3,10 +3,13 @@
  * 只读/无值时展示当前坐标或未定位态。jsdom 等无 geolocation 环境按不支持收口。
  */
 
+import * as stylex from "@stylexjs/stylex";
+import { Button } from "@kortex/ui";
 import { useState } from "react";
 import type { WidgetRenderContext } from "../contract/widget-contract";
 import { message } from "../messages";
 import { locateByBrowser, parseGeoValue } from "./geo-value";
+import { widgetStyles } from "./widget-layout";
 
 export function GeolocationWidget(ctx: WidgetRenderContext) {
   const { field, disabled, readOnly, onChange, onBlur } = ctx;
@@ -24,7 +27,7 @@ export function GeolocationWidget(ctx: WidgetRenderContext) {
   };
 
   return (
-    <div data-kx-widget="geolocation" onBlur={onBlur}>
+    <div data-kx-widget="geolocation" onBlur={onBlur} {...stylex.props(widgetStyles.row)}>
       {geo === null ? (
         <span data-kx-geo="none">{message("formRuntime.geoNotLocated")}</span>
       ) : (
@@ -34,8 +37,8 @@ export function GeolocationWidget(ctx: WidgetRenderContext) {
         </span>
       )}
       {!disabled && !readOnly && (
-        <button
-          type="button"
+        <Button
+          size="sm"
           disabled={locating}
           aria-label={message("formRuntime.geoBrowserLocate")}
           onClick={() => locate()}
@@ -43,19 +46,19 @@ export function GeolocationWidget(ctx: WidgetRenderContext) {
           {locating
             ? message("formRuntime.geoLocating")
             : message("formRuntime.geoCurrentLocation")}
-        </button>
+        </Button>
       )}
       {geo !== null && !disabled && !readOnly && (
-        <button
-          type="button"
+        <Button
+          size="sm"
           aria-label={message("formRuntime.clearLocate", { label: field.label })}
           onClick={() => onChange(null)}
         >
           {message("formRuntime.clearLocate")}
-        </button>
+        </Button>
       )}
       {error && (
-        <span role="alert" data-kx-geo="error">
+        <span role="alert" data-kx-geo="error" {...stylex.props(widgetStyles.error)}>
           {error}
         </span>
       )}

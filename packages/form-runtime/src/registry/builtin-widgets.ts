@@ -1,6 +1,6 @@
 /**
  * 内置 widget 映射表：与 kx_form_widget BUILTIN seed（kortex-design WidgetSeedCatalog
- * 24 键）一一同构——矩阵内每个组件键都有本包真实现（headless 形态）；选项供给类
+ * 24 键）一一同构——矩阵内每个组件键都有本包真实现（@kortex/ui 基线组件形态）；选项供给类
  * （person/org/region）在 PickerOptionsPort 未注入时组件内部按不透明键直填降级
  * （D13 单门），map-picker 基础形态为经纬度手输（地图底图由应用层经叠加注册表覆盖）。
  */

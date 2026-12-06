@@ -6,7 +6,7 @@
  * 名称 / widgetKey 包含匹配，空注册表与无命中共用空态位）。挂载位 §7-12（工作台画布左栏）。
  */
 
-import { Input, Tag } from "@kortex/ui";
+import { Input, ListRow, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useMemo, useState } from "react";
 import { dataTypeLabel } from "../model/schema";
@@ -34,24 +34,6 @@ const styles = stylex.create({
     display: "grid",
     gap: 6,
     gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-  },
-  item: {
-    alignItems: "flex-start",
-    backgroundColor: "var(--kx-surface)",
-    borderColor: "var(--kx-border)",
-    borderStyle: "solid",
-    borderRadius: 6,
-    borderWidth: 1,
-    cursor: "pointer",
-    display: "flex",
-    flexDirection: "column",
-    gap: 4,
-    minWidth: 0,
-    overflow: "hidden",
-    padding: 8,
-    textAlign: "left",
-    ":hover": { borderColor: "var(--kx-primary)" },
-    ":focusVisible": { outline: "2px solid var(--kx-primary)", outlineOffset: 1 },
   },
   itemName: { color: "var(--kx-fg)", fontSize: 13 },
   itemMeta: { alignItems: "center", display: "flex", gap: 6, minWidth: 0 },
@@ -130,10 +112,18 @@ export function WidgetPanel({ widgets, onAddWidget, className }: WidgetPanelProp
             <div {...stylex.props(styles.groupTitle)}>{group.category}</div>
             <div {...stylex.props(styles.grid)}>
               {group.widgets.map((widget) => (
-                <button
+                <ListRow
                   key={widget.widgetKey}
-                  type="button"
-                  {...stylex.props(styles.item)}
+                  variant="card"
+                  style={{
+                    alignItems: "flex-start",
+                    borderRadius: 6,
+                    flexDirection: "column",
+                    gap: 4,
+                    minWidth: 0,
+                    overflow: "hidden",
+                    padding: 8,
+                  }}
                   title={widget.description ?? widget.name}
                   aria-label={`添加组件 ${widget.name}`}
                   onClick={() => onAddWidget(widget)}
@@ -145,7 +135,7 @@ export function WidgetPanel({ widgets, onAddWidget, className }: WidgetPanelProp
                       {widget.dataTypes.map(dataTypeLabel).join(" / ")}
                     </span>
                   </span>
-                </button>
+                </ListRow>
               ))}
             </div>
           </div>

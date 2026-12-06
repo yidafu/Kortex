@@ -136,7 +136,11 @@ export function LinkageCard({ field, context, onChange }: PropertyCardProps): Re
   };
 
   return (
-    <CardShell title="联动">
+    <CardShell
+      title="联动"
+      sectionKey="linkage"
+      summary={rawRules.length > 0 ? `${rawRules.length} 条` : "未配置"}
+    >
       {rawRules.map((raw, index) => {
         const rule = raw as Record<string, unknown>;
         const parsed = parseCondition(rule.condition);

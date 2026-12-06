@@ -1,4 +1,5 @@
 /** 按钮单选组（enum 平铺字典形态；不识别时按 select 降级——降级链见 registry） */
+import { Segmented } from "@kortex/ui";
 import type { WidgetRenderContext } from "../contract/widget-contract";
 import { message } from "../messages";
 import { selectOptions } from "./shared";
@@ -12,24 +13,14 @@ export function RadioButtonWidget(ctx: WidgetRenderContext) {
     return <div data-kx-widget="radio-button">{message("formRuntime.optionsEmpty")}</div>;
   }
   return (
-    <div
-      role="radiogroup"
-      aria-label={message("formRuntime.optionsGroupAria", { label: field.label })}
+    <Segmented
+      ariaLabel={message("formRuntime.optionsGroupAria", { label: field.label })}
       data-kx-widget="radio-button"
+      disabled={disabled || readOnly}
+      value={current}
+      options={options.map((option) => ({ value: option.code, label: option.path }))}
+      onChange={(next) => onChange(next)}
       onBlur={onBlur}
-    >
-      {options.map((option) => (
-        <button
-          key={option.code}
-          type="button"
-          role="radio"
-          aria-checked={current === option.code}
-          disabled={disabled || readOnly}
-          onClick={() => onChange(option.code)}
-        >
-          {option.path}
-        </button>
-      ))}
-    </div>
+    />
   );
 }

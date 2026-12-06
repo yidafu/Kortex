@@ -95,8 +95,17 @@ export function AggCard({ field, context, onChange }: PropertyCardProps): ReactN
     label: main.label !== "" ? main.label : main.key,
   }));
 
+  const firstRule = rules[0];
   return (
-    <CardShell title="汇总">
+    <CardShell
+      title="汇总"
+      sectionKey="agg"
+      summary={
+        firstRule !== undefined
+          ? `${AGG_FN_LABELS[firstRule.fn] ?? firstRule.fn} → ${firstRule.target}`
+          : "未配置"
+      }
+    >
       {rules.map((rule, index) => (
         <div key={rowKeys[index] ?? `agg-${index}`} {...stylex.props(styles.row)}>
           <div {...stylex.props(styles.select)}>

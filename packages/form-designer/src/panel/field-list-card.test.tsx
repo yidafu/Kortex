@@ -173,10 +173,14 @@ describe("FieldListCard（选中与键盘可达——§2-7）", () => {
     ).toBe("true");
   });
 
-  test("操作钮不触发行选中（stopPropagation 容器）", () => {
+  test("操作钮不触发行选中（RowActions 容器阻断冒泡）", () => {
     const { onSelect, onRemove } = setup();
     const row = screen.getByRole("button", { name: "字段 报修标题" });
-    fireEvent.click(row.closest("div")!.querySelector("div")!);
+    // 行体自身 = ListRow div[role=button]；操作钮容器 = RowActions span（上移钮的父元素）
+    const opsContainer = [...row.querySelectorAll("button")].find(
+      (button) => button.textContent === "上移",
+    )!.parentElement!;
+    fireEvent.click(opsContainer);
     void onRemove;
     expect(onSelect).not.toHaveBeenCalled();
   });

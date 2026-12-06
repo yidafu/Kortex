@@ -8,9 +8,10 @@
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { CardShell, type FormDesignContext } from "./property-card";
 import { PropertyPanel, stableText } from "./property-panel";
-import type { FormDesignContext } from "./property-card";
+import { PROPERTY_SECTIONS_STORAGE_KEY } from "./sections";
 import type { FormFieldDef, WidgetMeta } from "@kortex/form-runtime";
 
 function widget(
@@ -60,10 +61,28 @@ function ControlledPanel(props: {
   );
 }
 
+/** 分节折叠头（模块级——跨 describe 共用；折叠态标题/摘要同在 button 内） */
+function sectionHead(title: string): HTMLButtonElement | null {
+  return screen.queryByText(title, { selector: "button span" })?.closest("button") ?? null;
+}
+
+/** 全部展开（折叠默认集下与卡体交互前置——校验/联动/计算等默认收起） */
+function expandAll(): void {
+  const button = screen.queryByRole("button", { name: "全部展开" });
+  if (button !== null) fireEvent.click(button);
+}
+
 describe("PropertyPanel（挂载条件矩阵——§2-10-4⑨）", () => {
-  /** 卡组标题查询（CardShell 标题为 div；行标签为 span——selector 区分同名文本） */
+  /**
+   * 卡组标题查询（分节折叠后标题 span 位于 sectionHead button 内——selector 匹配
+   * 「button 内 span」；CardRow 行标签 span 不在 button 内，同名文本照旧区分）。
+   */
   const sectionTitle = (text: string): HTMLElement | null =>
-    screen.queryByText(text, { selector: "div" });
+    screen.queryByText(text, { selector: "div,button span" });
+
+  beforeEach(() => {
+    localStorage.clear(); // 折叠记忆跨用例隔离（T1.3 持久化通道）
+  });
 
   test("未选中字段：空态提示", () => {
     render(<PropertyPanel field={undefined} context={baseCtx()} onChange={vi.fn()} />);
@@ -202,6 +221,7 @@ describe("PropertyPanel（空值键剔除统一收口——表单域 §3.6）", 
         onChange={onChange}
       />,
     );
+    expandAll(); // 默认值卡默认收起——先展开再交互
     fireEvent.change(screen.getByLabelText("默认值"), { target: { value: "5" } });
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ fieldConfig: { defaultValue: 5 } }),
@@ -227,6 +247,7 @@ describe("PropertyPanel（空值键剔除统一收口——表单域 §3.6）", 
         onChange={onChange}
       />,
     );
+    expandAll(); // 静态选项卡默认收起
     fireEvent.click(screen.getByRole("button", { name: "添加选项" }));
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ fieldConfig: { options: [{ label: "", value: "" }] } }),
@@ -246,6 +267,7 @@ describe("PropertyPanel（空值键剔除统一收口——表单域 §3.6）", 
         onChange={onChange}
       />,
     );
+    expandAll(); // 校验 / 默认值卡默认收起
     fireEvent.change(screen.getByLabelText("自定义校验脚本"), {
       target: { value: "function evaluate(ctx){ return ctx.due != null; }" },
     });
@@ -285,6 +307,7 @@ describe("PropertyPanel（compute / semantic——同一写入位互斥）", () 
         onChange={onChange}
       />,
     );
+    expandAll(); // 计算卡默认收起
     fireEvent.click(screen.getByRole("switch", { name: "计算字段" }));
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ semanticRole: "computed" }),
@@ -307,6 +330,7 @@ describe("PropertyPanel（compute / semantic——同一写入位互斥）", () 
         onChange={onChange}
       />,
     );
+    expandAll(); // 计算卡默认收起
     fireEvent.click(screen.getByRole("button", { name: "插入 ctx.amount" }));
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -324,6 +348,7 @@ describe("PropertyPanel（compute / semantic——同一写入位互斥）", () 
         onChange={onChange}
       />,
     );
+    expandAll(); // 业务语义卡默认收起
     fireEvent.click(screen.getByRole("switch", { name: "截止时间标记" }));
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ semanticRole: "deadline" }),
@@ -360,6 +385,7 @@ describe("PropertyPanel（dictKey 下拉——可空引用 + valueLabel 容错�
         onChange={onChange}
       />,
     );
+    expandAll(); // 字典卡默认收起
     const select = screen.getByLabelText("字典键") as HTMLSelectElement;
     const labels = [...select.options].map((option) => option.textContent);
     expect(labels).toContain("未设置");
@@ -379,6 +405,7 @@ describe("PropertyPanel（dictKey 下拉——可空引用 + valueLabel 容错�
         onChange={onChange}
       />,
     );
+    expandAll(); // 字典卡默认收起
     fireEvent.change(screen.getByLabelText("字典键"), { target: { value: "" } });
     const last = onChange.mock.calls.at(-1)?.[0] as FormFieldDef;
     expect(last.dictKey).toBeUndefined();
@@ -392,6 +419,7 @@ describe("PropertyPanel（dictKey 下拉——可空引用 + valueLabel 容错�
         onChange={vi.fn()}
       />,
     );
+    expandAll(); // 字典卡默认收起
     const select = screen.getByLabelText("字典键") as HTMLSelectElement;
     expect(select.value).toBe("legacy_key");
     expect([...select.options].some((option) => option.value === "legacy_key")).toBe(true);
@@ -419,6 +447,7 @@ describe("PropertyPanel（联动卡——parse/只读保留分支）", () => {
         onChange={onChange}
       />,
     );
+    expandAll(); // 联动卡默认收起
     fireEvent.click(screen.getByRole("button", { name: "添加联动规则" }));
     const patch = onChange.mock.calls.at(-1)?.[0] as FormFieldDef;
     const rules = patch.fieldConfig?.linkage as Record<string, unknown>[];
@@ -458,6 +487,7 @@ describe("PropertyPanel（联动卡——parse/只读保留分支）", () => {
         onChange={onChange}
       />,
     );
+    expandAll(); // 联动卡默认收起
     expect(screen.getByLabelText("联动效果 1")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "添加条件行" }));
     const patch = onChange.mock.calls.at(-1)?.[0] as FormFieldDef;
@@ -496,6 +526,7 @@ describe("PropertyPanel（联动卡——parse/只读保留分支）", () => {
         onChange={onChange}
       />,
     );
+    expandAll(); // 联动卡默认收起
     expect(screen.getByText(/外指规则/)).toBeTruthy();
     expect(screen.queryByLabelText("联动效果 1")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "移除该规则" }));
@@ -514,6 +545,7 @@ describe("PropertyPanel（configSchema 动态段——写通道二分第二通�
         onChange={onChange}
       />,
     );
+    expandAll(); // 组件配置卡默认收起
     const input = screen.getByLabelText("前缀");
     fireEvent.change(input, { target: { value: "REP" } });
     expect(onChange).toHaveBeenLastCalledWith(
@@ -530,6 +562,7 @@ describe("PropertyPanel（configSchema 动态段——写通道二分第二通�
         onChange={onChange}
       />,
     );
+    expandAll(); // 组件配置卡默认收起
     const input = screen.getByLabelText("前缀");
     fireEvent.change(input, { target: { value: "REP" } });
     const calls = onChange.mock.calls.length;
@@ -541,5 +574,120 @@ describe("PropertyPanel（configSchema 动态段——写通道二分第二通�
   test("stableText：键序无关指纹（纯计算锚）", () => {
     expect(stableText({ a: 1, b: 2 })).toBe(stableText({ b: 2, a: 1 }));
     expect(stableText({ a: 1 })).not.toBe(stableText({ a: 2 }));
+  });
+});
+
+describe("PropertyPanel（分节折叠——§2-10 面板三段落码批）", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  test("默认展开集：基础/组件/数据绑定展开；校验/联动折叠（内容在 DOM 但不可见）", () => {
+    render(<PropertyPanel field={field({})} context={baseCtx()} onChange={vi.fn()} />);
+    expect(sectionHead("基本信息")?.getAttribute("aria-expanded")).toBe("true");
+    expect(sectionHead("组件")?.getAttribute("aria-expanded")).toBe("true");
+    expect(sectionHead("数据绑定")?.getAttribute("aria-expanded")).toBe("true");
+    expect(sectionHead("校验规则")?.getAttribute("aria-expanded")).toBe("false");
+    expect(sectionHead("联动")?.getAttribute("aria-expanded")).toBe("false");
+    // 折叠 = hidden，不卸载——卡内容仍在 DOM（挂载矩阵不变，只改展开态；hidden 在卡体容器上）
+    const script = screen.getByLabelText("自定义校验脚本") as HTMLTextAreaElement;
+    expect(script.closest("[hidden]")?.hasAttribute("hidden")).toBe(true);
+  });
+
+  test("折叠头摘要自证：校验 2 条 / dictKey / 数据绑定表.列（折叠态才渲染摘要——设计如此）", () => {
+    const ctx = baseCtx({
+      bindings: [{ fieldKey: "title", tableName: "k2_t", columnName: "title_col" }],
+      onBindingChange: vi.fn(),
+      columnsOf: (table) =>
+        table === "k2_t"
+          ? [{ columnName: "title_col", pgType: "varchar(128)", nullable: true }]
+          : [],
+    });
+    render(
+      <PropertyPanel
+        field={field({
+          dataType: "enum",
+          widget: "select",
+          dictKey: "fault_category",
+          fieldConfig: { minLength: 2, pattern: "^\\d" },
+        })}
+        context={ctx}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(sectionHead("校验规则")?.textContent).toContain("2 条");
+    expect(sectionHead("字典")?.textContent).toContain("fault_category");
+    // 数据绑定默认展开 → 摘要按设计不渲染；折叠后头行自证
+    fireEvent.click(sectionHead("数据绑定")!);
+    expect(sectionHead("数据绑定")?.textContent).toContain("k2_t.title_col · varchar(128)");
+  });
+
+  test("未绑定摘要文案（summaryTone=danger 承载——语义断言不看像素；折叠态自证）", () => {
+    render(
+      <PropertyPanel
+        field={field({})}
+        context={baseCtx({ bindings: [], onBindingChange: vi.fn() })}
+        onChange={vi.fn()}
+      />,
+    );
+    fireEvent.click(sectionHead("数据绑定")!);
+    expect(sectionHead("数据绑定")?.textContent).toContain("未绑定");
+  });
+
+  test("全部展开/收起：对全部分节键落值且按钮名随态切换", () => {
+    render(<PropertyPanel field={field({})} context={baseCtx()} onChange={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "全部展开" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "全部展开" }));
+    expect(sectionHead("校验规则")?.getAttribute("aria-expanded")).toBe("true");
+    expect(sectionHead("联动")?.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.queryByRole("button", { name: "全部收起" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "全部收起" }));
+    expect(sectionHead("基本信息")?.getAttribute("aria-expanded")).toBe("false");
+    expect(sectionHead("组件")?.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  test("单节 toggle 折叠 + 记忆：重挂后保持（localStorage 通道）", () => {
+    const { unmount } = render(
+      <PropertyPanel field={field({})} context={baseCtx()} onChange={vi.fn()} />,
+    );
+    fireEvent.click(sectionHead("校验规则")!); // 折叠 → 展开
+    expect(sectionHead("校验规则")?.getAttribute("aria-expanded")).toBe("true");
+    unmount();
+    render(<PropertyPanel field={field({})} context={baseCtx()} onChange={vi.fn()} />);
+    expect(sectionHead("校验规则")?.getAttribute("aria-expanded")).toBe("true"); // 记忆保持
+    expect(sectionHead("联动")?.getAttribute("aria-expanded")).toBe("false"); // 未触达键保默认
+  });
+
+  test("损坏持久档回默认展开集", () => {
+    localStorage.setItem(PROPERTY_SECTIONS_STORAGE_KEY, "{bad json");
+    render(<PropertyPanel field={field({})} context={baseCtx()} onChange={vi.fn()} />);
+    expect(sectionHead("基本信息")?.getAttribute("aria-expanded")).toBe("true");
+    expect(sectionHead("校验规则")?.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  test("换字段复位：卡区容器 key={field.key} 重挂（滚回顶部语义位）", () => {
+    const { rerender } = render(
+      <PropertyPanel field={field({})} context={baseCtx()} onChange={vi.fn()} />,
+    );
+    expect(
+      document.querySelector("[data-kx-property-scroll]")?.hasAttribute("data-kx-property-scroll"),
+    ).toBe(true);
+    rerender(
+      <PropertyPanel
+        field={field({ key: "device_code", label: "设备编号" })}
+        context={baseCtx()}
+        onChange={vi.fn()}
+      />,
+    );
+    // key 变更 → 滚动容器整节点重挂（React 对应 key 语义——断言容器仍在且携带锚属性）
+    expect(document.querySelector("[data-kx-property-scroll]")).toBeTruthy();
+    expect(screen.getByText("设备编号")).toBeTruthy();
+  });
+
+  test("CardShell 无 sectionKey 退化静态标题（旧用法 / 独立卡渲染不破）", () => {
+    render(<CardShell title="静态标题">内容体</CardShell>);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByText("静态标题", { selector: "div" })).toBeTruthy();
+    expect(screen.getByText("内容体")).toBeTruthy();
   });
 });

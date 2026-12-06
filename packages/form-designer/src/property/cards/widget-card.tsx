@@ -16,8 +16,10 @@ export function WidgetCard({ field, context, onChange }: PropertyCardProps): Rea
   const dictBinding =
     field.dictKey !== undefined ? context.resolveDictStructure?.(field.dictKey) : undefined;
   const compatible = compatibleWidgets(context.widgets, field, dictBinding);
+  const widgetName =
+    context.widgets.find((item) => item.widgetKey === field.widget)?.name ?? field.widget;
   return (
-    <CardShell title="组件">
+    <CardShell title="组件" sectionKey="widget" summary={widgetName}>
       <CardRow label="组件">
         <Select
           value={field.widget}

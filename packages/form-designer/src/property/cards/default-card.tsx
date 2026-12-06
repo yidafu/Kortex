@@ -40,8 +40,12 @@ export function DefaultCard({ field, onChange }: PropertyCardProps): ReactNode {
   const family = behaviorOf(field).family;
   const isMulti = CODE_MULTI.has(field.dataType);
 
+  const configured =
+    raw !== undefined ||
+    (typeof config?.defaultValueScript === "string" && config.defaultValueScript !== "");
+
   return (
-    <CardShell title="默认值">
+    <CardShell title="默认值" sectionKey="default" summary={configured ? "已配置" : "未配置"}>
       {family === "numeric" ? (
         <CardRow label="默认值">
           <Input

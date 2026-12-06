@@ -29,6 +29,62 @@ export const panelStyles = stylex.create({
     fontSize: 12,
     padding: "16px 8px",
   },
+  /* ---------- 面板三段（§2-10：面板头常驻 + 身份行 + 滚动卡区；§2-10 落码批 T0.4/T0.5） ---------- */
+  /** 面板根 = 属性卡壳（属性轨 flex:1 段——surface + 1px border + 圆角 10，内 overflow 收口） */
+  root: {
+    backgroundColor: "var(--kx-surface)",
+    borderColor: "var(--kx-border)",
+    borderStyle: "solid",
+    borderRadius: 10,
+    borderWidth: 1,
+    display: "flex",
+    flex: "1 1 0%",
+    flexDirection: "column",
+    minHeight: 0,
+    minWidth: 0,
+    overflow: "hidden",
+  },
+  /** 面板头（常驻段）：字段身份 + 全部展开/收起 */
+  headerRow: {
+    alignItems: "center",
+    display: "flex",
+    flexShrink: 0,
+    gap: 8,
+    padding: "10px 12px 4px",
+  },
+  /** 字段名（14/600，省略号——长名截断 title 承载全文） */
+  panelTitle: {
+    color: "var(--kx-fg)",
+    flex: "1 1 0%",
+    fontSize: 14,
+    fontWeight: 600,
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "pre",
+  },
+  /** 身份行：dataTypeLabel · field.key · 表.列（绑定缺省段缺省不显示；title 承载全文） */
+  identity: {
+    color: "var(--kx-fg-muted)",
+    flexShrink: 0,
+    fontSize: 11,
+    lineHeight: 1.5,
+    overflow: "hidden",
+    padding: "0 12px 8px",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  /** 滚动卡区（flex:1 段——data-kx-property-scroll 锚；节间距 12） */
+  body: {
+    display: "flex",
+    flex: "1 1 0%",
+    flexDirection: "column",
+    gap: 12,
+    minHeight: 0,
+    overflowY: "auto",
+    overscrollBehavior: "contain",
+    padding: "4px 12px 12px",
+  },
 });
 
 export const propertyCardStyles = stylex.create({
@@ -52,4 +108,30 @@ export const propertyCardStyles = stylex.create({
     lineHeight: 1.55,
     marginTop: 4,
   },
+  /* ---------- 分节卡壳（§2-10 T1.4：13 稿卡壳视觉——surface/border/圆角 10/头高 32/body padding 10；
+   * 节间距由面板滚动容器 gap 12 承载，section 覆写 group 的 marginBottom:16） ---------- */
+  section: {
+    backgroundColor: "var(--kx-surface)",
+    borderColor: "var(--kx-border)",
+    borderStyle: "solid",
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 0,
+    minWidth: 0,
+  },
+  sectionChevron: { color: "var(--kx-fg-muted)", flex: "none", fontSize: 10 },
+  sectionTitle: { color: "var(--kx-fg)", flex: "none", fontSize: 12.5, fontWeight: 600 },
+  /** 折叠头摘要（右对齐省略号——折叠自证不藏配置；danger = 未绑定红字） */
+  sectionSummary: {
+    color: "var(--kx-fg-muted)",
+    flex: "1 1 0%",
+    fontSize: 11,
+    minWidth: 0,
+    overflow: "hidden",
+    textAlign: "right",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  sectionSummaryDanger: { color: "var(--kx-danger)" },
+  sectionBody: { minWidth: 0, padding: "0 10px 10px" },
 });

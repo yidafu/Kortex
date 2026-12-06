@@ -1,10 +1,12 @@
 /**
  * 字段块（DynamicForm 内部管线，form-body 消费）：FieldBlock 承担单字段的
- * widget 解析、错误回显与降级提示。headless 结构（label + widget + 错误/提示行，
- * 零视觉样式）。跨字段共享输入取自 FormPipeline（form-pipeline.ts，FormBody 供给），
- * 逐字段差异（字段定义/渲染态/联动效果）走 props。
+ * widget 解析、错误回显与降级提示。结构 = @kortex/ui FormField（标签 + 必填星 + 控件 +
+ * 提示/错误行——2026-12-06 基础组件单源裁定：视觉基线随 ui 原语落地）。跨字段共享输入
+ * 取自 FormPipeline（form-pipeline.ts，FormBody 供给），逐字段差异（字段定义/渲染态/
+ * 联动效果）走 props。
  */
 
+import { FieldHint, FormField } from "@kortex/ui";
 import { validateFieldFormat } from "../behavior/data-type-behavior";
 import type { LinkageEffects } from "../condition/evaluate";
 import { maskPathsOf } from "../contract/mask";
@@ -77,31 +79,24 @@ export function FieldBlock({ field, state, effects }: FieldBlockProps) {
           onBlur: () => fieldApi.handleBlur(),
         });
         return (
-          <div data-kx-field={field.key} data-kx-state={state}>
-            <label>
-              {field.label}
-              {required && (
-                <span aria-hidden="true" data-kx-required="">
-                  *
-                </span>
-              )}
-            </label>
+          <FormField
+            data-kx-field={field.key}
+            data-kx-state={state}
+            label={field.label}
+            required={required}
+            error={error}
+          >
             <Widget {...widgetCtx} />
-            {masked && <div data-kx-hint="masked">{message("formRuntime.maskedHint")}</div>}
+            {masked && <FieldHint>{message("formRuntime.maskedHint")}</FieldHint>}
             {resolution.degraded && (
-              <div data-kx-hint="degraded">
+              <FieldHint>
                 {message("formRuntime.widgetDegraded", {
                   widget: field.widget,
                   fallback: resolution.widgetKey,
                 })}
-              </div>
+              </FieldHint>
             )}
-            {error && (
-              <div role="alert" data-kx-error={field.key}>
-                {error}
-              </div>
-            )}
-          </div>
+          </FormField>
         );
       }}
     </form.Field>

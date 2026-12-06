@@ -1,17 +1,21 @@
 /**
  * 树形选择面板（tree-select / multi-tree-select / org-picker / region-cascader 共用
- * 渲染内核；headless 形态）：缩进层级 + 展开折叠 + 单选/多选；leafOnly=true 时非叶子
+ * 渲染内核）：缩进层级 + 展开折叠 + 单选/多选；leafOnly=true 时非叶子
  * 节点仅作展开路径不可选中（级联字典"默认仅限末级可选"，M03 §2.3 规则 5）。
+ * 行项 = @kortex/ui ListRow（缩进 / 选中态 / 焦点环由 ui 承载）。
  *
  * ARIA（FE-PKG-03）：单选 = tree/treeitem（aria-selected/aria-expanded，行 div 以
  * role="none" 透传）；多选 = group + 复选框（选中态由 checked 承载）。
  */
 
+import * as stylex from "@stylexjs/stylex";
+import { Checkbox, ListRow } from "@kortex/ui";
 import { useState, type ReactNode } from "react";
 import type { PickerOption } from "../contract/widget-contract";
 import { message } from "../messages";
 import { buildOptionTree, flattenTree, type OptionNode } from "../dict/option-tree";
 import { toggleInCodes } from "./shared";
+import { widgetStyles } from "./widget-layout";
 
 export interface TreePanelProps {
   options: readonly PickerOption[];
@@ -63,27 +67,33 @@ export function TreePanel({
   return (
     // 单选 = ARIA tree（treeitem 承载 aria-selected/aria-expanded，行为 presentation 行）；
     // 多选 = group + 复选框（选中态由 checked 承载）
-    <div role={multiple ? "group" : "tree"} data-kx-tree-panel="">
+    <div
+      role={multiple ? "group" : "tree"}
+      data-kx-tree-panel=""
+      {...stylex.props(widgetStyles.group)}
+    >
       {rows.map(({ node, depth }) => {
         const isLeaf = node.children.length === 0;
         const expandable = !isLeaf;
         const selectable = allowNonLeaf || isLeaf;
+        const checked = selectedSet.has(node.code);
         const label = (
-          <button
-            type="button"
-            style={{ paddingLeft: 4 + depth * 16 }}
+          <ListRow
+            depth={depth}
+            selected={!multiple && checked}
             disabled={disabled || readOnly}
+            style={multiple ? { flex: 1, minWidth: 0 } : undefined}
             {...(multiple
               ? expandable
                 ? { "aria-expanded": expanded.has(node.code) }
                 : {}
               : {
                   role: "treeitem",
-                  "aria-selected": selectedSet.has(node.code),
+                  "aria-selected": checked,
                   ...(expandable ? { "aria-expanded": expanded.has(node.code) } : {}),
                 })}
             onClick={(event) => {
-              // 点箭头 = 仅展开/折叠（preventDefault 阻断 label 转发点击给复选框）
+              // 点箭头 = 仅展开/折叠
               if (event.target instanceof Element && event.target.hasAttribute("data-tree-caret")) {
                 event.preventDefault();
                 toggleExpand(node);
@@ -109,21 +119,24 @@ export function TreePanel({
               </span>
             ) : null}
             <span>{node.label}</span>
-          </button>
+          </ListRow>
         );
         return (
-          <div key={node.code} role={multiple ? undefined : "none"}>
+          <div
+            key={node.code}
+            role={multiple ? undefined : "none"}
+            {...stylex.props(widgetStyles.treeRow)}
+          >
             {multiple && selectable ? (
-              <label>
-                <input
-                  type="checkbox"
+              <>
+                <Checkbox
                   aria-label={message("formRuntime.selectOption", { value: node.label })}
-                  checked={selectedSet.has(node.code)}
+                  checked={checked}
                   disabled={disabled || readOnly}
-                  onChange={(event) => onToggle(node.code, event.currentTarget.checked)}
+                  onChange={(next) => onToggle(node.code, next)}
                 />
                 {label}
-              </label>
+              </>
             ) : (
               label
             )}

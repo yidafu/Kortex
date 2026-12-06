@@ -2,9 +2,12 @@
  * 子表编辑器的表格体（subtable 默认组件拆分）：表头/行渲染与空态分支——
  * 列清单经父级状态镜像过滤（hidden 列整列不渲染），行单元格经渲染器注入的
  * renderCell 通道复用同一 widget 映射与降级链；主记录列仅已存在行可设
- * （新行无服务端 id 供 writeCascade 寻址）。headless 语义表格（零样式）。
+ * （新行无服务端 id 供 writeCascade 寻址）。表格与行内操作钮 = @kortex/ui
+ * Table 族 / Button（基础组件单源）。
  */
 
+import { Button, Table, Tag, TBody, Td, Th, THead, Tr } from "@kortex/ui";
+import { FieldHint } from "@kortex/ui";
 import type { ReactNode } from "react";
 import { message } from "../messages";
 import type { FormFieldDef } from "../contract/schema";
@@ -48,30 +51,28 @@ export function SubtableTable(props: {
     onDelete,
   } = props;
   if (columns.length === 0) {
-    return <div data-kx-empty="columns">{message("formRuntime.subtableNoColumns")}</div>;
+    return <FieldHint>{message("formRuntime.subtableNoColumns")}</FieldHint>;
   }
   if (rows.length === 0 && visibleChildren.length === 0) return null;
   if (rows.length === 0) {
-    return <div data-kx-empty="rows">{message("formRuntime.subtableNoRows")}</div>;
+    return <FieldHint>{message("formRuntime.subtableNoRows")}</FieldHint>;
   }
   return (
-    <table data-kx-widget="table-editor">
-      <thead>
-        <tr>
+    <Table data-kx-widget="table-editor">
+      <THead>
+        <Tr>
           {visibleChildren.map((child) => (
-            <th key={child.key} scope="col">
-              {child.label}
-            </th>
+            <Th key={child.key}>{child.label}</Th>
           ))}
-          {canPrimary && <th aria-label={message("formRuntime.primaryColumnAria")} scope="col" />}
-          {canDelete && <th aria-label={message("formRuntime.rowActionsAria")} scope="col" />}
-        </tr>
-      </thead>
-      <tbody>
+          {canPrimary && <Th aria-label={message("formRuntime.primaryColumnAria")} />}
+          {canDelete && <Th aria-label={message("formRuntime.rowActionsAria")} />}
+        </Tr>
+      </THead>
+      <TBody>
         {rows.map((row, index) => (
-          <tr key={rowKeys[index] ?? newRowKey()}>
+          <Tr key={rowKeys[index] ?? newRowKey()}>
             {visibleChildren.map((child) => (
-              <td key={child.key}>
+              <Td key={child.key}>
                 {renderCell?.({
                   field: child,
                   value: row[child.key],
@@ -81,29 +82,29 @@ export function SubtableTable(props: {
                   onChange: (next) => onPatch(index, child.key, next),
                   onBlur: () => undefined,
                 })}
-              </td>
+              </Td>
             ))}
             {canPrimary && (
-              <td>
+              <Td>
                 {row[PRIMARY_ROW_FLAG] === true ? (
-                  <span data-kx-primary="current">{message("formRuntime.primaryRowTag")}</span>
+                  <Tag tone="primary">{message("formRuntime.primaryRowTag")}</Tag>
                 ) : row.rowId == null ? null : (
-                  <button type="button" onClick={() => onMarkPrimary(index)}>
+                  <Button size="sm" variant="ghost" onClick={() => onMarkPrimary(index)}>
                     {message("formRuntime.setPrimaryRow")}
-                  </button>
+                  </Button>
                 )}
-              </td>
+              </Td>
             )}
             {canDelete && (
-              <td>
-                <button type="button" onClick={() => onDelete(index)}>
+              <Td>
+                <Button size="sm" variant="ghost" onClick={() => onDelete(index)}>
                   {message("common.delete")}
-                </button>
-              </td>
+                </Button>
+              </Td>
             )}
-          </tr>
+          </Tr>
         ))}
-      </tbody>
-    </table>
+      </TBody>
+    </Table>
   );
 }

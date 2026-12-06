@@ -60,7 +60,11 @@ export function OptionsCard({ field, onChange }: PropertyCardProps): ReactNode {
   };
 
   return (
-    <CardShell title="静态选项">
+    <CardShell
+      title="静态选项"
+      sectionKey="options"
+      summary={rows.length > 0 ? `${rows.length} 项` : "未配置"}
+    >
       {rows.map((option, index) => (
         <div key={rowKeys[index] ?? `opt-${index}`} {...stylex.props(propertyCardStyles.row)}>
           <div {...stylex.props(styles.code)}>

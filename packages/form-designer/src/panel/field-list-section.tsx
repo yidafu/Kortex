@@ -25,25 +25,6 @@ const styles = stylex.create({
     margin: "14px 0 8px",
   },
   sectionHeadFirst: { marginTop: 0 },
-  containerButton: {
-    alignItems: "center",
-    backgroundColor: "transparent",
-    borderColor: "var(--kx-border)",
-    borderStyle: "solid",
-    borderRadius: 6,
-    borderWidth: 1,
-    color: "var(--kx-fg)",
-    cursor: "pointer",
-    display: "inline-flex",
-    fontFamily: "var(--kx-font-sans)",
-    fontSize: 12.5,
-    gap: 6,
-    height: 28,
-    paddingInline: 8,
-    ":hover": { borderColor: "var(--kx-border-2)" },
-    ":focusVisible": { outline: "2px solid var(--kx-primary)", outlineOffset: 1 },
-  },
-  containerButtonActive: { borderColor: "var(--kx-primary)", color: "var(--kx-primary)" },
   containerKey: { fontFamily: "var(--kx-font-mono)", fontSize: 12 },
   grow: { flex: 1 },
   sectionCount: { color: "var(--kx-fg-muted)" },
@@ -51,7 +32,7 @@ const styles = stylex.create({
     display: "grid",
     gap: 8,
     gridTemplateColumns:
-      "minmax(120px, 1.2fr) minmax(96px, 1fr) 88px 110px minmax(120px, 1fr) 56px 128px",
+      "minmax(120px, 1.2fr) minmax(96px, 1fr) 88px 110px minmax(120px, 1fr) 56px 140px",
     alignItems: "center",
     color: "var(--kx-fg-muted)",
     fontSize: 11,
@@ -93,19 +74,21 @@ export function FieldListSection({
     <div>
       <div {...stylex.props(styles.sectionHead, first && styles.sectionHeadFirst)}>
         {containerPath !== null ? (
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="secondary"
             aria-pressed={containerSelected}
             title={`选中容器字段 ${section.containerKey ?? ""}（aggRules 等容器级配置在右栏编辑）`}
-            {...stylex.props(
-              styles.containerButton,
-              containerSelected && styles.containerButtonActive,
-            )}
+            style={
+              containerSelected
+                ? { borderColor: "var(--kx-primary)", color: "var(--kx-primary)" }
+                : undefined
+            }
             onClick={() => onSelect(containerPath)}
           >
             <Tag tone={LEVEL_TONES[section.level]}>{levelLabel}</Tag>
             <span {...stylex.props(styles.containerKey)}>{section.containerKey}</span>
-          </button>
+          </Button>
         ) : (
           <Tag tone={LEVEL_TONES[section.level]}>{levelLabel}</Tag>
         )}

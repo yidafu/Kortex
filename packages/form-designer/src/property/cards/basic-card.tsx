@@ -64,8 +64,19 @@ export function BasicCard({ field, context, onChange }: PropertyCardProps): Reac
     onChange({ key: next });
   };
 
+  // 折叠头摘要（§2-10 分节折叠——折叠不藏配置；已设标记自证）
+  const marks = [
+    field.required === true ? "必填" : null,
+    field.readonly === true ? "只读" : null,
+    field.hidden === true ? "隐藏" : null,
+  ].filter((mark): mark is string => mark !== null);
+
   return (
-    <CardShell title="基本信息">
+    <CardShell
+      title="基本信息"
+      sectionKey="basic"
+      summary={marks.length > 0 ? marks.join(" / ") : undefined}
+    >
       <CardRow label="名称">
         <Input
           value={field.label}

@@ -14,6 +14,7 @@
  * 宿主以 runSubmitPipeline + 纯函数面自建）。
  */
 
+import { Button, FormField, Textarea } from "@kortex/ui";
 import {
   useEffect,
   useImperativeHandle,
@@ -345,36 +346,29 @@ export function DynamicForm(props: DynamicFormProps) {
         )}
       </form.Subscribe>
       {commentCtx && (
-        <div data-kx-field="comment" data-kx-comment="">
-          <label>
-            {message("common.approvalComment")}
-            {commentCtx.required && (
-              <span aria-hidden="true" data-kx-required="">
-                *
-              </span>
-            )}
-          </label>
-          <textarea
+        <FormField
+          label={message("common.approvalComment")}
+          required={commentCtx.required === true}
+          error={commentError ?? undefined}
+          data-kx-field="comment"
+          data-kx-comment=""
+        >
+          <Textarea
             rows={3}
             value={comment}
             disabled={pkg.nodeContext.viewMode === "HISTORY"}
-            aria-label={message("common.approvalComment")}
-            onChange={(event) => setComment(event.currentTarget.value)}
+            ariaLabel={message("common.approvalComment")}
+            onChange={setComment}
           />
-          {commentError && (
-            <div role="alert" data-kx-error="comment">
-              {commentError}
-            </div>
-          )}
           {props.commentToolbar && (
             <div data-kx-comment-toolbar="">{props.commentToolbar({ insertComment })}</div>
           )}
-        </div>
+        </FormField>
       )}
       {showSubmit && onSubmit && (
-        <button type="submit" disabled={locking} data-kx-submit="">
+        <Button type="submit" variant="primary" disabled={locking} data-kx-submit="">
           {submitText}
-        </button>
+        </Button>
       )}
     </form>
   );

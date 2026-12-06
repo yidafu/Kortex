@@ -22,6 +22,13 @@ export function ValidationCard({ field, onChange }: PropertyCardProps): ReactNod
   const showPrecision = field.dataType === "decimal" || field.dataType === "money";
   const precisionMax = field.dataType === "money" ? 6 : 18;
   const script = typeof config?.validateScript === "string" ? config.validateScript : "";
+  // 折叠头摘要（§2-10 分节折叠）：已配置规则条数自证（折叠不藏配置）
+  const ruleCount = (
+    ["minLength", "maxLength", "min", "max", "pattern", "precision", "validateScript"] as const
+  ).filter((key) => {
+    const value = config?.[key];
+    return value !== undefined && value !== "";
+  }).length;
 
   const numberOf = (key: string): string => {
     const raw = config?.[key];
@@ -34,7 +41,11 @@ export function ValidationCard({ field, onChange }: PropertyCardProps): ReactNod
     };
 
   return (
-    <CardShell title="校验规则">
+    <CardShell
+      title="校验规则"
+      sectionKey="validation"
+      summary={ruleCount > 0 ? `${ruleCount} 条` : "未配置"}
+    >
       {showLength && (
         <>
           <CardRow label="最小长度">

@@ -19,7 +19,7 @@ export function DictCard({ field, context, onChange }: PropertyCardProps): React
       ? [{ value: field.dictKey, label: field.dictKey }]
       : [];
   return (
-    <CardShell title="字典">
+    <CardShell title="字典" sectionKey="dict" summary={field.dictKey}>
       <CardRow label="字典">
         <Select
           value={field.dictKey ?? ""}

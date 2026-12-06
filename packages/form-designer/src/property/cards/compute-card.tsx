@@ -8,7 +8,7 @@
  * 渲染包组装时求值下发 data.computed，提交时重算为权威；渲染端计算字段只读。
  */
 
-import { Switch, Textarea } from "@kortex/ui";
+import { ListRow, Switch, Textarea } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { CardHint, CardRow, CardShell, type PropertyCardProps } from "../property-card";
@@ -25,17 +25,6 @@ const styles = stylex.create({
     marginTop: 6,
   },
   varsHint: { color: "var(--kx-fg-muted)", fontSize: 11 },
-  varChip: {
-    backgroundColor: "var(--kx-surface-2)",
-    border: "1px solid var(--kx-border)",
-    borderRadius: 4,
-    color: "var(--kx-fg)",
-    cursor: "pointer",
-    fontFamily: "var(--kx-font-mono)",
-    fontSize: 11,
-    padding: "1px 6px",
-    ":focusVisible": { outline: "2px solid var(--kx-primary)", outlineOffset: 1 },
-  },
 });
 
 export function ComputeCard({ field, context, onChange }: PropertyCardProps): ReactNode {
@@ -54,7 +43,7 @@ export function ComputeCard({ field, context, onChange }: PropertyCardProps): Re
   };
 
   return (
-    <CardShell title="计算">
+    <CardShell title="计算" sectionKey="compute" summary={isComputed ? "计算字段" : "未配置"}>
       <CardRow label="计算字段">
         <Switch checked={isComputed} ariaLabel="计算字段" onChange={onComputedChange} />
       </CardRow>
@@ -71,15 +60,15 @@ export function ComputeCard({ field, context, onChange }: PropertyCardProps): Re
           <div {...stylex.props(styles.vars)}>
             <span {...stylex.props(styles.varsHint)}>插入变量：</span>
             {varCandidates.map((key) => (
-              <button
+              <ListRow
                 key={key}
-                type="button"
+                variant="chip"
+                style={{ fontFamily: "var(--kx-font-mono)", fontSize: 11, padding: "1px 6px" }}
                 aria-label={`插入 ctx.${key}`}
-                {...stylex.props(styles.varChip)}
                 onClick={() => onChange({ fieldConfig: { computeScript: `${script}ctx.${key}` } })}
               >
                 {`ctx.${key}`}
-              </button>
+              </ListRow>
             ))}
           </div>
         </>

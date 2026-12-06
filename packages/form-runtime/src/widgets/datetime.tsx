@@ -1,3 +1,4 @@
+import { Input } from "@kortex/ui";
 import type { WidgetRenderContext } from "../contract/widget-contract";
 import { datetimeTextOf } from "./shared";
 
@@ -5,15 +6,14 @@ import { datetimeTextOf } from "./shared";
 export function DateTimeWidget(ctx: WidgetRenderContext) {
   const { field, value, disabled, readOnly, onChange, onBlur } = ctx;
   return (
-    <input
+    <Input
       type="datetime-local"
       value={datetimeTextOf(value)}
       disabled={disabled}
       readOnly={readOnly}
-      aria-label={field.label}
+      ariaLabel={field.label}
       data-kx-widget="datetime-picker"
-      onChange={(event) => {
-        const raw = event.currentTarget.value;
+      onChange={(raw) => {
         onChange(raw === "" ? null : raw);
       }}
       onBlur={onBlur}

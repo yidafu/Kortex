@@ -3,27 +3,29 @@
  * 编码提示（坐标换算归服务端，前端零解释）。
  */
 
+import * as stylex from "@stylexjs/stylex";
+import { FieldHint, Input } from "@kortex/ui";
 import type { WidgetRenderContext } from "../contract/widget-contract";
 import { message } from "../messages";
 import { valueToText } from "./shared";
+import { widgetStyles } from "./widget-layout";
 
 export function AddressInputWidget(ctx: WidgetRenderContext) {
   const { field, config, value, disabled, readOnly, onChange, onBlur } = ctx;
   const geocodeEnabled = ctx.widgetConfig?.geocodeEnabled === true;
   return (
-    <span data-kx-widget="address-input">
-      <input
-        type="text"
+    <div data-kx-widget="address-input" {...stylex.props(widgetStyles.column)}>
+      <Input
         value={valueToText(value)}
         disabled={disabled}
         readOnly={readOnly}
         placeholder={field.placeholder}
         maxLength={config?.maxLength}
-        aria-label={field.label}
-        onChange={(event) => onChange(event.currentTarget.value)}
+        ariaLabel={field.label}
+        onChange={onChange}
         onBlur={onBlur}
       />
-      {geocodeEnabled && <span data-kx-hint="geocode">{message("formRuntime.geoEncodeHint")}</span>}
-    </span>
+      {geocodeEnabled && <FieldHint>{message("formRuntime.geoEncodeHint")}</FieldHint>}
+    </div>
   );
 }

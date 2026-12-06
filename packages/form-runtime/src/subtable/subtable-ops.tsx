@@ -1,11 +1,14 @@
 /**
  * 子表编辑器的行操作条（subtable 默认组件拆分）：增行 / CSV 导入入口与导入
  * 错误提示。导入解析在行管线（useSubtableRows.importFile），本条只承载入口
- * 与隐藏 file input；无可用操作时不渲染。
+ * 与隐藏的文件选择位；无可用操作时不渲染。
  */
 
+import * as stylex from "@stylexjs/stylex";
+import { Button, Input } from "@kortex/ui";
 import { useRef } from "react";
 import { message } from "../messages";
+import { widgetStyles } from "../widgets/widget-layout";
 
 /** 行操作条属性（增行回调与导入文件回调由父级行管线提供） */
 export function SubtableOps(props: {
@@ -19,31 +22,32 @@ export function SubtableOps(props: {
   const fileRef = useRef<HTMLInputElement>(null);
   if (!canAdd && !canImport) return null;
   return (
-    <div data-kx-subtable-ops="">
+    <div data-kx-subtable-ops="" {...stylex.props(widgetStyles.subtableOps)}>
       {canAdd && (
-        <button type="button" onClick={onAdd}>
+        <Button size="sm" onClick={onAdd}>
           {message("formRuntime.addRow")}
-        </button>
+        </Button>
       )}
       {canImport && (
-        <button type="button" onClick={() => fileRef.current?.click()}>
+        <Button size="sm" onClick={() => fileRef.current?.click()}>
           {message("formRuntime.importRows")}
-        </button>
+        </Button>
       )}
-      <input
+      <Input
         ref={fileRef}
         type="file"
         accept=".csv,text/csv"
-        aria-label={message("formRuntime.importRows")}
-        style={{ display: "none" }}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = "";
+        ariaLabel={message("formRuntime.importRows")}
+        value=""
+        className={stylex.props(widgetStyles.hidden).className}
+        onChange={() => {
+          const file = fileRef.current?.files?.[0];
+          if (fileRef.current) fileRef.current.value = "";
           if (file) onFile(file);
         }}
       />
       {importError && (
-        <span role="alert" data-kx-import-error="">
+        <span role="alert" data-kx-import-error="" {...stylex.props(widgetStyles.error)}>
           {importError}
         </span>
       )}
