@@ -15,7 +15,10 @@ import type { APIRequestContext } from "@playwright/test";
 import { e2eKey } from "./seed";
 
 // 后端端口覆盖（todo 11 P0-1 批——宿主 8080 占用时的 E2E 裸跑通道；缺省 8080 零行为变化）
-const API = process.env.E2E_BACKEND_URL ?? "http://127.0.0.1:8080/api";
+// E2E_BACKEND_PORT 与 playwright.config webServer 同源——2026-11-25 实证：只设 PORT 时探针
+// 仍打 8080 残留进程（beforeAll 60s 超时三连红），helper 缺省须随 PORT 对齐
+const API =
+  process.env.E2E_BACKEND_URL ?? `http://127.0.0.1:${process.env.E2E_BACKEND_PORT ?? "8080"}/api`;
 
 /** 审批种子模板 defKey（FlowApprovalSeed FlowProperties.defKey 缺省 std-approval——合流对齐） */
 export const SEED_APPROVAL_DEF_KEY = process.env.E2E_APPROVAL_DEF_KEY ?? "std-approval";

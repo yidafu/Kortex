@@ -285,14 +285,11 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
     }
 
     await test.step("创建表单", async () => {
-      await page.goto("/design/forms");
-      await page.getByRole("button", { name: "新建表单" }).first().click();
-      const createDialog = page.getByRole("dialog");
-      await createDialog.getByLabel("formKey").fill(formKey);
-      await createDialog.getByLabel("名称").fill(formName);
-      await createDialog.getByRole("button", { name: "新建表单" }).click();
-      const row = page.getByRole("row").filter({ hasText: formKey });
-      await expect(row).toBeVisible();
+      await page.goto("/design/forms/new");
+      await page.getByLabel("表单键").fill(formKey);
+      await page.getByLabel("名称").fill(formName);
+      await page.getByRole("button", { name: "保存" }).click();
+      await expect(page).toHaveURL(new RegExp(`/design/forms/${formKey}`));
     });
 
     await test.step("绑定工单类型（API 补位——无 UI 入口，缺口登记见 README）", async () => {
@@ -307,11 +304,8 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
     });
 
     await test.step("进设计器建两内容块（申请信息 + 审批意见）", async () => {
-      await page
-        .getByRole("row")
-        .filter({ hasText: formKey })
-        .getByRole("button", { name: "设计" })
-        .click();
+      // 创建表单一步已落设计器；绑定 API 在页面装载后发生——重载让绑定态进入设计器
+      await page.reload();
       await expect(page.getByRole("button", { name: "保存" })).toBeVisible();
       for (const blockTitle of ["申请信息", "审批意见"]) {
         await page.getByRole("button", { name: "+ 内容块" }).click();
@@ -397,13 +391,14 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
     });
 
     await test.step("发起向导第一步：检索并点击类型卡", async () => {
-      await page.goto("/workbench/launch");
+      // 路由布局方案 M1：发起工单迁 /workbench/orders/new（旧 /workbench/launch 重定向保留一版周期）
+      await page.goto("/workbench/orders/new");
       await page.getByLabel("搜索类型名称 / 编码").fill(woChildCode);
       const card = page.getByRole("button").filter({ hasText: woChildCode }).first();
       await expect(card).toBeVisible();
       await expect(card).toBeEnabled();
       await card.click();
-      await expect(page).toHaveURL(new RegExp(`/workbench/launch/${formKey}`));
+      await expect(page).toHaveURL(new RegExp(`/workbench/orders/new/${formKey}`));
     });
 
     await test.step("第二步：填基础字段 + 申请块字段 + 提交工单", async () => {

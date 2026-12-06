@@ -11,8 +11,10 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { E2E_RUN_ID, e2eWindowKey } from "./helpers/seed";
 
-// 后端端口覆盖（缺省 8080——见 playwright.config E2E_BACKEND_PORT 注）
-const API = process.env.E2E_BACKEND_URL ?? "http://127.0.0.1:8080/api";
+// 后端端口覆盖（缺省 8080——见 playwright.config E2E_BACKEND_PORT 注；helper 缺省随 PORT 对齐，
+// 否则只设 PORT 时探针仍打 8080 残留进程——2026-11-25 实证 beforeAll 60s 超时三连红）
+const API =
+  process.env.E2E_BACKEND_URL ?? `http://127.0.0.1:${process.env.E2E_BACKEND_PORT ?? "8080"}/api`;
 
 /** 主链路运行窗口键（10..99 两数字段）：wo_type 段值语法 + 前缀 4 位 UQ + 分钟级滚动——
  * 90 个窗口循环复用；同窗重跑 / 跨窗残留数据冲突时清 kortex2 库重启后端即可（见 README）。
@@ -154,18 +156,14 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
     expect(def.woTypeCode).toBe(woChildCode);
   }
 
-  // ---------- ① 表单清单页：创建表单（POST /forms + Idempotency-Key 走真后端） ----------
+  // ---------- ① 独立新建页：创建表单（POST /forms + Idempotency-Key 走真后端；成功直接进设计器） ----------
   await test.step("创建表单", async () => {
     if (adopted) return;
-    await page.goto("/design/forms");
-    await page.getByRole("button", { name: "新建表单" }).first().click();
-    const createDialog = page.getByRole("dialog");
-    await createDialog.getByLabel("formKey").fill(formKey);
-    await createDialog.getByLabel("名称").fill(formName);
-    await createDialog.getByRole("button", { name: "新建表单" }).click();
-    const row = page.getByRole("row").filter({ hasText: formKey });
-    await expect(row).toBeVisible();
-    await expect(row.getByText("草稿")).toBeVisible();
+    await page.goto("/design/forms/new");
+    await page.getByLabel("表单键").fill(formKey);
+    await page.getByLabel("名称").fill(formName);
+    await page.getByRole("button", { name: "保存" }).click();
+    await expect(page).toHaveURL(new RegExp(`/design/forms/${formKey}`));
   });
 
   // ---------- ② 工单类型绑定补位（无 UI 入口——Check03 前置；缺口登记见 README） ----------
@@ -177,11 +175,8 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
   // ---------- ③ 进设计器：块目录 + 两个字段（string 主类型 + integer） ----------
   await test.step("进入设计器并建内容块", async () => {
     if (adopted) return;
-    await page
-      .getByRole("row")
-      .filter({ hasText: formKey })
-      .getByRole("button", { name: "设计" })
-      .click();
+    // ① 已落设计器；② 的绑定 API 在页面装载后发生——重载让绑定态进入设计器（与旧「清单行点设计」同时序）
+    await page.reload();
     await expect(page.getByRole("button", { name: "保存" })).toBeVisible();
     // 建块（Check13 前置）：未分组节头「+ 内容块」→ 内联小表单
     await page.getByRole("button", { name: "+ 内容块" }).click();
@@ -219,6 +214,29 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
     await page.getByLabel("主表").selectOption(tableName);
     await page.getByLabel("列绑定 issue_title").selectOption("issue_title");
     await page.getByLabel("列绑定 issue_count").selectOption("issue_count");
+  });
+
+  // ---------- ④b 布局断言（§2-10 面板三段落码批——页面满高 + 属性卡区独立滚） ----------
+  await test.step("布局：页面满高不出滚动条 + 属性卡区独立滚", async () => {
+    // 收养态未走 ③ 的 UI 建字段，深链直进设计器（被收养表单含同名字段——主链路种子恒有）
+    if (adopted) await page.goto(`/design/forms/${formKey}`);
+    await page.getByRole("button", { name: "字段 问题描述" }).click();
+    const viewport = page.viewportSize();
+    expect(viewport).not.toBeNull();
+    // 页面级不出滚动条：document.scrollHeight ≤ 视口高 +1（AppShell 顶栏 48px 让位口径）
+    const scrollHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+    expect(scrollHeight).toBeLessThanOrEqual(viewport!.height + 1);
+    // 属性卡区独立滚：溢出成立 + 滚到底保存/发布仍可见（面板头与 meta-bar 常驻——T0.4）
+    const body = page.locator("[data-kx-property-scroll]");
+    await expect(body).toBeVisible();
+    const overflow = await body.evaluate((el) => ({
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    }));
+    expect(overflow.scrollHeight).toBeGreaterThan(overflow.clientHeight);
+    await body.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(page.getByRole("button", { name: "保存" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "发布" })).toBeVisible();
   });
 
   // ---------- ⑤ 保存（fields → layout〔块目录〕→ bindings 顺序三写，真后端落库） ----------
