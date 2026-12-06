@@ -95,6 +95,10 @@ kover {
                     "dev.yidafu.kortex.flow.core.scheduler.FlowSchedulerConfig",
                     "dev.yidafu.kortex.flow.core.scheduler.PollOutcome",
                     "dev.yidafu.kortex.flow.core.kernel.ports.TaskHookContext",
+                    // T1 serviceTask 端口载体（2026-11-21 批新增——同数据载体口径；Companion = NOOP_SUCCESS 缺省结论 clinit）
+                    "dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskRequest",
+                    "dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskResult",
+                    "dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskResult\$Companion",
                 )
                 classes(
                     "dev.yidafu.kortex.flow.core.kernel.command.FlowCommand\$*",

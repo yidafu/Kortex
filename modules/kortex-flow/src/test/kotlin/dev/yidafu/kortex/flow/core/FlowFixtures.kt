@@ -32,6 +32,9 @@ import dev.yidafu.kortex.flow.core.kernel.ports.EventPublisherPort
 import dev.yidafu.kortex.flow.core.kernel.ports.FlowClock
 import dev.yidafu.kortex.flow.core.kernel.ports.PublishedDefinition
 import dev.yidafu.kortex.flow.core.kernel.ports.RowIdSequence
+import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort
+import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskRequest
+import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskResult
 import dev.yidafu.kortex.flow.core.kernel.ports.SnapshotProjectionPort
 import dev.yidafu.kortex.intake.api.IdempotencyBegin
 import dev.yidafu.kortex.intake.api.IdempotencyPort
@@ -180,6 +183,45 @@ fun subprocessIr(): ProcessIr =
                 edgeOf("e2", "sp", "end"),
             ),
     )
+
+/** 服务任务图：start → svc → t1 → end（svcEndDirect = svc 直连 end——实例完成传播用） */
+fun serviceTaskIr(
+    config: dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskIr =
+        dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskIr(
+            dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskCarrierIr.SPI,
+            spiTypeKey = "noop",
+        ),
+    svcEndDirect: Boolean = false,
+): ProcessIr =
+    irOf(
+        nodes =
+            listOf(
+                nodeOf("start", NodeType.START),
+                nodeOf("svc", NodeType.SERVICE_TASK) { copy(serviceTask = config) },
+                nodeOf("t1", NodeType.USER_TASK),
+                nodeOf("end", NodeType.END),
+            ),
+        edges =
+            listOf(
+                edgeOf("e1", "start", "svc"),
+                if (svcEndDirect) edgeOf("e2", "svc", "end") else edgeOf("e2", "svc", "t1"),
+                edgeOf("e3", "t1", "end"),
+            ),
+    )
+
+/** 服务任务执行器替身：请求记录 + 结果回放（多结果 = 按序消费，单结果 = 恒返） */
+class FakeServiceTaskExecutor(
+    private val results: List<ServiceTaskResult> = listOf(ServiceTaskResult.NOOP_SUCCESS),
+) : ServiceTaskExecutorPort {
+    val requests = mutableListOf<ServiceTaskRequest>()
+
+    override fun execute(request: ServiceTaskRequest): ServiceTaskResult {
+        requests += request
+        return if (results.size > 1) results[requestCount++ % results.size] else results.first()
+    }
+
+    private var requestCount: Int = 0
+}
 
 /** 边界定时图：start → t1（挂中断边界 + 超时动作）→ end */
 fun boundaryIr(cancelActivity: Boolean = true): ProcessIr =
@@ -337,6 +379,15 @@ class FakeStore : ExecutionStore {
             require(cur.rev == upd.expectedRev) { "job CAS 失配：${upd.id}" }
             stateOf(upd.instanceId).jobs[upd.id] = upd.copy(rev = cur.rev + 1, expectedRev = cur.rev)
         }
+        // MIGRATE 换钉：实例 ir 原位更新（ExposedExecutionStore.updateInstanceIr 同语义——目标
+        // def_key/process_version 列随 F7 挂账不在本面；根执行行缺位 = 冲突通道同真仓防御）
+        change.migratedIr?.let { ir ->
+            val businessKey =
+                change.updateExecutions.firstOrNull { it.businessKey != null }?.businessKey
+                    ?: change.insertExecutions.firstOrNull { it.businessKey != null }?.businessKey
+                    ?: throw OptimisticConflictException("MIGRATE 换钉缺根执行行（防御）")
+            stateOf(businessKey).ir = ir
+        }
     }
 
     fun seed(state: State) {
@@ -391,12 +442,18 @@ class FakeIdempotency : IdempotencyPort {
     val completed = mutableListOf<Pair<String, String>>()
     val abandoned = mutableListOf<String>()
 
+    /** begin 收到的 request_hash——摘要形态不变量（sha256 hex 恰 64，kx_idempotency_record VARCHAR(64) 列宽锚） */
+    val receivedRequestHashes = mutableListOf<String>()
+
     override fun begin(
         idemKey: String,
         actorId: String,
         scope: IdempotencyScope,
         requestHash: String,
-    ): IdempotencyBegin = nextOutcome(idemKey)
+    ): IdempotencyBegin {
+        receivedRequestHashes += requestHash
+        return nextOutcome(idemKey)
+    }
 
     override fun complete(
         recordId: String,
@@ -444,6 +501,7 @@ class Harness(
     assignment: AssignmentPort = FakeAssignment(),
     val taskHook: dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook? = null,
     evaluator: ConditionEvaluatorPort = TEST_EVALUATOR,
+    serviceTaskExecutor: dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort = FakeServiceTaskExecutor(),
 ) {
     val definitions = FakeDefinitions(defKey, ir)
 
@@ -464,6 +522,7 @@ class Harness(
                 },
             config = config,
             taskHook = taskHook,
+            serviceTaskExecutor = serviceTaskExecutor,
         )
 
     val dispatcher = CommandDispatcher(deps)

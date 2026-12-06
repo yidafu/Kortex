@@ -160,10 +160,12 @@ object TimeoutActionHandler : CommandHandler {
                 ctx.aggregate.doneJob(job, payload.action, ctx.now())
                 EngineOps.completeTaskAndAdvance(ctx, task, Vote.APPROVE, "AUTO_APPROVE（SYSTEM 通道，M-6）")
             }
+
             "AUTO_REJECT" -> {
                 ctx.aggregate.doneJob(job, payload.action, ctx.now())
                 ScopeResolver.terminateInstance(ctx, Trigger.REJECT_TERMINATE, FlowEventTypes.INSTANCE_TERMINATED)
             }
+
             else -> {
                 ctx.aggregate.doneJob(job, payload.action, ctx.now())
                 ctx.events.event(FlowEventTypes.TIMEOUT_ACTION, job.nodeKey, buildJsonObject { put("action", payload.action) })

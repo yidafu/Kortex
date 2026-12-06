@@ -90,7 +90,8 @@ class FlowStoreIT {
         harness.start("BK-CAS")
         val task = inTx { store.loadInstance("BK-CAS") }!!.tasks.single()
         // 直接 SQL 旁路推进 rev（模拟并发命令已先行提交——命令重载预期失配 → 冲突重试重载收敛）
-        rawUpdate("UPDATE kx_flow_task SET rev = rev + 1 WHERE business_key = 'BK-CAS'")
+        // 阳性对照：0 行 = 旁路未命中（列/键漂移）→ 冲突重试主张未行使即空转绿
+        assertEquals(1, rawUpdate("UPDATE kx_flow_task SET rev = rev + 1 WHERE business_key = 'BK-CAS'"), "rev 旁路注入须命中 1 行")
         harness.dispatcher.dispatch(FlowCommand.TaskComplete(task.id, Vote.APPROVE, null, "alice"))
         assertEquals(
             TaskState.COMPLETED,

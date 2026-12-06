@@ -5,9 +5,13 @@ import dev.yidafu.kortex.flow.core.definition.ir.IrEdge
 import dev.yidafu.kortex.flow.core.definition.ir.IrNode
 import dev.yidafu.kortex.flow.core.definition.ir.NodeType
 import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
+import dev.yidafu.kortex.flow.core.kernel.FlowEventTypes
 import dev.yidafu.kortex.flow.core.kernel.WaitReason
 import dev.yidafu.kortex.flow.core.kernel.command.CommandContext
+import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskRequest
 import kotlin.time.Duration
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * 行为模型（§2.5.7 NodeBehavior 契约）：enter = 停靠 / 穿越 / 收尾判定；行为实现无状态，
@@ -54,6 +58,7 @@ object NodeBehaviors {
             NodeType.INTERMEDIATE_TIMER -> IntermediateTimerBehavior
             NodeType.BOUNDARY_TIMER -> BoundaryTimerBehavior
             NodeType.SUBPROCESS -> SubprocessBehavior
+            NodeType.SERVICE_TASK -> ServiceTaskBehavior
         }
 }
 
@@ -302,6 +307,55 @@ object SubprocessBehavior : NodeBehavior {
         } else {
             DockOrPass.Dock(WaitReason.SUBPROCESS)
         }
+    }
+}
+
+/**
+ * 服务任务（T1，§2.5.7 行为卡 SERVICE_TASK 行）：同步直执瞬态节点——持久活动实例 + 命令事务内
+ * 执行器调用（重试 / 超时钳制 / 载体路由全在 ServiceTaskExecutorPort 实现侧），完成后沿唯一出边续推。
+ * 失败 CONTINUE 语义（首批）= 不抛不阻塞走默认出线，失败摘要与 outputs 经 flow.service.executed
+ * 事件留痕（ACTIVITY_COMPLETED 保持单发——由 completeSingleAndAdvance 内标准发射）。
+ * 形态约束：不返回 Pass——AdvanceEngine Pass 臂无条件记瞬态历史，会与 completeActivityInst 的
+ * hi 写双记；走 SubprocessBehavior 同款 enter 内递归。
+ */
+object ServiceTaskBehavior : NodeBehavior {
+    override fun enter(
+        ctx: CommandContext,
+        node: IrNode,
+        exec: ExecutionRow,
+    ): DockOrPass {
+        val outgoing = ctx.ir.outgoing(node.key)
+        if (outgoing.size != 1) {
+            throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "服务任务出边恒一（V1 拦截面外）：${node.key}")
+        }
+        val config =
+            node.serviceTask
+                ?: throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "服务任务缺扩展（V3 拦截面外）：${node.key}")
+        val inst = ctx.aggregate.newActivityInst(exec, node.key, ctx.now())
+        val result =
+            ctx.serviceTaskExecutor.execute(
+                ServiceTaskRequest(
+                    defKey = ctx.ir.processKey,
+                    processVersion = ctx.defVersion,
+                    nodeKey = node.key,
+                    instanceId = exec.instanceId,
+                    businessKey = ctx.aggregate.businessKey(),
+                    startedBy = exec.startedBy,
+                    config = config,
+                ),
+            )
+        ctx.events.event(
+            FlowEventTypes.SERVICE_EXECUTED,
+            node.key,
+            buildJsonObject {
+                put("carrier", config.carrier.name)
+                put("success", result.success)
+                if (!result.success) put("error", result.error ?: "service-task-failed")
+                if (result.outputs.isNotEmpty()) put("outputs", result.outputs)
+            },
+        )
+        val inner = EngineOps.completeSingleAndAdvance(ctx, inst)
+        return inner.toDockOrPass()
     }
 }
 

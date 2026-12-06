@@ -89,3 +89,37 @@ interface TaskFormHook {
 fun interface RowIdSequence {
     fun next(): Long
 }
+
+/**
+ * 服务任务同步直执端口（§2.3 serviceTask 卡——T1，2026-11-21 裁定同步档）：
+ * 重试 / 超时钳制 / 载体路由（SPI·HTTP）全在实现侧（app 装配），内核只消费成败结论；
+ * 失败按 failureMode 处置（首批 CONTINUE——告警走默认出线不阻塞）。
+ * 实现纪律：不得回调流程命令（命令事务内同步执行——同事务重入）；
+ * 外部副作用（HTTP 已出站）无法随事务回滚 = 至少一次，幂等安全由调用方声明。
+ */
+fun interface ServiceTaskExecutorPort {
+    fun execute(request: ServiceTaskRequest): ServiceTaskResult
+}
+
+/** 服务任务执行请求（上下文四元组 + 节点扩展配置——执行器按 carrier 路由） */
+data class ServiceTaskRequest(
+    val defKey: String,
+    val processVersion: Int,
+    val nodeKey: String,
+    val instanceId: String,
+    val businessKey: String,
+    val startedBy: String?,
+    val config: dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskIr,
+)
+
+/** 服务任务执行结论（success=false = 重试穷尽 / 载体失败；outputs = 顶层字符串 ≤20 项透传投影） */
+data class ServiceTaskResult(
+    val success: Boolean,
+    val outputs: JsonObject = JsonObject(emptyMap()),
+    val error: String? = null,
+) {
+    companion object {
+        /** 内置 noop 缺省结论（KernelDeps 缺省执行器用——空成功） */
+        val NOOP_SUCCESS: ServiceTaskResult = ServiceTaskResult(success = true)
+    }
+}

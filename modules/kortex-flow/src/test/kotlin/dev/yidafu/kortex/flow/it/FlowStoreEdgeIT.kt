@@ -99,7 +99,8 @@ class FlowStoreEdgeIT {
         dispatcher.dispatch(FlowCommand.Start("BK-CAS4", "proc-edge", "alice"))
         // task 行旁路推 rev（load 后）→ TASK_COMPLETE CAS 0 行 → 冲突重试重载收敛
         val task = inTx { store.loadInstance("BK-CAS4") }!!.tasks.single()
-        rawUpdate("UPDATE kx_flow_task SET rev = rev + 1 WHERE instance_id = 'BK-CAS4'")
+        // 阳性对照：0 行 = 旁路未命中（列/键漂移）→ 冲突重试主张未行使即空转绿
+        assertEquals(1, rawUpdate("UPDATE kx_flow_task SET rev = rev + 1 WHERE instance_id = 'BK-CAS4'"), "rev 旁路注入须命中 1 行")
         dispatcher.dispatch(FlowCommand.TaskComplete(task.id, dev.yidafu.kortex.flow.core.kernel.Vote.APPROVE, null, "alice"))
         assertTrue(
             inTx { store.loadInstance("BK-CAS4") }!!

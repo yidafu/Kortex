@@ -78,7 +78,10 @@ class FlowJobScheduler(
                 log.warn("flow job dispatch failed: jobId={} type={} err={}", job.id, job.type, it.message)
             }
             when {
-                outcome.isSuccess -> succeeded++
+                outcome.isSuccess -> {
+                    succeeded++
+                }
+
                 else -> {
                     if (job.retryCount >= config.retryMax) {
                         tx.inTransaction { repo.markDead(jobId) }
@@ -95,34 +98,45 @@ class FlowJobScheduler(
         return PollOutcome(claimed.size, succeeded, retried, dead)
     }
 
-    /** 后台轮询循环（守护线程——app SmartLifecycle 启停；测试直接 pollOnce 驱动） */
-    private val thread =
-        Thread(
-            {
-                while (running) {
-                    try {
-                        pollOnce()
-                    } catch (ex: Exception) {
-                        log.warn("flow scheduler poll failed: {}", ex.message)
-                    }
-                    Thread.sleep(config.pollIntervalMs)
-                }
-            },
-            "flow-job-scheduler",
-        )
-
     @Volatile
     private var running = false
 
+    /** 轮询线程句柄（每次 start 重建——stop 后线程已终止，复用单实例句柄二次 start 即 IllegalThreadStateException） */
+    @Volatile
+    private var thread: Thread? = null
+
     fun start() {
         if (!config.enabled || running) return
+        // 重启路径：先收旧线程（中断打断退环途中的 sleep + 有界 join）再置 running——
+        // 顺序反了旧线程会看见新 running 续环，双轮询线程并存
+        thread?.let { old ->
+            old.interrupt()
+            old.join(JOIN_TIMEOUT_MS)
+        }
         running = true
-        thread.isDaemon = true
-        thread.start()
+        thread =
+            Thread(
+                {
+                    while (running) {
+                        try {
+                            pollOnce()
+                        } catch (ex: Exception) {
+                            log.warn("flow scheduler poll failed: {}", ex.message)
+                        }
+                        Thread.sleep(config.pollIntervalMs)
+                    }
+                },
+                "flow-job-scheduler",
+            ).also {
+                it.isDaemon = true
+                it.start()
+            }
     }
 
     fun stop() {
         running = false
+        // 打断退环途中的 sleep——加速线程终止（pollOnce 内 DB 操作不受中断影响，loop 条件收口）
+        thread?.interrupt()
     }
 
     /** 轮询运行态（只读）——启停语义的可观测位：IT 断言与运维探针共用，不触碰线程句柄。 */
@@ -153,6 +167,9 @@ class FlowJobScheduler(
 
     private companion object {
         const val MAX_BACKOFF_MS = 30L * 60 * 1000
+
+        /** start 重启路径等待旧轮询线程退出的有界上限 */
+        const val JOIN_TIMEOUT_MS = 1000L
 
         /** 一期作业词表（TIMER + 超时动作；ASYNC 随 T1 服务任务异步延续登记） */
         val KNOWN_JOB_TYPES = setOf("TIMER", "TIMEOUT_ACTION")

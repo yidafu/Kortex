@@ -233,7 +233,7 @@ class FlowGateArmsIT {
         assertEquals(0, countOf("kx_flow_execution", "business_key", "BK-ORPHAN"), "执行行必须被真的删掉（阳性对照）")
         assertEquals(1, countOf("kx_flow_task", "business_key", "BK-ORPHAN"), "任务行仍在场 = 孤儿态成立（阳性对照）")
         assertNull(inTx { store.loadInstance("BK-ORPHAN") }, "loadInstance 必须落到 null 降级臂（阳性对照）")
-        val svc = FlowTaskService(dispatcher, FlowTaskQueryRepository(), store)
+        val svc = FlowTaskService(dispatcher, FlowTaskQueryRepository(), store, ExposedTx)
         val ex =
             assertFailsWith<KortexException> {
                 inTx { svc.complete(TaskActionCommand(task.id, "alice", vote = "REJECT", comment = "x", rejectTarget = "t1")) }
@@ -248,7 +248,7 @@ class FlowGateArmsIT {
         val dispatcher = dispatcherOf(approvalChainIr())
         dispatcher.dispatch(FlowCommand.Start("BK-VOTE", "proc-approval", "alice"))
         val task = inTx { store.loadInstance("BK-VOTE") }!!.tasks.single()
-        val svc = FlowTaskService(dispatcher, FlowTaskQueryRepository(), store)
+        val svc = FlowTaskService(dispatcher, FlowTaskQueryRepository(), store, ExposedTx)
         val ex =
             assertFailsWith<KortexException> {
                 inTx { svc.complete(TaskActionCommand(task.id, "alice", vote = "ABSTAIN")) }

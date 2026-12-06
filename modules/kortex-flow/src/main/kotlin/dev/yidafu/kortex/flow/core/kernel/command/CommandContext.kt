@@ -49,6 +49,10 @@ class CommandContext(
     /** R12-c 任务表单钩子（E18——缺省 null） */
     val taskHook: dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook? get() = deps.taskHook
 
+    /** 服务任务同步直执执行器（T1 serviceTask 卡——缺省 noop 空成功，生产 app 装配覆盖） */
+    val serviceTaskExecutor: dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort
+        get() = deps.serviceTaskExecutor
+
     /** FL8 求值投影（惰性构造、命令内缓存——根执行就位后首次访问，§2.5.8⑥） */
     val projection: ProjectionBuilder by lazy {
         ProjectionBuilder(aggregate.businessKey(), ir.processKey, command.actor, deps.clock, deps.snapshotPort, aggregate)

@@ -166,7 +166,7 @@ class KernelSchedulerHandlersTest {
                             if (it.key ==
                                 "t2"
                             ) {
-                                it.copy(operations = OperationsIr(rejectToNodes = listOf("start")))
+                                it.copy(operations = OperationsIr(rejectToNodes = listOf("end")))
                             } else {
                                 it
                             }
@@ -177,7 +177,7 @@ class KernelSchedulerHandlersTest {
         h.start()
         h.dispatcher.dispatch(FlowCommand.TaskComplete(h.store.singleTask("BK-1").id, Vote.APPROVE, null, "alice"))
         val t2 = h.store.tasksOf("BK-1").first { it.nodeKey == "t2" && !it.state.isFinal }
-        // start 在白名单但不在已经过集（未完成即打回——t2 为当前节点，start 已过？——start 瞬态已记入）
+        // end ∈ 白名单 ∧ ∉ 已经过集（尚未到过）→ 仍拒——合法性「已过」支独立失败臂（白名单支已满足）
         assertCode(40967) { h.dispatcher.dispatch(FlowCommand.Reject(t2.id, "end", "意见", "alice")) }
     }
 
@@ -205,10 +205,10 @@ class KernelSchedulerHandlersTest {
         assertEquals("bob", h.store.singleTask("BK-1").assignee)
     }
 
-    // ---- 加签 childIndex 零臂 ----
+    // ---- 加签 childIndex 递增臂（零臂见 KernelMultiInstanceConvergenceTest）----
 
     @Test
-    fun `加签无既有子行时索引为零`() {
+    fun `加签在既有子行之上递增索引`() {
         val h = Harness(miIr(approvalM(2)), assignment = FakeAssignment(default = listOf("u1", "u2")))
         h.start()
         val first = h.store.tasksOf("BK-1")[0]

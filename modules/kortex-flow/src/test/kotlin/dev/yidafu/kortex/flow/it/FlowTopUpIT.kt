@@ -69,7 +69,8 @@ class FlowTopUpIT {
             ),
         )
 
-    private fun taskService(dispatcher: CommandDispatcher): FlowTaskService = FlowTaskService(dispatcher, FlowTaskQueryRepository(), store)
+    private fun taskService(dispatcher: CommandDispatcher): FlowTaskService =
+        FlowTaskService(dispatcher, FlowTaskQueryRepository(), store, ExposedTx)
 
     // ------------------------------------------------------------ 任务面卫语句臂
 
@@ -180,6 +181,14 @@ class FlowTopUpIT {
 
     @Test
     fun `CAS 失配臂——一次性四表 rev 旁路进冲突重试收敛`() {
+        // 阳性对照：0 行 = 旁路未命中（列/键漂移）→ 冲突重试主张未行使即空转绿；
+        // 多行合法（activity_inst 携 start 已完成行 + t1 活动行）——断「命中」不断「恰一」
+        fun bumpRev(table: String) {
+            assertTrue(
+                rawUpdate("UPDATE $table SET rev = rev + 1 WHERE instance_id = 'BK-CASX'") >= 1,
+                "$table rev 旁路注入须命中（≥1 行）",
+            )
+        }
         var bumped = false
         val hook =
             object : TaskFormHook {
@@ -187,10 +196,10 @@ class FlowTopUpIT {
                     if (!bumped) {
                         bumped = true
                         // load 与 flush 之间旁路推四表 rev——首尝试 CAS 全失配 → 冲突重试重载收敛
-                        rawUpdate("UPDATE kx_flow_activity_inst SET rev = rev + 1 WHERE instance_id = 'BK-CASX'")
-                        rawUpdate("UPDATE kx_flow_execution SET rev = rev + 1 WHERE instance_id = 'BK-CASX'")
-                        rawUpdate("UPDATE kx_flow_task SET rev = rev + 1 WHERE instance_id = 'BK-CASX'")
-                        rawUpdate("UPDATE kx_flow_job SET rev = rev + 1 WHERE instance_id = 'BK-CASX'")
+                        bumpRev("kx_flow_activity_inst")
+                        bumpRev("kx_flow_execution")
+                        bumpRev("kx_flow_task")
+                        bumpRev("kx_flow_job")
                     }
                 }
             }

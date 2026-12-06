@@ -138,6 +138,9 @@ object FlowEventTypes {
     const val TASK_COMPLETED = "flow.task.completed"
     const val TASK_TRANSFERRED = "flow.task.transferred"
     const val TIMEOUT_ACTION = "flow.timeout.action"
+
+    /** 服务任务执行事实（T1 serviceTask 卡——carrier/success/error/outputs 留痕；ACTIVITY_COMPLETED 保持单发） */
+    const val SERVICE_EXECUTED = "flow.service.executed"
 }
 
 /** M4③ 超时动作作业载荷（kx_flow_job payload；§2.5.1 TIMEOUT_ACTION 行；持久化序列化载体随 F2） */

@@ -67,9 +67,15 @@ class FlowViewResolutionService(
         val editableBlocks =
             when (mode) {
                 // 发起面 = 新单入口（当前版本结构全量开放——§10.4 START 不查绑定）
-                ViewMode.START -> structure.blocks
-                ViewMode.HISTORY -> emptyList()
-                ViewMode.TASK ->
+                ViewMode.START -> {
+                    structure.blocks
+                }
+
+                ViewMode.HISTORY -> {
+                    emptyList()
+                }
+
+                ViewMode.TASK -> {
                     if (ref.assignee == null) {
                         emptyList()
                     } else {
@@ -79,6 +85,7 @@ class FlowViewResolutionService(
                             ?.map { it.blockKey }
                             .orEmpty()
                     }
+                }
             }
         return SubmitView(
             formKey = formKey,

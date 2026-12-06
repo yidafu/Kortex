@@ -156,9 +156,6 @@ class KernelMultiInstanceConvergenceTest {
         assertEquals(listOf(4001L), aggregate.activeJobsAttachedTo("join").map { it.id })
         // activeInScope：out-of-subtree 实例 / 终态实例 / 终态任务组合
         val set = aggregate.activeInScope(1001L)
-        println("PROBE insts=" + set.activityInsts.map { it.id })
-        println("PROBE tasks=" + set.tasks.map { it.id })
-        println("PROBE jobs=" + set.jobs.map { it.id })
         assertTrue(set.activityInsts.none { it.id == 2005L }, "2005 out-of-subtree 不入集")
         assertTrue(set.activityInsts.none { it.state == ActivityInstState.COMPLETED }, "COMPLETED 实例不入集")
         assertTrue(set.tasks.none { it.state == TaskState.COMPLETED }, "COMPLETED 任务不入集")
@@ -166,10 +163,10 @@ class KernelMultiInstanceConvergenceTest {
         assertTrue(set.tasks.none { it.id == 3004L }, "out-of-subtree 实例任务不入集")
     }
 
-    // ---- reject 合法性第二条件独立臂 ----
+    // ---- reject 合法性白名单命中臂（start 经瞬态历史入已经过集）----
 
     @Test
-    fun `reject 已经过但不在白名单`() {
+    fun `reject 白名单命中且已经过放行`() {
         val whitelistIr =
             twoTaskIr().let { d ->
                 d.copy(

@@ -113,6 +113,10 @@ class KernelCommandsTest {
         assertEquals("INSTANCE_COMPLETED", receipt.summary["outcome"])
         assertEquals("k1", h.store.singleTask("BK-1").idempotencyKey)
         assertEquals(1, h.idempotency.completed.size)
+        // 摘要形态不变量：sha256 hex 恰 64（request_hash VARCHAR(64) 列宽——toString 形态漂移即此处红）
+        val requestHash = h.idempotency.receivedRequestHashes.single()
+        assertEquals(64, requestHash.length)
+        assertTrue(requestHash.all { it.isDigit() || it in 'a'..'f' })
         assertTrue(h.publisher.types().contains(FlowEventTypes.INSTANCE_COMPLETED))
     }
 
@@ -597,8 +601,16 @@ class KernelCommandsTest {
             )
         assertEquals(Trigger.MIGRATE.name, receipt.trigger)
         assertEquals("t1", h.store.root("BK-1").activityId)
-        assertEquals("t2b", targetIr.node("t2")!!.name)
         assertTrue(h.store.appliedChanges.any { it.migratedIr != null })
+        // 换钉落库：迁移后重载即目标版 IR（真库 ir_json 原位更新同语义——ExposedExecutionStore.updateInstanceIr）
+        assertEquals(
+            "t2b",
+            h.store
+                .loadInstance("BK-1")!!
+                .ir
+                .node("t2")!!
+                .name,
+        )
         assertTrue(h.publisher.types().contains(FlowEventTypes.INSTANCE_MIGRATED))
     }
 

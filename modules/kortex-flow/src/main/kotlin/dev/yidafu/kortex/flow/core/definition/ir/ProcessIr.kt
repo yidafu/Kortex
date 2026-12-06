@@ -57,6 +57,7 @@ enum class NodeType {
     BOUNDARY_TIMER,
     INTERMEDIATE_TIMER,
     SUBPROCESS,
+    SERVICE_TASK,
 }
 
 @Serializable
@@ -74,6 +75,8 @@ data class IrNode(
     val attachedTo: String? = null,
     val cancelActivity: Boolean? = null,
     val timer: TimerIr? = null,
+    /** T1 服务任务扩展（§2.3 serviceTask 卡——同步直执；执行语义在 ServiceTaskExecutorPort 实现侧） */
+    val serviceTask: ServiceTaskIr? = null,
     /** end 子类型位：endEvent 无 / 终止（§2.3 endEvent 卡——terminate = 实例全树终结；错误 end = T0 语义位同无类型处理） */
     val terminate: Boolean = false,
 ) {
@@ -199,6 +202,47 @@ data class OperationsIr(
 data class TimerIr(
     val timeDuration: String,
 )
+
+/**
+ * 服务任务扩展（§2.3 serviceTask 卡——原仓 kortex:serviceTask 属性族收编，M11 §4.11 执行协议）。
+ * 同步直执（2026-11-21 用户裁定）：命令事务内执行，重试 / 超时钳制 / 载体路由全在执行器实现侧
+ * （ServiceTaskExecutorPort），内核只消费成败结论；ASYNC 作业化不上（kx_flow_job.job_type=ASYNC 位保留）。
+ */
+@Suppress("LongParameterList") // kortex:serviceTask 属性族平移（原仓 moddle 9 属性齐收）——收参数对象只加解包噪音
+@Serializable
+data class ServiceTaskIr(
+    val carrier: ServiceTaskCarrierIr = ServiceTaskCarrierIr.SPI,
+    /** SPI 载体键（noop = 内置空成功短路，非注册表条目；备案存在性 = 发布管线 V3 校验） */
+    val spiTypeKey: String? = null,
+    /** HTTP 载体地址（仅 carrier=HTTP 消费） */
+    val url: String? = null,
+    val method: String = "POST",
+    /** 运行期钳制 100ms–5min（原仓 M11 §4.11 口径），缺省 3000 */
+    val timeoutMs: Int = 3000,
+    /** 重试次数（总尝试 = retryCount + 1，逐次 warn——重试语义全在执行器实现侧） */
+    val retryCount: Int = 0,
+    /** 请求映射 JSON 文本：值支持 ${businessKey}/${instanceId}/${nodeKey}/${defKey} 字面量替换（零表达式） */
+    val requestMapping: String? = null,
+    /** 响应映射：本批仅顶层字符串字段 ≤20 项透传投影（映射求值写回挂账） */
+    val responseMapping: String? = null,
+    /** 失败处置：CONTINUE 告警走默认出线；ROUTE 随错误边界批启用（编译期 V3 拦） */
+    val failureMode: ServiceTaskFailureModeIr = ServiceTaskFailureModeIr.CONTINUE,
+)
+
+@Serializable
+enum class ServiceTaskCarrierIr {
+    SPI,
+    HTTP,
+}
+
+@Serializable
+enum class ServiceTaskFailureModeIr {
+    /** 告警 + 沿默认出边，不阻塞流程（横切硬规矩） */
+    CONTINUE,
+
+    /** BPMN error 抛出交错误边界承接（kortexServiceTaskFailure）——错误边界事件批启用 */
+    ROUTE,
+}
 
 /** 流程级配置（原仓六键两开关收窄集——§2.6 kx_process_version.flow_config_json） */
 @Serializable

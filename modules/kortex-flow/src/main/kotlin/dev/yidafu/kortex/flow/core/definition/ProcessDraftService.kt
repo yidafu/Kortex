@@ -28,6 +28,23 @@ data class DraftBindingPayload(
     val blocks: List<Pair<String, String>>,
 )
 
+/** 定义键 kebab-case（引擎键 = XML process id——moddle-xml 解析期按 ASCII NCName 强校验 ID，
+ * CJK/大写键会在画布空白模板导入时 illegal ID → 引用悬空 →「no process to display」；
+ * 与 FormDefService 表单键同形 2–64 位。blankProcessXml 注释「defKey 已按平台规则 kebab-case
+ * 校验」假设的即此门——2026-11-25 补实，此前键格式从未校验） */
+internal val PROCESS_DEF_KEY_PATTERN = Regex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+
+/** 定义键合法性（kebab-case + 2–64 位；非法 = 42201 + FieldIssue，表单键同码同口径） */
+internal fun requireValidDefKey(defKey: String) {
+    if (!PROCESS_DEF_KEY_PATTERN.matches(defKey) || defKey.length !in 2..64) {
+        throw KortexException(
+            ErrorCodes.VALIDATION_FAILED,
+            "流程定义键不合法（kebab-case：小写字母开头，段内小写字母/数字，2-64 位）：$defKey",
+            listOf(FieldIssue("processDefKey", "流程定义键不合法（kebab-case，2-64 位）")),
+        )
+    }
+}
+
 class ProcessDraftService(
     private val repo: ProcessDefinitionRepository,
     private val compiler: ProcessCompilerPort,
@@ -125,7 +142,8 @@ class ProcessDraftService(
 
     /**
      * 流程定义就位（§12.1#5 createIfAbsent——定义在 = 原样返回；查无且创建 = EDITING 行；
-     * 查无不创建 = null 消费侧 40412 收口）。
+     * 查无不创建 = null 消费侧 40412 收口）。键格式恒校验（存量非法键同样拒绝绑定——
+     * 引擎键契约无例外，坏键定义无可挽救的画布面）。
      */
     fun ensureDefinition(
         defKey: String,
@@ -135,6 +153,7 @@ class ProcessDraftService(
         now: OffsetDateTime,
     ): ProcessDefRef? =
         tx.inTransaction {
+            requireValidDefKey(defKey)
             val existing = repo.findDef(defKey)
             if (existing != null) return@inTransaction existing.toRef()
             if (!createIfAbsent) return@inTransaction null

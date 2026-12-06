@@ -26,6 +26,7 @@ import dev.yidafu.kortex.flow.core.kernel.engine.NodeBehaviors
 import dev.yidafu.kortex.flow.core.kernel.engine.ScopeResolver
 import dev.yidafu.kortex.flow.core.kernel.engine.ScopeType
 import dev.yidafu.kortex.flow.core.kernel.ports.AssignmentPort
+import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -33,6 +34,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 /** 直连内核组件测试（ctx 手工构造；命令面 e2e 见 KernelCommandsTest） */
 class KernelEngineTest {
@@ -40,7 +46,8 @@ class KernelEngineTest {
         ir: ProcessIr,
         config: KernelConfig = KernelConfig(),
         assignment: AssignmentPort = FakeAssignment(),
-    ): Harness = Harness(ir, config = config, assignment = assignment)
+        serviceTaskExecutor: dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort = FakeServiceTaskExecutor(),
+    ): Harness = Harness(ir, config = config, assignment = assignment, serviceTaskExecutor = serviceTaskExecutor)
 
     private fun ctx(
         h: Harness,
@@ -351,19 +358,166 @@ class KernelEngineTest {
         assertTrue(h.publisher.types().contains(FlowEventTypes.INSTANCE_TERMINATED))
     }
 
+    // ---- ServiceTaskBehavior（T1 serviceTask 卡——同步直执） ----
+
+    @Test
+    fun `服务任务同步直执推进停靠下游并留痕`() {
+        val executor = FakeServiceTaskExecutor()
+        val h = harness(serviceTaskIr(), serviceTaskExecutor = executor)
+        val (aggregate, root) = started(h)
+        assertEquals("t1", root.activityId, "服务任务瞬态穿越后停靠下游 userTask")
+        val svcInst =
+            aggregate.activityInsts.values.single { it.activityId == "svc" }
+        assertEquals(dev.yidafu.kortex.flow.core.kernel.ActivityInstState.COMPLETED, svcInst.state)
+        assertEquals(1, aggregate.hiActivities.count { it.activityId == "svc" }, "持久活动实例 hi 单记（不与瞬态历史双记）")
+        val request = executor.requests.single()
+        assertEquals("proc", request.defKey)
+        assertEquals("svc", request.nodeKey)
+        assertEquals("BK-1", request.businessKey)
+        assertEquals(Harness.ACTOR, request.startedBy)
+        assertTrue(h.publisher.types().contains(FlowEventTypes.SERVICE_EXECUTED))
+        assertEquals(1, h.publisher.types().count { it == FlowEventTypes.ACTIVITY_COMPLETED }, "ACTIVITY_COMPLETED 保持单发")
+    }
+
+    @Test
+    fun `服务任务成功携 outputs 留痕`() {
+        val executor =
+            FakeServiceTaskExecutor(
+                listOf(
+                    ServiceTaskResult(
+                        success = true,
+                        outputs = buildJsonObject { put("status", "ok") },
+                    ),
+                ),
+            )
+        val h = harness(serviceTaskIr(), serviceTaskExecutor = executor)
+        started(h)
+        val payload =
+            h.publisher.events
+                .last { it.eventType == FlowEventTypes.SERVICE_EXECUTED }
+                .payload!!
+        assertEquals("SPI", payload.jsonObject["carrier"]?.jsonPrimitive?.content)
+        assertEquals(true, payload.jsonObject["success"]?.jsonPrimitive?.booleanOrNull)
+        assertEquals(
+            "ok",
+            payload.jsonObject["outputs"]
+                ?.jsonObject
+                ?.get("status")
+                ?.jsonPrimitive
+                ?.content,
+        )
+    }
+
+    @Test
+    fun `服务任务失败 CONTINUE 不阻塞走默认出线`() {
+        val executor =
+            FakeServiceTaskExecutor(
+                listOf(
+                    ServiceTaskResult(false, error = "http-500"),
+                ),
+            )
+        val h = harness(serviceTaskIr(), serviceTaskExecutor = executor)
+        val (_, root) = started(h)
+        assertEquals("t1", root.activityId, "CONTINUE = 告警 + 沿默认出线不阻塞")
+        val payload =
+            h.publisher.events
+                .last { it.eventType == FlowEventTypes.SERVICE_EXECUTED }
+                .payload!!
+        assertEquals(false, payload.jsonObject["success"]?.jsonPrimitive?.booleanOrNull)
+        assertEquals("http-500", payload.jsonObject["error"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `服务任务失败无错误消息落兜底文案`() {
+        val executor =
+            FakeServiceTaskExecutor(
+                listOf(
+                    ServiceTaskResult(false),
+                ),
+            )
+        val h = harness(serviceTaskIr(), serviceTaskExecutor = executor)
+        started(h)
+        val payload =
+            h.publisher.events
+                .last { it.eventType == FlowEventTypes.SERVICE_EXECUTED }
+                .payload!!
+        assertEquals("service-task-failed", payload.jsonObject["error"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `服务任务直连 end 实例完成传播`() {
+        val h = harness(serviceTaskIr(svcEndDirect = true))
+        val (aggregate, root) = rootAt("start")
+        val ctx = ctx(h, aggregate)
+        assertEquals(DockResult.InstanceCompleted, AdvanceEngine.advance(ctx, root))
+        ctx.events.flush()
+        assertEquals(dev.yidafu.kortex.flow.core.kernel.ExecutionState.COMPLETED, root.state)
+    }
+
+    @Test
+    fun `服务任务出边恒一防御`() {
+        val ir =
+            irOf(
+                nodes =
+                    listOf(
+                        nodeOf("start", NodeType.START),
+                        nodeOf("svc", NodeType.SERVICE_TASK) {
+                            copy(
+                                serviceTask =
+                                    dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskIr(
+                                        dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskCarrierIr.SPI,
+                                        spiTypeKey = "noop",
+                                    ),
+                            )
+                        },
+                        nodeOf("t1", NodeType.USER_TASK),
+                        nodeOf("t2", NodeType.USER_TASK),
+                        nodeOf("end", NodeType.END),
+                    ),
+                edges =
+                    listOf(
+                        edgeOf("e1", "start", "svc"),
+                        edgeOf("e2", "svc", "t1"),
+                        edgeOf("e3", "svc", "t2"),
+                        edgeOf("e4", "t1", "end"),
+                        edgeOf("e5", "t2", "end"),
+                    ),
+            )
+        val h = harness(ir)
+        val (aggregate, root) = rootAt("start")
+        assertDefensive { AdvanceEngine.advance(ctx(h, aggregate), root) }
+    }
+
+    @Test
+    fun `服务任务缺扩展防御`() {
+        val ir =
+            irOf(
+                nodes =
+                    listOf(
+                        nodeOf("start", NodeType.START),
+                        nodeOf("svc", NodeType.SERVICE_TASK),
+                        nodeOf("end", NodeType.END),
+                    ),
+                edges = listOf(edgeOf("e1", "start", "svc"), edgeOf("e2", "svc", "end")),
+            )
+        val h = harness(ir)
+        val (aggregate, root) = rootAt("start")
+        assertDefensive { AdvanceEngine.advance(ctx(h, aggregate), root) }
+    }
+
     // ---- NodeBehaviors 防御臂 ----
 
     @Test
     fun `行为防御臂逐一`() {
-        val h = harness(linearIr())
-        val (aggregate, root) = rootAt("start")
-
+        // 每臂独立聚合（防御臂抛出时可能已落行——timer 非法时长在实例创建后抛，残行不得跨臂可见）
         val emptyIr = irOf(nodes = listOf(nodeOf("start", NodeType.START), nodeOf("end", NodeType.END)), edges = emptyList())
         val h2 = Harness(emptyIr)
-        assertDefensive { NodeBehaviors.of(NodeType.START).enter(ctx(h2, aggregate), emptyIr.node("start")!!, root) }
+        val (agg2, root2) = rootAt("start")
+        assertDefensive { NodeBehaviors.of(NodeType.START).enter(ctx(h2, agg2), emptyIr.node("start")!!, root2) }
 
         val h3 = harness(linearIr(), assignment = FakeAssignment(default = emptyList()))
-        assertDefensive40950 { NodeBehaviors.of(NodeType.USER_TASK).enter(ctx(h3, aggregate), h3.ir.node("t1")!!, root) }
+        val (agg3, root3) = rootAt("start")
+        assertDefensive40950 { NodeBehaviors.of(NodeType.USER_TASK).enter(ctx(h3, agg3), h3.ir.node("t1")!!, root3) }
 
         val miNoApproval =
             miIr(approvalAll()).let { d ->
@@ -381,14 +535,17 @@ class KernelEngineTest {
                 )
             }
         val h4 = Harness(miNoApproval)
-        assertDefensive { NodeBehaviors.of(NodeType.MI_TASK).enter(ctx(h4, aggregate), miNoApproval.node("mi")!!, root) }
+        val (agg4, root4) = rootAt("start")
+        assertDefensive { NodeBehaviors.of(NodeType.MI_TASK).enter(ctx(h4, agg4), miNoApproval.node("mi")!!, root4) }
 
         val h5 = harness(miIr(approvalAll()), assignment = FakeAssignment(default = emptyList()))
-        assertDefensive40950 { NodeBehaviors.of(NodeType.MI_TASK).enter(ctx(h5, aggregate), h5.ir.node("mi")!!, root) }
+        val (agg5, root5) = rootAt("start")
+        assertDefensive40950 { NodeBehaviors.of(NodeType.MI_TASK).enter(ctx(h5, agg5), h5.ir.node("mi")!!, root5) }
 
         val timerNoDur = timerIr().let { d -> d.copy(nodes = d.nodes.map { if (it.key == "wait") it.copy(timer = null) else it }) }
         val h6 = Harness(timerNoDur)
-        assertDefensive { NodeBehaviors.of(NodeType.INTERMEDIATE_TIMER).enter(ctx(h6, aggregate), timerNoDur.node("wait")!!, root) }
+        val (agg6, root6) = rootAt("start")
+        assertDefensive { NodeBehaviors.of(NodeType.INTERMEDIATE_TIMER).enter(ctx(h6, agg6), timerNoDur.node("wait")!!, root6) }
 
         val timerBadDur =
             timerIr().let { d ->
@@ -410,14 +567,17 @@ class KernelEngineTest {
                 )
             }
         val h7 = Harness(timerBadDur)
-        assertDefensive { NodeBehaviors.of(NodeType.INTERMEDIATE_TIMER).enter(ctx(h7, aggregate), timerBadDur.node("wait")!!, root) }
+        val (agg7, root7) = rootAt("start")
+        assertDefensive { NodeBehaviors.of(NodeType.INTERMEDIATE_TIMER).enter(ctx(h7, agg7), timerBadDur.node("wait")!!, root7) }
 
         val h8 = harness(boundaryIr())
-        assertDefensive { NodeBehaviors.of(NodeType.BOUNDARY_TIMER).enter(ctx(h8, aggregate), h8.ir.node("bd")!!, root) }
+        val (agg8, root8) = rootAt("start")
+        assertDefensive { NodeBehaviors.of(NodeType.BOUNDARY_TIMER).enter(ctx(h8, agg8), h8.ir.node("bd")!!, root8) }
 
         val spNoStart = subprocessIr().let { d -> d.copy(nodes = d.nodes.filter { it.key != "spStart" }) }
         val h9 = Harness(spNoStart)
-        assertDefensive { NodeBehaviors.of(NodeType.SUBPROCESS).enter(ctx(h9, aggregate), spNoStart.node("sp")!!, root) }
+        val (agg9, root9) = rootAt("start")
+        assertDefensive { NodeBehaviors.of(NodeType.SUBPROCESS).enter(ctx(h9, agg9), spNoStart.node("sp")!!, root9) }
 
         val gwNoOut =
             irOf(
@@ -425,12 +585,18 @@ class KernelEngineTest {
                 edges = listOf(edgeOf("e1", "start", "g")),
             )
         val h10 = Harness(gwNoOut)
-        assertDefensive { NodeBehaviors.of(NodeType.PARALLEL_GATEWAY).enter(ctx(h10, aggregate), gwNoOut.node("g")!!, root) }
+        val (agg10, root10) = rootAt("start")
+        assertDefensive { NodeBehaviors.of(NodeType.PARALLEL_GATEWAY).enter(ctx(h10, agg10), gwNoOut.node("g")!!, root10) }
 
-        assertEquals(DockOrPass.Complete(false), NodeBehaviors.of(NodeType.END).enter(ctx(h, aggregate), linearIr().node("end")!!, root))
+        val hEnd = harness(linearIr())
+        val (aggEnd, rootEnd) = rootAt("start")
+        assertEquals(
+            DockOrPass.Complete(false),
+            NodeBehaviors.of(NodeType.END).enter(ctx(hEnd, aggEnd), linearIr().node("end")!!, rootEnd),
+        )
         assertEquals(
             DockOrPass.Complete(true),
-            NodeBehaviors.of(NodeType.END).enter(ctx(h, aggregate), linearIr().node("end")!!.copy(terminate = true), root),
+            NodeBehaviors.of(NodeType.END).enter(ctx(hEnd, aggEnd), linearIr().node("end")!!.copy(terminate = true), rootEnd),
         )
     }
 

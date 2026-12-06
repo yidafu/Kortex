@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import org.xml.sax.SAXException
 
 /*
  * 草稿 XML 纯函数族单测（R15-3——userTask 解析序 / 扩展族合并语义 / 安全基线 DOCTYPE 拒收；
@@ -38,7 +39,7 @@ class ProcessDraftXmlTest {
         val noTask =
             """<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p"/></definitions>"""
         assertTrue(ProcessDraftXml.parseUserTasks(noTask).isEmpty())
-        assertFailsWith<Exception> { ProcessDraftXml.parseUserTasks("<broken") }
+        assertFailsWith<SAXException> { ProcessDraftXml.parseUserTasks("<broken") }
     }
 
     @Test
@@ -112,8 +113,11 @@ class ProcessDraftXmlTest {
         assertTrue(merged.contains("kortex:formBinding"), merged)
         val doctype =
             """<!DOCTYPE definitions [<!ENTITY xxe "x">]><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"/>"""
-        assertFailsWith<Exception> { ProcessDraftXml.parseUserTasks(doctype) }
-        assertFailsWith<Exception> {
+        // DOCTYPE 拒收须为解析器安全特性拒绝（disallow-doctype-decl）——非解析器家族异常或非
+        // DOCTYPE 语义消息均不可放行（安全基线断言收窄，防无关异常类型误绿）
+        val doctypeEx = assertFailsWith<SAXException> { ProcessDraftXml.parseUserTasks(doctype) }
+        assertTrue(doctypeEx.message.orEmpty().contains("DOCTYPE"), "实际：${doctypeEx.message}")
+        assertFailsWith<SAXException> {
             ProcessDraftXml.mergeExtensions(doctype, "ff", 1, emptyList(), emptyList())
         }
     }

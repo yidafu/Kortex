@@ -186,6 +186,33 @@ class ProcessDraftIT {
     }
 
     @Test
+    fun `ensureDefinition——非法键 42201 拒绝（CJK 过短 过长 建绑两路同门）`() {
+        FlowPgInfra.db()
+        truncateFlowTables()
+        // CJK 键（moddle-xml ID 强校验拒收的形态——画布空白模板导入失败的根因键）
+        val cjk = assertFailsWith<KortexException> { service.ensureDefinition("测试流程", null, true, "it", IT_NOW) }
+        assertEquals(ErrorCodes.VALIDATION_FAILED, cjk.errorCode)
+        assertTrue(cjk.issues?.any { it.field == "processDefKey" } == true)
+        // 过短（模式匹配通过但长度 <2——长度臂）
+        val short = assertFailsWith<KortexException> { service.ensureDefinition("a", null, true, "it", IT_NOW) }
+        assertEquals(ErrorCodes.VALIDATION_FAILED, short.errorCode)
+        // 过长（>64——长度臂另一侧）
+        val long = assertFailsWith<KortexException> { service.ensureDefinition("a" + "-x".repeat(40), null, true, "it", IT_NOW) }
+        assertEquals(ErrorCodes.VALIDATION_FAILED, long.errorCode)
+        // 大写 / 下划线开头（模式臂另一形态）
+        val mixedCase =
+            assertFailsWith<KortexException> { service.ensureDefinition("Proc_Key", null, true, "it", IT_NOW) }
+        assertEquals(ErrorCodes.VALIDATION_FAILED, mixedCase.errorCode)
+        // 非法键在 createIfAbsent=false（绑定路）同样拒——存量坏键定义无可挽救的画布面
+        val bindPath =
+            assertFailsWith<KortexException> { service.ensureDefinition("测试流程", null, false, "it", IT_NOW) }
+        assertEquals(ErrorCodes.VALIDATION_FAILED, bindPath.errorCode)
+        // 库内零残留（校验先于任何仓访问）
+        assertNull(service.defRef("测试流程"))
+        assertNull(service.defRef("a"))
+    }
+
+    @Test
     fun `ensureDefinition——createIfAbsent 建行 EDITING、已存在原样返回、未请求创建查无 null`() {
         FlowPgInfra.db()
         truncateFlowTables()

@@ -49,6 +49,7 @@ class FlowTaskFacadeIT {
             dispatcherOf(approvalIr),
             FlowTaskQueryRepository(),
             store,
+            ExposedTx,
         )
 
     private fun dispatcherOf(
@@ -208,8 +209,7 @@ class FlowTaskFacadeIT {
             dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
                 .Start("BK-RJ", "proc-reject", "alice"),
         )
-        val svc =
-            FlowTaskService(dispatcher, FlowTaskQueryRepository(), store)
+        val svc = FlowTaskService(dispatcher, FlowTaskQueryRepository(), store, ExposedTx)
         // 先办结 t1 → t2 停靠
         val t1Task = inTx { store.loadInstance("BK-RJ") }!!.tasks.first { it.nodeKey == "t1" }
         svc.complete(TaskActionCommand(taskId = t1Task.id, actor = "alice", vote = "APPROVE"))

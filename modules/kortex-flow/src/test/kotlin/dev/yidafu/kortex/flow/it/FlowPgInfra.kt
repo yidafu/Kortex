@@ -68,16 +68,9 @@ object FlowPgInfra {
                 .split(";")
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
-        java.io.File("/tmp/flowit-debug.log").appendText("statements=${statements.size}\n")
         dataSource.connection.use { conn ->
             statements.forEach { stmt ->
-                java.io.File("/tmp/flowit-debug.log").appendText("exec: " + stmt.take(80).replace("\n", " ") + "\n")
-                try {
-                    conn.createStatement().use { it.execute(stmt) }
-                } catch (ex: Exception) {
-                    java.io.File("/tmp/flowit-debug.log").appendText("FAILED: " + ex.message + " SQL>>>" + stmt.take(400) + "\n")
-                    throw ex
-                }
+                conn.createStatement().use { it.execute(stmt) }
             }
         }
     }
@@ -255,10 +248,8 @@ fun truncateFlowTables() {
     }
 }
 
-/** 旁路直写（CAS 冲突注入面——绕过聚合模拟并发已提交行） */
-fun rawUpdate(sql: String) {
-    FlowPgInfra.dataSource.connection.use { conn -> conn.createStatement().use { it.execute(sql) } }
-}
+/** 旁路直写（CAS 冲突注入面——绕过聚合模拟并发已提交行）；返回受影响行数供注入阳性对照（0 行 = 注入静默失真） */
+fun rawUpdate(sql: String): Int = FlowPgInfra.dataSource.connection.use { conn -> conn.createStatement().use { it.executeUpdate(sql) } }
 
 /** 单值计数查询（审计面断言） */
 fun countOf(

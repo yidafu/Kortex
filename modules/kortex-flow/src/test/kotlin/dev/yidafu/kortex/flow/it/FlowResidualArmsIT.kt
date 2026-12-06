@@ -73,7 +73,8 @@ class FlowResidualArmsIT {
             ),
         )
 
-    private fun taskService(dispatcher: CommandDispatcher): FlowTaskService = FlowTaskService(dispatcher, FlowTaskQueryRepository(), store)
+    private fun taskService(dispatcher: CommandDispatcher): FlowTaskService =
+        FlowTaskService(dispatcher, FlowTaskQueryRepository(), store, ExposedTx)
 
     private fun definitionService(directory: dev.yidafu.kortex.flow.api.FlowFormDirectoryPort): FlowDefinitionService =
         FlowDefinitionService(defRepo, BpmnCompiler, directory, PublishBindingValidator(directory), FIXED_CLOCK, ExposedTx)

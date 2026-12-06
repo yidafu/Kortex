@@ -4,12 +4,16 @@ import dev.yidafu.kortex.common.api.ErrorCode
 import dev.yidafu.kortex.common.api.FieldIssue
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.json.KJson
+import dev.yidafu.kortex.common.spi.SpiRegistry
+import dev.yidafu.kortex.common.spi.SpiTypeKeys
 import dev.yidafu.kortex.flow.api.CompileIssueValue
 import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
+import dev.yidafu.kortex.flow.api.ServiceTaskInvokeResult
 import dev.yidafu.kortex.flow.core.definition.ir.FormBindingIr
 import dev.yidafu.kortex.flow.core.definition.ir.IrNode
 import dev.yidafu.kortex.flow.core.definition.ir.NodeType
 import dev.yidafu.kortex.flow.core.definition.ir.ProcessIr
+import dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskCarrierIr
 import dev.yidafu.kortex.flow.core.definition.ir.VersionPolicyIr
 import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
 import dev.yidafu.kortex.flow.core.kernel.ports.DefinitionSnapshotPort
@@ -32,9 +36,11 @@ import kotlinx.serialization.json.putJsonObject
  * 校验零 ERROR 才落任何行（编译失败 = 42271/42304 + issues，§2.4）。
  */
 
-/** 发布管线 V2 跨域校验（编译器本地族之外——表单目录三态 + R13 块引用存在性 + 发起节点绑定） */
+/** 发布管线 V2/V3 跨域校验（编译器本地族之外——表单目录三态 + R13 块引用存在性 + 发起节点绑定 + 服务任务 SPI 键备案） */
 class PublishBindingValidator(
     private val directory: FlowFormDirectoryPort,
+    /** SPI 键备案查源（T1 serviceTask——noop 内置短路免查，V3 三态口径：不存在 ERROR） */
+    private val spiRegistry: SpiRegistry? = null,
 ) {
     /** @return issue 列表（ERROR 拦发布；WARNING 不阻断——保存档口径同型） */
     fun validate(ir: ProcessIr): List<CompileIssue> {
@@ -48,7 +54,34 @@ class PublishBindingValidator(
                 }
             }
         ir.nodes.forEach { node -> node.formBinding?.let { validateBinding(node, it, issues) } }
+        ir.nodes.forEach { node -> validateServiceTask(node, issues) }
         return issues
+    }
+
+    /**
+     * T1 服务任务 SPI 键备案（流程引擎核心设计 §2.3 :171 V3 行）：carrier=SPI ∧ spiTypeKey≠noop ∧
+     * 注册表缺席 → ERROR。目录端口缺位（spiRegistry null）= 降级跳过（内核单测 / 差分驱动器面；
+     * 生产装配恒供——FlowWiring 注入）。
+     */
+    private fun validateServiceTask(
+        node: IrNode,
+        issues: MutableList<CompileIssue>,
+    ) {
+        val st = node.serviceTask ?: return
+        val registry = spiRegistry ?: return
+        val key = st.spiTypeKey ?: return
+        if (st.carrier == ServiceTaskCarrierIr.SPI &&
+            key != ServiceTaskInvokeResult.BUILTIN_KEY &&
+            registry.lookup<Any>(SpiTypeKeys.SERVICE_TASK, key) == null
+        ) {
+            issues +=
+                CompileIssue(
+                    "V3_SERVICE_TASK_SPI_NOT_REGISTERED",
+                    CompileIssueLevel.ERROR,
+                    node.key,
+                    "服务任务 SPI 键未备案（typeKey = ${SpiTypeKeys.SERVICE_TASK}）：$key",
+                )
+        }
     }
 
     private fun validateBinding(
@@ -59,11 +92,21 @@ class PublishBindingValidator(
         val ref = directory.resolve(binding.formKey)
         val missing =
             when {
-                ref == null -> CompileIssue("V2_FORM_MISSING", CompileIssueLevel.ERROR, node.key, "引用表单不存在：${binding.formKey}")
-                ref.disabled -> CompileIssue("V2_FORM_DISABLED", CompileIssueLevel.ERROR, node.key, "引用表单已停用：${binding.formKey}")
-                ref.publishedVersion == null ->
+                ref == null -> {
+                    CompileIssue("V2_FORM_MISSING", CompileIssueLevel.ERROR, node.key, "引用表单不存在：${binding.formKey}")
+                }
+
+                ref.disabled -> {
+                    CompileIssue("V2_FORM_DISABLED", CompileIssueLevel.ERROR, node.key, "引用表单已停用：${binding.formKey}")
+                }
+
+                ref.publishedVersion == null -> {
                     CompileIssue("V2_FORM_NOT_PUBLISHED", CompileIssueLevel.WARNING, node.key, "引用表单未发布：${binding.formKey}")
-                else -> null
+                }
+
+                else -> {
+                    null
+                }
             }
         val publishedVersion = ref?.publishedVersion
         if (missing != null) {
@@ -80,8 +123,11 @@ class PublishBindingValidator(
         val blocks = targetVersion?.let { directory.blocksOf(binding.formKey, it) }
         when {
             // FIXED 缺 fixedVersion = 编译器 V2_VERSION_POLICY 已拦（ERROR），此处防御跳过
-            targetVersion == null -> Unit
-            blocks == null ->
+            targetVersion == null -> {
+                Unit
+            }
+
+            blocks == null -> {
                 issues +=
                     CompileIssue(
                         "V2_FORM_VERSION_MISSING",
@@ -89,9 +135,10 @@ class PublishBindingValidator(
                         node.key,
                         "锚定版本不存在：${binding.formKey}#$targetVersion（versionPolicy = ${binding.versionPolicy}）",
                     )
+            }
 
             // R13 块引用存在性：引用块 key ∈ 目标 form_version 块目录，缺一即发布 ERROR（含可编辑集 ⊆ 结构）
-            else ->
+            else -> {
                 binding.blocks
                     .filter { it.blockKey !in blocks }
                     .forEach { blockRef ->
@@ -103,6 +150,7 @@ class PublishBindingValidator(
                                 "引用块不存在于 ${binding.formKey}#$targetVersion 块目录：${blockRef.blockKey}",
                             )
                     }
+            }
         }
     }
 }

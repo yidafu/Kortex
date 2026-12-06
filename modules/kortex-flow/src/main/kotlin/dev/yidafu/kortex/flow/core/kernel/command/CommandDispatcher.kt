@@ -29,6 +29,8 @@ import dev.yidafu.kortex.flow.core.kernel.ports.DefinitionSnapshotPort
 import dev.yidafu.kortex.flow.core.kernel.ports.EventPublisherPort
 import dev.yidafu.kortex.flow.core.kernel.ports.FlowClock
 import dev.yidafu.kortex.flow.core.kernel.ports.RowIdSequence
+import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort
+import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskResult
 import dev.yidafu.kortex.flow.core.kernel.ports.SnapshotProjectionPort
 import dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook
 import dev.yidafu.kortex.intake.api.IdempotencyBegin
@@ -55,6 +57,12 @@ data class KernelDeps(
     val config: KernelConfig = KernelConfig(),
     /** R12-c 任务表单钩子（E18——缺省 null = 零挂点；注册通道 §2.14） */
     val taskHook: TaskFormHook? = null,
+    /**
+     * 服务任务同步直执执行器（T1 serviceTask 卡——缺省 noop 空成功：Harness / 差分驱动器零扰动；
+     * 生产由 app 装配 SPI·HTTP 适配器覆盖）。缺省实现零依赖内联——不另设 defaults 类。
+     */
+    val serviceTaskExecutor: ServiceTaskExecutorPort =
+        ServiceTaskExecutorPort { ServiceTaskResult.NOOP_SUCCESS },
 )
 
 /** 事务边界端口（app 装配 = Spring @Transactional 桥；单测直跑）；web / 调度器 / 迁移全经此（I6） */
@@ -78,12 +86,17 @@ class CommandDispatcher(
             // intake.api 三结果型（C2 收编）：旧 InFlight 40902 独立码随 Conflict 合并退役；flow 命令
             // 幂等 scope 归 GENERIC（旧 "flow:XXX" 操作类别标记随值域收窄三值退役，§2-4-1）
             when (val outcome = deps.idempotency.begin(idemKey, command.actor, IdempotencyScope.GENERIC, digestOf(command))) {
-                is IdempotencyBegin.Replay -> return decodeReplay(outcome.responseSnapshot)
+                is IdempotencyBegin.Replay -> {
+                    return decodeReplay(outcome.responseSnapshot)
+                }
 
-                IdempotencyBegin.Conflict ->
+                IdempotencyBegin.Conflict -> {
                     throw KortexException(ErrorCodes.IDEMPOTENCY_DIGEST_MISMATCH, "幂等键冲突（同键异摘要或处理中超时）：$idemKey")
+                }
 
-                is IdempotencyBegin.FirstTime -> idemRecordId = outcome.recordId
+                is IdempotencyBegin.FirstTime -> {
+                    idemRecordId = outcome.recordId
+                }
             }
         }
         var lastConflict = OptimisticConflictException("未发生")
@@ -124,23 +137,66 @@ class CommandDispatcher(
     /** 命令 → businessKey（任务族反查 40414 / SKIP 40950；作业族 null = 已消亡幂等出口） */
     private fun resolveBusinessKey(command: FlowCommand): String? =
         when (command) {
-            is FlowCommand.Start -> command.businessKey
-            is FlowCommand.Claim -> requireTaskKey(command.taskId)
-            is FlowCommand.TaskComplete -> requireTaskKey(command.taskId)
-            is FlowCommand.Reject -> requireTaskKey(command.taskId)
-            is FlowCommand.Transfer -> requireTaskKey(command.taskId)
-            is FlowCommand.AddSign -> requireTaskKey(command.taskId)
-            is FlowCommand.RemoveSign -> requireTaskKey(command.taskId)
-            is FlowCommand.BoundaryTimerFire -> deps.store.jobBusinessKey(command.jobId)
-            is FlowCommand.TimeoutAction -> deps.store.jobBusinessKey(command.jobId)
-            is FlowCommand.Skip ->
+            is FlowCommand.Start -> {
+                command.businessKey
+            }
+
+            is FlowCommand.Claim -> {
+                requireTaskKey(command.taskId)
+            }
+
+            is FlowCommand.TaskComplete -> {
+                requireTaskKey(command.taskId)
+            }
+
+            is FlowCommand.Reject -> {
+                requireTaskKey(command.taskId)
+            }
+
+            is FlowCommand.Transfer -> {
+                requireTaskKey(command.taskId)
+            }
+
+            is FlowCommand.AddSign -> {
+                requireTaskKey(command.taskId)
+            }
+
+            is FlowCommand.RemoveSign -> {
+                requireTaskKey(command.taskId)
+            }
+
+            is FlowCommand.BoundaryTimerFire -> {
+                deps.store.jobBusinessKey(command.jobId)
+            }
+
+            is FlowCommand.TimeoutAction -> {
+                deps.store.jobBusinessKey(command.jobId)
+            }
+
+            is FlowCommand.Skip -> {
                 deps.store.activityInstBusinessKey(command.sourceActivityInstId)
                     ?: throw KortexException(FlowErrorCodes.OPERATION_NOT_ALLOWED, "活动实例不存在：${command.sourceActivityInstId}")
-            is FlowCommand.ForceTerminate -> command.businessKey
-            is FlowCommand.Recall -> command.businessKey
-            is FlowCommand.Suspend -> command.businessKey
-            is FlowCommand.Resume -> command.businessKey
-            is FlowCommand.Migrate -> command.businessKey
+            }
+
+            is FlowCommand.ForceTerminate -> {
+                command.businessKey
+            }
+
+            is FlowCommand.Recall -> {
+                command.businessKey
+            }
+
+            is FlowCommand.Suspend -> {
+                command.businessKey
+            }
+
+            is FlowCommand.Resume -> {
+                command.businessKey
+            }
+
+            is FlowCommand.Migrate -> {
+                command.businessKey
+            }
         }
 
     private fun requireTaskKey(taskId: Long): String =
@@ -224,13 +280,16 @@ class CommandDispatcher(
 
     private fun goneReceiptOf(command: FlowCommand): CommandReceipt =
         when (command) {
-            is FlowCommand.BoundaryTimerFire ->
+            is FlowCommand.BoundaryTimerFire -> {
                 CommandReceipt("BOUNDARY_FIRE", "", mapOf("jobId" to command.jobId.toString(), "outcome" to "JOB_GONE"))
-            else ->
+            }
+
+            else -> {
                 CommandReceipt(
                     "TIMEOUT_ACTION",
                     "",
                     mapOf("jobId" to (command as FlowCommand.TimeoutAction).jobId.toString(), "outcome" to "JOB_GONE"),
                 )
+            }
         }
 }

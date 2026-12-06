@@ -247,16 +247,5 @@ class FlowDefinitionController(
 
     private fun actorOf(): String = ActorContext.get()?.username ?: "sys:flow-console"
 
-    private fun totalPages(
-        total: Long,
-        size: Int,
-    ): Int = ((total + size - 1) / size).toInt()
-
-    /** 词表值 → 枚举安全窄化（库值越表 = null 而非抛——读面宽容） */
-    private inline fun <reified E : Enum<E>> enumOf(
-        value: String,
-        parse: (String) -> E,
-    ): E? = runCatching { parse(value) }.getOrNull()
-
-    private fun java.time.OffsetDateTime.toWireInstant(): Instant = Instant.fromEpochMilliseconds(toInstant().toEpochMilli())
+    // totalPages/enumOf/toWireInstant = FlowWireSupport 共享单源（2026-12-06 收敛批——同包直呼）
 }

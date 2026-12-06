@@ -29,8 +29,11 @@ object AdvanceEngine {
                 ctx.ir.node(currentKey)
                     ?: throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "IR 节点缺失（迁移映射残余）：$currentKey")
             when (val d = NodeBehaviors.of(node.type).enter(ctx, node, cursor)) {
-                is DockOrPass.Dock -> return DockResult.Docked(d.wait)
-                is DockOrPass.Complete ->
+                is DockOrPass.Dock -> {
+                    return DockResult.Docked(d.wait)
+                }
+
+                is DockOrPass.Complete -> {
                     if (node.type == NodeType.END) {
                         recordTransientHistory(ctx, cursor, node)
                         return ScopeResolver.finishScope(ctx, cursor, d.terminate)
@@ -38,6 +41,8 @@ object AdvanceEngine {
                         // 行为模型实例级传播（子流程收尾连带全实例完成）——不再重复收尾
                         return if (d.terminate) DockResult.InstanceTerminated else DockResult.InstanceCompleted
                     }
+                }
+
                 is DockOrPass.Pass -> {
                     recordTransientHistory(ctx, cursor, node)
                     val outcome = cross(ctx, cursor, d.chosen)

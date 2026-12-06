@@ -61,11 +61,14 @@ internal object EngineOps {
         }
     }
 
-    /** 单实例完成 → 沿出边移出停靠位 → 推进其执行（停靠完成 = token 离活动，§2.5.1） */
+    /**
+     * 单实例完成 → 沿出边移出停靠位 → 推进其执行（停靠完成 = token 离活动，§2.5.1）。
+     * 返回契约恒非空（单实例无 MI 未收敛态——收尾即推进，advance 恒携结论；T1 serviceTask 批收窄）。
+     */
     fun completeSingleAndAdvance(
         ctx: CommandContext,
         inst: ActivityInstRow,
-    ): DockResult? {
+    ): DockResult {
         ctx.aggregate.completeActivityInst(inst, ctx.now())
         ctx.events.event(FlowEventTypes.ACTIVITY_COMPLETED, inst.activityId)
         cancelHostJobs(ctx, inst.activityId)
@@ -146,8 +149,14 @@ internal object EngineOps {
         parent: ActivityInstRow,
     ): Boolean =
         when (approval.policy) {
-            ApprovalPolicyIr.ALL -> parent.miReject > 0 || parent.miCompleted == parent.miTotal
-            ApprovalPolicyIr.ANY -> parent.miCompleted + parent.miReject >= 1
+            ApprovalPolicyIr.ALL -> {
+                parent.miReject > 0 || parent.miCompleted == parent.miTotal
+            }
+
+            ApprovalPolicyIr.ANY -> {
+                parent.miCompleted + parent.miReject >= 1
+            }
+
             ApprovalPolicyIr.M_OF_N -> {
                 val m =
                     approval.m

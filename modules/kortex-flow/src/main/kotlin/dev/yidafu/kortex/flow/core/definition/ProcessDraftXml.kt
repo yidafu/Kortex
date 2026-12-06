@@ -129,7 +129,10 @@ object ProcessDraftXml {
                             val blocks = view.map { DraftBlockRef(it, "VIEW") } + edit.map { DraftBlockRef(it, MODE_EDIT) }
                             bindings += DraftBinding(nodeKey, blocks)
                         }
-                        "dispatch" -> dispatches += DraftDispatch(nodeKey, el.textContent)
+
+                        "dispatch" -> {
+                            dispatches += DraftDispatch(nodeKey, el.textContent)
+                        }
                     }
                 }
         }

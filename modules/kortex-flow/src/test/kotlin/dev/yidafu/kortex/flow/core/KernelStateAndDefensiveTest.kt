@@ -295,14 +295,16 @@ class KernelStateAndDefensiveTest {
         assertDefensiveCode { EngineOps.advanceMi(ctx, orphanParent, Vote.APPROVE, null) }
         // 未收敛（approved 1 < m 2）→ 返回 null，Docked 保持
         assertNull(EngineOps.advanceMi(ctx, parent, Vote.APPROVE, parent))
-        // 顺序递产两臂
+        // 顺序递产不递产臂：nextIndex ≥ size（miActive 0/1 两态）→ 均不新增任务
         val seqAggregate = ExecutionAggregate(h.store.loadInstance("BK-1"), TestRowIds())
         val seqCtx = CommandContext(FlowCommand.TaskComplete(1, Vote.APPROVE, null, "u1", null), h.ir, 1, seqAggregate, h.deps)
         val seqParent = seqAggregate.instsOfNode("mi").single { it.miRole == MiRole.PARENT }
+        val tasksBefore = seqAggregate.tasks.values.size
         seqParent.miCompleted = seqParent.miTotal
-        MiTaskSpawnBridge.spawnNext(seqCtx, noApprovalIr, seqParent.copy(miCompleted = seqParent.miTotal))
+        MiTaskSpawnBridge.spawnNext(seqCtx, noApprovalIr, seqParent)
         seqParent.miActive = 1
         MiTaskSpawnBridge.spawnNext(seqCtx, h.ir, seqParent)
+        assertEquals(tasksBefore, seqAggregate.tasks.values.size, "nextIndex ≥ size 两态均不递产")
         assertFalse(EngineOps.converged(ApprovalIr(ApprovalPolicyIr.M_OF_N, m = 2), parent.copy(miCompleted = 0)))
     }
 

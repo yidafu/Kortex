@@ -19,41 +19,80 @@ object CommandGuard {
         ctx: CommandContext,
     ) {
         when (command) {
-            is FlowCommand.Start -> checkStart(command, ctx)
-            is FlowCommand.Claim ->
+            is FlowCommand.Start -> {
+                checkStart(command, ctx)
+            }
+
+            is FlowCommand.Claim -> {
                 withTask(ctx, command.taskId) {
                     checkSuspended(ctx)
                     checkClaimIdentity(it, command.actor)
                 }
-            is FlowCommand.TaskComplete ->
+            }
+
+            is FlowCommand.TaskComplete -> {
                 withTask(ctx, command.taskId) {
                     checkSuspended(ctx)
                     checkTaskActor(it, command.actor)
                 }
-            is FlowCommand.Reject ->
+            }
+
+            is FlowCommand.Reject -> {
                 withTask(ctx, command.taskId) {
                     checkSuspended(ctx)
                     checkTaskActor(it, command.actor)
                 }
-            is FlowCommand.Transfer ->
+            }
+
+            is FlowCommand.Transfer -> {
                 withTask(ctx, command.taskId) {
                     checkSuspended(ctx)
                     checkTaskActor(it, command.actor)
                 }
-            is FlowCommand.AddSign -> withTask(ctx, command.taskId) { checkSuspended(ctx) }
-            is FlowCommand.RemoveSign -> withTask(ctx, command.taskId) { checkSuspended(ctx) }
-            is FlowCommand.Recall ->
+            }
+
+            is FlowCommand.AddSign -> {
+                withTask(ctx, command.taskId) { checkSuspended(ctx) }
+            }
+
+            is FlowCommand.RemoveSign -> {
+                withTask(ctx, command.taskId) { checkSuspended(ctx) }
+            }
+
+            is FlowCommand.Recall -> {
                 withInstance(ctx) {
                     checkSuspended(ctx)
                     if (it.startedBy != command.actor) throw deny(command, DenyReason.IDENTITY, "撤回仅限发起人（startedBy = ${it.startedBy}）")
                 }
-            is FlowCommand.BoundaryTimerFire -> withInstance(ctx) { checkSuspended(ctx) }
-            is FlowCommand.TimeoutAction -> withInstance(ctx) { checkSuspended(ctx) }
-            is FlowCommand.Skip -> withInstance(ctx) { checkSuspended(ctx) }
-            is FlowCommand.ForceTerminate -> withInstance(ctx) { checkSuspended(ctx) }
-            is FlowCommand.Suspend -> withInstance(ctx) { }
-            is FlowCommand.Resume -> withInstance(ctx) { }
-            is FlowCommand.Migrate -> withInstance(ctx) { checkSuspended(ctx) }
+            }
+
+            is FlowCommand.BoundaryTimerFire -> {
+                withInstance(ctx) { checkSuspended(ctx) }
+            }
+
+            is FlowCommand.TimeoutAction -> {
+                withInstance(ctx) { checkSuspended(ctx) }
+            }
+
+            is FlowCommand.Skip -> {
+                withInstance(ctx) { checkSuspended(ctx) }
+            }
+
+            is FlowCommand.ForceTerminate -> {
+                withInstance(ctx) { checkSuspended(ctx) }
+            }
+
+            is FlowCommand.Suspend -> {
+                withInstance(ctx) { }
+            }
+
+            is FlowCommand.Resume -> {
+                withInstance(ctx) { }
+            }
+
+            is FlowCommand.Migrate -> {
+                withInstance(ctx) { checkSuspended(ctx) }
+            }
         }
     }
 

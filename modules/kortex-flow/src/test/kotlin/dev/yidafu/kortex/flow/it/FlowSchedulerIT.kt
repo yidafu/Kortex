@@ -173,6 +173,20 @@ class FlowSchedulerIT {
         assertEquals(0, outcome.retried)
     }
 
+    @Test
+    fun `调度器重启——stop 后再 start 重建轮询线程（降级恢复合法路径）`() {
+        // 2026-12-06 审查修复：Thread 原为单实例字段，stop 后线程退环终止，
+        // 二次 start 对已终止句柄 start() 即 IllegalThreadStateException——生命周期测试此前无 start→stop→start 序列
+        val sched = scheduler()
+        sched.start()
+        assertTrue(sched.isRunning())
+        sched.stop()
+        sched.start()
+        assertTrue(sched.isRunning(), "重启后轮询线程须恢复运行")
+        sched.stop()
+        assertTrue(!sched.isRunning())
+    }
+
     // ------------------------------------------------------------ 内部装配
 
     private fun timerJobIdOf(businessKey: String): Long =

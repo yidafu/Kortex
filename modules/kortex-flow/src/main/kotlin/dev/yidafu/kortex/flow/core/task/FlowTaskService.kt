@@ -9,6 +9,7 @@ import dev.yidafu.kortex.flow.core.kernel.Vote
 import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
 import dev.yidafu.kortex.flow.core.kernel.command.CommandReceipt
 import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
+import dev.yidafu.kortex.flow.core.kernel.command.TransactionExecutor
 import dev.yidafu.kortex.flow.core.kernel.engine.ExecutionStore
 import dev.yidafu.kortex.flow.domain.repository.FlowTaskQueryRepository
 import java.time.OffsetDateTime
@@ -54,6 +55,7 @@ class FlowTaskService(
     private val dispatcher: CommandDispatcher,
     private val queryRepo: FlowTaskQueryRepository,
     private val store: ExecutionStore,
+    private val tx: TransactionExecutor,
 ) {
     /** 待办（tab 语义：CANDIDATE = 待签收 / CLAIMED = 已签收 / ALL = 全量；§2.7 排序筛选语义一期最小面） */
     fun todo(
@@ -156,12 +158,13 @@ class FlowTaskService(
 
     // ------------------------------------------------------------ 内部装配
 
-    /** 任务节点的打回白名单（rejectToNodes——空 = 可驳至任意已经过节点，命令侧守卫收口） */
-    private fun rejectTargetsOf(taskId: Long): Set<String> {
-        val businessKey = queryRepo.businessKeyOfTask(taskId) ?: return emptySet()
-        val ir: ProcessIr = store.loadInstance(businessKey)?.ir ?: return emptySet()
-        val nodeKey = queryRepo.nodeKeyOfTask(taskId) ?: return emptySet()
-        val ops: OperationsIr? = ir.node(nodeKey)?.operations
-        return ops?.rejectToNodes?.toSet().orEmpty()
-    }
+    /** 任务节点的打回白名单（rejectToNodes——空 = 可驳至任意已经过节点，命令侧守卫收口）；读面自带短事务——complete 命令路径无事务上下文 */
+    private fun rejectTargetsOf(taskId: Long): Set<String> =
+        tx.inTransaction {
+            val businessKey = queryRepo.businessKeyOfTask(taskId) ?: return@inTransaction emptySet()
+            val ir: ProcessIr = store.loadInstance(businessKey)?.ir ?: return@inTransaction emptySet()
+            val nodeKey = queryRepo.nodeKeyOfTask(taskId) ?: return@inTransaction emptySet()
+            val ops: OperationsIr? = ir.node(nodeKey)?.operations
+            ops?.rejectToNodes?.toSet().orEmpty()
+        }
 }
