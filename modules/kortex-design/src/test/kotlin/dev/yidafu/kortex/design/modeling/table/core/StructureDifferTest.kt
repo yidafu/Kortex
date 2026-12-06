@@ -170,10 +170,15 @@ class StructureDifferTest {
     fun `live 无表 生成 CREATE_TABLE 全列`() {
         val def = executed()
         val changes = StructureDiffer.diff("t", null, TableRole.MAIN, def, LiveStructure(exists = false))
-        assertEquals(1, changes.size)
         val create = assertIs<SchemaPlanChange.CreateTable>(changes[0])
         assertEquals(2, create.columns.size)
         assertEquals(TableRole.MAIN, create.role)
+        // 非唯一索引拆为独立 CREATE INDEX（CREATE TABLE 只内联 unique 具名约束）——
+        // 漏渲染曾致「执行后 live 比对缺索引」整案失败回滚
+        assertEquals(
+            def.indexes.count { !it.unique },
+            changes.filterIsInstance<SchemaPlanChange.CreateIndex>().size,
+        )
     }
 
     @Test

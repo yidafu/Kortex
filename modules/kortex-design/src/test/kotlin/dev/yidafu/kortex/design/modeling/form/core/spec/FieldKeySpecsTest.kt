@@ -144,4 +144,14 @@ class FieldKeySpecsTest {
             )
         assertEquals(rowFp.extJson, snapFp.extJson)
     }
+
+    @Test
+    fun `dataType 封闭集——合法值零 issue，越界值逐字段报`() {
+        // 封闭集内全量值放行（CompatMatrix 单一真相）
+        assertTrue(FieldKeySpecs.dataTypeIssues(listOf(cmd("a", dataType = "geo_point"), cmd("b", dataType = "attachment"))).isEmpty())
+        // 越界：json / jsonb 是 PG 列类型不是 dataType；数字化别名同理
+        val issues = FieldKeySpecs.dataTypeIssues(listOf(cmd("ok"), cmd("bad", dataType = "json"), cmd("bad2", dataType = "jsonb")))
+        assertEquals(listOf("bad", "bad2"), issues.map { it.field })
+        assertTrue(issues.all { it.message.contains("dataType 不在封闭集") })
+    }
 }

@@ -55,12 +55,25 @@ object LayoutBlocks {
             val title = (obj?.get("title") as? JsonPrimitive)?.content.orEmpty()
             val sortNo = obj?.get("sortNo") as? JsonPrimitive
             when {
-                obj == null -> issues += FieldIssue(issuePath(index), "内容块必须为对象")
-                key.isBlank() -> issues += FieldIssue(issuePath(index), "blockKey 必须为非空字符串")
-                title.isBlank() -> issues += FieldIssue(issuePath(index), "title 必须为非空字符串")
-                sortNo != null && sortNo.content.toIntOrNull() == null ->
+                obj == null -> {
+                    issues += FieldIssue(issuePath(index), "内容块必须为对象")
+                }
+
+                key.isBlank() -> {
+                    issues += FieldIssue(issuePath(index), "blockKey 必须为非空字符串")
+                }
+
+                title.isBlank() -> {
+                    issues += FieldIssue(issuePath(index), "title 必须为非空字符串")
+                }
+
+                sortNo != null && sortNo.content.toIntOrNull() == null -> {
                     issues += FieldIssue(issuePath(index), "sortNo 必须为整数（缺省 0）")
-                !seen.add(key) -> issues += FieldIssue(issuePath(index), "blockKey 重复：$key")
+                }
+
+                !seen.add(key) -> {
+                    issues += FieldIssue(issuePath(index), "blockKey 重复：$key")
+                }
             }
         }
         return issues

@@ -43,15 +43,19 @@ class Check12Bindings : FormPublishCheck {
         }
         val entry = entryByName[binding.tableName]
         return when {
-            entry == null ->
+            entry == null -> {
                 listOf(
                     PublishIssueValue.error("12", "绑定表未注册：${binding.tableName}（字段 ${row.fieldKey}）", row.fieldKey),
                 )
-            entry.status != TableStatus.ACTIVE ->
+            }
+
+            entry.status != TableStatus.ACTIVE -> {
                 listOf(
                     PublishIssueValue.error("12", "绑定表非 ACTIVE（当前 ${entry.status}）：${binding.tableName}", row.fieldKey),
                 )
-            entry.ownerFormKey != null && entry.ownerFormKey != formKey ->
+            }
+
+            entry.ownerFormKey != null && entry.ownerFormKey != formKey -> {
                 listOf(
                     PublishIssueValue.error(
                         "12",
@@ -59,7 +63,11 @@ class Check12Bindings : FormPublishCheck {
                         row.fieldKey,
                     ),
                 )
-            else -> columnIssues(row, binding, entry)
+            }
+
+            else -> {
+                columnIssues(row, binding, entry)
+            }
         }
     }
 
@@ -71,7 +79,7 @@ class Check12Bindings : FormPublishCheck {
     ): List<PublishIssueValue> {
         val column = entry.structureDef.columnOf(binding.columnName)
         return when {
-            column == null ->
+            column == null -> {
                 listOf(
                     PublishIssueValue.error(
                         "12",
@@ -79,7 +87,9 @@ class Check12Bindings : FormPublishCheck {
                         row.fieldKey,
                     ),
                 )
-            !CompatMatrix.isCompatible(row.dataType, column.columnType) ->
+            }
+
+            !CompatMatrix.isCompatible(row.dataType, column.columnType) -> {
                 listOf(
                     PublishIssueValue.error(
                         "12",
@@ -88,7 +98,11 @@ class Check12Bindings : FormPublishCheck {
                         row.fieldKey,
                     ),
                 )
-            else -> emptyList()
+            }
+
+            else -> {
+                emptyList()
+            }
         }
     }
 }

@@ -85,6 +85,11 @@ class FlowFormsController(
         processLinkRequest: ProcessLinkRequest,
     ): ResponseEntity<ProcessLinkView> = ResponseEntity.ok(processLinks.link(formKey, processLinkRequest).toWire())
 
+    override fun unlinkFlowFormProcess(formKey: String): ResponseEntity<Unit> {
+        processLinks.unlink(formKey)
+        return ResponseEntity.ok(Unit)
+    }
+
     override fun listFlowFormNodeBindings(formKey: String): ResponseEntity<List<NodeBindingView>> =
         ResponseEntity.ok(nodeBindings.list(formKey))
 

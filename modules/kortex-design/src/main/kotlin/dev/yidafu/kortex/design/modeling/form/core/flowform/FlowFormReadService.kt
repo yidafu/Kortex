@@ -171,8 +171,9 @@ class FlowFormReadService(
     private fun loadGroup(formKey: String): List<GroupEntryProjection> = projectGroupEntries(assets.tableGroupRows(formKey), tableRegistry)
 
     companion object {
-        /** 就绪原因词（④–⑥ 前置未就绪通用面；定位面 = 真判据动态文案，见 [readinessOf]） */
-        const val REASON_STEP4 = "未绑定流程定义（先在④创建/绑定流程）"
+        /** 就绪原因词（④ 本步文案 = 行动指引不指步号——banner 就渲染在第④步上，自指「先在④」
+         * 是死循环提示；⑤⑥ 前置未就绪通用面仍带 ④ 定位。定位面 = 真判据动态文案，见 [readinessOf]） */
+        const val REASON_STEP4 = "未绑定流程定义——在本步创建或绑定流程定义"
         const val REASON_STEP5 = "流程未就绪（先在④完成流程绑定，再配节点×块绑定）"
         const val REASON_STEP6 = "流程未就绪（先在④完成流程绑定，再配节点分派）"
         const val REASON_STEP7 = "尚未联合发布（在⑦完成发布）"
@@ -235,7 +236,7 @@ class FlowFormReadService(
                     when {
                         step4Ready -> ""
                         !processLinked -> REASON_STEP4
-                        else -> "流程图草稿为空（先在④保存流程图）"
+                        else -> "流程图草稿为空——在画布绘制流程图并保存草稿"
                     },
                 ),
                 ReadinessStep(

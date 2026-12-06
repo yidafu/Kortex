@@ -65,11 +65,23 @@ class TableGroupOwnerLocker(
         val raced = mutableListOf<String>()
         for (tableName in tables) {
             when {
-                tableName !in owners ->
+                tableName !in owners -> {
                     throw KortexException(TableErrorCodes.TABLE_NOT_FOUND, "表不存在（注册中心查无此行）：$tableName")
-                owners[tableName] == formKey -> Unit // 幂等重锁：同 form 已持锁成功跳过
-                owners[tableName] != null -> raced += tableName // 读侧已见他族占用
-                !registryPort.claimIfAbsent(tableName, formKey, actor, now) -> raced += tableName // CAS 0 行 = 并发抢先
+                }
+
+                owners[tableName] == formKey -> {
+                    Unit
+                }
+
+                // 幂等重锁：同 form 已持锁成功跳过
+                owners[tableName] != null -> {
+                    raced += tableName
+                }
+
+                // 读侧已见他族占用
+                !registryPort.claimIfAbsent(tableName, formKey, actor, now) -> {
+                    raced += tableName
+                } // CAS 0 行 = 并发抢先
             }
         }
         if (raced.isNotEmpty()) {

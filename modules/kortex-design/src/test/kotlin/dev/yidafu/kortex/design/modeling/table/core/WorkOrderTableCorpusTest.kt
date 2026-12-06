@@ -105,9 +105,15 @@ class WorkOrderTableCorpusTest {
                 WoFlowTables.alarmFirstBuild(),
                 LiveStructure(exists = false),
             )
-        val create = assertIs<SchemaPlanChange.CreateTable>(changes.single())
+        val create = assertIs<SchemaPlanChange.CreateTable>(changes.filterIsInstance<SchemaPlanChange.CreateTable>().single())
         assertEquals(WoFlowTables.alarmFirstBuild().columns.size, create.columns.size)
         assertEquals(WoFlowTables.alarmFirstBuild().indexes.size, create.indexes.size)
+        // 非唯一索引拆为独立 CREATE INDEX（CREATE TABLE 只内联 unique 具名约束）——
+        // 首建方案逐条可执行，避免「索引没建出来 → 执行后比对缺索引 → 整案回滚」
+        assertEquals(
+            WoFlowTables.alarmFirstBuild().indexes.count { !it.unique },
+            changes.filterIsInstance<SchemaPlanChange.CreateIndex>().size,
+        )
 
         val ddl = DdlRenderer.render(create)
         assertTrue(ddl.startsWith("CREATE TABLE \"${WoFlowTables.ALARM}\" ("))
@@ -259,7 +265,7 @@ class WorkOrderTableCorpusTest {
         val structure = WoFlowTables.yingzhang()
         TableValidator.validateStructure(structure)
         val changes = StructureDiffer.diff(WoFlowTables.YZ, null, TableRole.MAIN, structure, LiveStructure(exists = false))
-        val create = assertIs<SchemaPlanChange.CreateTable>(changes.single())
+        val create = assertIs<SchemaPlanChange.CreateTable>(changes.filterIsInstance<SchemaPlanChange.CreateTable>().single())
         val ddl = DdlRenderer.render(create)
         assertContains(ddl, "\"detail\" jsonb NOT NULL")
         assertContains(ddl, "\"external_order_no\" varchar(64)")
@@ -278,7 +284,7 @@ class WorkOrderTableCorpusTest {
         val structure = WoFlowTables.exceptionReport()
         TableValidator.validateStructure(structure)
         val changes = StructureDiffer.diff(WoFlowTables.EXC, null, TableRole.MAIN, structure, LiveStructure(exists = false))
-        val create = assertIs<SchemaPlanChange.CreateTable>(changes.single())
+        val create = assertIs<SchemaPlanChange.CreateTable>(changes.filterIsInstance<SchemaPlanChange.CreateTable>().single())
         val ddl = DdlRenderer.render(create)
         assertContains(ddl, "\"location\" jsonb NOT NULL")
         assertContains(ddl, "\"question_type\" varchar(16) NOT NULL")
@@ -300,7 +306,7 @@ class WorkOrderTableCorpusTest {
         val structure = WoFlowTables.contract()
         TableValidator.validateStructure(structure)
         val changes = StructureDiffer.diff(WoFlowTables.HT, null, TableRole.MAIN, structure, LiveStructure(exists = false))
-        val create = assertIs<SchemaPlanChange.CreateTable>(changes.single())
+        val create = assertIs<SchemaPlanChange.CreateTable>(changes.filterIsInstance<SchemaPlanChange.CreateTable>().single())
         val ddl = DdlRenderer.render(create)
         assertContains(ddl, "\"biz_code\" varchar(64)")
         assertFalse(ddl.contains("\"biz_code\" varchar(64) NOT NULL"))

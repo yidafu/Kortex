@@ -17,13 +17,21 @@ class Check07Subtable : FormPublishCheck {
             val parentKey = row.parentFieldKey ?: return@flatMap emptyList<PublishIssueValue>()
             val parent = byKey[parentKey]
             when {
-                parent == null ->
+                parent == null -> {
                     listOf(PublishIssueValue.error("7", "子表列父字段不存在：$parentKey（字段 ${row.fieldKey}）", row.fieldKey))
-                parent.dataType != FieldKeySpecs.DATA_TYPE_SUBTABLE ->
+                }
+
+                parent.dataType != FieldKeySpecs.DATA_TYPE_SUBTABLE -> {
                     listOf(PublishIssueValue.error("7", "仅子表字段可挂子列（父字段 $parentKey 非 subtable）", row.fieldKey))
-                parent.parentFieldKey != null ->
+                }
+
+                parent.parentFieldKey != null -> {
                     listOf(PublishIssueValue.error("7", "子表仅两层（字段 ${row.fieldKey} 为第三层嵌套）", row.fieldKey))
-                else -> emptyList()
+                }
+
+                else -> {
+                    emptyList()
+                }
             }
         }
     }

@@ -51,12 +51,19 @@ object StructureDiffer {
     ): Boolean {
         if (from.columnType == to.columnType) {
             return when (from.columnType) {
-                PgColumnType.VARCHAR -> (to.length ?: 0) > (from.length ?: 0)
-                PgColumnType.DECIMAL ->
+                PgColumnType.VARCHAR -> {
+                    (to.length ?: 0) > (from.length ?: 0)
+                }
+
+                PgColumnType.DECIMAL -> {
                     (to.precision ?: 0) >= (from.precision ?: 0) &&
                         (to.scale ?: 0) >= (from.scale ?: 0) &&
                         (to.precision != from.precision || to.scale != from.scale)
-                else -> false
+                }
+
+                else -> {
+                    false
+                }
             }
         }
         val fromRank = integralRank(from.columnType)
@@ -130,23 +137,31 @@ object StructureDiffer {
         live: LiveStructure,
     ): List<SchemaPlanChange> {
         if (!live.exists) {
-            return listOf(
+            // 首建 = CREATE TABLE（唯一索引内联为具名 UNIQUE 约束）+ 非唯一索引的独立 CREATE INDEX。
+            // 非唯一索引漏进变更集曾致「执行后 live 比对缺索引」整案失败回滚（索引建不出来 = 白建表）。
+            val createTable =
                 SchemaPlanChange.CreateTable(
                     tableName = tableName,
                     displayName = displayName,
                     role = role,
                     columns = structure.columns.map { it.toWire() },
                     indexes = structure.indexes.map { it.toWire() },
-                ),
-            )
+                )
+            val indexChanges =
+                structure.indexes
+                    .filterNot { it.unique }
+                    .map { SchemaPlanChange.CreateIndex(tableName = tableName, index = it.toWire()) }
+            return listOf(createTable) + indexChanges
         }
         val changes = mutableListOf<SchemaPlanChange>()
         val liveByName = live.columns.associateBy { it.columnName }
         structure.columns.forEach { col ->
             val lc = liveByName[col.columnName]
             when {
-                lc == null ->
+                lc == null -> {
                     changes.add(SchemaPlanChange.AddColumn(tableName = tableName, column = col.toWire()))
+                }
+
                 lc.spec() != col.spec() -> {
                     // diff 期防御复核（编辑期已拦，双防线）
                     if (!isWidening(lc.spec(), col.spec())) {

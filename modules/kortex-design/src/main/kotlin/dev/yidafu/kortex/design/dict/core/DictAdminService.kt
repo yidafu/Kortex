@@ -242,9 +242,13 @@ class DictAdminService(
         parentCode: String?,
     ): String =
         when {
-            structure == DictStructure.FLAT && !parentCode.isNullOrBlank() ->
+            structure == DictStructure.FLAT && !parentCode.isNullOrBlank() -> {
                 throw KortexException(DictErrorCodes.DICT_PARENT_MISMATCH, "FLAT 字典不可挂父级（42231）：$parentCode")
-            else -> parentCode.orEmpty()
+            }
+
+            else -> {
+                parentCode.orEmpty()
+            }
         }
 
     private fun validateParentShape(

@@ -236,8 +236,11 @@ class FlowFormNodeIT {
         layoutBlocks()
         bindings.save(FORM_KEY, NodeBindingSave(listOf(bindingViewOf("n1", "basic" to "EDIT")), versionNo = 0))
         // n2 未绑块未配分派 → ①true（seed ACTIVE 表）③true（块目录在场）④true（草稿图在场）⑤⑥ false + 定位文案
+        // 全集并集投影（2026-11-27 矩阵死锁修复）：n2 以空 blocks 出列——矩阵列源可起手
         val agg = read.getDetail(FORM_KEY)
-        assertEquals(1, agg.nodeBindings.size)
+        assertEquals(listOf("n1", "n2"), agg.nodeBindings.map { it.nodeKey })
+        assertTrue(agg.nodeBindings[0].blocks.isNotEmpty())
+        assertTrue(agg.nodeBindings[1].blocks.isEmpty())
         assertEquals(DEF_KEY, agg.processDefKey)
         assertEquals(1L, agg.processDraftVersionNo)
         assertEquals(listOf(true, false, true, true, false, false, false), agg.readiness.map { it.ready })

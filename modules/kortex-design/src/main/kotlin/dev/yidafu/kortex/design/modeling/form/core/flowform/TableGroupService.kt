@@ -209,13 +209,21 @@ class TableGroupService(
             val parent = cmd.parentTableName
             val join = cmd.joinColumn
             when {
-                parent.isNullOrBlank() || join.isNullOrBlank() ->
+                parent.isNullOrBlank() || join.isNullOrBlank() -> {
                     issues += FieldIssue(cmd.tableName, "子表必须声明父表与 join 列：${cmd.tableName}")
-                parent !in roleByName ->
+                }
+
+                parent !in roleByName -> {
                     issues += FieldIssue(cmd.tableName, "子表父表不在本次提交的表组内：${cmd.tableName} → $parent")
-                roleByName[parent] != TableGroupRole.MAIN ->
+                }
+
+                roleByName[parent] != TableGroupRole.MAIN -> {
                     issues += FieldIssue(cmd.tableName, "层级超上限（D40 两层——子表父级必须为 MAIN）：${cmd.tableName} → $parent")
-                else -> joinIssues(cmd.tableName, parent, join, entries, issues)
+                }
+
+                else -> {
+                    joinIssues(cmd.tableName, parent, join, entries, issues)
+                }
             }
         }
         return issues

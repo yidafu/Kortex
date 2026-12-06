@@ -123,7 +123,7 @@ class NodeDispatchService(
             enabled = view.enabled,
         )
 
-    /** 保存档形态聚检（nodeKey ∈ userTask 集 + validateSpec 七臂保存档——42201 聚合） */
+    /** 保存档形态聚检（nodeKey ∈ userTask 集 + validateSpec 七臂保存档——42201 聚合；config 臂 = 须为 object） */
     private fun shapeIssues(
         specs: List<DispatchDslSpec>,
         taskKeys: Set<String>,

@@ -121,9 +121,13 @@ class FieldBindingService(
             }
             val row = rowByField[cmd.fieldKey]
             when {
-                row == null -> issues += FieldIssue(cmd.fieldKey, "字段不存在：${cmd.fieldKey}")
-                row.dataType == FieldKeySpecs.DATA_TYPE_SUBTABLE ->
+                row == null -> {
+                    issues += FieldIssue(cmd.fieldKey, "字段不存在：${cmd.fieldKey}")
+                }
+
+                row.dataType == FieldKeySpecs.DATA_TYPE_SUBTABLE -> {
                     issues += FieldIssue(cmd.fieldKey, "子表字段为整表绑定形态（随绑定编辑器批定案），暂不支持列绑定")
+                }
             }
         }
         for (tableName in entries.values) {
@@ -148,9 +152,13 @@ class FieldBindingService(
             val entry = entries[cmd.tableName] ?: continue
             val column = entry.structureDef.columnOf(cmd.columnName)
             when {
-                column == null -> issues += FieldIssue(cmd.fieldKey, "绑定列不存在：${cmd.tableName}.${cmd.columnName}")
-                !CompatMatrix.isCompatible(row.dataType, column.columnType) ->
+                column == null -> {
+                    issues += FieldIssue(cmd.fieldKey, "绑定列不存在：${cmd.tableName}.${cmd.columnName}")
+                }
+
+                !CompatMatrix.isCompatible(row.dataType, column.columnType) -> {
                     issues += FieldIssue(cmd.fieldKey, "类型不相容：${row.dataType} ↔ ${cmd.tableName}.${cmd.columnName}（${column.columnType}）")
+                }
             }
         }
         return issues

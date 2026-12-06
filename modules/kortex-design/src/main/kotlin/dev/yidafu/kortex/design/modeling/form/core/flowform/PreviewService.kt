@@ -61,7 +61,8 @@ class PreviewService(
                 visible = blocks.map { it.blockKey }
                 editable = emptyList()
             }
-            Mode.TASK ->
+
+            Mode.TASK -> {
                 if (binding == null) {
                     visible = emptyList()
                     editable = emptyList()
@@ -69,6 +70,8 @@ class PreviewService(
                     visible = binding.blocks.map { it.blockKey }
                     editable = binding.blocks.filter { it.mode == "EDIT" }.map { it.blockKey }
                 }
+            }
+
             Mode.START -> {
                 visible = blocks.map { it.blockKey }
                 editable = blocks.map { it.blockKey }

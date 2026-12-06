@@ -17,6 +17,10 @@ import java.time.OffsetDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -187,7 +191,7 @@ class Check18Check19Test {
     }
 
     @Test
-    fun `#19 validateSpec 单源——op 非法与 INTERSECT 首步与多人策略与兜底链与 config 缺`() {
+    fun `#19 validateSpec 单源——op 非法与 INTERSECT 首步与多人策略与兜底链与 config 非 object`() {
         val bad =
             spec(
                 "n1",
@@ -199,7 +203,7 @@ class Check18Check19Test {
                             runIf = "ALWAYS",
                             config = buildJsonObject { put("user", "a") },
                         ),
-                        DispatchDslStep(dispatcher = "PERSON", op = "XOR", runIf = "SOMETIMES"),
+                        DispatchDslStep(dispatcher = "PERSON", op = "XOR", runIf = "SOMETIMES", config = JsonPrimitive("oops")),
                     ),
                 multiPersonStrategy = "BOSS",
                 fallbackChain = listOf("MOON"),
@@ -211,7 +215,7 @@ class Check18Check19Test {
         assertTrue(messages.any { it.contains("runIf 非法") })
         assertTrue(messages.any { it.contains("多人策略非法") })
         assertTrue(messages.any { it.contains("兜底链非法") })
-        assertTrue(messages.any { it.contains("config 缺必填") })
+        assertTrue(messages.any { it.contains("config 须为 object") })
         assertTrue(issues.all { it.checkId == "19" && it.level == "ERROR" })
     }
 
@@ -267,6 +271,222 @@ class Check18Check19Test {
         val emptyIssues =
             Check19NodeDispatch(FakeScripts(), null).check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(emptyChain)))
         assertEquals(1, emptyIssues.count { it.level == "WARN" })
+    }
+
+    @Test
+    fun `#19 兜底链全空——静态非空来源静默，动态来源仍告警`() {
+        val check = Check19NodeDispatch(FakeScripts(), null)
+        // 指名人员非空：候选由配置确定，兜底链空属正常 → 无 WARN
+        val staticPerson =
+            spec(
+                "n1",
+                steps =
+                    listOf(
+                        DispatchDslStep(
+                            dispatcher = "PERSON",
+                            config = buildJsonObject { put("usernames", buildJsonArray { add("demo-alice") }) },
+                        ),
+                    ),
+                fallbackChain = null,
+            )
+        val silent = check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(staticPerson)))
+        assertTrue(silent.none { it.level == "WARN" }, "静态非空来源不应告警：$silent")
+        // 多项全过 = all 循环回边（单项样本不触达——kover 分支位）
+        val multiPass =
+            spec(
+                "n1",
+                steps =
+                    listOf(
+                        DispatchDslStep(
+                            dispatcher = "PERSON",
+                            config =
+                                buildJsonObject {
+                                    put(
+                                        "usernames",
+                                        buildJsonArray {
+                                            add("demo-alice")
+                                            add("demo-bob")
+                                        },
+                                    )
+                                },
+                        ),
+                    ),
+                fallbackChain = null,
+            )
+        assertTrue(
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(multiPass))).none { it.level == "WARN" },
+            "多项全非空白 = 静态",
+        )
+        // 动态检索（org）：候选可能耗尽 → 仍 WARN
+        val dynamic =
+            spec(
+                "n1",
+                steps = listOf(DispatchDslStep(dispatcher = "ORG", config = buildJsonObject { put("orgKey", "kx-ops") })),
+                fallbackChain = null,
+            )
+        assertEquals(1, check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(dynamic))).count { it.level == "WARN" })
+        // 评审 F4 摘除 fieldKey 死键臂：分派器 configSchema 无此键消费方 → 保守按可耗尽告警（不再静默）
+        val fieldRef =
+            spec(
+                "n1",
+                steps = listOf(DispatchDslStep(dispatcher = "EXPRESSION", config = buildJsonObject { put("fieldKey", "amount") })),
+                fallbackChain = null,
+            )
+        val fieldIssues =
+            check.check(
+                ctx(
+                    userTasks = listOf("n1"),
+                    dispatchSpecs = listOf(fieldRef),
+                    fields = listOf(field("amount").copy(requiredFlag = true)),
+                ),
+            )
+        assertEquals(1, fieldIssues.count { it.level == "WARN" }, "死键不再静默：$fieldIssues")
+        // 评审 F3 收窄：数组含空白串项 = 形态垃圾，保守告警
+        val blankItem =
+            spec(
+                "n1",
+                steps =
+                    listOf(
+                        DispatchDslStep(
+                            dispatcher = "PERSON",
+                            config =
+                                buildJsonObject {
+                                    put(
+                                        "usernames",
+                                        buildJsonArray {
+                                            add("demo-alice")
+                                            add(" ")
+                                        },
+                                    )
+                                },
+                        ),
+                    ),
+                fallbackChain = null,
+            )
+        assertEquals(
+            1,
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(blankItem))).count { it.level == "WARN" },
+            "空白串项保守告警",
+        )
+        // 评审 F3 探针收口（kover 分支位）：config 缺省 null → 可耗尽告警
+        val nullConfig = spec("n1", steps = listOf(DispatchDslStep(dispatcher = "ORG")), fallbackChain = null)
+        assertEquals(
+            1,
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(nullConfig))).count { it.level == "WARN" },
+            "null config 可耗尽",
+        )
+        // target_username 字符串标量双臂：非空白 = 静态静默 / 空白 = 保守告警
+        val scalarTarget =
+            spec(
+                "n1",
+                steps = listOf(DispatchDslStep(dispatcher = "PERSON", config = buildJsonObject { put("target_username", "demo-bob") })),
+                fallbackChain = null,
+            )
+        assertTrue(
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(scalarTarget))).none { it.level == "WARN" },
+            "非空白标量指名 = 静态",
+        )
+        val blankTarget =
+            spec(
+                "n1",
+                steps = listOf(DispatchDslStep(dispatcher = "PERSON", config = buildJsonObject { put("target_username", " ") })),
+                fallbackChain = null,
+            )
+        assertEquals(
+            1,
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(blankTarget))).count { it.level == "WARN" },
+            "空白标量保守告警",
+        )
+        // usernames 空数组 = isNotEmpty 臂 false → 可耗尽告警
+        val emptyArray =
+            spec(
+                "n1",
+                steps =
+                    listOf(
+                        DispatchDslStep(dispatcher = "PERSON", config = buildJsonObject { put("usernames", buildJsonArray { }) }),
+                    ),
+                fallbackChain = null,
+            )
+        assertEquals(
+            1,
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(emptyArray))).count { it.level == "WARN" },
+            "空数组可耗尽",
+        )
+        // 数组含非字符串元素（对象项——API 直写形态）→ 保守告警
+        val objectItem =
+            spec(
+                "n1",
+                steps =
+                    listOf(
+                        DispatchDslStep(
+                            dispatcher = "PERSON",
+                            config = buildJsonObject { put("usernames", buildJsonArray { add(buildJsonObject { }) }) },
+                        ),
+                    ),
+                fallbackChain = null,
+            )
+        assertEquals(
+            1,
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(objectItem))).count { it.level == "WARN" },
+            "对象项保守告警",
+        )
+        // 数组含 JSON null 项（contentOrNull 空）→ 保守告警
+        val nullItem =
+            spec(
+                "n1",
+                steps =
+                    listOf(
+                        DispatchDslStep(
+                            dispatcher = "PERSON",
+                            config =
+                                buildJsonObject {
+                                    put(
+                                        "usernames",
+                                        buildJsonArray { add(JsonNull) },
+                                    )
+                                },
+                        ),
+                    ),
+                fallbackChain = null,
+            )
+        assertEquals(
+            1,
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(nullItem))).count { it.level == "WARN" },
+            "JSON null 项保守告警",
+        )
+        // JSON null 标量值（JsonNull 也是 JsonPrimitive——contentOrNull 空 = 保守告警）
+        val nullScalar =
+            spec(
+                "n1",
+                steps =
+                    listOf(
+                        DispatchDslStep(dispatcher = "PERSON", config = buildJsonObject { put("target_username", JsonNull) }),
+                    ),
+                fallbackChain = null,
+            )
+        assertEquals(
+            1,
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(nullScalar))).count { it.level == "WARN" },
+            "JSON null 标量保守告警",
+        )
+        // usernames 值为 JSON 对象（既非数组亦非标量——API 直写形态）→ 保守告警
+        val objectValue =
+            spec(
+                "n1",
+                steps =
+                    listOf(
+                        DispatchDslStep(
+                            dispatcher = "PERSON",
+                            config = buildJsonObject { put("usernames", buildJsonObject { }) },
+                        ),
+                    ),
+                fallbackChain = null,
+            )
+        assertEquals(
+            1,
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(objectValue))).count { it.level == "WARN" },
+            "对象值保守告警",
+        )
     }
 }
 

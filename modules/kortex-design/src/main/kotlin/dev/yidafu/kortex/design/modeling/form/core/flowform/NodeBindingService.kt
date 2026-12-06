@@ -80,7 +80,12 @@ class NodeBindingService(
     /** 流程域模块缺位（独立 design 运行面）= null：读恒空数组 / 写 50101 显式可辨 */
     @Autowired(required = false) private val flowAssets: FlowFormAssetReadPort?,
 ) {
-    /** 节点绑定草稿投影（40439 = formKey 查无；其余缺位族 = 空数组诚实降级——R15-1 口径） */
+    /**
+     * 节点绑定草稿投影（40439 = formKey 查无；其余缺位族 = 空数组诚实降级——R15-1 口径）。
+     * 草稿 userTask 全集并集投影（2026-11-27 矩阵死锁缺口修复）：未绑任务以空 blocks 出列——
+     * 步⑤矩阵列源 = 本投影，只回已存行则新画流程永远开不出列（R15-6 E2E API 直写未暴露）；
+     * 绑定语义判据 = blocks 非空（readiness ⑤ boundKeys / Check18 同口径），空行不洗真。
+     */
     @Transactional(readOnly = true)
     fun list(formKey: String): List<NodeBindingView> {
         val def = requireFlowForm(assets, formKey)
@@ -88,19 +93,28 @@ class NodeBindingService(
         val port = flowAssets ?: return emptyList()
         val tasks = port.listUserTasks(defKey)
         if (tasks.isEmpty()) return emptyList()
-        val snapshot = port.listNodeExtensions(defKey) ?: return emptyList()
         val nameByNode = tasks.associate { it.nodeKey to it.nodeName }
         // 草稿演进残留（绑定 nodeKey 已不在 userTask 集）= 读面跳过——写面 merge 前置校验拦截新写入
-        return snapshot.bindings
-            .filter { it.nodeKey in nameByNode }
-            .map { ref ->
-                NodeBindingView(
-                    nodeKey = ref.nodeKey,
-                    nodeType = NODE_TYPE_USER_TASK,
-                    nodeName = nameByNode[ref.nodeKey],
-                    blocks = ref.blocks.map { NodeBindingBlock(blockKey = it.blockKey, mode = it.mode) },
-                )
-            }
+        val savedByNode =
+            port
+                .listNodeExtensions(defKey)
+                ?.bindings
+                ?.filter { it.nodeKey in nameByNode }
+                ?.associateBy { it.nodeKey }
+                .orEmpty()
+        return tasks.map { task ->
+            val row = savedByNode[task.nodeKey]
+            NodeBindingView(
+                nodeKey = task.nodeKey,
+                nodeType = NODE_TYPE_USER_TASK,
+                nodeName = task.nodeName,
+                blocks =
+                    row
+                        ?.blocks
+                        ?.map { NodeBindingBlock(blockKey = it.blockKey, mode = it.mode) }
+                        .orEmpty(),
+            )
+        }
     }
 
     /** 流程草稿 userTask 序（④⑤⑥ readiness 与 #18 未绑臂判定锚；未绑流程 / 端口缺位 = 空集） */

@@ -6,7 +6,9 @@ import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.design.api.model.ProcessLinkRequest
+import dev.yidafu.kortex.design.modeling.form.core.FormErrorCodes
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
 import dev.yidafu.kortex.flow.api.FlowApiErrorCodes
 import dev.yidafu.kortex.flow.api.FlowFormAssetReadPort
 import dev.yidafu.kortex.flow.api.ProcessDefRef
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional
  * 1:1 绑定（approvalKey 已存在且 ≠ 请求 = 42201）；createIfAbsent 通道（ensureDefinition——查无且
  * 未请求创建 = 40412 经 FlowApiErrorCodes 收口）；绑定写面 = publishConfig.approvalKey
  * （FormDefRepository.updatePublishConfig 既有通道，同值幂等跳过）；返回绑定后投影。
+ * 解绑（unlink，2026-11-26 补——绑错键自救通道）：DRAFT 限定（已发布 40927），未绑幂等。
  */
 
 /** 流程绑定投影（#5 ProcessLinkView 源——core 载体；ref = kortex-api flow.api 单源引用） */
@@ -102,5 +105,44 @@ class ProcessLinkService(
             )
         }
         return ProcessLinkProjection(formKey, ref)
+    }
+
+    /**
+     * 解绑流程定义（R15-3 补解绑路径——2026-11-26；40439 / 40927 已发布拒 / 未绑幂等 no-op）。
+     * 只清表单侧声明（publishConfig.approvalKey = null），不动流程定义资产与节点绑定草稿；
+     * flow 模块缺位不拦（解绑是纯表单侧写——坏键残留的自救通道，link 面才依赖 flow 域）。
+     * 「已发布」双闸（评审 F2 定案）：联合发布台账闸 + def.status==PUBLISHED 状态闸——独立发布
+     * （不联合发布）的表单 release 台账恒缺位，仅台账闸会漏放；运行态发起闸以 status==PUBLISHED
+     * 为 launchable 权威（RuntimeApiBridge 同源），已发布表单解绑将令新建单据静默跳审批。
+     * DISABLED（废弃）放行 = 报错文案「废弃表单后重试」的落点。
+     */
+    @Transactional
+    fun unlink(formKey: String) {
+        val def = requireFlowForm(assets, formKey)
+        val current = def.publishConfig.approvalKey ?: return
+        val released = flowAssets?.latestReleaseVersion(formKey)
+        if (released != null) {
+            throw KortexException(
+                FormErrorCodes.FORM_STATUS_INVALID,
+                "已发布表单不可解绑流程定义：$formKey（release=$released）——废弃表单后重试",
+            )
+        }
+        if (def.status == FormStatus.PUBLISHED) {
+            throw KortexException(
+                FormErrorCodes.FORM_STATUS_INVALID,
+                "已发布表单不可解绑流程定义：$formKey——废弃表单后重试",
+            )
+        }
+        val actor = ActorContext.require().username
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        configStore.updatePublishConfig(def.id, def.publishConfig.copy(approvalKey = null), actor, now)
+        audit.record(
+            AuditEntry(
+                "FORM_PROCESS_UNLINK",
+                formKey,
+                actor,
+                buildJsonObject { put("previous", current) },
+            ),
+        )
     }
 }

@@ -14,11 +14,16 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 
 /*
  * 节点分派服务单测（R15-3——§12.1#8/#9 逐臂正负例；保存档口径 = validateSpec compile/allowedVars 双 null）：
  * 40439 / 40412 / 50101 / 42201 聚合（nodeKey 不在集·steps 空·op/runIf 非法·INTERSECT 首步·多人策略
- * ·兜底链·config 缺必填）/ 40980 CAS / 读投影坏条目跳过 / 跨族（绑定族）零扰动 / 禁用 spec 落草稿可读。
+ * ·兜底链·config 非 object；config 缺省 / JSON null / 空对象 = 免配置类合法形态）/ 40980 CAS / 读投影坏条目跳过 / 跨族（绑定族）零扰动 / 禁用 spec 落草稿可读。
  */
 class NodeDispatchServiceUnitTest {
     private val port = FakeFlowFormPort()
@@ -93,17 +98,41 @@ class NodeDispatchServiceUnitTest {
     }
 
     @Test
-    fun `save 形态聚合 42201——config 缺必填（非空 object 形态臂）`() {
-        val noConfig =
+    fun `save 形态聚合 42201——config 非 object（数组形态）拒`() {
+        val arrayConfig =
             DispatchDslSpec(
                 nodeKey = "n1",
-                steps = listOf(DispatchDslStep(dispatcher = "PERSON", config = null)),
+                steps = listOf(DispatchDslStep(dispatcher = "PERSON", config = buildJsonArray { add("a") })),
             )
         val ex =
             assertFailsWith<KortexException> {
-                service.save("ff_bnd", NodeDispatchSave(nodes = listOf(toWire(noConfig)), versionNo = 0))
+                service.save("ff_bnd", NodeDispatchSave(nodes = listOf(toWire(arrayConfig)), versionNo = 0))
             }
-        assertTrue(ex.issues.orEmpty().any { it.message.contains("config 缺必填") })
+        assertEquals(42201, ex.errorCode.code)
+        assertTrue(ex.issues.orEmpty().any { it.message.contains("config 须为 object") })
+        assertEquals(0, audit.actions.size, "校验失败零写零审计")
+    }
+
+    @Test
+    fun `save 免配置类放行——config 缺省（wire JSON null）与空对象均合法（非空 object 一期降级解除）`() {
+        // toWire 把缺省 config 投影为 JSON null——configSchema 表单化后免配置类（null schema）的唯一合法形态
+        val noConfig =
+            DispatchDslSpec(
+                nodeKey = "n1",
+                steps = listOf(DispatchDslStep(dispatcher = "INITIATOR_SUPERIOR")),
+            )
+        val saved = service.save("ff_bnd", NodeDispatchSave(nodes = listOf(toWire(noConfig)), versionNo = 0))
+        assertEquals("INITIATOR_SUPERIOR", saved[0].steps[0].dispatcher)
+        val readBack = saved[0].steps[0].config
+        assertTrue(readBack == null || readBack is JsonNull, "免配置类读回无配置载体：$readBack")
+        val emptyObject =
+            DispatchDslSpec(
+                nodeKey = "n1",
+                steps = listOf(DispatchDslStep(dispatcher = "INITIATOR_SUPERIOR", config = buildJsonObject {})),
+            )
+        val again = service.save("ff_bnd", NodeDispatchSave(nodes = listOf(toWire(emptyObject)), versionNo = 1))
+        assertEquals(0, (again[0].steps[0].config as JsonObject).size)
+        assertEquals(2, audit.actions.size)
     }
 
     @Test

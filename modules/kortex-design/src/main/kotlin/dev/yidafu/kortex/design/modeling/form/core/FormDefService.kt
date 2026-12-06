@@ -115,16 +115,29 @@ class FormDefService(
     /** 状态过滤解析（显式枚举臂——与 FormStatus.valueOf 同值域；非法值 42201 字段级收口） */
     private fun parseStatusFilter(status: String?): FormStatus? =
         when (status) {
-            null -> null
-            "DRAFT" -> FormStatus.DRAFT
-            "PUBLISHED" -> FormStatus.PUBLISHED
-            "DISABLED" -> FormStatus.DISABLED
-            else ->
+            null -> {
+                null
+            }
+
+            "DRAFT" -> {
+                FormStatus.DRAFT
+            }
+
+            "PUBLISHED" -> {
+                FormStatus.PUBLISHED
+            }
+
+            "DISABLED" -> {
+                FormStatus.DISABLED
+            }
+
+            else -> {
                 throw KortexException(
                     ErrorCodes.VALIDATION_FAILED,
                     "状态过滤值不合法：$status",
                     listOf(FieldIssue("status", "状态过滤值不合法（DRAFT/PUBLISHED/DISABLED）")),
                 )
+            }
         }
 
     @Transactional(readOnly = true)

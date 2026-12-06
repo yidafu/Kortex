@@ -31,15 +31,26 @@ class Check08Conditions : FormPublishCheck {
     /** 递归收集 field / fieldKey 键的字符串值（结构不预设——联动 DSL 形态随 P5.3 定稿） */
     private fun referencedFields(element: JsonElement): List<String> =
         when (element) {
-            is JsonObject ->
+            is JsonObject -> {
                 element.entries.flatMap { (key, value) ->
                     when {
-                        (key == "field" || key == "fieldKey") && value is JsonPrimitive && value.isString ->
+                        (key == "field" || key == "fieldKey") && value is JsonPrimitive && value.isString -> {
                             listOf(value.content)
-                        else -> referencedFields(value)
+                        }
+
+                        else -> {
+                            referencedFields(value)
+                        }
                     }
                 }
-            is JsonArray -> element.flatMap { referencedFields(it) }
-            else -> emptyList()
+            }
+
+            is JsonArray -> {
+                element.flatMap { referencedFields(it) }
+            }
+
+            else -> {
+                emptyList()
+            }
         }
 }

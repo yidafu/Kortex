@@ -56,8 +56,14 @@ class DictQueryService(
         val type = adminService.getType(dictKey)
         val rows = adminService.listItems(dictKey, includeDisabled)
         return when (mode) {
-            "flat" -> rows.map { it.toNode(null) }
-            "tree" -> buildForest(rows)
+            "flat" -> {
+                rows.map { it.toNode(null) }
+            }
+
+            "tree" -> {
+                buildForest(rows)
+            }
+
             "children" -> {
                 // null 拒；空串 = FLAT 根哨兵合法
                 if (parentCode == null) throw KortexException(ErrorCodes.VALIDATION_FAILED, "mode=children 必填 parentCode")
@@ -68,7 +74,10 @@ class DictQueryService(
                     buildForest(rows.filter { it.itemCode in subtree })
                 }
             }
-            else -> throw KortexException(ErrorCodes.VALIDATION_FAILED, "mode 取值非法：$mode")
+
+            else -> {
+                throw KortexException(ErrorCodes.VALIDATION_FAILED, "mode 取值非法：$mode")
+            }
         }
     }
 

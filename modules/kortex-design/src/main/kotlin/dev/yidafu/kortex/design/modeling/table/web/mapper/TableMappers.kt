@@ -157,7 +157,9 @@ fun compatMatrixOf(): CompatMatrix =
             },
     )
 
-private fun dataTypeOf(name: String): DataType = DataType.entries.first { it.name == name }
+// CompatMatrix.entries 键 = 小写 wire 词表（§4.10.2 封闭集），须按生成枚举的 @SerialName value
+// 匹配——按常量名（大写）比对永不命中（2026-11-16 枚举 wire 值坑同族，compat-matrix 端点 500 实证）。
+private fun dataTypeOf(wireName: String): DataType = DataType.entries.first { it.value == wireName }
 
 private fun structureOf(
     columns: List<ColumnDef>,

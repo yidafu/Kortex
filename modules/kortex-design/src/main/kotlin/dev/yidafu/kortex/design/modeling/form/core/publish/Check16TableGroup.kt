@@ -37,29 +37,43 @@ class Check16TableGroup : FormPublishCheck {
             if (!seen.add(row.tableName)) issues += issue("同一表单内重复表：${row.tableName}", tableName = row.tableName)
             val entry = entryByName[row.tableName]
             when {
-                entry == null -> issues += issue("表悬空（注册中心查无此行）：${row.tableName}", tableName = row.tableName)
-                entry.status != TableStatus.ACTIVE ->
+                entry == null -> {
+                    issues += issue("表悬空（注册中心查无此行）：${row.tableName}", tableName = row.tableName)
+                }
+
+                entry.status != TableStatus.ACTIVE -> {
                     issues += issue("表非 ACTIVE（当前 ${entry.status}）：${row.tableName}", tableName = row.tableName)
-                entry.ownerFormKey != null && entry.ownerFormKey != ctx.def.formKey ->
+                }
+
+                entry.ownerFormKey != null && entry.ownerFormKey != ctx.def.formKey -> {
                     issues +=
                         issue(
                             "跨族 owner 已锁定（一表一次四类全独占，2026-11-14 用户裁定②）：${row.tableName}" +
                                 " 已被 ${entry.ownerFormKey} 占用（42249）",
                             tableName = row.tableName,
                         )
+                }
             }
             if (row.role != TableGroupRole.SUB) continue
             val parent = row.parentTableName
             val join = row.joinColumn
             val parentRow = ctx.tableGroup.firstOrNull { it.tableName == parent }
             when {
-                parent.isNullOrBlank() || join.isNullOrBlank() ->
+                parent.isNullOrBlank() || join.isNullOrBlank() -> {
                     issues += issue("子表必须声明父表与 join 列：${row.tableName}", tableName = row.tableName)
-                parentRow == null ->
+                }
+
+                parentRow == null -> {
                     issues += issue("子表父表不在表组内：${row.tableName} → $parent", tableName = row.tableName)
-                parentRow.role != TableGroupRole.MAIN ->
+                }
+
+                parentRow.role != TableGroupRole.MAIN -> {
                     issues += issue("层级超上限（D40 两层——子表父级必须为 MAIN）：${row.tableName} → $parent", tableName = row.tableName)
-                else -> joinIssue(row, parent, join, entryByName, issues)
+                }
+
+                else -> {
+                    joinIssue(row, parent, join, entryByName, issues)
+                }
             }
         }
         return issues
@@ -77,9 +91,15 @@ class Check16TableGroup : FormPublishCheck {
         val childEntry = entryByName[row.tableName]
         val column = childEntry?.let { it.structureDef.columnOf(joinColumn) }
         when {
-            parent == null -> return // 父表悬空已在上段独立报——本臂不再重复
-            column == null ->
+            parent == null -> {
+                return
+            }
+
+            // 父表悬空已在上段独立报——本臂不再重复
+            column == null -> {
                 issues += issue("join 列不存在（子表结构）：${row.tableName}.$joinColumn", fieldKey = row.tableName, tableName = row.tableName)
+            }
+
             else -> {
                 val businessKeyType =
                     parent.structureDef

@@ -129,6 +129,7 @@ class WidgetRegistrationService(
                     }
                     distinct
                 }
+
                 cmd.dictStructure != null && !row.defaultFor.isNullOrEmpty() -> {
                     assertIssues(
                         WidgetSpecs.defaultForIssues(
@@ -142,7 +143,10 @@ class WidgetRegistrationService(
                     )
                     row.defaultFor
                 }
-                else -> null
+
+                else -> {
+                    null
+                }
             }
         val schemaIssues = cmd.configSchema?.let(WidgetSpecs::configSchemaIssues)
         assertIssues(schemaIssues.orEmpty(), FormErrorCodes.WIDGET_CONFIG_SCHEMA_INVALID)
@@ -265,7 +269,7 @@ internal fun widgetUniqueConflictRethrow(
             .joinToString("\n") { it.message.orEmpty() }
     val defaultWire = Regex("$WIDGET_DEFAULT_INDEX_PREFIX(\\w+)").find(messages)?.groupValues?.get(1)
     return when {
-        defaultWire != null ->
+        defaultWire != null -> {
             KortexException(
                 FormErrorCodes.WIDGET_DEFAULT_CONFLICT,
                 "dataType $defaultWire 的默认组件已被其它组件声明（同 dataType × 字典形态全表唯一），请刷新后重试",
@@ -276,8 +280,14 @@ internal fun widgetUniqueConflictRethrow(
                     ),
                 ),
             )
-        messages.contains(WIDGET_KEY_INDEX) ->
+        }
+
+        messages.contains(WIDGET_KEY_INDEX) -> {
             KortexException(ErrorCodes.VALIDATION_FAILED, "widget_key 已存在：$widgetKey", listOf(FieldIssue("widgetKey", "widget_key 已存在")))
-        else -> dup
+        }
+
+        else -> {
+            dup
+        }
     }
 }

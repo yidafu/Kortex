@@ -62,6 +62,11 @@ class FormFieldService(
         if (keyIssues.isNotEmpty()) {
             throw KortexException(ErrorCodes.VALIDATION_FAILED, "字段校验未通过（${keyIssues.size} 项）", keyIssues)
         }
+        // dataType 封闭集同属参数校验族（42201）：保存期即拦，不拖到绑定列才报类型不相容
+        val dataTypeIssues = FieldKeySpecs.dataTypeIssues(cmds)
+        if (dataTypeIssues.isNotEmpty()) {
+            throw KortexException(ErrorCodes.VALIDATION_FAILED, "字段 dataType 不合法（${dataTypeIssues.size} 项）", dataTypeIssues)
+        }
         val deadlineIssues = FieldKeySpecs.deadlineIssues(cmds)
         if (deadlineIssues.isNotEmpty()) {
             throw KortexException(FormErrorCodes.FORM_DEADLINE_MARKER_INVALID, "截止时间标记非法（${deadlineIssues.size} 项）", deadlineIssues)

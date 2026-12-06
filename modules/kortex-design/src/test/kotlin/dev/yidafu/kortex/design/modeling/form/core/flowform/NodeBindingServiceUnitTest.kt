@@ -71,10 +71,23 @@ class NodeBindingServiceUnitTest {
         assertEquals("组长审批", views[0].nodeName)
         assertEquals("userTask", views[0].nodeType)
         assertEquals(listOf("basic" to "EDIT", "detail" to "VIEW"), views[0].blocks.map { it.blockKey to it.mode })
-        // 扩展快照 null（草稿 XML 不可解析等）= 空数组
+    }
+
+    @Test
+    fun `list 全集并集——未绑任务空 blocks 出列（步⑤矩阵起手）与扩展快照缺位降级`() {
+        // 两任务只有 n1 已绑：n2 以空 blocks 投影出列（绑定语义 = blocks 非空，空行不洗真）
+        port.mergeForTest("std-approval", bindings = listOf(processNodeBindingRefOf("n1", "basic" to "EDIT")))
+        val views = service.list("ff_bnd")
+        assertEquals(listOf("n1", "n2"), views.map { it.nodeKey }, "投影 = 草稿 userTask 全集")
+        assertEquals(listOf("basic" to "EDIT"), views[0].blocks.map { it.blockKey to it.mode })
+        assertTrue(views[1].blocks.isEmpty())
+        assertEquals("主管审批", views[1].nodeName)
+        // 扩展快照 null（草稿 XML 不可解析等）= 全集空 blocks 投影（不再整列消失）
         val barePort = NullExtensionPort()
         barePort.draft("std-approval", listOf(ProcessNodeRef("n1", null)))
-        assertTrue(NodeBindingService(source, audit, barePort).list("ff_bnd").isEmpty())
+        val bareViews = NodeBindingService(source, audit, barePort).list("ff_bnd")
+        assertEquals(listOf("n1"), bareViews.map { it.nodeKey })
+        assertTrue(bareViews[0].blocks.isEmpty())
     }
 
     @Test
@@ -112,13 +125,15 @@ class NodeBindingServiceUnitTest {
     @Test
     fun `save 全量替换——落草稿读回投影 + 审计 + CAS 失配 40980 透传`() {
         val saved = service.save("ff_bnd", NodeBindingSave(listOf(bindingViewOf("n1", "basic" to "EDIT")), versionNo = 0))
-        assertEquals(1, saved.size)
+        assertEquals(2, saved.size, "全集并集：n1 已绑 + n2 空 blocks 出列")
         assertEquals(listOf("basic" to "EDIT"), saved[0].blocks.map { it.blockKey to it.mode })
+        assertTrue(saved[1].blocks.isEmpty())
         assertEquals(1L, port.processDraftVersionNo("std-approval"))
         assertEquals(listOf("FORM_NODE_BINDING_SAVE"), audit.actions)
-        // 全量替换：n1 清绑后重存另一节点 = 旧绑定删除语义
+        // 全量替换：n1 清绑后重存另一节点 = 旧绑定删除语义；n1 转为未绑空 blocks 投影
         val second = service.save("ff_bnd", NodeBindingSave(listOf(bindingViewOf("n2", "detail" to "VIEW")), versionNo = 1))
-        assertEquals(listOf("n2"), second.map { it.nodeKey })
+        assertEquals(listOf("n1", "n2"), second.map { it.nodeKey })
+        assertTrue(second[0].blocks.isEmpty())
         // CAS 失配（期望值落后）→ 端口 40980 原样透传
         val ex = assertFailsWith<KortexException> { service.save("ff_bnd", NodeBindingSave(emptyList(), 0)) }
         assertEquals(40980, ex.errorCode.code)
@@ -140,7 +155,10 @@ class NodeBindingServiceUnitTest {
         bare.draft("std-approval", listOf(ProcessNodeRef("n1", null)))
         val svc = NodeBindingService(source, audit, bare)
         val saved = svc.save("ff_bnd", NodeBindingSave(listOf(bindingViewOf("n1", "basic" to "EDIT")), versionNo = 0))
-        assertTrue(saved.isEmpty(), "快照缺位读投影降级空集——落库以版本号为准")
+        assertTrue(
+            saved.size == 1 && saved[0].blocks.isEmpty(),
+            "快照缺位读投影降级空 blocks 全集——落库以版本号为准",
+        )
         assertEquals(1L, bare.processDraftVersionNo("std-approval"))
         assertEquals(listOf("FORM_NODE_BINDING_SAVE"), audit.actions)
     }

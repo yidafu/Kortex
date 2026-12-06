@@ -50,7 +50,12 @@ fun GroupEntryProjection.toWire(): TableGroupEntry =
         ownerFormKey = registry?.ownerFormKey,
     )
 
-fun List<GroupEntryProjection>.toTableGroupView(): TableGroupView = TableGroupView(tables = map { it.toWire() })
+// 版本号 = 表组草稿行集体乐观锁（空表组 0）——出参缺口曾是前端恒 0 起、二次保存必 40902 的根因
+fun List<GroupEntryProjection>.toTableGroupView(): TableGroupView =
+    TableGroupView(
+        tables = map { it.toWire() },
+        versionNo = firstOrNull()?.row?.versionNo ?: 0L,
+    )
 
 fun List<ReadinessStep>.toWire(): List<FlowFormReadinessStep> =
     map { FlowFormReadinessStep(step = it.step.toString(), ready = it.ready, reason = it.reason) }
@@ -111,6 +116,7 @@ fun ProcessLinkProjection.toWire(): ProcessLinkView =
 /** release manifest tableGroup 数组段 → TableGroupView（快照段无 status/owner——发布闸 #16 已保证 ACTIVE 才发，冻结时点投影） */
 fun releaseTableGroupOf(segment: JsonElement): TableGroupView =
     TableGroupView(
+        versionNo = 0L, // 冻结快照无草稿版本语义（只读视图，不参与 CAS）
         tables =
             (segment as? JsonArray)
                 ?.map { entry ->

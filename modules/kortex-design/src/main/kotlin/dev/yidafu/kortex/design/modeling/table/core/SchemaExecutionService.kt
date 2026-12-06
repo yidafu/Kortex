@@ -161,11 +161,15 @@ class SchemaExecutionService(
         actor: String,
     ) {
         executed.reversed().forEach { change ->
-            try {
-                executor.execute(change.rollbackSql)
-            } catch (t: Throwable) {
-                log.error("回滚 SQL 执行失败（人工介入）：{}", change.rollbackSql, t)
-            }
+            // 回滚结果如实记录（历史实现恒记 FAILED——回滚成功也报失败，运维会误判存在脏表残留）
+            val rolledBack =
+                try {
+                    executor.execute(change.rollbackSql)
+                    true
+                } catch (t: Throwable) {
+                    log.error("回滚 SQL 执行失败（人工介入）：{}", change.rollbackSql, t)
+                    false
+                }
             txTemplate.execute {
                 changeRepo.markExecuteStatus(
                     plan.id,
@@ -184,7 +188,7 @@ class SchemaExecutionService(
                     checksum = null,
                     operator = actor,
                     approvedBy = plan.approvedBy,
-                    result = SchemaPlanService.RESULT_FAILED,
+                    result = if (rolledBack) SchemaPlanService.RESULT_SUCCESS else SchemaPlanService.RESULT_FAILED,
                     durationMs = null,
                     now = OffsetDateTime.now(ZoneOffset.UTC),
                 )

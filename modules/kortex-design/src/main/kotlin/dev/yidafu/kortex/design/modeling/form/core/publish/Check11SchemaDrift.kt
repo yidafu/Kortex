@@ -16,16 +16,22 @@ class Check11SchemaDrift : FormPublishCheck {
     override fun check(ctx: PublishContext): List<PublishIssueValue> =
         ctx.tableEntries.flatMap { entry ->
             when {
-                entry.status != TableStatus.ACTIVE ->
+                entry.status != TableStatus.ACTIVE -> {
                     listOf(PublishIssueValue.error("11", "引用表非 ACTIVE（当前 ${entry.status}）：${entry.tableName}"))
-                entry.driftStatus != DriftStatus.CONSISTENT ->
+                }
+
+                entry.driftStatus != DriftStatus.CONSISTENT -> {
                     listOf(
                         PublishIssueValue.error(
                             "11",
                             "引用表结构漂移未复核（${entry.driftStatus}）：${entry.tableName}——请先执行 drift-check",
                         ),
                     )
-                else -> emptyList()
+                }
+
+                else -> {
+                    emptyList()
+                }
             }
         }
 }

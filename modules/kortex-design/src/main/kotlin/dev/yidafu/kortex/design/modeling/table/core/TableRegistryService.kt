@@ -58,11 +58,15 @@ class TableRegistryService(
             row.structureDef.columns.forEach { col ->
                 val lc = liveByName[col.columnName]
                 when {
-                    lc == null -> differences.add("缺列：${col.columnName}（定义 ${col.spec().render()}）")
-                    lc.spec() != col.spec() ->
+                    lc == null -> {
+                        differences.add("缺列：${col.columnName}（定义 ${col.spec().render()}）")
+                    }
+
+                    lc.spec() != col.spec() -> {
                         differences.add(
                             "类型漂移：${col.columnName} live=${lc.spec().render()} 注册=${col.spec().render()}",
                         )
+                    }
                 }
             }
             live.columns.forEach { lc ->

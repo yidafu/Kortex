@@ -537,6 +537,9 @@ class FormModelingIT {
 
         // 键校验 → 42201；截止标记 → 42246
         assertFormError(42201) { fieldService.saveFields("it-fields", listOf(cmd("Bad"))) }
+        // dataType 封闭集 → 42201（2026-12-06 批保存期即拦；app 面 EnvelopeWireIT 同锚，design 模块内补真链探针）
+        assertFormError(42201) { fieldService.saveFields("it-fields", listOf(cmd("bad_dt", dataType = "json"))) }
+        fieldService.saveFields("it-fields", listOf(cmd("ok_dt", dataType = "geo_point", widget = "geolocation")))
         assertFormError(42246) { fieldService.saveFields("it-fields", listOf(cmd("dl", dataType = "string", semanticRole = "deadline"))) }
         assertFormError(42246) {
             fieldService.saveFields(

@@ -1,8 +1,14 @@
 package dev.yidafu.kortex.design.modeling.form.core.publish
 
 import dev.yidafu.kortex.design.modeling.form.core.port.ScriptEvaluator
+import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
+import dev.yidafu.kortex.dispatch.api.DispatchDslStep
 import dev.yidafu.kortex.dispatch.api.DispatcherTypeRegistryPort
 import dev.yidafu.kortex.dispatch.api.NodeDispatchDsl
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 
@@ -13,9 +19,13 @@ import org.springframework.stereotype.Component
  *   @Autowired(required=false)；归一经 NodeDispatchDsl.normalizeDispatcher 单源）；
  * ③–⑦ 步骤 op/runIf 封闭集 / 条件表达式编译失败〔QuickJS 编译注入——ScriptEvaluator 与 #9 同底座〕/
  *   变量越界〔引用集 = 表单快照字段键 + kx:* 白名单〕/ INTERSECT 首步 / 多人策略·兜底链封闭集 /
- *   config 缺必填（configSchema 词表一期降级为非空 object）——全部经 NodeDispatchDsl.validateSpec
+ *   config 须为 object（空对象合法——configSchema 全部键可选，免配置类即空对象）——全部经 NodeDispatchDsl.validateSpec
  *   单源（发布档口径：compile 注入 + allowedVars = ctx 字段键集；禁双源）；
- * ⑧ 兜底链全空 WARN（运行时落「未分配」队列，不阻断发布）。
+ * ⑧ 兜底链全空 WARN（运行时落「未分配」队列，不阻断发布）——仅当候选来源可能为空（动态检索）时才告警；
+ *   静态非空来源（person 指名非空）候选在分派器步恒通过存在性过滤，兜底链空属正常配置，静默
+ *   （10100 族「审核人 = 指名具体人」不再每个节点背一条噪声 WARN）。形态判定收窄（2026-12-06 评审 F3）：
+ *   数组含空白串 / null / 非字符串项 = 保守视为可耗尽照常告警；指名用户的后续离职 / 请假耗尽属存续期风险，
+ *   本判定只覆盖建态时点形态（运行期 ActiveSafetyNet 兜底 + degraded 审计可见）。
  * 独立表单零回归：表组空（非流程表单）或未绑流程（userTasks 空）= 本检查跳过。
  */
 @Component
@@ -51,8 +61,8 @@ class Check19NodeDispatch(
                     }
                 }
             }
-            // ⑧ 兜底链全空 WARN（运行时落「未分配」队列，不阻断发布）
-            if (spec.fallbackChain.isNullOrEmpty()) {
+            // ⑧ 兜底链全空 WARN（运行时落「未分配」队列，不阻断发布；静态非空来源静默）
+            if (spec.fallbackChain.isNullOrEmpty() && hasDepletableSource(spec)) {
                 issues +=
                     PublishIssueValue(
                         CHECK_ID,
@@ -65,6 +75,28 @@ class Check19NodeDispatch(
             }
         }
         return issues
+    }
+
+    /**
+     * 兜底链必要性：任一步骤的候选来源「可能耗尽」（动态检索：org/role/crew/skill/region-mapping…）
+     * 即为 true；全部步骤都是静态非空来源（指名人员非空白）时为 false。
+     */
+    private fun hasDepletableSource(spec: DispatchDslSpec): Boolean = spec.steps.any { step -> !isStaticSource(step) }
+
+    /**
+     * 静态非空来源判定（评审 F3 收窄 + F4 摘死键）：usernames / target_username 为 JSON 数组时须
+     * 全部项为非空白字符串——形态垃圾（空白串 / null / 非字符串项）保守视为可耗尽照常告警；
+     * 曾有的 fieldKey/field 必填字段臂摘除——12 类分派器 configSchema 无此键消费方，存在期只产生
+     * false-suppression（消费方随分派域注册表端口批就位后再议）。
+     */
+    private fun isStaticSource(step: DispatchDslStep): Boolean {
+        val config = step.config as? JsonObject ?: return false
+        val declared = config["usernames"] ?: config["target_username"] ?: return false
+        if (declared is JsonPrimitive) return !declared.contentOrNull.isNullOrBlank()
+        if (declared !is JsonArray) return false
+        // all 在前 + isNotEmpty 在后：stdlib all 的 isEmpty 快路（前置 isNotEmpty 守卫下恒不可达的
+        // 死臂——kover-100 手册「库内联死防御臂」族）经换序变为可达臂；空数组语义不变（false = 可耗尽）
+        return declared.all { it is JsonPrimitive && !it.contentOrNull.isNullOrBlank() } && declared.isNotEmpty()
     }
 
     /** 分派面 issue（step="6" 分派步骤口径——§8.1 issue 定位结构） */

@@ -36,10 +36,17 @@ object FormScriptKeys {
     /** 递归扫描旧表达式键残留（嵌套配置内命中同样拦截——原仓口径） */
     fun legacyKeyOf(element: JsonElement): String? =
         when (element) {
-            is JsonObject ->
+            is JsonObject -> {
                 element.keys.firstOrNull { it in LEGACY_EXPRESSION_KEYS }
                     ?: element.values.firstNotNullOfOrNull { legacyKeyOf(it) }
-            is kotlinx.serialization.json.JsonArray -> element.firstNotNullOfOrNull { legacyKeyOf(it) }
-            else -> null
+            }
+
+            is kotlinx.serialization.json.JsonArray -> {
+                element.firstNotNullOfOrNull { legacyKeyOf(it) }
+            }
+
+            else -> {
+                null
+            }
         }
 }

@@ -3,6 +3,7 @@ package dev.yidafu.kortex.design.modeling.form.core.spec
 import dev.yidafu.kortex.common.api.FieldIssue
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow
+import dev.yidafu.kortex.design.modeling.table.core.CompatMatrix
 import dev.yidafu.kortex.design.modeling.table.core.TableValidator
 
 /*
@@ -82,6 +83,20 @@ object FieldKeySpecs {
         }
         return issues
     }
+
+    /**
+     * dataType 封闭集校验（草稿保存前置，42201）：值须 ∈ CompatMatrix.entries 键集（20 值，单一真相）。
+     * 保存期即拦，避免「存得进、绑列才报 42201 类型不相容」的滞后反馈（如误写 json / jsonb / 数字型别名）。
+     */
+    fun dataTypeIssues(cmds: List<FieldSaveCmd>): List<FieldIssue> =
+        cmds
+            .filter { it.dataType !in CompatMatrix.entries }
+            .map {
+                FieldIssue(
+                    it.fieldKey,
+                    "dataType 不在封闭集：${it.dataType}（合法值 ${CompatMatrix.entries.size} 种，如 string/text/enum/attachment/geo_point）",
+                )
+            }
 
     /** 截止时间标记规约（#10 / 草稿双闸，42246）：仅 datetime、每表单 ≤1 */
     fun deadlineIssues(cmds: List<FieldSaveCmd>): List<FieldIssue> {

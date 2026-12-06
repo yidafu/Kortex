@@ -11,9 +11,11 @@ class Check05WidgetCompat : FormPublishCheck {
         ctx.rows.flatMap { row ->
             val widget = ctx.enabledWidget(row.widget)
             when {
-                widget == null ->
+                widget == null -> {
                     listOf(PublishIssueValue.error("5", "组件不存在或已停用：${row.widget}（字段 ${row.fieldKey}）", row.fieldKey))
-                row.dataType !in widget.dataTypes ->
+                }
+
+                row.dataType !in widget.dataTypes -> {
                     listOf(
                         PublishIssueValue.error(
                             "5",
@@ -21,7 +23,11 @@ class Check05WidgetCompat : FormPublishCheck {
                             row.fieldKey,
                         ),
                     )
-                else -> emptyList()
+                }
+
+                else -> {
+                    emptyList()
+                }
             }
         }
 }

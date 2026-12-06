@@ -61,7 +61,7 @@ class Check17BlockColumns : FormPublishCheck {
                 continue
             }
             when {
-                binding.tableName == ORDER_TABLE ->
+                binding.tableName == ORDER_TABLE -> {
                     if (!isOrderWhitelisted(binding.columnName)) {
                         issues +=
                             issue(
@@ -70,14 +70,21 @@ class Check17BlockColumns : FormPublishCheck {
                                 tableName = binding.tableName,
                             )
                     }
-                binding.tableName in groupTables -> Unit // 表列字段来源成立（列存在性/相容性 = #12 既有面）
-                else ->
+                }
+
+                binding.tableName in groupTables -> {
+                    Unit
+                }
+
+                // 表列字段来源成立（列存在性/相容性 = #12 既有面）
+                else -> {
                     issues +=
                         issue(
                             "字段来源表不在表组内：${binding.fieldKey} → ${binding.tableName}",
                             fieldKey = binding.fieldKey,
                             tableName = binding.tableName,
                         )
+                }
             }
         }
         // 派生持久字段已绑列（强制全绑定既有语义——非持久字段豁免为 R15 后续批次词表面，本批全量要求）

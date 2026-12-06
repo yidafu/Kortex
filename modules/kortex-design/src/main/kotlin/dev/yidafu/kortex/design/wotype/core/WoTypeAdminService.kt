@@ -114,11 +114,16 @@ class WoTypeAdminService(
     ): List<WoTypeRow> {
         val rows = repository.listAll(source)
         return when (mode) {
-            "FULL" -> rows.sortedWith(compareBy({ it.level }, { it.sortNo }, { it.typeCode }))
-            "LAZY" ->
+            "FULL" -> {
+                rows.sortedWith(compareBy({ it.level }, { it.sortNo }, { it.typeCode }))
+            }
+
+            "LAZY" -> {
                 parentCode?.let { parent ->
                     rows.filter { it.parentCode == parent }.sortedWith(compareBy({ it.sortNo }, { it.typeCode }))
                 } ?: rows.filter { it.level == 1 }.sortedWith(compareBy({ it.sortNo }, { it.typeCode }))
+            }
+
             else -> { // ENABLED：节点及祖先全启用（停用祖先子树整体不可见）
                 val enabled = rows.filter { it.status == WoTypeStatus.ENABLED }
                 val byCode = enabled.associateBy { it.typeCode }

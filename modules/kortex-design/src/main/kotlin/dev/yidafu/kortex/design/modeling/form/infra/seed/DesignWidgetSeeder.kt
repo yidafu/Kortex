@@ -31,7 +31,7 @@ class DesignWidgetSeeder(
         WidgetSeedCatalog.seeds.forEach { seed ->
             val existing = repo.findByKey(seed.widgetKey)
             when {
-                existing == null ->
+                existing == null -> {
                     repo.insertSeed(
                         seed.widgetKey,
                         seed.name,
@@ -44,7 +44,9 @@ class DesignWidgetSeeder(
                         actor,
                         now,
                     )
-                existing.source == WidgetSource.BUILTIN ->
+                }
+
+                existing.source == WidgetSource.BUILTIN -> {
                     repo.refreshSeedStructure(
                         existing.id,
                         seed.dataTypes,
@@ -54,7 +56,11 @@ class DesignWidgetSeeder(
                         actor,
                         now,
                     )
-                else -> Unit // CUSTOM/PLUGIN 占位行不动
+                }
+
+                else -> {
+                    Unit
+                } // CUSTOM/PLUGIN 占位行不动
             }
         }
         log.info("form widget registry seeded: {} builtin entries", WidgetSeedCatalog.seeds.size)

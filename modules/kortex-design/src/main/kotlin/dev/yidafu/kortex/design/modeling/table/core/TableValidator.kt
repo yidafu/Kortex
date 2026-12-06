@@ -143,12 +143,14 @@ object TableValidator {
             issues.add("columnName" to "列名为保留字：${col.columnName}")
         }
         when (col.columnType) {
-            PgColumnType.VARCHAR ->
+            PgColumnType.VARCHAR -> {
                 if (col.length == null) {
                     issues.add("length" to "varchar 须带 length（列 ${col.columnName}）")
                 } else if (col.length !in 1..1024) {
                     issues.add("length" to "varchar length 须 ∈ 1..1024（列 ${col.columnName}）")
                 }
+            }
+
             PgColumnType.DECIMAL -> {
                 if (col.precision == null) {
                     issues.add("precision" to "decimal 须带 precision（列 ${col.columnName}）")
@@ -160,7 +162,10 @@ object TableValidator {
                     issues.add("scale" to "decimal 须满足 0 ≤ scale ≤ precision（列 ${col.columnName}）")
                 }
             }
-            else -> Unit
+
+            else -> {
+                Unit
+            }
         }
         return issues
     }

@@ -23,9 +23,13 @@ class Check13Blocks : FormPublishCheck {
         for (row in ctx.rows) {
             if (row.parentFieldKey != null) continue // 子表列随容器整块归属（R13-d），不单独要求块
             when (val group = row.groupName) {
-                null -> issues += PublishIssueValue.error("13", "字段未归属内容块：${row.fieldKey}", row.fieldKey)
-                !in knownBlocks ->
+                null -> {
+                    issues += PublishIssueValue.error("13", "字段未归属内容块：${row.fieldKey}", row.fieldKey)
+                }
+
+                !in knownBlocks -> {
                     issues += PublishIssueValue.error("13", "字段引用块不存在：${row.fieldKey} → $group", row.fieldKey)
+                }
             }
         }
         return issues
