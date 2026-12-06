@@ -1,7 +1,7 @@
 /**
  * K2 扩展族最小流程样例（覆盖编译器白名单全族：formBinding / assignee / approval /
- * timeoutAction / messageRuleKeys / operations / dispatch〔DSL 文本〕/ flowConfig〔流程级〕），
- * 供 moddle 解析与建模器导入的往返校验。golden 样例集（全族 × 缺省组合）随发布校验补齐。
+ * timeoutAction / messageRuleKeys / operations / dispatch〔DSL 文本〕/ serviceTask〔T1〕/
+ * flowConfig〔流程级〕），供 moddle 解析与建模器导入的往返校验。golden 样例集（全族 × 缺省组合）随发布校验补齐。
  */
 export const MINIMAL_PROCESS_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
@@ -33,11 +33,19 @@ export const MINIMAL_PROCESS_XML = `<?xml version="1.0" encoding="UTF-8"?>
       <bpmn:incoming>Flow_1</bpmn:incoming>
       <bpmn:outgoing>Flow_2</bpmn:outgoing>
     </bpmn:userTask>
-    <bpmn:endEvent id="End_1" name="办结">
+    <bpmn:serviceTask id="ServiceTask_1" name="回执推送">
+      <bpmn:extensionElements>
+        <kortex:serviceTask carrier="HTTP" url="http://hook.internal/notify" method="PUT" timeoutMs="800" retryCount="2" failureMode="CONTINUE" />
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="End_1" name="办结">
+      <bpmn:incoming>Flow_3</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_1" targetRef="Task_1" />
-    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_1" targetRef="End_1" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_1" targetRef="ServiceTask_1" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="ServiceTask_1" targetRef="End_1" />
   </bpmn:process>
   <bpmndi:BPMNDiagram id="Diagram_1">
     <bpmndi:BPMNPlane id="Plane_1" bpmnElement="fault-repair">
@@ -47,8 +55,11 @@ export const MINIMAL_PROCESS_XML = `<?xml version="1.0" encoding="UTF-8"?>
       <bpmndi:BPMNShape id="Task_1_di" bpmnElement="Task_1">
         <dc:Bounds x="240" y="80" width="100" height="80" />
       </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ServiceTask_1_di" bpmnElement="ServiceTask_1">
+        <dc:Bounds x="392" y="80" width="100" height="80" />
+      </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="End_1_di" bpmnElement="End_1">
-        <dc:Bounds x="392" y="102" width="36" height="36" />
+        <dc:Bounds x="544" y="102" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
         <di:waypoint x="188" y="120" />
@@ -57,6 +68,10 @@ export const MINIMAL_PROCESS_XML = `<?xml version="1.0" encoding="UTF-8"?>
       <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
         <di:waypoint x="340" y="120" />
         <di:waypoint x="392" y="120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
+        <di:waypoint x="492" y="120" />
+        <di:waypoint x="544" y="120" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

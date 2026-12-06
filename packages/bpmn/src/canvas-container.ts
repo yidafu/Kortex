@@ -15,6 +15,11 @@ export const canvasShellStyles = stylex.create({
   },
 });
 
-export function canvasContainerClass(className: string | undefined): string {
-  return `kx-bpmn${className ? ` ${className}` : ""}`;
+export function canvasContainerClass(
+  className: string | undefined,
+  shellClassName?: string,
+): string {
+  // shellClassName（stylex 尺寸壳）必须并入：JSX 里展开 stylex.props 后再写显式 className
+  // 是同名属性后者胜——不合并则 flexGrow/flexBasis 全丢，画布塌成 djs 内容宽（300px）
+  return [shellClassName, "kx-bpmn", className].filter(Boolean).join(" ");
 }

@@ -47,11 +47,13 @@ export function BpmnModeler({
     onImportError,
   });
 
+  const shellProps = stylex.props(canvasShellStyles.base);
+
   return (
     <div
-      {...stylex.props(canvasShellStyles.base)}
+      {...shellProps}
       ref={containerRef}
-      className={canvasContainerClass(className)}
+      className={canvasContainerClass(className, shellProps.className)}
     >
       {importError && <CanvasImportError />}
     </div>

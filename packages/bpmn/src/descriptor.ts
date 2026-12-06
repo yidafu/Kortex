@@ -4,7 +4,7 @@
  * 单一契约源 = 后端 kortex-flow-compiler 解析白名单（modules/kortex-flow-compiler BpmnParser
  * NS_KORTEX = "http://kortex.dev/bpmn"）：本描述符与编译器 family 词表逐一同构——
  * **节点级**（挂 UserTask/StartEvent 的 extensionElements）：formBinding / assignee /
- *   approval / timeoutAction / messageRuleKeys / operations / dispatch；
+ *   approval / timeoutAction / messageRuleKeys / operations / dispatch / serviceTask；
  * **流程级**（挂 process 的 extensionElements）：flowConfig。
  * 白名单外 family 在后端解析记 SUBSET_ELEMENT 拦发布——画布不得引入额外 family（原仓
  * form/binding/dispatchBindings 等旧族不迁移，防「画布产出 → 编译器拒收」断链）。
@@ -19,6 +19,9 @@
  * - operations：rejectEnabled / transferEnabled（严格布尔）/ rejectMode（JUMP|TERMINATE）/ rejectToNodes（CSV）
  * - dispatch：**元素文本** = 分派 DSL JSON 原文（isBody——ProcessDraftXml.appendDispatch textContent
  *   载体；编译器零承载仅放行）
+ * - serviceTask：T1 服务任务属性族（carrier SPI|HTTP 缺省 SPI / spiTypeKey / url / method 缺省
+ *   POST / timeoutMs 缺省 3000 / retryCount 缺省 0 / requestMapping / responseMapping /
+ *   failureMode CONTINUE|ROUTE 缺省 CONTINUE——原仓 moddle ServiceTask 9 属性齐收，M11 §4.11）
  * - flowConfig：recallEnabled（布尔）/ transferredHandlerVisibility（ALL|CURRENT）
  */
 
@@ -110,6 +113,23 @@ export const KortexModdleDescriptor = {
       // R15-4 联合发布经 DispatchRuleCompilePort 另路编译）
       name: "Dispatch",
       properties: [{ name: "body", type: "String", isBody: true }],
+    },
+    {
+      superClass: ["Element"],
+      // T1 服务任务属性族（kortex:serviceTask，编译器 toServiceTaskNode 九键——缺省值与
+      // 原仓 moddle ServiceTask 对齐；V3 静态值域后端拦，画布承载原文）
+      name: "ServiceTask",
+      properties: [
+        { name: "carrier", type: "String", isAttr: true, default: "SPI" },
+        { name: "spiTypeKey", type: "String", isAttr: true },
+        { name: "url", type: "String", isAttr: true },
+        { name: "method", type: "String", isAttr: true, default: "POST" },
+        { name: "timeoutMs", type: "Integer", isAttr: true, default: 3000 },
+        { name: "retryCount", type: "Integer", isAttr: true, default: 0 },
+        { name: "requestMapping", type: "String", isAttr: true },
+        { name: "responseMapping", type: "String", isAttr: true },
+        { name: "failureMode", type: "String", isAttr: true, default: "CONTINUE" },
+      ],
     },
     {
       superClass: ["Element"],

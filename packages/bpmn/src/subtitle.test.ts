@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { deriveTaskSubtitle } from "./subtitle";
+import { deriveServiceTaskSubtitle, deriveTaskSubtitle } from "./subtitle";
 import type { KortexBusinessObject } from "./kortex-extensions";
 
 /** 构造带扩展元素的伪业务对象（readKortexExtension 只鸭子类型读 $type） */
@@ -66,5 +66,38 @@ describe("deriveTaskSubtitle（任务卡第二行）", () => {
       ),
     );
     expect(subtitle).toBe("👤 未配置");
+  });
+});
+
+describe("deriveServiceTaskSubtitle（服务任务第二行——T1）", () => {
+  test("SPI 载体 → 「⚙ SPI 键」", () => {
+    const subtitle = deriveServiceTaskSubtitle(
+      boWith({ $type: "kortex:ServiceTask", carrier: "SPI", spiTypeKey: "notify-hook" }),
+    );
+    expect(subtitle).toBe("⚙ SPI notify-hook");
+  });
+
+  test("HTTP 载体 → 「⚙ method url」；method 缺省 POST", () => {
+    const subtitle = deriveServiceTaskSubtitle(
+      boWith({ $type: "kortex:ServiceTask", carrier: "HTTP", url: "http://hook.internal/x" }),
+    );
+    expect(subtitle).toBe("⚙ POST http://hook.internal/x");
+    const put = deriveServiceTaskSubtitle(
+      boWith({
+        $type: "kortex:ServiceTask",
+        carrier: "HTTP",
+        method: "PUT",
+        url: "http://hook.internal/x",
+      }),
+    );
+    expect(put).toBe("⚙ PUT http://hook.internal/x");
+  });
+
+  test("无扩展 / 空 spiTypeKey → undefined（副标题不渲染）", () => {
+    expect(deriveServiceTaskSubtitle(boWith())).toBeUndefined();
+    expect(deriveServiceTaskSubtitle(null)).toBeUndefined();
+    expect(
+      deriveServiceTaskSubtitle(boWith({ $type: "kortex:ServiceTask", spiTypeKey: "" })),
+    ).toBeUndefined();
   });
 });

@@ -35,6 +35,7 @@ describe("KortexModdleDescriptor（K2 扩展族）", () => {
         "MessageRuleKeys",
         "Operations",
         "Dispatch",
+        "ServiceTask",
         "FlowConfig",
       ]) {
         expect(moddle.getType(`${KORTEX_PREFIX}:${family}`)).toBeTruthy();
@@ -59,6 +60,7 @@ describe("KortexModdleDescriptor（K2 扩展族）", () => {
       expect(exported).toContain("kortex:messageRuleKeys");
       expect(exported).toContain("kortex:operations");
       expect(exported).toContain("kortex:dispatch");
+      expect(exported).toContain("kortex:serviceTask");
       expect(exported).toContain("kortex:flowConfig");
 
       const registry = modeler.get<{ get(id: string): RegistryElement }>("elementRegistry", true);
@@ -94,6 +96,16 @@ describe("KortexModdleDescriptor（K2 扩展族）", () => {
           "kortex:Dispatch",
         ]),
       );
+
+      // T1 serviceTask 全属性往返（HTTP 载体样例——moddle Integer 属性还原为 number）
+      const serviceBo = registry.get("ServiceTask_1").businessObject;
+      const st = readKortexExtension(serviceBo, "kortex:ServiceTask");
+      expect(st?.carrier).toBe("HTTP");
+      expect(st?.url).toBe("http://hook.internal/notify");
+      expect(st?.method).toBe("PUT");
+      expect(st?.timeoutMs).toBe(800);
+      expect(st?.retryCount).toBe(2);
+      expect(st?.failureMode).toBe("CONTINUE");
     } finally {
       modeler.destroy();
     }

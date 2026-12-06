@@ -59,6 +59,23 @@ function dispatchPart(businessObject: KortexBusinessObject): string | undefined 
   return undefined;
 }
 
+/** 服务任务副标题（bpmn:serviceTask）：SPI→载体键 / HTTP→method url；属性编辑卡挂账随画布批 */
+export function deriveServiceTaskSubtitle(
+  businessObject: KortexBusinessObject | null | undefined,
+): string | undefined {
+  const st = readKortexExtension(businessObject, "kortex:ServiceTask");
+  if (!st) return undefined;
+  if (st.carrier === "HTTP" && typeof st.url === "string" && st.url.trim() !== "") {
+    const method = typeof st.method === "string" && st.method.trim() !== "" ? st.method : "POST";
+    return t("bpmn.subtitle.serviceHttp", { method, url: st.url });
+  }
+  const key = st.spiTypeKey;
+  if (typeof key === "string" && key.trim() !== "") {
+    return t("bpmn.subtitle.serviceSpi", { key });
+  }
+  return undefined;
+}
+
 /**
  * 派生任务卡副标题（UserTask/Task）：办理人 → 表单绑定 → 分派 DSL 依次组装，全缺省 = 「👤 未配置」。
  * 返回 undefined 表示该元素不渲染副标题（非任务元素由调用方过滤）。

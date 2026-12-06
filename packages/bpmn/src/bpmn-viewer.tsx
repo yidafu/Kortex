@@ -83,11 +83,13 @@ export function BpmnViewer({
     appliedMarkersRef.current = [...list];
   }, [highlights, xml, importSeq, instanceRef]);
 
+  const shellProps = stylex.props(canvasShellStyles.base);
+
   return (
     <div
-      {...stylex.props(canvasShellStyles.base)}
+      {...shellProps}
       ref={containerRef}
-      className={canvasContainerClass(className)}
+      className={canvasContainerClass(className, shellProps.className)}
     >
       {importError && <CanvasImportError />}
     </div>

@@ -156,3 +156,28 @@ if (typeof svgPrototype.getCTM !== "function") {
 // jsdom 未实现 elementFromPoint（拖拽 hover 解析 HoverFix._findTargetGfx 走此路径）：
 // 恒返回 null → 走无 hover 分支，免掉 VirtualConsole "not implemented" 错误噪声
 document.elementFromPoint = () => null;
+
+// path-intersection 经 getAttribute("d") 读路径数据（LabelLink 选中标签连线）：jsdom 部分
+// 图元（外置标签 g 等）无 d 属性，原样 null 使 parsePathString 崩（null.length）。缺 d 回落
+// 退化线段让相交计算空转（真实浏览器有真路径，测试只求不崩且不画线）
+const svgGetAttribute = window.SVGElement.prototype.getAttribute;
+window.SVGElement.prototype.getAttribute = function (name: string): string | null {
+  const value = svgGetAttribute.call(this, name);
+  if (value === null && name === "d") return "M 0 0 L 0 0";
+  return value;
+};
+
+// jsdom 不实现 SVG 几何属性（SVGRectElement.x / SVGCircleElement.cx 等）：LabelLink
+// getElementOutlinePath 直读 outlineShape.x/.cx 真值分流——双双 undefined 时隐式返回
+// undefined 路径串 → parsePathString(undefined) → null → isPathCurve(null) 崩。属性 getter
+// 读同数字属性（缺属性保持 undefined 语义），数值只求分流真值性正确
+for (const key of ["x", "y", "width", "height", "cx", "cy", "r", "rx", "ry"]) {
+  Object.defineProperty(window.SVGElement.prototype, key, {
+    configurable: true,
+    get(this: SVGElement) {
+      const raw = svgGetAttribute.call(this, key);
+      if (raw === null) return undefined;
+      return parseFloat(raw);
+    },
+  });
+}
