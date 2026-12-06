@@ -1,4 +1,7 @@
-/* 全局基线（完整 token 对齐原仓 docs/design/ui/assets/kortex.css，随 UI 层落码回填） */
+/* 全局基线（完整 token 对齐原仓 docs/design/ui/assets/kortex.css，随 UI 层落码回填）。
+   全局选择器仅本文件与 @kortex/ui tokens.css 两处（UI 规范 §8）——组件视觉一律走
+   @kortex/ui 原语的 StyleX 原子样式；原 form-runtime 着装段（[data-kx-field] 属性选择器）
+   已随 2026-12-06 基础组件单源裁定退役：form-runtime 直接消费 ui 原语。 */
 * {
   box-sizing: border-box;
 }

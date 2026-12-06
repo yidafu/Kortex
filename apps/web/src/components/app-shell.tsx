@@ -1,13 +1,15 @@
-import { TopNav, ToastHost, type TopNavSection } from "@kortex/ui";
+import { IconButton, TopNav, ToastHost, type TopNavZone } from "@kortex/ui";
 import { APP_TITLE } from "@kortex/i18n";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useMatches, useNavigate } from "@tanstack/react-router";
 import { ActorDialog } from "./actor-dialog";
 import { currentActorId } from "../lib/actor";
 import { useUnreadCount } from "../pages/messages/api";
+import { NAV_ZONES, zoneOfNav } from "../nav-manifest";
+import { zoneMetaOf } from "./zone-layout";
 
 const styles = stylex.create({
   shell: {
@@ -53,37 +55,6 @@ const styles = stylex.create({
   flex: {
     flex: 1,
   },
-  user: {
-    alignItems: "center",
-    backgroundColor: "var(--kx-primary-soft)",
-    borderStyle: "none",
-    borderRadius: "50%",
-    color: "var(--kx-primary)",
-    cursor: "pointer",
-    display: "inline-flex",
-    fontSize: 12,
-    height: 28,
-    justifyContent: "center",
-    padding: 0,
-    width: 28,
-  },
-  bell: {
-    alignItems: "center",
-    backgroundColor: "transparent",
-    borderColor: "var(--kx-border)",
-    borderRadius: 6,
-    borderStyle: "solid",
-    borderWidth: 1,
-    color: "var(--kx-fg-muted)",
-    cursor: "pointer",
-    display: "inline-flex",
-    fontSize: 14,
-    height: 28,
-    justifyContent: "center",
-    padding: 0,
-    position: "relative",
-    width: 28,
-  },
   badge: {
     alignItems: "center",
     backgroundColor: "var(--kx-danger)",
@@ -105,74 +76,35 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     flex: 1,
+    minHeight: 0,
     minWidth: 0,
   },
 });
 
 /**
- * 应用骨架（AppShell 顶栏 48px 三分区——UI 规范 §3；壳级导航件 = @kortex/ui TopNav）。
- * 一期启用：执行区 = WB3 发起向导 + WB4 数据查询（切片 C8；工单列表/详情随 WB5）；
- * 设计区 = 业务建模工作台（R14 主入口 · C6）+ 表单清单/画布深链 + 数据表建模器；
- * 管理区 = 字典管理 / 工单类型 / 组件管理（D20 注册表）/ 组织与人员（todo-list 任务 7——
- * 七路由页族）/ SLA 管理（todo-list 任务 8a）/ 分派器目录（列表 → 详情结构，2026-11-16 双页签已拆）
- * / 消息通知（todo-list 任务 9b——六管理页族路由 /messages/*）。
- * 通知中心 = 顶栏铃铛入口（非分区导航）+ 未读角标（unread-count 30s refetchInterval 轮询——
- * 页面隐藏免轮询 = TanStack Query refetchIntervalInBackground false 缺省口径；0 不渲染徽章）。
+ * 应用骨架（AppShell——UI 规范 §3 + 路由布局方案 §2.1）：
+ * 顶栏 48px = 品牌 + 三分区切换钮（工作台/设计中心/系统管理，分区落点 = nav-manifest landing）
+ * + 铃铛（通知中心 /messages，未读角标 30s 轮询）+ 头像（身份弹框）。
+ * 分区高亮唯一数据源 = 路由 staticData.nav（useMatches；分区布局由 ZoneLayout 承载，
+ * 本壳不再用 pathname 正则推断——路由布局方案 §7.2 禁则）。
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const location = useLocation();
+  const matches = useMatches();
   // 操作人身份（开发档载体——头像点击弹框设置；本地态仅驱动头像字与可访问名，真源 localStorage）
   const [actorId, setActorId] = useState(() => currentActorId());
   const [actorOpen, setActorOpen] = useState(false);
-  const inWorkbench = location.pathname.startsWith("/workbench");
-  const inAdmin =
-    location.pathname.startsWith("/admin") ||
-    /^\/messages\/(rules|templates|channels|audit|stats|outbox)/.test(location.pathname);
   const unreadQuery = useUnreadCount();
   const unread = unreadQuery.data?.count ?? 0;
-  const sections: TopNavSection[] = [
-    {
-      key: "exec",
-      label: t("nav.exec"),
-      current: inWorkbench,
-      items: [
-        { label: t("nav.exec.woList"), disabled: true },
-        { label: t("nav.exec.woCreate"), to: "/workbench/launch" },
-        { label: t("nav.exec.dataQuery"), to: "/workbench/data-query" },
-        { label: t("nav.exec.todo"), disabled: true },
-      ],
-    },
-    {
-      key: "design",
-      label: t("nav.design"),
-      current: !inWorkbench && !inAdmin,
-      groupTitle: t("nav.design.group"),
-      items: [
-        { label: t("nav.design.workbench"), to: "/design/modeling" },
-        { label: t("nav.design.flowForms"), to: "/design/flow-forms" },
-        { label: t("nav.design.formCanvas"), to: "/design/forms" },
-        { label: t("nav.design.flowCanvas"), disabled: true },
-        { label: t("nav.design.tables"), to: "/design/tables" },
-      ],
-    },
-    {
-      key: "admin",
-      label: t("nav.admin"),
-      current: inAdmin,
-      groupTitle: t("nav.admin.group"),
-      items: [
-        { label: t("nav.admin.dicts"), to: "/admin/dicts" },
-        { label: t("nav.admin.woTypes"), to: "/admin/wo-types" },
-        { label: t("nav.admin.widgets"), to: "/admin/form-widgets" },
-        { label: t("nav.admin.org"), to: "/admin/org" },
-        { label: t("nav.admin.sla"), to: "/admin/sla" },
-        { label: t("nav.admin.dispatchers"), to: "/admin/dispatch/dispatchers" },
-        { label: t("nav.admin.messages"), to: "/messages/rules" },
-      ],
-    },
-  ];
+  const activeNav = zoneMetaOf(matches).nav;
+  const currentZone = activeNav !== undefined ? zoneOfNav(activeNav) : undefined;
+  const zones: TopNavZone[] = NAV_ZONES.map((zone) => ({
+    key: zone.key,
+    label: t(zone.labelKey),
+    to: zone.landing,
+    current: zone.key === currentZone,
+  }));
   return (
     <div {...stylex.props(styles.shell)}>
       <header {...stylex.props(styles.header)}>
@@ -180,13 +112,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span {...stylex.props(styles.logo)}>K2</span>
           <span {...stylex.props(styles.brandName)}>{t(APP_TITLE)}</span>
         </div>
-        <TopNav sections={sections} onNavigate={(to) => void navigate({ to })} />
+        <TopNav zones={zones} onNavigate={(to) => void navigate({ to })} />
         <span {...stylex.props(styles.flex)} />
-        <button
-          type="button"
-          {...stylex.props(styles.bell)}
+        <IconButton
+          variant="secondary"
+          size="md"
           aria-label={t("shell.messages.open")}
           title={t("shell.messages.open")}
+          style={{ fontSize: 14, position: "relative" }}
           onClick={() => void navigate({ to: "/messages" })}
         >
           <span aria-hidden="true">🔔</span>
@@ -195,16 +128,21 @@ export function AppShell({ children }: { children: ReactNode }) {
               {unread > 99 ? "99+" : unread}
             </span>
           )}
-        </button>
-        <button
-          type="button"
-          {...stylex.props(styles.user)}
+        </IconButton>
+        <IconButton
+          size="md"
           aria-label={t("shell.actor.open", { id: actorId })}
           title={actorId}
+          style={{
+            backgroundColor: "var(--kx-primary-soft)",
+            borderRadius: "50%",
+            color: "var(--kx-primary)",
+            fontSize: 12,
+          }}
           onClick={() => setActorOpen(true)}
         >
           {actorId.slice(0, 1).toUpperCase()}
-        </button>
+        </IconButton>
         {actorOpen && (
           <ActorDialog
             onClose={() => {
