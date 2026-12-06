@@ -132,23 +132,16 @@ class SourceFileLineBudgetTest {
         /**
          * 存量超大文件棘轮清单（key = 仓库相对路径，value = 拆分方向）。拆分落地后条目即要求移除；
          * 新增例外 = 临时豁免须随变更评审写明理由，不允许无账例外。
+         *
+         * 2026-12-06 拆分批：首批 7 例全量退役（FormDataController 865→464 / FlowWiring 652→351 /
+         * GateService 640→381 / ExposedExecutionStore 606→450 / WorkOrderCommandService 557→431 /
+         * FlowTaskController 539→378 / TableRepositories 523→六文件）——清单清零，门禁进入无例外态。
+         * 同日 T1 服务任务批（并行在制品）使 BpmnParser 482→569 入账：解析器按节点族分文件挂账流程域批。
          */
         private val VETERANS: Map<String, String> =
             mapOf(
-                "modules/kortex-runtime/src/main/kotlin/dev/yidafu/kortex/runtime/formdata/web/FormDataController.kt" to
-                    "端点层 + wire 映射杂糅（30 端点 + 25 映射器）——映射族出 mapper 文件（提交载荷/文档聚合/草稿/数据查询四组）",
-                "kortex-app/src/main/kotlin/dev/yidafu/kortex/assembly/flow/FlowWiring.kt" to
-                    "流程域装配单文件（@Bean 群 + 6 桥接适配器类混装）——桥接适配器类出独立文件，wiring 按 kernel/任务/调度分组",
-                "modules/kortex-runtime/src/main/kotlin/dev/yidafu/kortex/runtime/formdata/core/workorder/GateService.kt" to
-                    "闸生命周期全承载（三开面/结论驱动/撤弃/事件/视图）——结论驱动面（driveConcludedCommand/conclude）与开面（open*）分离",
-                "modules/kortex-flow/src/main/kotlin/dev/yidafu/kortex/flow/infra/ExposedExecutionStore.kt" to
-                    "四实体族 row 映射 + insert/casUpdate + hi 历史混装——row mapper 与 hi 历史读写出文件",
-                "modules/kortex-runtime/src/main/kotlin/dev/yidafu/kortex/runtime/formdata/core/workorder/WorkOrderCommandService.kt" to
-                    "命令面 + SLA 接线 + 幂等胶水——幂等胶水抽共用收口件（与 DocumentSubmitService 重复簇同源）",
-                "modules/kortex-flow/src/main/kotlin/dev/yidafu/kortex/flow/web/FlowTaskController.kt" to
-                    "端点 + instance/timeline/job wire 映射——映射族出 mapper 文件",
-                "modules/kortex-design/src/main/kotlin/dev/yidafu/kortex/design/modeling/table/domain/repository/TableRepositories.kt" to
-                    "表结构域多 repository 同文件——逐仓出文件（机械拆分）",
+                "modules/kortex-flow-compiler/src/main/kotlin/dev/yidafu/kortex/flow/compiler/BpmnParser.kt" to
+                    "解析器单文件全节点族（T1 服务任务批增至 569）——parse* 按节点族出文件（挂账流程域收口批，避免与在制品冲突）",
             )
     }
 }

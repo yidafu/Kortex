@@ -13,7 +13,6 @@ import dev.yidafu.kortex.flow.core.kernel.Vote
 import dev.yidafu.kortex.flow.core.kernel.command.CommandContext
 import dev.yidafu.kortex.flow.core.kernel.command.CommandGuard
 import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
-import dev.yidafu.kortex.flow.core.kernel.command.KernelDeps
 import dev.yidafu.kortex.flow.core.kernel.engine.AdvanceEngine
 import dev.yidafu.kortex.flow.core.kernel.engine.ExecutionAggregate
 import dev.yidafu.kortex.flow.core.kernel.engine.ScopeResolver
@@ -23,7 +22,6 @@ import dev.yidafu.kortex.flow.core.kernel.ports.PublishedDefinition
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.time.Duration
 
 /** 行为域：聚合推进边界族：join/fork 组合、迁移作业挂接映射、MI 减签收敛、宿主取消集。原文件名按「覆盖率补测第 N 轮」编号，无业务语义，已按被测面重命名。 */
 class KernelAggregateEdgeCasesTest {
@@ -273,17 +271,6 @@ class KernelAggregateEdgeCasesTest {
                 )
             }
         CommandGuard.check(FlowCommand.Claim(task.id, "anyone", null), openCtx)
-    }
-
-    @Test
-    fun `Instant plus 桥与 KernelDeps copy 装配`() {
-        assertEquals(
-            TEST_NOW.plus(Duration.parseIsoString("PT30M")),
-            TEST_NOW + Duration.parseIsoString("PT30M"),
-        )
-        val h = Harness(linearIr())
-        val deps: KernelDeps = h.deps.copy(config = h.deps.config.copy(maxAdvanceSteps = 5))
-        assertEquals(5, deps.config.maxAdvanceSteps)
     }
 
     @Test

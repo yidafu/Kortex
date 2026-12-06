@@ -23,7 +23,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -55,10 +54,13 @@ class GateService(
     @Lazy private val approvalPort: WorkOrderApprovalPort,
     private val outbox: OutboxPublisher,
     private val audit: AuditRecorder,
-    // 结论路由 bean（拆分批——端口方法经本类委托承接，代理面事务注解生效）
-    private val concluder: GateConcluder,
+    // @Lazy 断环：结论驱动命令在运行期才触达命令服务（ApprovalDecisionBridge 先例——构造环无损）
+    @Lazy commands: WorkOrderCommandService,
 ) : dev.yidafu.kortex.flow.api.ApprovalDecisionPort {
-    private val log = LoggerFactory.getLogger(GateService::class.java)
+    // 结论路由（拆分批——GateService 持有实例非独立 bean：IT 显式 @Import 装配清单零增量；
+    // 事务边界在本类委托方法的代理面，结论编排于既有事务内直调）
+    private val concluder =
+        GateConcluder(gateRepo, orderRepo, commands, outbox, audit)
 
     // ------------------------------------------------------------ 声明面解析（发布快照 approvalGates）
 
@@ -210,7 +212,16 @@ class GateService(
             }
         openGateRow(order, WoGate.REPORT, gateId, binding.approvalKey, payload, actor)
         val eventId = newGateEventId()
-        publishGateEvent(outbox, order, WoGate.REPORT, eventId, RuntimeEvents.WO_GATE_OPENED, gateId, engineKey(gateId), binding.approvalKey)
+        publishGateEvent(
+            outbox,
+            order,
+            WoGate.REPORT,
+            eventId,
+            RuntimeEvents.WO_GATE_OPENED,
+            gateId,
+            engineKey(gateId),
+            binding.approvalKey,
+        )
         audit.record(
             AuditEntry(
                 action = "WO_GATE_OPEN",
@@ -278,6 +289,7 @@ class GateService(
 
     // ------------------------------------------------------------ 结论路由（ApprovalDecisionPort 实现——委托 GateConcluder 代理面）
 
+    @Transactional(rollbackFor = [Exception::class])
     override fun onApproved(
         approvalInstanceId: String,
         businessKey: String,
@@ -286,6 +298,7 @@ class GateService(
         concluder.onApproved(approvalInstanceId, businessKey, actor)
     }
 
+    @Transactional(rollbackFor = [Exception::class])
     override fun onRejected(
         approvalInstanceId: String,
         businessKey: String,
@@ -295,6 +308,7 @@ class GateService(
         concluder.onRejected(approvalInstanceId, businessKey, actor, comment)
     }
 
+    @Transactional(rollbackFor = [Exception::class])
     override fun onWithdrawn(
         approvalInstanceId: String,
         businessKey: String,
@@ -302,6 +316,15 @@ class GateService(
     ) {
         concluder.onWithdrawn(approvalInstanceId, businessKey, actor)
     }
+
+    /** 结论路由直呼面（outcome 全词表入口——WoGateIT 逐态驱动口径；委托 GateConcluder 同事务面） */
+    @Transactional(rollbackFor = [Exception::class])
+    fun onGateConcluded(
+        approvalInstanceId: String,
+        outcome: WoGateStatus,
+        actor: String,
+        comment: String?,
+    ): Boolean = concluder.onGateConcluded(approvalInstanceId, outcome, actor, comment)
 
     // ------------------------------------------------------------ 载体面（开闸段）
 

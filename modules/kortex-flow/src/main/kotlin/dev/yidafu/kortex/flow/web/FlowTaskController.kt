@@ -15,8 +15,6 @@ import dev.yidafu.kortex.design.api.model.JobOperationRequest
 import dev.yidafu.kortex.design.api.model.JobState
 import dev.yidafu.kortex.design.api.model.TaskPage
 import dev.yidafu.kortex.design.api.model.TaskState
-import dev.yidafu.kortex.design.api.model.TaskSummary
-import dev.yidafu.kortex.design.api.model.TimelineEntry
 import dev.yidafu.kortex.design.api.model.TimelinePage
 import dev.yidafu.kortex.design.api.rest.FlowApi
 import dev.yidafu.kortex.flow.core.kernel.ActivityInstState
@@ -29,13 +27,11 @@ import dev.yidafu.kortex.flow.core.kernel.engine.ExecutionStore
 import dev.yidafu.kortex.flow.core.kernel.engine.InstanceSnapshot
 import dev.yidafu.kortex.flow.core.task.FlowTaskService
 import dev.yidafu.kortex.flow.core.task.TaskActionCommand
-import dev.yidafu.kortex.flow.core.task.TaskView
 import dev.yidafu.kortex.flow.domain.repository.FlowJobOpsRepository
 import dev.yidafu.kortex.flow.domain.repository.FlowTaskQueryRepository
 import dev.yidafu.kortex.flow.domain.repository.ProcessDefinitionRepository
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
-import kotlinx.datetime.Instant
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.http.ResponseEntity
@@ -159,7 +155,14 @@ class FlowTaskController(
         keyword: String?,
         page: Int,
         size: Int,
-    ): ResponseEntity<TaskPage> = tx.inTransaction { todoPage(tasks.todo(xActorId, tab), TaskListFace(sort, defKeys, keyword, page, size), store) }
+    ): ResponseEntity<TaskPage> =
+        tx.inTransaction {
+            todoPage(
+                tasks.todo(xActorId, tab),
+                TaskListFace(sort, defKeys, keyword, page, size),
+                store,
+            )
+        }
 
     override fun listFlowDoneTasks(
         xActorId: String,
@@ -169,7 +172,14 @@ class FlowTaskController(
         keyword: String?,
         page: Int,
         size: Int,
-    ): ResponseEntity<TaskPage> = tx.inTransaction { todoPage(tasks.done(xActorId), TaskListFace(sort, defKeys, keyword, page, size), store) }
+    ): ResponseEntity<TaskPage> =
+        tx.inTransaction {
+            todoPage(
+                tasks.done(xActorId),
+                TaskListFace(sort, defKeys, keyword, page, size),
+                store,
+            )
+        }
 
     // ------------------------------------------------------------ 实例面
 
@@ -369,3 +379,12 @@ class FlowTaskController(
 
     private fun jobIdOf(jobId: String): Long = jobId.toLongOrNull() ?: throw KortexException(ErrorCodes.BAD_REQUEST, "作业 id 非法：$jobId")
 }
+
+/** 任务清单查询面入参束（web 面——detekt LongParameterList 收参对象；过滤/分页/排序投影族见 FlowTaskWireMappers） */
+internal data class TaskListFace(
+    val sort: String?,
+    val defKeys: List<String>?,
+    val keyword: String?,
+    val page: Int,
+    val size: Int,
+)

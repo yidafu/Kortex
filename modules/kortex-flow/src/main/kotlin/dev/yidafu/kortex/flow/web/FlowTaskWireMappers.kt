@@ -17,15 +17,6 @@ import org.springframework.http.ResponseEntity
  * store 经参数注入（defKey 过滤需实例装载）。
  */
 
-/** 任务清单查询面入参束（web 面——detekt LongParameterList 收参对象） */
-internal data class TaskListFace(
-    val sort: String?,
-    val defKeys: List<String>?,
-    val keyword: String?,
-    val page: Int,
-    val size: Int,
-)
-
 internal fun todoPage(
     views: List<TaskView>,
     face: TaskListFace,

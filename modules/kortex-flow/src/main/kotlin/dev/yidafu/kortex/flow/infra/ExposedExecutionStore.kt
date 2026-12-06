@@ -2,11 +2,6 @@ package dev.yidafu.kortex.flow.infra
 
 import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.flow.core.definition.ir.ProcessIr
-import dev.yidafu.kortex.flow.core.kernel.ActivityInstState
-import dev.yidafu.kortex.flow.core.kernel.ExecutionState
-import dev.yidafu.kortex.flow.core.kernel.JobState
-import dev.yidafu.kortex.flow.core.kernel.JobType
-import dev.yidafu.kortex.flow.core.kernel.TaskState
 import dev.yidafu.kortex.flow.core.kernel.TimeoutJobPayload
 import dev.yidafu.kortex.flow.core.kernel.Vote
 import dev.yidafu.kortex.flow.core.kernel.engine.ActivityInstRow
@@ -19,9 +14,7 @@ import dev.yidafu.kortex.flow.core.kernel.engine.HiTaskRow
 import dev.yidafu.kortex.flow.core.kernel.engine.InstanceBinding
 import dev.yidafu.kortex.flow.core.kernel.engine.InstanceSnapshot
 import dev.yidafu.kortex.flow.core.kernel.engine.JobRow
-import dev.yidafu.kortex.flow.core.kernel.engine.MiRole
 import dev.yidafu.kortex.flow.core.kernel.engine.OptimisticConflictException
-import dev.yidafu.kortex.flow.core.kernel.engine.ScopeType
 import dev.yidafu.kortex.flow.core.kernel.engine.TaskRow
 import dev.yidafu.kortex.flow.core.kernel.engine.TransitionLogRow
 import dev.yidafu.kortex.flow.domain.table.FlowActivityInstTable
@@ -37,12 +30,6 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import kotlinx.datetime.Instant
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.insert

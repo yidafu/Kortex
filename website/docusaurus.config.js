@@ -3,6 +3,8 @@
 // Kortex2 设计文档站（Docusaurus 3.x，npm 独立链，不进 pnpm workspace，与前端 gate 互不感知）。
 // 内容直连仓库 docs/（../docs），不搬移不复制；分组 = 手写显式分类树（website/sidebars.js，虚拟分组零文件移动）。
 // 复刻手册：~/.zcode/workspace/78d0367d-bd7a-494c-b40e-733410848873/DOCUSAURUS-SETUP.md
+// 部署地址由 .github/workflows/docs.yml 计算后注入：DOCS_SITE_URL = 协议+域名（不含路径），
+// DOCS_BASE_URL = 站点子路径（以 / 开头并以 / 结尾）。本地未设置时回落到占位值，仅用于 dev。
 
 // UI 设计稿直链（pathname:///design-ui/...）构建期补 target=_blank —— 绕开 SPA 同源链接拦截
 function k2DesignUiLinkTarget() {
@@ -27,12 +29,15 @@ function k2DesignUiLinkTarget() {
   return (tree) => walk(tree);
 }
 
+const siteUrl = process.env.DOCS_SITE_URL || 'https://example.com';
+const baseUrl = process.env.DOCS_BASE_URL || '/';
+
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: 'Kortex2 设计文档',
   tagline: 'Kortex 表单域全栈重写——域设计权威与重写计划',
-  url: 'https://example.com', // 占位，部署时替换
-  baseUrl: '/',
+  url: siteUrl,
+  baseUrl,
 
   // 中文内容站点：默认语言即中文，无需 i18n 目录
   i18n: { defaultLocale: 'zh-Hans', locales: ['zh-Hans'] },
@@ -112,8 +117,11 @@ const config = {
   themeConfig: /** @type {import('@docusaurus/preset-classic').ThemeConfig} */ ({
     announcementBar: {
       id: 'phase',
+      // 原生 HTML 不经 Docusaurus Link 的 baseUrl 处理，子路径部署时必须手动带上
       content:
-        '当前阶段＝<b>设计阶段</b>：只产出/演进设计文档，域落码随实施里程碑启动。执行序见 <a href="/docs/rewrite-plan">重写计划</a>。',
+        '当前阶段＝<b>设计阶段</b>：只产出/演进设计文档，域落码随实施里程碑启动。执行序见 <a href="' +
+        baseUrl +
+        'docs/rewrite-plan">重写计划</a>。',
       backgroundColor: '#312e81',
       textColor: '#e0e7ff',
       isCloseable: false,

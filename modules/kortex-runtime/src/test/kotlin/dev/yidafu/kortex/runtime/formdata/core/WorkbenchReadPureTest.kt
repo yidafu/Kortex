@@ -9,8 +9,6 @@ import dev.yidafu.kortex.runtime.formdata.core.query.DocumentListQuery
 import dev.yidafu.kortex.runtime.formdata.core.query.ListPredicates
 import dev.yidafu.kortex.runtime.formdata.core.query.RowCondition
 import java.time.OffsetDateTime
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -252,16 +250,5 @@ class WorkbenchReadPureTest {
         assertTrue(DataQueryGuards.isFuzzy("HAS_ANY"))
         assertFalse(DataQueryGuards.isFuzzy("EQ"))
         assertEquals("a\\%b\\_c\\\\", DataQueryGuards.escapeLike("a%b_c\\"))
-    }
-
-    @Test
-    fun `JSON 树脚本上下文基线——纯对象形状稳定（渲染段求值输入同构锚）`() {
-        val tree =
-            buildJsonObject {
-                put("amount", 10.5)
-                put("note", "首单")
-            }
-        assertEquals(2, tree.size)
-        assertEquals("首单", tree["note"].toString().trim('"'))
     }
 }

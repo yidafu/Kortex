@@ -228,23 +228,25 @@ class PgHarness(
     }
 }
 
-/** 每用例清库（表间无 FK——直删序任意；保留序列现值无碍唯一性） */
+/**
+ * 每用例清库（表间无 FK——直删序任意；保留序列现值无碍唯一性）。
+ * 表清单由 information_schema 派生（2026-12-06 审查修复：硬编码 12 表名清单对新迁移的漂移方向是
+ * 「静默缺表 → 跨用例脏数据串扰」——实测量已漏 kx_process_draft；kx_flow*/kx_process* 全集自动收录）。
+ */
 fun truncateFlowTables() {
     FlowPgInfra.dataSource.connection.use { conn ->
-        listOf(
-            "kx_flow_transition_log",
-            "kx_flow_hi_job",
-            "kx_flow_hi_task",
-            "kx_flow_hi_activity",
-            "kx_flow_job",
-            "kx_flow_task",
-            "kx_flow_variable",
-            "kx_flow_activity_inst",
-            "kx_flow_execution",
-            "kx_process_publish_snapshot",
-            "kx_process_version",
-            "kx_process_def",
-        ).forEach { table -> conn.createStatement().use { it.execute("TRUNCATE TABLE $table") } }
+        val tables = mutableListOf<String>()
+        conn.createStatement().use { stmt ->
+            stmt
+                .executeQuery(
+                    "SELECT table_name FROM information_schema.tables " +
+                        "WHERE table_schema = 'public' AND (table_name ~ '^kx_flow' OR table_name ~ '^kx_process')",
+                ).use { rs ->
+                    while (rs.next()) tables += rs.getString(1)
+                }
+        }
+        check(tables.isNotEmpty()) { "flow IT 库中未发现 kx_flow*/kx_process* 表——迁移未应用？" }
+        conn.createStatement().use { it.execute("TRUNCATE TABLE ${tables.joinToString(", ")}") }
     }
 }
 

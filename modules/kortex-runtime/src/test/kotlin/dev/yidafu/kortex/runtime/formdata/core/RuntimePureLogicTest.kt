@@ -1042,16 +1042,18 @@ class RequireCasTest {
 
 class RuntimeEventsTest {
     @Test
-    fun `动作到事件映射全臂`() {
-        assertEquals(RuntimeEvents.WO_CREATED, RuntimeEvents.ofAction("CREATE"))
-        assertEquals(RuntimeEvents.WO_APPROVED, RuntimeEvents.ofAction("APPROVE"))
-        assertEquals(RuntimeEvents.WO_DISPATCHED, RuntimeEvents.ofAction("DISPATCH"))
-        assertEquals(RuntimeEvents.WO_ACCEPTED, RuntimeEvents.ofAction("ACCEPT"))
-        assertEquals(RuntimeEvents.WO_RETURNED, RuntimeEvents.ofAction("RETURN_TO_POOL"))
-        assertEquals(RuntimeEvents.WO_TRANSFERRED, RuntimeEvents.ofAction("TRANSFER"))
-        assertEquals(RuntimeEvents.WO_CLOSED, RuntimeEvents.ofAction("CLOSE"))
-        assertEquals(RuntimeEvents.WO_CANCELLED, RuntimeEvents.ofAction("REJECT"))
-        assertEquals(RuntimeEvents.WO_CANCELLED, RuntimeEvents.ofAction("WITHDRAW"))
-        assertEquals(RuntimeEvents.WO_CANCELLED, RuntimeEvents.ofAction("CANCEL"))
+    fun `动作到事件映射全臂（冻结字面向量）`() {
+        // 期望值 = 字面量冻结向量（2026-12-06 审查修复：原断言常量对常量属同义反复——
+        // 词表改值若双方向同步改则恒绿；字面量钉死后词表漂移即红）
+        assertEquals("wo.created", RuntimeEvents.ofAction("CREATE"))
+        assertEquals("wo.approved", RuntimeEvents.ofAction("APPROVE"))
+        assertEquals("wo.dispatched", RuntimeEvents.ofAction("DISPATCH"))
+        assertEquals("wo.accepted", RuntimeEvents.ofAction("ACCEPT"))
+        assertEquals("wo.returned", RuntimeEvents.ofAction("RETURN_TO_POOL"))
+        assertEquals("wo.transferred", RuntimeEvents.ofAction("TRANSFER"))
+        assertEquals("wo.closed", RuntimeEvents.ofAction("CLOSE"))
+        assertEquals("wo.cancelled", RuntimeEvents.ofAction("REJECT"))
+        assertEquals("wo.cancelled", RuntimeEvents.ofAction("WITHDRAW"))
+        assertEquals("wo.cancelled", RuntimeEvents.ofAction("CANCEL"))
     }
 }

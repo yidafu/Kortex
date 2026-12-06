@@ -88,7 +88,7 @@ class DocumentSubmitService(
     private val portFactory: GatewayBusinessDataWritePort,
     private val takeover: WriteTakeoverDispatcher,
     private val validator: SubmitValidator,
-    private val idempotency: IdempotencyPort,
+    idempotency: IdempotencyPort,
     private val outbox: OutboxPublisher,
     private val audit: AuditRecorder,
     private val slaClock: SlaDocumentClockPort,

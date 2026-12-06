@@ -81,7 +81,7 @@ class WorkOrderCommandService(
     private val orderRepo: WorkOrderRepository,
     private val transitionRepo: WorkOrderTransitionRepository,
     private val poolRepo: WorkOrderPoolRepository,
-    private val idempotency: IdempotencyPort,
+    idempotency: IdempotencyPort,
     private val outbox: OutboxPublisher,
     private val audit: AuditRecorder,
     private val dispatchPort: WorkOrderDispatchPort,

@@ -6,7 +6,6 @@ import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.ActorInfo
-import dev.yidafu.kortex.runtime.formdata.core.RuntimeErrorCodes
 import dev.yidafu.kortex.runtime.formdata.core.event.RuntimeEvents
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WoGateRepository
 import dev.yidafu.kortex.runtime.formdata.domain.table.WoGate
@@ -14,10 +13,8 @@ import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateStatus
 import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
 import org.slf4j.LoggerFactory
-import org.springframework.context.annotation.Lazy
-import org.springframework.stereotype.Component
-import org.springframework.transaction.annotation.Transactional
 
 /*
  * 闸位结论路由（2026-12-06 行数预算拆分批自 GateService 拆出——结论驱动面单独成 bean）：
@@ -25,20 +22,22 @@ import org.springframework.transaction.annotation.Transactional
  * 直连路径零回归。结论编排次序（不变式 3/4）：结论事件 → 闸位行反查 → 驱动命令（40901 = 工单
  * 先到终态 → 行置 ABANDONED 留痕，不报错不重试）→ 行 CAS IN_FLIGHT → 结论态（失配 = 幂等重放
  * 静默收口）→ concluded 事件；行 CAS 与结论命令同事务（flow 命令事务经 FlowInstanceEventBridge
- * 直调）。端口方法经 GateService 委托承接（代理面事务注解生效——自调用陷阱随拆分一并消除）。
+ * 直调）。
+ *
+ * 非 Spring bean：由 GateService 持有实例（IT 显式 @Import 装配清单零增量）；事务边界在
+ * GateService 委托方法的 @Transactional 代理面（REQUIRED 参与 flow 命令外层事务），本类方法
+ * 在既有事务内直调——网桥经端口方法进代理，不存在自调用陷阱。
  */
-@Component
 class GateConcluder(
     private val gateRepo: WoGateRepository,
     private val orderRepo: dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository,
-    // @Lazy 断环：结论驱动命令在运行期才触达命令服务（ApprovalDecisionBridge 先例——构造环无损）
-    @Lazy private val commands: WorkOrderCommandService,
+    private val commands: WorkOrderCommandService,
     private val outbox: OutboxPublisher,
     private val audit: AuditRecorder,
 ) {
     private val log = LoggerFactory.getLogger(GateConcluder::class.java)
 
-    @Transactional(rollbackFor = [Exception::class])
+    @Suppress("UnusedParameter") // businessKey = 端口契约位（身份锚回显；闸位行自带 businessKey 权威）
     fun onApproved(
         approvalInstanceId: String,
         businessKey: String,
@@ -47,7 +46,7 @@ class GateConcluder(
         onGateConcluded(approvalInstanceId, WoGateStatus.APPROVED, actor, null)
     }
 
-    @Transactional(rollbackFor = [Exception::class])
+    @Suppress("UnusedParameter") // 同上——端口契约位
     fun onRejected(
         approvalInstanceId: String,
         businessKey: String,
@@ -57,7 +56,7 @@ class GateConcluder(
         onGateConcluded(approvalInstanceId, WoGateStatus.REJECTED, actor, comment)
     }
 
-    @Transactional(rollbackFor = [Exception::class])
+    @Suppress("UnusedParameter") // 同上——端口契约位
     fun onWithdrawn(
         approvalInstanceId: String,
         businessKey: String,
@@ -75,7 +74,6 @@ class GateConcluder(
      * 接手人）/ REJECTED → 保持（转派作废）；REPORT：APPROVED → 报备登记生效（事件 + 审计，状态不变）/
      * REJECTED → 打回。
      */
-    @Transactional(rollbackFor = [Exception::class])
     fun onGateConcluded(
         approvalInstanceId: String,
         outcome: WoGateStatus,
@@ -228,7 +226,16 @@ class GateConcluder(
         val now = OffsetDateTime.now()
         if (!gateRepo.casConclude(row.id, status, decidedBy, now, comment, decidedBy)) return
         val order = orderRepo.requireByBusinessKey(row.businessKey)
-        publishGateEvent(outbox, order, row.gate, newGateEventId(), RuntimeEvents.WO_GATE_CONCLUDED, row.id, row.approvalInstanceId, row.defKey) {
+        publishGateEvent(
+            outbox,
+            order,
+            row.gate,
+            newGateEventId(),
+            RuntimeEvents.WO_GATE_CONCLUDED,
+            row.id,
+            row.approvalInstanceId,
+            row.defKey,
+        ) {
             put("status", status.name)
             put("decidedBy", decidedBy)
             putNullable("comment", comment)
@@ -247,7 +254,16 @@ class GateConcluder(
     private fun abandon(row: WoGateRow) {
         if (!gateRepo.casConclude(row.id, WoGateStatus.ABANDONED, null, OffsetDateTime.now(), null, "sys:gate")) return
         val order = orderRepo.requireByBusinessKey(row.businessKey)
-        publishGateEvent(outbox, order, row.gate, newGateEventId(), RuntimeEvents.WO_GATE_ABANDONED, row.id, row.approvalInstanceId, row.defKey) {
+        publishGateEvent(
+            outbox,
+            order,
+            row.gate,
+            newGateEventId(),
+            RuntimeEvents.WO_GATE_ABANDONED,
+            row.id,
+            row.approvalInstanceId,
+            row.defKey,
+        ) {
             put("status", WoGateStatus.ABANDONED.name)
         }
         audit.record(

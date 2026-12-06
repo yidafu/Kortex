@@ -3,6 +3,8 @@ package dev.yidafu.kortex.runtime.formdata.core.workorder
 import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.KEventScope
 import dev.yidafu.kortex.message.api.OutboxPublisher
+import dev.yidafu.kortex.runtime.formdata.domain.table.WoGate
+import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateStatus
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
 import java.util.UUID
 import kotlinx.datetime.Instant

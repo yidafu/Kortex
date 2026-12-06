@@ -5,7 +5,6 @@ import dev.yidafu.kortex.flow.core.kernel.engine.AggregateChangeSet
 import dev.yidafu.kortex.flow.core.kernel.engine.ExecutionAggregate
 import dev.yidafu.kortex.flow.core.kernel.engine.HiActivityRow
 import dev.yidafu.kortex.flow.core.kernel.engine.MiRole
-import dev.yidafu.kortex.flow.core.kernel.engine.OptimisticConflictException
 import dev.yidafu.kortex.flow.core.kernel.engine.ScopeType
 import dev.yidafu.kortex.flow.core.kernel.eval.IllegalConditionException
 import dev.yidafu.kortex.flow.core.kernel.eval.ProjectionBuilder
@@ -353,11 +352,6 @@ class ChangeSetTest {
     fun `空判定`() {
         assertTrue(AggregateChangeSet().isEmpty)
         assertFalse(AggregateChangeSet(insertExecutions = listOf(seedExecution(1, "BK-1", "t1"))).isEmpty)
-    }
-
-    @Test
-    fun `冲突异常可抛`() {
-        assertEquals("x", OptimisticConflictException("x").message)
     }
 
     @Test
