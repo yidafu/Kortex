@@ -14,6 +14,8 @@ import java.time.format.DateTimeParseException
  *
  * - V1 图合法：键（唯一 / NCName）/ 引用（流端点 / default / 挂接）/ 作用域一致 / 每作用域 start 唯一 +
  *   end 存在 / 自 start 可达（孤立）/ end 可达（死端死环）/ 排他网关出线条件 / fork-join 配平 /
+ *   停靠活动出边恒一（userTask 含 MI / serviceTask / 中间捕获——引擎按单出边推进，2026-12-06 补）/
+ *   边界宿主类型（仅 userTask 含 MI——他类宿主不登记边界作业即静默死配置，2026-12-06 补）/
  *   事件定义白名单（T0 = TIMER，仅 timeDuration）/ DI 齐备；
  * - V4 条件表达式：UEL 子集语法（经内核 UelTranslator 单点翻译器——与运行期同源；QuickJS dry-run
  *   随 F1 后续批接 P3 条件面）；
@@ -172,6 +174,20 @@ internal object BpmnValidator {
             if (node.kind == NodeKind.BOUNDARY_EVENT && (node.attachedTo == null || node.attachedTo !in nodeIds)) {
                 issues += issue("V1_BOUNDARY_TARGET_MISSING", node.id, "边界事件挂接目标缺失：${node.id} → ${node.attachedTo}")
                 fatal = true
+            }
+            // 宿主在图内时补类型闸（2026-12-06 评审 F7）：边界作业仅 userTask 行为登记（含 MI——
+            // MI 即 userTask 多实例形态）——他类宿主的边界事件永不触发，发布期拦而非运行期静默
+            if (node.kind == NodeKind.BOUNDARY_EVENT && node.attachedTo != null && node.attachedTo in nodeIds) {
+                // attachedTo ∈ nodeIds 已保证宿主节点存在——first 直取无空防
+                val hostKind = parsed.nodes.first { it.id == node.attachedTo }.kind
+                if (hostKind != NodeKind.USER_TASK) {
+                    issues +=
+                        issue(
+                            "V1_BOUNDARY_HOST_KIND",
+                            node.id,
+                            "边界事件宿主须为用户任务（含多实例；他类宿主不登记边界作业=静默死配置）：${node.id} → ${node.attachedTo}（$hostKind）",
+                        )
+                }
             }
         }
         return fatal
@@ -351,6 +367,20 @@ internal object BpmnValidator {
                     }
                 }
             }
+            // 停靠活动出边恒一（2026-12-06 评审 F1 补 V1 拦截——此前本形态可过全部发布闸）：
+            // 引擎按单出边推进（userTask/定时捕获/MI 走 movePast firstOrNull——多出边静默丢分支；
+            // serviceTask 走 completeSingleAndAdvance 硬防御 KERNEL_DEFENSIVE——运行期楔死实例）
+            if (node.kind in DOCKED_ACTIVITIES) {
+                val out = graph.outgoingCount(node.id)
+                if (out != 1) {
+                    issues +=
+                        issue(
+                            "V1_ACTIVITY_OUT_DEGREE",
+                            node.id,
+                            "停靠活动出边须恰一（引擎按单出边推进，多出边分支无从选择）：${node.id}（出度 = $out）",
+                        )
+                }
+            }
             checkEventDefinitions(node, issues)
         }
     }
@@ -360,11 +390,14 @@ internal object BpmnValidator {
         issues: MutableList<CompileIssue>,
     ) {
         when (node.kind) {
-            NodeKind.END_EVENT -> for (def in node.eventDefs) {
-                if (def != "terminateEventDefinition" && def != "errorEventDefinition") {
-                    issues += issue("V1_EVENT_DEFINITION", node.id, "endEvent 事件定义白名单外（T0 = 无 / terminate / error）：$def")
+            NodeKind.END_EVENT -> {
+                for (def in node.eventDefs) {
+                    if (def != "terminateEventDefinition" && def != "errorEventDefinition") {
+                        issues += issue("V1_EVENT_DEFINITION", node.id, "endEvent 事件定义白名单外（T0 = 无 / terminate / error）：$def")
+                    }
                 }
             }
+
             NodeKind.BOUNDARY_EVENT, NodeKind.INTERMEDIATE_CATCH_EVENT -> {
                 if (node.eventDefs != listOf("timerEventDefinition")) {
                     issues += issue("V1_EVENT_DEFINITION", node.id, "边界 / 中间捕获事件定义白名单外（T0 = TIMER）：${node.eventDefs}")
@@ -377,7 +410,10 @@ internal object BpmnValidator {
                     issues += issue("V1_TIMER_DURATION_INVALID", node.id, "timeDuration 须为 ISO-8601 duration：$duration")
                 }
             }
-            else -> Unit
+
+            else -> {
+                Unit
+            }
         }
     }
 
@@ -427,4 +463,8 @@ internal object BpmnValidator {
     private const val ROOT_SCOPE = "(root)"
 
     private const val CONDITION_LANGUAGE_UEL = "uel"
+
+    /** 停靠活动集（出度恒一闸的判定域——MI 即 userTask 多实例形态，随 USER_TASK 覆盖） */
+    private val DOCKED_ACTIVITIES =
+        setOf(NodeKind.USER_TASK, NodeKind.SERVICE_TASK, NodeKind.INTERMEDIATE_CATCH_EVENT)
 }

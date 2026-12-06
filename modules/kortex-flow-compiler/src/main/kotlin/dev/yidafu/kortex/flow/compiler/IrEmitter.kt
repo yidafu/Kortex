@@ -15,6 +15,9 @@ import dev.yidafu.kortex.flow.core.definition.ir.NodeType
 import dev.yidafu.kortex.flow.core.definition.ir.OperationsIr
 import dev.yidafu.kortex.flow.core.definition.ir.ProcessIr
 import dev.yidafu.kortex.flow.core.definition.ir.RejectModeIr
+import dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskCarrierIr
+import dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskFailureModeIr
+import dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskIr
 import dev.yidafu.kortex.flow.core.definition.ir.TimeoutIr
 import dev.yidafu.kortex.flow.core.definition.ir.TimerIr
 import dev.yidafu.kortex.flow.core.definition.ir.TransferredHandlerVisibilityIr
@@ -56,22 +59,47 @@ internal object IrEmitter {
         val ext = node.ext
         val formBinding = ext?.formBinding?.let { toFormBinding(it, node.id, issues) }
         return when (node.kind) {
-            NodeKind.START_EVENT -> baseNode(node, NodeType.START).copy(formBinding = formBinding)
-            NodeKind.END_EVENT -> baseNode(node, NodeType.END).copy(terminate = node.terminate)
-            NodeKind.EXCLUSIVE_GATEWAY -> baseNode(node, NodeType.EXCLUSIVE_GATEWAY)
-            NodeKind.PARALLEL_GATEWAY -> baseNode(node, NodeType.PARALLEL_GATEWAY)
-            NodeKind.SUBPROCESS -> baseNode(node, NodeType.SUBPROCESS)
-            NodeKind.USER_TASK -> toUserTaskNode(node, formBinding, issues)
-            NodeKind.BOUNDARY_EVENT ->
+            NodeKind.START_EVENT -> {
+                baseNode(node, NodeType.START).copy(formBinding = formBinding)
+            }
+
+            NodeKind.END_EVENT -> {
+                baseNode(node, NodeType.END).copy(terminate = node.terminate)
+            }
+
+            NodeKind.EXCLUSIVE_GATEWAY -> {
+                baseNode(node, NodeType.EXCLUSIVE_GATEWAY)
+            }
+
+            NodeKind.PARALLEL_GATEWAY -> {
+                baseNode(node, NodeType.PARALLEL_GATEWAY)
+            }
+
+            NodeKind.SUBPROCESS -> {
+                baseNode(node, NodeType.SUBPROCESS)
+            }
+
+            NodeKind.USER_TASK -> {
+                toUserTaskNode(node, formBinding, issues)
+            }
+
+            NodeKind.SERVICE_TASK -> {
+                toServiceTaskNode(node, issues)
+            }
+
+            NodeKind.BOUNDARY_EVENT -> {
                 baseNode(node, NodeType.BOUNDARY_TIMER)
                     .copy(
                         attachedTo = node.attachedTo,
                         cancelActivity = AttrParsers.parseBoolStrict(node.cancelActivityRaw ?: DEFAULT_CANCEL_ACTIVITY),
                         timer = node.timerDuration?.let { TimerIr(it) },
                     )
-            NodeKind.INTERMEDIATE_CATCH_EVENT ->
+            }
+
+            NodeKind.INTERMEDIATE_CATCH_EVENT -> {
                 baseNode(node, NodeType.INTERMEDIATE_TIMER)
                     .copy(timer = node.timerDuration?.let { TimerIr(it) })
+            }
         }
     }
 
@@ -107,6 +135,93 @@ internal object IrEmitter {
             parentKey = node.parentKey,
             name = node.name,
         )
+
+    /**
+     * T1 服务任务（§2.3 serviceTask 卡——原仓 kortex:serviceTask 属性族收编，M11 §4.11 口径）：
+     * 静态值域六规则（V3_SERVICE_TASK_*）；SPI 键存在性 = 跨域目录三态，归发布管线
+     * PublishBindingValidator（V3_SERVICE_TASK_SPI_NOT_REGISTERED），此处只判静态携行面。
+     */
+    private fun toServiceTaskNode(
+        node: ParsedNode,
+        issues: MutableList<CompileIssue>,
+    ): IrNode {
+        val attrs = node.ext?.serviceTask
+        var carrier = ServiceTaskCarrierIr.SPI
+        val rawCarrier = attrs?.get("carrier")
+        if (rawCarrier != null) {
+            val parsed = AttrParsers.parseServiceTaskCarrier(rawCarrier)
+            if (parsed == null) {
+                issues += issue("V3_SERVICE_TASK_CARRIER", node.id, "carrier 值域外（SPI / HTTP）：$rawCarrier")
+            } else {
+                carrier = parsed
+            }
+        }
+        val spiTypeKey = attrs?.get("spiTypeKey")?.takeIf { it.isNotBlank() }
+        if (carrier == ServiceTaskCarrierIr.SPI && spiTypeKey == null) {
+            issues += issue("V3_SERVICE_TASK_SPI_KEY", node.id, "SPI 载体需 spiTypeKey（noop 内置或注册键）")
+        }
+        val url = attrs?.get("url")?.takeIf { it.isNotBlank() }
+        if (carrier == ServiceTaskCarrierIr.HTTP && url == null) {
+            issues += issue("V3_SERVICE_TASK_HTTP_URL", node.id, "HTTP 载体需 url")
+        }
+        var timeoutMs = 3000
+        val rawTimeout = attrs?.get("timeoutMs")
+        if (rawTimeout != null) {
+            val parsed = AttrParsers.parseInt(rawTimeout)
+            if (parsed == null || parsed <= 0) {
+                issues += issue("V3_SERVICE_TASK_TIMEOUT", node.id, "timeoutMs 非正整数：$rawTimeout")
+            } else {
+                timeoutMs = parsed
+            }
+        }
+        var retryCount = 0
+        val rawRetry = attrs?.get("retryCount")
+        if (rawRetry != null) {
+            val parsed = AttrParsers.parseInt(rawRetry)
+            // 上界闸（2026-12-06 评审 F6）：同步直执在命令事务内——retryCount 无上界时单命令可串行
+            // 万级 HTTP（timeoutMs 有钳而 retryCount 无钳的不对称），并放大 CAS 冲突重试的重放面
+            if (parsed == null || parsed < 0 || parsed > SERVICE_TASK_RETRY_MAX) {
+                issues +=
+                    issue(
+                        "V3_SERVICE_TASK_RETRY",
+                        node.id,
+                        "retryCount 须为 0–$SERVICE_TASK_RETRY_MAX 整数（命令事务内同步重试，上界防事务长挂）：$rawRetry",
+                    )
+            } else {
+                retryCount = parsed
+            }
+        }
+        var failureMode = ServiceTaskFailureModeIr.CONTINUE
+        val rawFailureMode = attrs?.get("failureMode")
+        if (rawFailureMode != null) {
+            val parsed = AttrParsers.parseServiceTaskFailureMode(rawFailureMode)
+            if (parsed == null || parsed == ServiceTaskFailureModeIr.ROUTE) {
+                issues +=
+                    issue(
+                        "V3_SERVICE_TASK_FAILURE_MODE",
+                        node.id,
+                        "failureMode 值域外（首批仅 CONTINUE；ROUTE 随错误边界批启用）：$rawFailureMode",
+                    )
+            } else {
+                failureMode = parsed
+            }
+        }
+        return baseNode(node, NodeType.SERVICE_TASK)
+            .copy(
+                serviceTask =
+                    ServiceTaskIr(
+                        carrier = carrier,
+                        spiTypeKey = spiTypeKey,
+                        url = url,
+                        method = attrs?.get("method")?.takeIf { it.isNotBlank() } ?: "POST",
+                        timeoutMs = timeoutMs,
+                        retryCount = retryCount,
+                        requestMapping = attrs?.get("requestMapping"),
+                        responseMapping = attrs?.get("responseMapping"),
+                        failureMode = failureMode,
+                    ),
+            )
+    }
 
     /** V2 绑定值域：formKey 必携；versionPolicy 非法 / FIXED 缺 fixedVersion / fixedVersion 非整数 */
     private fun toFormBinding(
@@ -274,4 +389,7 @@ internal object IrEmitter {
 
     /** BPMN 缺省：boundaryEvent@cancelActivity 缺省 true（中断式） */
     private const val DEFAULT_CANCEL_ACTIVITY = "true"
+
+    /** serviceTask retryCount 上界（评审 F6——timeoutMs 钳 100ms–5min 而重试次数曾无钳的不对称收口） */
+    private const val SERVICE_TASK_RETRY_MAX = 10
 }

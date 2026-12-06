@@ -73,6 +73,13 @@ class BpmnCorpusCompileTest {
                             "sid-5E940982-E9D8-4E79-84DB-4A054A04E436",
                             "sid-63671E3A-4BC3-4FD2-9130-05830BA826F9",
                         ),
+                    // 2026-12-06 评审 F1 新增出度闸：两死路径节点（付款/回款录入）即零出边 userTask——
+                    // 同两元素被更直接归因的出度规则点名（死路径根因 = 无出边）
+                    "V1_ACTIVITY_OUT_DEGREE" to
+                        setOf(
+                            "sid-5E940982-E9D8-4E79-84DB-4A054A04E436",
+                            "sid-63671E3A-4BC3-4FD2-9130-05830BA826F9",
+                        ),
                 ),
         )
 

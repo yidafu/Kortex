@@ -102,7 +102,10 @@ internal object BpmnParser {
         for (child in container.childElements) {
             when {
                 child.namespaceURI == NS_KORTEX -> recordUnknown(child.localName, parentKey, state)
-                child.namespaceURI != NS_BPMN -> Unit // 第三方命名空间扩展块容忍跳过（子集冻结只对本词汇表严格）
+
+                child.namespaceURI != NS_BPMN -> Unit
+
+                // 第三方命名空间扩展块容忍跳过（子集冻结只对本词汇表严格）
                 else -> parseBpmnChild(child, parentKey, state)
             }
         }
@@ -114,14 +117,32 @@ internal object BpmnParser {
         state: ParseState,
     ) {
         when (el.localName) {
-            "startEvent" -> state.nodes += parseNode(el, NodeKind.START_EVENT, parentKey, state, withExt = true)
-            "endEvent" -> state.nodes += parseEndEvent(el, parentKey)
-            "exclusiveGateway" ->
+            "startEvent" -> {
+                state.nodes += parseNode(el, NodeKind.START_EVENT, parentKey, state, withExt = true)
+            }
+
+            "endEvent" -> {
+                state.nodes += parseEndEvent(el, parentKey)
+            }
+
+            "exclusiveGateway" -> {
                 state.nodes +=
                     parseNode(el, NodeKind.EXCLUSIVE_GATEWAY, parentKey, state, withExt = false)
                         .copy(defaultFlowId = el.attr("default")?.takeIf { it.isNotBlank() })
-            "parallelGateway" -> state.nodes += parseNode(el, NodeKind.PARALLEL_GATEWAY, parentKey, state, withExt = false)
-            "userTask" -> state.nodes += parseUserTask(el, parentKey, state)
+            }
+
+            "parallelGateway" -> {
+                state.nodes += parseNode(el, NodeKind.PARALLEL_GATEWAY, parentKey, state, withExt = false)
+            }
+
+            "userTask" -> {
+                state.nodes += parseUserTask(el, parentKey, state)
+            }
+
+            "serviceTask" -> {
+                state.nodes += parseServiceTask(el, parentKey, state)
+            }
+
             "subProcess" -> {
                 // 子流程子元素全量交 parseContainer 递归（extensionElements 双走会重复记账）——
                 // 本身无扩展面（T0 词汇不含 subProcess 级扩展），只收 id / name
@@ -135,12 +156,30 @@ internal object BpmnParser {
                 state.nodes += sub
                 parseContainer(el, sub.id, state)
             }
-            "boundaryEvent" -> state.nodes += parseBoundaryEvent(el, parentKey)
-            "intermediateCatchEvent" -> state.nodes += parseIntermediateCatch(el, parentKey)
-            "sequenceFlow" -> state.flows += parseSequenceFlow(el, parentKey)
-            "extensionElements" -> parseContainerExtension(el, parentKey, state)
-            in ignoredChildren -> Unit
-            else -> recordUnknown(el.localName, parentKey, state)
+
+            "boundaryEvent" -> {
+                state.nodes += parseBoundaryEvent(el, parentKey)
+            }
+
+            "intermediateCatchEvent" -> {
+                state.nodes += parseIntermediateCatch(el, parentKey)
+            }
+
+            "sequenceFlow" -> {
+                state.flows += parseSequenceFlow(el, parentKey)
+            }
+
+            "extensionElements" -> {
+                parseContainerExtension(el, parentKey, state)
+            }
+
+            in ignoredChildren -> {
+                Unit
+            }
+
+            else -> {
+                recordUnknown(el.localName, parentKey, state)
+            }
         }
     }
 
@@ -152,14 +191,21 @@ internal object BpmnParser {
     ) {
         for (child in el.childElements) {
             when {
-                child.namespaceURI != NS_KORTEX -> Unit
-                parentKey == null && child.localName == "flowConfig" ->
+                child.namespaceURI != NS_KORTEX -> {
+                    Unit
+                }
+
+                parentKey == null && child.localName == "flowConfig" -> {
                     if (state.flowConfig == null) {
                         state.flowConfig = ParsedFlowConfig(child.attrs())
                     } else {
                         state.issues += issue("SUBSET_EXT_DUPLICATE", parentKey, "kortex:flowConfig 重复声明（至多一个）")
                     }
-                else -> recordUnknown(child.localName, parentKey, state)
+                }
+
+                else -> {
+                    recordUnknown(child.localName, parentKey, state)
+                }
             }
         }
     }
@@ -175,14 +221,25 @@ internal object BpmnParser {
         var ext: KortexNodeExt? = null
         for (child in el.childElements) {
             when {
-                child.namespaceURI != NS_BPMN -> Unit
-                child.localName == "extensionElements" ->
+                child.namespaceURI != NS_BPMN -> {
+                    Unit
+                }
+
+                child.localName == "extensionElements" -> {
                     ext = parseNodeExtension(child, el.attr("id"), parentKey, state, accept = withExt)
-                child.localName == "multiInstanceLoopCharacteristics" ->
+                }
+
+                child.localName == "multiInstanceLoopCharacteristics" -> {
                     state.issues += issue("SUBSET_MI_HOST", el.attr("id"), "多实例仅挂 userTask（T0 会签族限定）")
-                child.localName.endsWith("EventDefinition") ->
+                }
+
+                child.localName.endsWith("EventDefinition") -> {
                     recordUnknown(child.localName, el.attr("id"), state)
-                else -> Unit
+                }
+
+                else -> {
+                    Unit
+                }
             }
         }
         return ParsedNode(
@@ -224,9 +281,14 @@ internal object BpmnParser {
         var miSequential = false
         for (child in el.childElements) {
             when {
-                child.namespaceURI != NS_BPMN -> Unit
-                child.localName == "extensionElements" ->
+                child.namespaceURI != NS_BPMN -> {
+                    Unit
+                }
+
+                child.localName == "extensionElements" -> {
                     ext = parseNodeExtension(child, el.attr("id"), parentKey, state, accept = true)
+                }
+
                 child.localName == "multiInstanceLoopCharacteristics" -> {
                     mi = true
                     miSequential = child.attr("isSequential") == "true"
@@ -239,8 +301,14 @@ internal object BpmnParser {
                             )
                     }
                 }
-                child.localName.endsWith("EventDefinition") -> recordUnknown(child.localName, el.attr("id"), state)
-                else -> Unit
+
+                child.localName.endsWith("EventDefinition") -> {
+                    recordUnknown(child.localName, el.attr("id"), state)
+                }
+
+                else -> {
+                    Unit
+                }
             }
         }
         return ParsedNode(
@@ -250,6 +318,45 @@ internal object BpmnParser {
             name = el.attr("name"),
             mi = mi,
             miSequential = miSequential,
+            ext = ext,
+        )
+    }
+
+    /** T1 服务任务（§2.3 serviceTask 卡）：收 kortex:serviceTask 属性族；MI 不随服务任务开放（会签族限定 userTask） */
+    private fun parseServiceTask(
+        el: Element,
+        parentKey: String?,
+        state: ParseState,
+    ): ParsedNode {
+        var ext: KortexNodeExt? = null
+        for (child in el.childElements) {
+            when {
+                child.namespaceURI != NS_BPMN -> {
+                    Unit
+                }
+
+                child.localName == "extensionElements" -> {
+                    ext = parseNodeExtension(child, el.attr("id"), parentKey, state, accept = true)
+                }
+
+                child.localName == "multiInstanceLoopCharacteristics" -> {
+                    state.issues += issue("SUBSET_MI_HOST", el.attr("id"), "多实例仅挂 userTask（T0 会签族限定）")
+                }
+
+                child.localName.endsWith("EventDefinition") -> {
+                    recordUnknown(child.localName, el.attr("id"), state)
+                }
+
+                else -> {
+                    Unit
+                }
+            }
+        }
+        return ParsedNode(
+            id = el.attr("id").orEmpty(),
+            kind = NodeKind.SERVICE_TASK,
+            parentKey = parentKey,
+            name = el.attr("name"),
             ext = ext,
         )
     }
@@ -358,23 +465,33 @@ internal object BpmnParser {
         var timeoutAction: Map<String, String>? = null
         var messageRuleKeys: Map<String, String>? = null
         var operations: Map<String, String>? = null
+        var serviceTask: Map<String, String>? = null
         for (child in extElements.childElements) {
             if (child.namespaceURI != NS_KORTEX) continue
             val attrs = child.attrs()
             when (child.localName) {
                 "formBinding" -> formBinding = slotOf(formBinding, attrs, "formBinding", nodeId, state)
+
                 "assignee" -> assignee = slotOf(assignee, attrs, "assignee", nodeId, state)
+
                 "approval" -> approval = slotOf(approval, attrs, "approval", nodeId, state)
+
                 "timeoutAction" -> timeoutAction = slotOf(timeoutAction, attrs, "timeoutAction", nodeId, state)
+
                 "messageRuleKeys" -> messageRuleKeys = slotOf(messageRuleKeys, attrs, "messageRuleKeys", nodeId, state)
+
                 "operations" -> operations = slotOf(operations, attrs, "operations", nodeId, state)
+
+                "serviceTask" -> serviceTask = slotOf(serviceTask, attrs, "serviceTask", nodeId, state)
+
                 // kortex:dispatch = 分派 DSL JSON 原文（R15-4 联合发布经 DispatchRuleCompilePort 另路编译——
                 // IR 零承载，入白名单免 SUBSET_ELEMENT 拦发布；R15-4 前设计侧写稿即带此族）
                 "dispatch" -> Unit
+
                 else -> recordUnknown(child.localName, parentKey, state)
             }
         }
-        return KortexNodeExt(formBinding, assignee, approval, timeoutAction, messageRuleKeys, operations)
+        return KortexNodeExt(formBinding, assignee, approval, timeoutAction, messageRuleKeys, operations, serviceTask)
     }
 
     /** family 槽位写入：重复声明记 SUBSET_EXT_DUPLICATE 并保留首个 */

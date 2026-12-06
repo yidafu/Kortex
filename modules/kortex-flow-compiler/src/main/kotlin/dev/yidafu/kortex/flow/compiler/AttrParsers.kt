@@ -2,6 +2,8 @@ package dev.yidafu.kortex.flow.compiler
 
 import dev.yidafu.kortex.flow.core.definition.ir.ApprovalPolicyIr
 import dev.yidafu.kortex.flow.core.definition.ir.RejectModeIr
+import dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskCarrierIr
+import dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskFailureModeIr
 import dev.yidafu.kortex.flow.core.definition.ir.TimeoutActionIr
 import dev.yidafu.kortex.flow.core.definition.ir.TransferredHandlerVisibilityIr
 import dev.yidafu.kortex.flow.core.definition.ir.VersionPolicyIr
@@ -51,6 +53,22 @@ internal object AttrParsers {
         when (value) {
             "ALL" -> TransferredHandlerVisibilityIr.ALL
             "CURRENT" -> TransferredHandlerVisibilityIr.CURRENT
+            else -> null
+        }
+
+    /** T1 serviceTask 载体值域（缺省 SPI 由调用方取——null 入参 = 属性缺省约定） */
+    fun parseServiceTaskCarrier(value: String?): ServiceTaskCarrierIr? =
+        when (value) {
+            "SPI" -> ServiceTaskCarrierIr.SPI
+            "HTTP" -> ServiceTaskCarrierIr.HTTP
+            else -> null
+        }
+
+    /** T1 serviceTask 失败处置值域（ROUTE 值合法但首批编译期拦——调用方单判） */
+    fun parseServiceTaskFailureMode(value: String?): ServiceTaskFailureModeIr? =
+        when (value) {
+            "CONTINUE" -> ServiceTaskFailureModeIr.CONTINUE
+            "ROUTE" -> ServiceTaskFailureModeIr.ROUTE
             else -> null
         }
 

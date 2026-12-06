@@ -16,8 +16,8 @@ import dev.yidafu.kortex.flow.core.definition.ProcessCompilerPort
  * - 无状态线程安全；app 装配为 [ProcessCompilerPort] bean（内核模块零 parser 依赖）。
  */
 object BpmnCompiler : ProcessCompilerPort {
-    /** 编译器版本（随 kx_process_version.compiler_version 记录；变更须重验 golden 语料） */
-    const val COMPILER_VERSION: String = "1.0.0"
+    /** 编译器版本（随 kx_process_version.compiler_version 记录；变更须重验 golden 语料）——1.1.0 = T1 serviceTask 词汇收编 */
+    const val COMPILER_VERSION: String = "1.1.0"
 
     override fun compile(
         bpmnXml: String,

@@ -70,7 +70,9 @@ class BpmnParserTest {
                 .apply {
                     start("s")
                     end("t")
-                    raw("<bpmn:serviceTask id=\"svc\" implementation=\"spi\"/>")
+                    // serviceTask 已随 T1 收编入白名单（serviceTask 专项用例见 BpmnServiceTaskTest）——
+                    // callActivity 仍为 T1 未实现词汇，作越层代表例
+                    raw("<bpmn:callActivity id=\"ca\" calledElement=\"other\"/>")
                     raw("<bpmn:laneSet id=\"ls\"/>")
                     raw("<camunda:properties id=\"cp\"/>")
                     raw("<kortex:listener id=\"lnr\"/>")
@@ -80,8 +82,8 @@ class BpmnParserTest {
         val outcome = BpmnParser.parse(xml)
         // 解析层只记清单；SUBSET_ELEMENT issue 由校验器统一换算（级联面单点）
         val unknowns = outcome.process?.unknownElements.orEmpty()
-        // serviceTask / laneSet 记 SUBSET；camunda 第三方 ns 容忍跳过；kortex 直挂容器记 SUBSET；documentation 容忍
-        assertEquals(listOf("serviceTask", "laneSet", "listener"), unknowns.map { it.localName })
+        // callActivity / laneSet 记 SUBSET；camunda 第三方 ns 容忍跳过；kortex 直挂容器记 SUBSET；documentation 容忍
+        assertEquals(listOf("callActivity", "laneSet", "listener"), unknowns.map { it.localName })
         val compiled = compileXml(xml)
         assertEquals(3, compiled.issues.count { it.rule == "SUBSET_ELEMENT" })
         assertTrue(compiled.issues.all { it.level == CompileIssueLevel.ERROR })

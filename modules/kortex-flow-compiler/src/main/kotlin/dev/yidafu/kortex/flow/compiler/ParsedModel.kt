@@ -8,7 +8,7 @@ package dev.yidafu.kortex.flow.compiler
  * 保证「校验判定的值域」与「落 IR 的值」同源。
  */
 
-/** T0 子集元素种类（编译后 NodeType 的解析前形态——§2.3 元素语义卡逐一对应） */
+/** T0/T1 子集元素种类（编译后 NodeType 的解析前形态——§2.3 元素语义卡逐一对应） */
 enum class NodeKind {
     START_EVENT,
     END_EVENT,
@@ -18,6 +18,9 @@ enum class NodeKind {
     SUBPROCESS,
     BOUNDARY_EVENT,
     INTERMEDIATE_CATCH_EVENT,
+
+    /** T1 服务任务（2026-11-21 裁定同步直执——词汇白名单收编即 T1 显式开启，§2.3 serviceTask 卡） */
+    SERVICE_TASK,
 }
 
 /** 解析后的流程节点（扁平：parentKey 表达子流程作用域；属性原文保留待校验/映射） */
@@ -57,6 +60,8 @@ data class KortexNodeExt(
     val timeoutAction: Map<String, String>? = null,
     val messageRuleKeys: Map<String, String>? = null,
     val operations: Map<String, String>? = null,
+    /** T1 服务任务属性族（carrier/spiTypeKey/url/method/timeoutMs/retryCount/requestMapping/responseMapping/failureMode） */
+    val serviceTask: Map<String, String>? = null,
 )
 
 /** 解析后的顺序流（sourceRef/targetRef 原文保留——悬空由 V1 判定） */

@@ -1,5 +1,6 @@
 package dev.yidafu.kortex.flow.compiler
 
+import dev.yidafu.kortex.flow.core.definition.ir.NodeType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -13,7 +14,7 @@ import kotlin.test.assertTrue
  * 即红线（本测试即门禁，不依赖外部 diff）；golden IR 逐字段断言锁执行语义。
  */
 class BpmnCompilerGoldenTest {
-    /** 全特性 T0 文档：九类节点 + 六族扩展 + 条件 / default / fork-join / 嵌套子流程 / 中断边界 + terminate end */
+    /** 全特性 T0/T1 文档：十类节点（T1 + serviceTask）+ 七族扩展 + 条件 / default / fork-join / 嵌套子流程 / 中断边界 + terminate end */
     private fun goldenXml(): String =
         BpmnXml("proc1")
             .apply {
@@ -23,6 +24,7 @@ class BpmnCompilerGoldenTest {
                 exclusive("gw1", default = "f_default")
                 userTask("task_a", name = "甲办", ext = Kx.FORM_FIXED + Kx.ASSIGNEE + Kx.TIMEOUT_ACTIONS + Kx.MESSAGES + Kx.OPERATIONS)
                 userTask("task_b", ext = Kx.FORM_LATEST)
+                serviceTask("svc1", name = "回调", ext = Kx.SERVICE_SPI_NOOP)
                 parallel("fork1")
                 userTask("mi1", ext = Kx.APPROVAL_M2, mi = true)
                 sub("sub1") {
@@ -46,7 +48,8 @@ class BpmnCompilerGoldenTest {
                 flow("f_b1", "b1", "end_kill")
                 flow("f_mi_join", "mi1", "join1")
                 flow("f_sub_join", "sub1", "join1")
-                flow("f_b_end", "task_b", "end1")
+                flow("f_b_svc", "task_b", "svc1")
+                flow("f_svc_end", "svc1", "end1")
                 flow("f_join_end", "join1", "end1")
             }.build()
 
@@ -56,8 +59,8 @@ class BpmnCompilerGoldenTest {
         assertTrue(outcome.issues.isEmpty(), "issues = ${outcome.issues}")
         val ir = assertNotNull(outcome.ir)
         assertEquals("proc1", ir.processKey)
-        assertEquals(15, ir.nodes.size)
-        assertEquals(14, ir.edges.size)
+        assertEquals(16, ir.nodes.size)
+        assertEquals(15, ir.edges.size)
         assertEquals(
             listOf(
                 "start1",
@@ -65,6 +68,7 @@ class BpmnCompilerGoldenTest {
                 "gw1",
                 "task_a",
                 "task_b",
+                "svc1",
                 "fork1",
                 "mi1",
                 "sub1",
@@ -86,6 +90,8 @@ class BpmnCompilerGoldenTest {
         assertTrue(ir.node("end_kill")!!.terminate)
         assertEquals("sub1", ir.node("sub_start")!!.parentKey)
         assertEquals(false, ir.flowConfig.recallEnabled)
+        assertEquals(NodeType.SERVICE_TASK, ir.node("svc1")!!.type)
+        assertEquals("noop", ir.node("svc1")!!.serviceTask!!.spiTypeKey)
     }
 
     @Test
@@ -114,6 +120,6 @@ class BpmnCompilerGoldenTest {
     fun `hash 形态与编译器版本`() {
         val hash = assertNotNull(compileXml(goldenXml()).irHash)
         assertTrue(hash.matches(Regex("^[0-9a-f]{64}$")))
-        assertEquals("1.0.0", BpmnCompiler.COMPILER_VERSION)
+        assertEquals("1.1.0", BpmnCompiler.COMPILER_VERSION)
     }
 }

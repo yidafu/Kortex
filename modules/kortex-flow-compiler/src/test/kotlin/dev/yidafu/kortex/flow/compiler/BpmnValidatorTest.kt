@@ -154,6 +154,95 @@ class BpmnValidatorTest {
     }
 
     @Test
+    fun `边界宿主类型闸（2026-12-06 评审 F7——他类宿主不登记边界作业=静默死配置）`() {
+        // 宿主 = 排他网关：拦
+        val onGateway =
+            BpmnXml("proc1")
+                .apply {
+                    start("s")
+                    exclusive("gw")
+                    userTask("t1")
+                    end("e")
+                    flow("f1", "s", "gw")
+                    flow("f2", "gw", "t1")
+                    flow("f3", "t1", "e")
+                    boundary("b1", host = "gw")
+                    flow("fb", "b1", "e")
+                }.build()
+        assertTrue(compileXml(onGateway).hasRule("V1_BOUNDARY_HOST_KIND"))
+        // 宿主 = userTask：放行（既有语料全形态，基线零扰动）
+        val onTask = validXml { boundary("b1", host = "t1") }
+        assertFalse(compileXml(onTask).hasRule("V1_BOUNDARY_HOST_KIND"))
+    }
+
+    @Test
+    fun `停靠活动出边恒一（2026-12-06 评审 F1——此前多出边可过全发布闸）`() {
+        // serviceTask 双出边：此前运行期 KERNEL_DEFENSIVE 楔死实例
+        val svcTwo =
+            BpmnXml("proc1")
+                .apply {
+                    start("s")
+                    serviceTask("svc")
+                    userTask("t1")
+                    userTask("t2")
+                    end("e")
+                    flow("f1", "s", "svc")
+                    flow("f2", "svc", "t1")
+                    flow("f3", "svc", "t2")
+                    flow("f4", "t1", "e")
+                    flow("f5", "t2", "e")
+                }.build()
+        assertTrue(compileXml(svcTwo).hasRule("V1_ACTIVITY_OUT_DEGREE"))
+        // userTask 双出边：此前静默首边丢分支——同规则拦
+        val taskTwo =
+            BpmnXml("proc1")
+                .apply {
+                    start("s")
+                    userTask("t1")
+                    userTask("t2")
+                    userTask("t3")
+                    end("e")
+                    flow("f1", "s", "t1")
+                    flow("f2", "t1", "t2")
+                    flow("f3", "t1", "t3")
+                    flow("f4", "t2", "e")
+                    flow("f5", "t3", "e")
+                }.build()
+        assertTrue(compileXml(taskTwo).hasRule("V1_ACTIVITY_OUT_DEGREE"))
+        // 中间捕获双出边同拦（定时捕获亦走单出边推进）
+        val timerTwo =
+            BpmnXml("proc1")
+                .apply {
+                    start("s")
+                    userTask("t1")
+                    timerCatch("w")
+                    userTask("t2")
+                    userTask("t3")
+                    end("e")
+                    flow("f1", "s", "t1")
+                    flow("f2", "t1", "w")
+                    flow("f3", "w", "t2")
+                    flow("f4", "w", "t3")
+                    flow("f5", "t2", "e")
+                    flow("f6", "t3", "e")
+                }.build()
+        assertTrue(compileXml(timerTwo).hasRule("V1_ACTIVITY_OUT_DEGREE"))
+        // 零出边同臂（比死端判定更直接归因）
+        val svcNone =
+            BpmnXml("proc1")
+                .apply {
+                    start("s")
+                    serviceTask("svc")
+                    end("e")
+                    flow("f1", "s", "svc")
+                }.build()
+        val noneOutcome = compileXml(svcNone)
+        assertTrue(noneOutcome.hasRule("V1_ACTIVITY_OUT_DEGREE"))
+        // 线性基线零扰动
+        assertFalse(compileXml(validXml()).hasRule("V1_ACTIVITY_OUT_DEGREE"))
+    }
+
+    @Test
     fun `start 缺失与不唯一含子流程作用域`() {
         val noStart =
             BpmnXml("proc1")

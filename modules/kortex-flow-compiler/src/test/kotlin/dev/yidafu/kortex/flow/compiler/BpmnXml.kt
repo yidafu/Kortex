@@ -58,6 +58,25 @@ internal class BpmnXml(
 
     fun parallel(id: String) = plainElement("bpmn:parallelGateway", id, null, "", "")
 
+    /** T1 服务任务（ext = kortex:serviceTask 属性族片段；mi = true 记 SUBSET_MI_HOST 反例用） */
+    fun serviceTask(
+        id: String,
+        name: String? = null,
+        ext: String = "",
+        mi: Boolean = false,
+        children: String = "",
+    ) {
+        val extBlock = if (ext.isEmpty()) "" else "<bpmn:extensionElements>$ext</bpmn:extensionElements>"
+        val miBlock =
+            if (mi) {
+                "<bpmn:multiInstanceLoopCharacteristics isSequential=\"false\"/>"
+            } else {
+                ""
+            }
+        body.append("<bpmn:serviceTask id=\"$id\"${nameAttr(name)}>$extBlock$miBlock$children</bpmn:serviceTask>")
+        shapeIds += id
+    }
+
     fun userTask(
         id: String,
         name: String? = null,
@@ -209,4 +228,9 @@ internal object Kx {
 
     const val OPERATIONS =
         "<kortex:operations rejectEnabled=\"false\" transferEnabled=\"true\" rejectMode=\"TERMINATE\" rejectToNodes=\"task_a\"/>"
+
+    const val SERVICE_SPI_NOOP = "<kortex:serviceTask carrier=\"SPI\" spiTypeKey=\"noop\"/>"
+
+    const val SERVICE_HTTP =
+        "<kortex:serviceTask carrier=\"HTTP\" url=\"http://127.0.0.1:1/hook\" method=\"PUT\" timeoutMs=\"500\" retryCount=\"1\" requestMapping=\"{&quot;k&quot;:&quot;v&quot;}\" responseMapping=\"{}\"/>"
 }
