@@ -91,21 +91,49 @@ class EnvelopeKotlinSerializationHttpMessageConverter(
     /** 运行时形状 walker（无类型信息安全编码——信封透传支路专用，主支路走声明类型 serializer） */
     private fun toElement(value: Any?): JsonElement =
         when (value) {
-            null -> JsonNull
-            is JsonElement -> value
-            is Map<*, *> ->
+            null -> {
+                JsonNull
+            }
+
+            is JsonElement -> {
+                value
+            }
+
+            is Map<*, *> -> {
                 buildJsonObject {
                     value.forEach { (k, v) -> put(k.toString(), toElement(v)) }
                 }
-            is List<*> ->
+            }
+
+            is List<*> -> {
                 buildJsonArray {
                     value.forEach { add(toElement(it)) }
                 }
-            is String -> JsonPrimitive(value)
-            is Boolean -> JsonPrimitive(value)
-            is Number -> JsonPrimitive(value)
-            else ->
-                runCatching { platformJson.encodeToJsonElement(value) }
-                    .getOrDefault(JsonPrimitive(value.toString()))
+            }
+
+            is String -> {
+                JsonPrimitive(value)
+            }
+
+            is Boolean -> {
+                JsonPrimitive(value)
+            }
+
+            is Number -> {
+                JsonPrimitive(value)
+            }
+
+            else -> {
+                // @Serializable 载荷（如 FieldIssue）按**运行时类**取生成器编码——此前 reified<Any>
+                // 取不到序列化器即静默落 toString，42201 data 变成 ["FieldIssue(field=…, message=…)"]，
+                // 字段级明细在线上不可解析（FE 无法逐字段/逐节点回显）。
+                @Suppress("UNCHECKED_CAST")
+                val runtime =
+                    runCatching { platformJson.serializersModule.serializer(value.javaClass) as KSerializer<Any> }
+                        .getOrNull()
+                runtime
+                    ?.let { serializer -> runCatching { platformJson.encodeToJsonElement(serializer, value) }.getOrNull() }
+                    ?: JsonPrimitive(value.toString())
+            }
         }
 }

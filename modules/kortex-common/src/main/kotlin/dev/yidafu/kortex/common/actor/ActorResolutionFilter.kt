@@ -61,9 +61,13 @@ class ActorResolutionFilter(
                 filterChain.doFilter(request, response)
             }
 
-            ActorResolutionOutcome.NotFound -> reject(response, ActorErrorCodes.ACTOR_NOT_FOUND, "操作人不存在：$actorId")
+            ActorResolutionOutcome.NotFound -> {
+                reject(response, ActorErrorCodes.ACTOR_NOT_FOUND, "操作人不存在：$actorId")
+            }
 
-            ActorResolutionOutcome.Resigned -> reject(response, ActorErrorCodes.ACTOR_RESIGNED, "操作人已离职：$actorId")
+            ActorResolutionOutcome.Resigned -> {
+                reject(response, ActorErrorCodes.ACTOR_RESIGNED, "操作人已离职：$actorId")
+            }
         }
     }
 

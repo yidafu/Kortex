@@ -62,16 +62,29 @@ class HealthControllerTest {
         ) { _, method, args ->
             when (method.name) {
                 // isValid = null 表示探测路径直接抛异常（连接已坏语义）
-                "isValid" ->
+                "isValid" -> {
                     if (isValid == null) {
                         throw SQLException("connection broken")
                     } else {
                         isValid
                     }
-                "close" -> Unit
-                "unwrap" -> args?.getOrNull(0)
-                "isWrapperFor" -> false
-                else -> null
+                }
+
+                "close" -> {
+                    Unit
+                }
+
+                "unwrap" -> {
+                    args?.getOrNull(0)
+                }
+
+                "isWrapperFor" -> {
+                    false
+                }
+
+                else -> {
+                    null
+                }
             }
         } as Connection
 }

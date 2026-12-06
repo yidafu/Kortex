@@ -89,5 +89,8 @@ class CryptoBox(
                 .getInstance("SHA-256")
                 .digest(data)
                 .joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+
+        /** 文本态便捷重载（2026-12-06 重复代码收敛：此前 DocumentSubmitService/WorkOrderCommandService 各持一份私有 MessageDigest 样板） */
+        fun sha256Hex(text: String): String = sha256Hex(text.toByteArray(Charsets.UTF_8))
     }
 }

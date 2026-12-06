@@ -93,11 +93,13 @@ class MigrationRunner(
                 connection.commit()
                 log.info("migration applied: {} ({})", version, checksum.take(CHECKSUM_LOG_LEN))
             }
-            applied != checksum ->
+
+            applied != checksum -> {
                 error(
                     "migration checksum mismatch: $version 已应用脚本被修改——迁移文件只增不改，" +
                         "结构变更随 Exposed Migrations diff 生成新版本脚本",
                 )
+            }
         }
     }
 

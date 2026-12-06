@@ -63,4 +63,7 @@ object SpiTypeKeys {
 
     /** E8 节点视图解析槽位（表单域 §4.13.1 R12-a——P6.3 落码启用，先占词表位） */
     const val PERMISSION_SET_PROVIDER = "permission-set-provider"
+
+    /** T1 服务任务 SPI 载体（流程引擎核心设计 §2.3 serviceTask 卡——ServiceTaskInvoker，V3 键备案校验同源） */
+    const val SERVICE_TASK = "service-task"
 }
