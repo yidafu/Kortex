@@ -200,17 +200,20 @@ class BoundScriptEvaluatorTest {
     @Test
     fun `并发求值上下文互不串味（契约④）`() {
         val e = evaluator()
+        // 结果收集回主线程断言（2026-12-06 审查修复：worker 线程体内断言失败会被 join() 静默吞掉——契约④零正向验证）
+        val results = java.util.concurrent.ConcurrentLinkedQueue<Pair<Int, Double>>()
         val threads =
             (1..4).map { i ->
                 Thread {
                     repeat(5) {
-                        val r = e.evaluate(ok, variables = mapOf("amount" to i))
-                        assertEquals((i * 2).toDouble(), num(r))
+                        results.add(i to num(e.evaluate(ok, variables = mapOf("amount" to i))))
                     }
                 }
             }
         threads.forEach { it.start() }
         threads.forEach { it.join() }
+        assertEquals(20, results.size, "20 次并发求值须全部返回（线程内抛错即缺额）")
+        results.forEach { (amount, value) -> assertEquals((amount * 2).toDouble(), value, "ctx 变量串味：amount=$amount") }
     }
 
     @Test

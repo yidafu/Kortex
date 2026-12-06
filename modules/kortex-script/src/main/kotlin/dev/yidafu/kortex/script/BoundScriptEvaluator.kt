@@ -242,24 +242,61 @@ class BoundScriptEvaluator(
     /** 任意值 → JsonElement（null 缺席；集合/Map 递归——payload/数组通道唯一过界形态） */
     private fun jsonLiteral(value: Any?): kotlinx.serialization.json.JsonElement? =
         when (val v = value) {
-            null -> null
-            is String -> kotlinx.serialization.json.JsonPrimitive(v)
-            is Boolean -> kotlinx.serialization.json.JsonPrimitive(v)
-            is Int -> kotlinx.serialization.json.JsonPrimitive(v)
-            is Long -> kotlinx.serialization.json.JsonPrimitive(v)
-            is Double -> kotlinx.serialization.json.JsonPrimitive(v)
-            is Float -> kotlinx.serialization.json.JsonPrimitive(v.toDouble())
-            is BigDecimal -> kotlinx.serialization.json.JsonPrimitive(v.toDouble())
-            is BigInteger -> kotlinx.serialization.json.JsonPrimitive(v.toDouble())
-            is Map<*, *> ->
+            null -> {
+                null
+            }
+
+            is String -> {
+                kotlinx.serialization.json.JsonPrimitive(v)
+            }
+
+            is Boolean -> {
+                kotlinx.serialization.json.JsonPrimitive(v)
+            }
+
+            is Int -> {
+                kotlinx.serialization.json.JsonPrimitive(v)
+            }
+
+            is Long -> {
+                kotlinx.serialization.json.JsonPrimitive(v)
+            }
+
+            is Double -> {
+                kotlinx.serialization.json.JsonPrimitive(v)
+            }
+
+            is Float -> {
+                kotlinx.serialization.json.JsonPrimitive(v.toDouble())
+            }
+
+            is BigDecimal -> {
+                kotlinx.serialization.json.JsonPrimitive(v.toDouble())
+            }
+
+            is BigInteger -> {
+                kotlinx.serialization.json.JsonPrimitive(v.toDouble())
+            }
+
+            is Map<*, *> -> {
                 kotlinx.serialization.json.buildJsonObject {
                     v.entries.forEach { (k, vv) ->
                         jsonLiteral(vv)?.let { put(k.toString(), it) }
                     }
                 }
-            is Collection<*> -> kotlinx.serialization.json.buildJsonArray { v.forEach { vv -> jsonLiteral(vv)?.let { add(it) } } }
-            is Array<*> -> kotlinx.serialization.json.buildJsonArray { v.forEach { vv -> jsonLiteral(vv)?.let { add(it) } } }
-            else -> kotlinx.serialization.json.JsonPrimitive(v.toString())
+            }
+
+            is Collection<*> -> {
+                kotlinx.serialization.json.buildJsonArray { v.forEach { vv -> jsonLiteral(vv)?.let { add(it) } } }
+            }
+
+            is Array<*> -> {
+                kotlinx.serialization.json.buildJsonArray { v.forEach { vv -> jsonLiteral(vv)?.let { add(it) } } }
+            }
+
+            else -> {
+                kotlinx.serialization.json.JsonPrimitive(v.toString())
+            }
         }
 
     // ---------------------------------------------------------------- 异常通道
