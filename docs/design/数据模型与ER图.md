@@ -84,6 +84,7 @@ Kortex2 的持久化面由两类表构成，治理方式完全不同：
 erDiagram
     kx_form_version ||--o{ kx_work_order : "发起快照"
     kx_flow_form_release ||--o{ kx_flow_execution : "release_id 钉版"
+    kx_flow_form_release |o--o{ kx_work_order : "dispatch_release_id 钉版"
     kx_work_order ||--|| kx_wo_deadline : "SLA 投影"
     kx_work_order ||--o{ kx_wo_transition : "状态迁移"
     kx_work_order ||--o{ kx_flow_execution : "审批实例"
@@ -1490,25 +1491,26 @@ erDiagram
   - `idx_form_def_status`（`status`）
   - `idx_form_def_source`（`source`）
 
-| 列                 | 类型           | 空  | 默认       | 键                           |
-| ------------------ | -------------- | --- | ---------- | ---------------------------- |
-| `id`               | `BIGINT`       | 否  | identity   | PK                           |
-| `form_key`         | `VARCHAR(64)`  | 否  | —          | UQ                           |
-| `name`             | `VARCHAR(128)` | 否  | —          | —                            |
-| `category`         | `VARCHAR(64)`  | 是  | —          | IDX                          |
-| `description`      | `VARCHAR(512)` | 是  | —          | —                            |
-| `wo_type_code`     | `VARCHAR(6)`   | 是  | —          | UQ · FK→kx_wo_type.type_code |
-| `status`           | `VARCHAR(16)`  | 否  | `'DRAFT'`  | IDX                          |
-| `current_version`  | `INTEGER`      | 否  | `0`        | —                            |
-| `fields_finalized` | `BOOLEAN`      | 否  | `FALSE`    | —                            |
-| `deleted`          | `BOOLEAN`      | 否  | `FALSE`    | —                            |
-| `source`           | `VARCHAR(16)`  | 否  | `'CUSTOM'` | IDX                          |
-| `version_no`       | `BIGINT`       | 否  | `0`        | —                            |
-| `create_by`        | `VARCHAR(64)`  | 否  | —          | —                            |
-| `create_time`      | `TIMESTAMPTZ`  | 否  | —          | —                            |
-| `update_by`        | `VARCHAR(64)`  | 否  | —          | —                            |
-| `update_time`      | `TIMESTAMPTZ`  | 否  | —          | —                            |
-| `publish_config`   | `JSONB`        | 是  | —          | —                            |
+| 列                 | 类型           | 空  | 默认       | 键                                |
+| ------------------ | -------------- | --- | ---------- | --------------------------------- |
+| `id`               | `BIGINT`       | 否  | identity   | PK                                |
+| `form_key`         | `VARCHAR(64)`  | 否  | —          | UQ                                |
+| `name`             | `VARCHAR(128)` | 否  | —          | —                                 |
+| `category`         | `VARCHAR(64)`  | 是  | —          | IDX                               |
+| `description`      | `VARCHAR(512)` | 是  | —          | —                                 |
+| `wo_type_code`     | `VARCHAR(6)`   | 是  | —          | UQ · FK→kx_wo_type.type_code      |
+| `status`           | `VARCHAR(16)`  | 否  | `'DRAFT'`  | IDX                               |
+| `current_version`  | `INTEGER`      | 否  | `0`        | —                                 |
+| `fields_finalized` | `BOOLEAN`      | 否  | `FALSE`    | —                                 |
+| `deleted`          | `BOOLEAN`      | 否  | `FALSE`    | —                                 |
+| `source`           | `VARCHAR(16)`  | 否  | `'CUSTOM'` | IDX                               |
+| `version_no`       | `BIGINT`       | 否  | `0`        | —                                 |
+| `create_by`        | `VARCHAR(64)`  | 否  | —          | —                                 |
+| `create_time`      | `TIMESTAMPTZ`  | 否  | —          | —                                 |
+| `update_by`        | `VARCHAR(64)`  | 否  | —          | —                                 |
+| `update_time`      | `TIMESTAMPTZ`  | 否  | —          | —                                 |
+| `publish_config`   | `JSONB`        | 是  | —          | —                                 |
+| `wo_dispatch_spec` | `JSONB`        | 是  | —          | 工单分派草稿（步骤⑥，按表单 CAS） |
 
 #### `kx_form_field`
 
@@ -1758,43 +1760,44 @@ erDiagram
 - 管控列（`status` 与各时刻列）只经状态命令写，表单数据不可写；`doc_version` 单调递增。
 - `business_key` 是行内唯一业务键，全链路（流程/分派/SLA/消息/审计/动态表）以它关联。
 
-| 列                      | 类型            | 空  | 默认       | 键                                 |
-| ----------------------- | --------------- | --- | ---------- | ---------------------------------- |
-| `id`                    | `BIGINT`        | 否  | identity   | PK                                 |
-| `business_key`          | `VARCHAR(64)`   | 否  | —          | UQ                                 |
-| `form_key`              | `VARCHAR(64)`   | 否  | —          | FK→kx_form_def.form_key            |
-| `form_version`          | `INTEGER`       | 否  | —          | —                                  |
-| `wo_type_code`          | `VARCHAR(6)`    | 否  | —          | FK→kx_wo_type.type_code · IDX      |
-| `wo_type_sub_code`      | `VARCHAR(6)`    | 是  | —          | —                                  |
-| `dept_code`             | `VARCHAR(64)`   | 否  | —          | FK→kx_org_unit.org_key · IDX       |
-| `dept_name`             | `VARCHAR(128)`  | 否  | —          | —                                  |
-| `title`                 | `VARCHAR(256)`  | 是  | —          | —                                  |
-| `description`           | `VARCHAR(2048)` | 是  | —          | —                                  |
-| `priority`              | `VARCHAR(16)`   | 否  | `'NORMAL'` | —                                  |
-| `started_by`            | `VARCHAR(64)`   | 否  | —          | FK→kx_person.username · IDX        |
-| `started_by_name`       | `VARCHAR(64)`   | 是  | —          | —                                  |
-| `started_at`            | `TIMESTAMPTZ`   | 否  | —          | IDX                                |
-| `handler_actor`         | `VARCHAR(64)`   | 是  | —          | FK→kx_person.username · IDX        |
-| `handler_name`          | `VARCHAR(64)`   | 是  | —          | —                                  |
-| `pool_key`              | `VARCHAR(64)`   | 是  | —          | FK→kx_wo_pool.pool_key             |
-| `pool_name`             | `VARCHAR(128)`  | 是  | —          | —                                  |
-| `source_channel`        | `VARCHAR(16)`   | 否  | —          | —                                  |
-| `source_system`         | `VARCHAR(64)`   | 是  | —          | FK→kx_intake_credential.system_key |
-| `deadline_at`           | `TIMESTAMPTZ`   | 是  | —          | IDX                                |
-| `longitude`             | `NUMERIC(10,7)` | 是  | —          | —                                  |
-| `latitude`              | `NUMERIC(9,7)`  | 是  | —          | —                                  |
-| `coord_system`          | `VARCHAR(8)`    | 是  | `'GCJ02'`  | —                                  |
-| `processing_started_at` | `TIMESTAMPTZ`   | 是  | —          | —                                  |
-| `completed_at`          | `TIMESTAMPTZ`   | 是  | —          | —                                  |
-| `assigned_at`           | `TIMESTAMPTZ`   | 是  | —          | —                                  |
-| `close_reason`          | `VARCHAR(32)`   | 是  | —          | —                                  |
-| `status`                | `VARCHAR(24)`   | 否  | —          | IDX                                |
-| `doc_version`           | `INTEGER`       | 否  | `1`        | —                                  |
-| `version_no`            | `BIGINT`        | 否  | `0`        | —                                  |
-| `create_by`             | `VARCHAR(64)`   | 否  | —          | —                                  |
-| `create_time`           | `TIMESTAMPTZ`   | 否  | —          | —                                  |
-| `update_by`             | `VARCHAR(64)`   | 否  | —          | —                                  |
-| `update_time`           | `TIMESTAMPTZ`   | 否  | —          | —                                  |
+| 列                      | 类型            | 空  | 默认       | 键                                                   |
+| ----------------------- | --------------- | --- | ---------- | ---------------------------------------------------- |
+| `id`                    | `BIGINT`        | 否  | identity   | PK                                                   |
+| `business_key`          | `VARCHAR(64)`   | 否  | —          | UQ                                                   |
+| `form_key`              | `VARCHAR(64)`   | 否  | —          | FK→kx_form_def.form_key                              |
+| `form_version`          | `INTEGER`       | 否  | —          | —                                                    |
+| `dispatch_release_id`   | `VARCHAR(64)`   | 是  | —          | 逻辑引用 `kx_flow_form_release.release_id`；建单锁定 |
+| `wo_type_code`          | `VARCHAR(6)`    | 否  | —          | FK→kx_wo_type.type_code · IDX                        |
+| `wo_type_sub_code`      | `VARCHAR(6)`    | 是  | —          | —                                                    |
+| `dept_code`             | `VARCHAR(64)`   | 否  | —          | FK→kx_org_unit.org_key · IDX                         |
+| `dept_name`             | `VARCHAR(128)`  | 否  | —          | —                                                    |
+| `title`                 | `VARCHAR(256)`  | 是  | —          | —                                                    |
+| `description`           | `VARCHAR(2048)` | 是  | —          | —                                                    |
+| `priority`              | `VARCHAR(16)`   | 否  | `'NORMAL'` | —                                                    |
+| `started_by`            | `VARCHAR(64)`   | 否  | —          | FK→kx_person.username · IDX                          |
+| `started_by_name`       | `VARCHAR(64)`   | 是  | —          | —                                                    |
+| `started_at`            | `TIMESTAMPTZ`   | 否  | —          | IDX                                                  |
+| `handler_actor`         | `VARCHAR(64)`   | 是  | —          | FK→kx_person.username · IDX                          |
+| `handler_name`          | `VARCHAR(64)`   | 是  | —          | —                                                    |
+| `pool_key`              | `VARCHAR(64)`   | 是  | —          | FK→kx_wo_pool.pool_key                               |
+| `pool_name`             | `VARCHAR(128)`  | 是  | —          | —                                                    |
+| `source_channel`        | `VARCHAR(16)`   | 否  | —          | —                                                    |
+| `source_system`         | `VARCHAR(64)`   | 是  | —          | FK→kx_intake_credential.system_key                   |
+| `deadline_at`           | `TIMESTAMPTZ`   | 是  | —          | IDX                                                  |
+| `longitude`             | `NUMERIC(10,7)` | 是  | —          | —                                                    |
+| `latitude`              | `NUMERIC(9,7)`  | 是  | —          | —                                                    |
+| `coord_system`          | `VARCHAR(8)`    | 是  | `'GCJ02'`  | —                                                    |
+| `processing_started_at` | `TIMESTAMPTZ`   | 是  | —          | —                                                    |
+| `completed_at`          | `TIMESTAMPTZ`   | 是  | —          | —                                                    |
+| `assigned_at`           | `TIMESTAMPTZ`   | 是  | —          | —                                                    |
+| `close_reason`          | `VARCHAR(32)`   | 是  | —          | —                                                    |
+| `status`                | `VARCHAR(24)`   | 否  | —          | IDX                                                  |
+| `doc_version`           | `INTEGER`       | 否  | `1`        | —                                                    |
+| `version_no`            | `BIGINT`        | 否  | `0`        | —                                                    |
+| `create_by`             | `VARCHAR(64)`   | 否  | —          | —                                                    |
+| `create_time`           | `TIMESTAMPTZ`   | 否  | —          | —                                                    |
+| `update_by`             | `VARCHAR(64)`   | 否  | —          | —                                                    |
+| `update_time`           | `TIMESTAMPTZ`   | 否  | —          | —                                                    |
 
 #### `kx_wo_transition`
 
@@ -2106,25 +2109,26 @@ erDiagram
 WHERE fork_base IS NOT NULL AND state IN ('READY'`, `'ACTIVE'`，唯一）
 - `uk_flow_join_active`（部分唯一）保证并发首达 join 记账收敛；`fork_base` / `arrived_count` 是 join 计数位。
 
-| 列               | 类型           | 空  | 默认       | 键                                     |
-| ---------------- | -------------- | --- | ---------- | -------------------------------------- |
-| `id`             | `BIGINT`       | 否  | —          | PK                                     |
-| `instance_id`    | `VARCHAR(64)`  | 否  | —          | FK→kx_flow_execution.instance_id · IDX |
-| `execution_id`   | `BIGINT`       | 否  | —          | FK→kx_flow_execution.id · IDX          |
-| `activity_id`    | `VARCHAR(128)` | 否  | —          | —                                      |
-| `parent_inst_id` | `BIGINT`       | 是  | —          | FK→kx_flow_activity_inst.id · IDX      |
-| `mi_role`        | `VARCHAR(8)`   | 是  | —          | —                                      |
-| `mi_index`       | `INTEGER`      | 是  | —          | —                                      |
-| `state`          | `VARCHAR(32)`  | 否  | `'ACTIVE'` | IDX                                    |
-| `fork_base`      | `INTEGER`      | 是  | —          | —                                      |
-| `arrived_count`  | `INTEGER`      | 否  | `0`        | —                                      |
-| `mi_total`       | `INTEGER`      | 否  | `0`        | —                                      |
-| `mi_active`      | `INTEGER`      | 否  | `0`        | —                                      |
-| `mi_completed`   | `INTEGER`      | 否  | `0`        | —                                      |
-| `mi_reject`      | `INTEGER`      | 否  | `0`        | —                                      |
-| `entered_at`     | `TIMESTAMPTZ`  | 否  | —          | —                                      |
-| `completed_at`   | `TIMESTAMPTZ`  | 是  | —          | —                                      |
-| `rev`            | `BIGINT`       | 否  | `0`        | —                                      |
+| 列                       | 类型           | 空  | 默认       | 键                                                          |
+| ------------------------ | -------------- | --- | ---------- | ----------------------------------------------------------- |
+| `id`                     | `BIGINT`       | 否  | —          | PK                                                          |
+| `instance_id`            | `VARCHAR(64)`  | 否  | —          | FK→kx_flow_execution.instance_id · IDX                      |
+| `execution_id`           | `BIGINT`       | 否  | —          | FK→kx_flow_execution.id · IDX                               |
+| `activity_id`            | `VARCHAR(128)` | 否  | —          | —                                                           |
+| `parent_inst_id`         | `BIGINT`       | 是  | —          | FK→kx_flow_activity_inst.id · IDX                           |
+| `mi_role`                | `VARCHAR(8)`   | 是  | —          | —                                                           |
+| `mi_index`               | `INTEGER`      | 是  | —          | —                                                           |
+| `state`                  | `VARCHAR(32)`  | 否  | `'ACTIVE'` | IDX                                                         |
+| `fork_base`              | `INTEGER`      | 是  | —          | —                                                           |
+| `arrived_count`          | `INTEGER`      | 否  | `0`        | —                                                           |
+| `mi_total`               | `INTEGER`      | 否  | `0`        | —                                                           |
+| `mi_active`              | `INTEGER`      | 否  | `0`        | —                                                           |
+| `mi_completed`           | `INTEGER`      | 否  | `0`        | —                                                           |
+| `mi_reject`              | `INTEGER`      | 否  | `0`        | —                                                           |
+| `mi_remaining_assignees` | `JSONB`        | 是  | —          | V33：顺序会签剩余人员的冻结顺序；并行与无可信名单的存量为空 |
+| `entered_at`             | `TIMESTAMPTZ`  | 否  | —          | —                                                           |
+| `completed_at`           | `TIMESTAMPTZ`  | 是  | —          | —                                                           |
+| `rev`                    | `BIGINT`       | 否  | `0`        | —                                                           |
 
 #### `kx_flow_task`
 
@@ -2316,24 +2320,25 @@ WHERE state IN ('READY'`, `'LOCKED'`）
   - `uk_flow_form_release_idem`（`idempotency_key`，唯一）
   - `idx_flow_form_release_form`（`form_key`, `release_version DESC`）
 
-| 列                | 类型           | 空  | 默认 | 键                                |
-| ----------------- | -------------- | --- | ---- | --------------------------------- |
-| `release_id`      | `VARCHAR(64)`  | 否  | —    | PK                                |
-| `form_key`        | `VARCHAR(64)`  | 否  | —    | FK→kx_form_def.form_key           |
-| `process_def_key` | `VARCHAR(64)`  | 否  | —    | FK→kx_process_def.process_def_key |
-| `release_version` | `INTEGER`      | 否  | —    | —                                 |
-| `form_version`    | `INTEGER`      | 否  | —    | —                                 |
-| `process_version` | `INTEGER`      | 否  | —    | —                                 |
-| `table_versions`  | `JSONB`        | 否  | —    | —                                 |
-| `table_group`     | `JSONB`        | 否  | —    | —                                 |
-| `blocks`          | `JSONB`        | 否  | —    | —                                 |
-| `node_bindings`   | `JSONB`        | 否  | —    | —                                 |
-| `dispatch_refs`   | `JSONB`        | 否  | —    | —                                 |
-| `ir_hash`         | `VARCHAR(64)`  | 否  | —    | —                                 |
-| `manifest_hash`   | `VARCHAR(64)`  | 否  | —    | —                                 |
-| `idempotency_key` | `VARCHAR(128)` | 是  | —    | UQ                                |
-| `published_by`    | `VARCHAR(64)`  | 否  | —    | —                                 |
-| `published_at`    | `TIMESTAMPTZ`  | 否  | —    | —                                 |
+| 列                | 类型           | 空  | 默认 | 键                                     |
+| ----------------- | -------------- | --- | ---- | -------------------------------------- |
+| `release_id`      | `VARCHAR(64)`  | 否  | —    | PK                                     |
+| `form_key`        | `VARCHAR(64)`  | 否  | —    | FK→kx_form_def.form_key                |
+| `process_def_key` | `VARCHAR(64)`  | 否  | —    | FK→kx_process_def.process_def_key      |
+| `release_version` | `INTEGER`      | 否  | —    | —                                      |
+| `form_version`    | `INTEGER`      | 否  | —    | —                                      |
+| `process_version` | `INTEGER`      | 否  | —    | —                                      |
+| `table_versions`  | `JSONB`        | 否  | —    | —                                      |
+| `table_group`     | `JSONB`        | 否  | —    | —                                      |
+| `blocks`          | `JSONB`        | 否  | —    | —                                      |
+| `node_bindings`   | `JSONB`        | 否  | —    | —                                      |
+| `dispatch_refs`   | `JSONB`        | 否  | —    | 仅流程任务分派引用                     |
+| `wo_dispatch_ref` | `JSONB`        | 是  | —    | 工单规则键、版本、多人策略与有序兜底链 |
+| `ir_hash`         | `VARCHAR(64)`  | 否  | —    | —                                      |
+| `manifest_hash`   | `VARCHAR(64)`  | 否  | —    | —                                      |
+| `idempotency_key` | `VARCHAR(128)` | 是  | —    | UQ                                     |
+| `published_by`    | `VARCHAR(64)`  | 否  | —    | —                                      |
+| `published_at`    | `TIMESTAMPTZ`  | 否  | —    | —                                      |
 
 #### `kx_flow_variable`
 
@@ -3375,6 +3380,7 @@ WHERE state IN ('READY'`, `'LOCKED'`）
 | V25       | 催办 / 升级执行 / 任务时钟三表 + 首响越限列                | 3           |
 | V26 / V27 | dev seed：远传表报警、异常上报（动态表示例 + 表单 + 类型） | 2（业务表） |
 | V28       | 人员办理台账 `kx_wo_handle_record` + 存量迁移日志回填      | 1           |
+| V29–V31   | 工单分派草稿、联合发布引用、建单钉版三列（可空、不回填）   | 0           |
 
 ### 7.2 结构治理规则
 
@@ -3403,16 +3409,16 @@ WHERE state IN ('READY'`, `'LOCKED'`）
 
 当前设计文档已覆盖、但迁移链中尚无对应表的域与对象（据实登记，避免把设计当现状）：
 
-| 域 / 设计  | 未落表对象                                                             | 状态                   | 影响                                                        |
-| ---------- | ---------------------------------------------------------------------- | ---------------------- | ----------------------------------------------------------- |
-| 统计报表域 | 实时聚合表、月度离线结果表、看板快照                                   | 二期                   | 看板读面暂无持久化聚合，实时统计走在线查询                  |
-| 排班值班域 | 班次定义、排班表、值班表、调班记录                                     | 二期                   | 排班/值班能力未落数据面                                     |
-| 审计域     | `kx_audit_export_task`、`kx_archive_batch`                             | A6/A7+ 批              | 审计导出与归档任务无台账表                                  |
-| SLA 域     | `kx_sla_node_binding`（节点停留段绑定）                                | 挂账                   | 节点级 SLA 绑定暂由发布快照承载                             |
-| 分派域     | 工单族分派台账 `wo_dispatch_ref` 列                                    | 挂账（工单族走兜底池） | 工单族分派作者面缺位                                        |
-| 流程域     | `kx_flow_approval` / `kx_flow_approval_item`、`kx_process_migration_*` | 延期（R4） / F7        | 审批复用表单域表单；流程迁移工具未立项                      |
-| 流程域     | `kx_flow_outbox`                                                       | 裁定不建               | 统一走 `kx_outbox_event`                                    |
-| 表单域     | 组件插件元数据表                                                       | 无独立表               | 插件组件登记在 `kx_form_widget.source=PLUGIN` + `plugin_id` |
+| 域 / 设计  | 未落表对象                                                             | 状态            | 影响                                                        |
+| ---------- | ---------------------------------------------------------------------- | --------------- | ----------------------------------------------------------- |
+| 统计报表域 | 实时聚合表、月度离线结果表、看板快照                                   | 二期            | 看板读面暂无持久化聚合，实时统计走在线查询                  |
+| 排班值班域 | 班次定义、排班表、值班表、调班记录                                     | 二期            | 排班/值班能力未落数据面                                     |
+| 审计域     | `kx_audit_export_task`、`kx_archive_batch`                             | A6/A7+ 批       | 审计导出与归档任务无台账表                                  |
+| SLA 域     | `kx_sla_node_binding`（节点停留段绑定）                                | 挂账            | 节点级 SLA 绑定暂由发布快照承载                             |
+| 分派域     | 无流程表单的工单分派配置                                               | 另批            | 无 BPMN 的表单维持原派单行为                                |
+| 流程域     | `kx_flow_approval` / `kx_flow_approval_item`、`kx_process_migration_*` | 延期（R4） / F7 | 审批复用表单域表单；流程迁移工具未立项                      |
+| 流程域     | `kx_flow_outbox`                                                       | 裁定不建        | 统一走 `kx_outbox_event`                                    |
+| 表单域     | 组件插件元数据表                                                       | 无独立表        | 插件组件登记在 `kx_form_widget.source=PLUGIN` + `plugin_id` |
 
 ## 9. 维护与复现
 

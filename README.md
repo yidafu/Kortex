@@ -16,13 +16,13 @@
   <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&amp;logoColor=black" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&amp;logoColor=white" />
   <img alt="backend tests" src="https://img.shields.io/badge/backend_tests-1804-2ea44f" />
-  <img alt="frontend tests" src="https://img.shields.io/badge/frontend_tests-924-2ea44f" />
-  <img alt="e2e" src="https://img.shields.io/badge/e2e-23-2ea44f" />
+  <img alt="frontend tests" src="https://img.shields.io/badge/frontend_tests-928-2ea44f" />
+  <img alt="e2e" src="https://img.shields.io/badge/e2e-24-2ea44f" />
 </p>
 
 Kortex2 是 [Kortex](../Kortex)（只读参考仓，已废弃冻结）中**表单子系统及其直接依赖面**的全栈重实现（绿地，2026-11 起）。范围覆盖表单设计与渲染、表结构建模、工单状态机与工作台、BPMN 子集流程引擎、分派、SLA、人员组织、消息通知、审计与机器接入；后端为单库模块化单体，前端为 React SPA，前后端经 spec-first OpenAPI 契约协作。
 
-> **当前状态（2026-12-06）**：一期全链闭环已完成——设计 → 发布 → 建单 → 审批 → 分派 → 接单 → 办结。后端 15 个 Gradle 工程 / 203 个测试类 / 1804 用例，前端 109 个 vitest 文件 / 924 用例，Playwright E2E 4 个 spec / 23 用例（真后端 + 真 PG）。三条权威门禁：`pnpm gate`、`./gradlew build`、`pnpm e2e`。
+> **当前状态（2026-12-06）**：一期全链闭环已完成——设计 → 发布 → 建单 → 审批 → 分派 → 接单 → 办结。后端 15 个 Gradle 工程 / 203 个测试类 / 1804 用例，前端 109 个 vitest 文件 / 928 用例，Playwright E2E 4 个 spec / 24 用例（真后端 + 真 PG）。三条权威门禁：`pnpm gate`、`./gradlew build`、`pnpm e2e`。
 
 ## 目录
 
@@ -195,8 +195,8 @@ E2E 的库 / 种子 / 端口前置见 [e2e/README.md](e2e/README.md)；单 JAR �
 | 层            | 框架                               | 命令              | 当前规模            |
 | ------------- | ---------------------------------- | ----------------- | ------------------- |
 | 后端单元/集成 | JUnit 5 + Testcontainers（真 PG）  | `./gradlew build` | 203 类 / 1804 用例  |
-| 前端          | Vitest 4 + Testing Library + jsdom | `pnpm test`       | 109 文件 / 924 用例 |
-| 端到端        | Playwright（真后端 + 真 PG）       | `pnpm e2e`        | 4 spec / 23 用例    |
+| 前端          | Vitest 4 + Testing Library + jsdom | `pnpm test`       | 109 文件 / 928 用例 |
+| 端到端        | Playwright（真后端 + 真 PG）       | `pnpm e2e`        | 4 spec / 24 用例    |
 
 门禁原则：**退出码语义，非零即红，无静默跳过**。
 

@@ -48,17 +48,18 @@ Kortex2 是 Kortex（`/Users/yidafu/github/Kortex`，**只读参考仓，勿改�
 
 ## 当前状态（2026-12-06）
 
-**一期已闭环**（切片 A→B→C→D）：设计 / 建表 / 发布 → 建单 → 审批 → 分派 → 接单 / 办结全链贯通，全链 E2E 已覆盖取消、超期与轨迹支路。规模见根 `README.md`：后端 15 个 Gradle 工程 / 1804 用例，前端 109 个 vitest 文件 / 924 用例，E2E 4 个 spec / 23 用例。首包预算 = **≤160KB gzip**（当前 ~156KB）。
+**一期已闭环**（切片 A→B→C→D）：设计 / 建表 / 发布 → 建单 → 审批 → 分派 → 接单 / 办结全链贯通，全链 E2E 已覆盖取消、超期与轨迹支路。规模见根 `README.md`：后端 15 个 Gradle 工程 / 1804 用例，前端 109 个 vitest 文件 / 928 用例，E2E 4 个 spec / 24 用例。首包预算 = **≤160KB gzip**（当前 ~156KB）。
 
-**一期后已落**（详见归档）：S3 人工催办 / S4 升级链 / S6 TTO 与首响越限；N2–N5 通知全量；服务任务 T1（SPI/HTTP 同步直执）；中后置审批闸 P0-1；后台路由与页面布局重构；流程绑定解绑；流程表单七步工作台视觉收口；新建表页重做；步⑥ 分派参数表单化；基础组件单源收编（form-runtime 直接依赖 `@kortex/ui`）。
+**一期后已落**（详见归档）：S3 人工催办 / S4 升级链 / S6 TTO 与首响越限；N2–N5 通知全量；服务任务 T1（仅可重放 SPI 同步直执；事务内 HTTP 关闭）；中后置审批闸 P0-1；后台路由与页面布局重构；流程绑定解绑；流程表单七步工作台视觉收口；新建表页重做；步⑥ 分派参数表单化；基础组件单源收编（form-runtime 直接依赖 `@kortex/ui`）。
 
-**工作树未提交**：单文件行数预算收敛拆分批（VETERANS 7 例全退役 + 重复簇 1.17%→1.05%）；提交时机由用户裁定。
+**复审整改已提交**：2026-12-07 架构复审 TD-01–TD-09（TD-10 差分 oracle 仍挂账）；证据与关闭条件见 `specs/architecture/architecture-review.md`。
 
 **主要挂账**：
 
 - 二期：WB6 home；无分页参数读端点的前端分页降级；api-client message 导出面；Flowable 8 差分 oracle 未立项（当前证据 = 单测 + Testcontainers IT + E2E）。
+- 流程域兼容：存量 `carrier=HTTP` 服务任务与无发布配置快照的历史表单版本均被 fail-closed 拒绝，需人工核验后改配置/补录；V32 仅为 dev 种子固化（2026-12-07 复审批次）。
 - 流程域：`flow.task.created` 未发射 + `claimed/completed` 载荷缺 taskId（TTO 时钟暂降级仅 TTR）；`kx_sla_node_binding` CRUD 与节点停留段；`receiveTask` 未收编；`failureMode=ROUTE` + 错误边界事件；`BpmnParser` 按节点族拆分（现 569 行，唯一行数例外）。
-- 分派（2026-12-06 S1 批 + 同日补批）：工单族分派作者面缺位（`wo_dispatch_ref` 台账列 + 步⑥工单族页签，~3d 另批——当前工单族走兜底池为正确行为）；`dispatch_refs` 四项已全接（ruleKey/ruleVersion 钉版 + `fallbackChain` 声明序 + 条目级 `multiPersonStrategy`），节点表单投影按 `form` 段**扁平**直带（DSL 变量 = 裸字段键；整段 `{form,task,env}` 直传是恒假条件事故根因）；candidateOnly 决策行同事务**直插**——写失败如实上抛（PG 语句错即事务中止，吞掉会在 commit 期变 UnexpectedRollbackException），非 candidate 路径仍 shortTx 隔离；决策行完整出箱化留 S2；RR 计数器仍 REQUIRES_NEW（RR 策略规则在任务族命令事务内仍取第二连接）；`kortex.flow.assignment.mode` 三态闭集启动期校验；`WO_TRANSFER` 无生产触发方（G7 后半）；`KORTEX_HIKARI_MAX_POOL` 须 ≥ 2× 峰值命令并发（部署口径，README 待标注）。
+- 分派（2026-12-06 S1 批 + 同日补批）：已绑定 BPMN 的表单可在步骤⑥配置工单族派单；步骤⑦固化 `wo_dispatch_ref`，建单钉 `dispatch_release_id`，在途单不读新版本；无流程表单作者面仍待补；`dispatch_refs` 四项已全接（ruleKey/ruleVersion 钉版 + `fallbackChain` 声明序 + 条目级 `multiPersonStrategy`），节点表单投影按 `form` 段**扁平**直带（DSL 变量 = 裸字段键；整段 `{form,task,env}` 直传是恒假条件事故根因）；candidateOnly 决策行同事务**直插**——写失败如实上抛（PG 语句错即事务中止，吞掉会在 commit 期变 UnexpectedRollbackException），非 candidate 路径仍 shortTx 隔离；决策行完整出箱化留 S2；RR 计数器仍 REQUIRES_NEW（RR 策略规则在任务族命令事务内仍取第二连接）；`kortex.flow.assignment.mode` 三态闭集启动期校验；`WO_TRANSFER` 无生产触发方（G7 后半）；`KORTEX_HIKARI_MAX_POOL` 须 ≥ 2× 峰值命令并发（部署口径，README 待标注）。
 - E2E：宿主缺口须同时设 `E2E_BACKEND_URL`；本地库 `e2e-flow-17` / `e2e-flow-37` 残留按 `e2e/README.md` 清理。
 - UI：契约扩列前部分列占位（`DictType.itemCount` / `TaskSummary` 发起人 / `DraftRow` 业务号等）；死信分页 hook 形参化。
 - 批次历史与逐批门禁数据：`docs/design/archive/AGENTS-批次历史.md`。
@@ -74,7 +75,7 @@ Kortex2 是 Kortex（`/Users/yidafu/github/Kortex`，**只读参考仓，勿改�
 ## 代码地图
 
 ```
-kortex-app/            # 装配根：Boot 启动类 + application.yaml + migrations/（V1–V27，含 dev_seed 段）
+kortex-app/            # 装配根：Boot 启动类 + application.yaml + migrations/（V1–V33，含 dev_seed 段）
 modules/
   kortex-bom           # java-platform 版本约束（exposed 全家 / kotlinx-serialization / kotlinx-datetime）
   kortex-common        # 横切内核：KJson / ApiEnvelope + ErrorCodes / 信封 converter / 全局异常 / ActorFilter /
@@ -98,6 +99,7 @@ apps/web/              # React SPA：routes.tsx 单点路由 + workbench / desig
 packages/              # api-client / ui / form-designer / form-runtime / bpmn / i18n / test-utils
 tools/                 # contract-gen（gen / check-breaking / extract）/ verify-web-build / kover-ratchet / codopsy
 e2e/                   # Playwright specs + helpers + README
+specs/                 # 技术复审与提案（architecture-review）
 testcases/             # 设计提案用例（不是已落地测试清单）
 website/               # Docusaurus 文档站（npm 独立链，不进 pnpm workspace）
 ```
