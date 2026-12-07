@@ -101,7 +101,9 @@ object ScopeResolver {
             .filter { !it.isTerminal }
             .forEach { ctx.aggregate.endExecution(it, ExecutionState.TERMINATED, ctx.now()) }
         ctx.events.transitionLog(ctx.aggregate, trigger, detail = buildJsonObject { put("reason", trigger.name) })
-        ctx.events.event(eventType)
+        // 终止原因随事件载荷发射（AUTO_REJECT / FORCE_TERMINATE / REJECT_TERMINATE / terminate end 共用）：
+        // 审批桥据此区分「驳回终止」与「强终/超时」——不得把无 REJECT 票的终止误判为审批通过。
+        ctx.events.event(eventType, payload = buildJsonObject { put("reason", trigger.name) })
         return DockResult.InstanceTerminated
     }
 

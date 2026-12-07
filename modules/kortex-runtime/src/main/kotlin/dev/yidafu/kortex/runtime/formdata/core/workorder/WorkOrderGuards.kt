@@ -29,6 +29,17 @@ internal fun checkGuards(
                 checkApplicantGuard(order, cmd, actorGuardsActive)
             }
 
+            Guard.APPLICANT_OR_SUPERVISOR -> {
+                // 待派/待接单取消：申请人可撤自己的单；主管可撤部门子树内的单（§4.11.4 #11）。
+                // gateDriven（闸位结论）不适用本 guard——结论驱动命令只出现在 CLOSE/CANCEL 改道通过臂。
+                if (actorGuardsActive &&
+                    cmd.actor.username != order.startedBy &&
+                    !isSupervisorOf(cmd.actor.username, order, orgPort)
+                ) {
+                    throw KortexException(ErrorCodes.FORBIDDEN, "仅申请人或主管可执行（${cmd.action}）")
+                }
+            }
+
             Guard.HANDLER_OR_SUPERVISOR -> {
                 checkHandlerOrSupervisorGuard(order, cmd, actorGuardsActive, orgPort)
             }
@@ -52,13 +63,29 @@ internal fun checkGuards(
                 }
             }
 
-            // 目标非空在 resolveTarget 判（空结果走不改状态的落池路径）；审批人集 A4 fake 恒过
-            Guard.DISPATCH_RESULT_NON_EMPTY, Guard.APPROVER_SET -> {
+            // 目标非空在 resolveTarget 判（空结果走不改状态的落池路径）
+            Guard.DISPATCH_RESULT_NON_EMPTY -> {
                 Unit
+            }
+
+            // 审批结论只能由审批流驱动（GateConcluder 唯一合法置位 gateInstanceId）：直接调
+            // POST /form-data/{businessKey}/actions 的 APPROVE/REJECT 一律拒——否则任意 actor 的
+            // 一行请求即可绕过 PRE 审批实例与审批人集合（P0 修复；原实现 A4 fake 恒过）。
+            Guard.APPROVER_SET -> {
+                if (cmd.gateInstanceId == null) {
+                    throw KortexException(ErrorCodes.FORBIDDEN, "审批结论仅可由审批流驱动，禁止直接 ${cmd.action}")
+                }
             }
         }
     }
 }
+
+/** 主管判定（部门子树包含单归属部门；非主管端口返回空集） */
+private fun isSupervisorOf(
+    actor: String,
+    order: WorkOrderRow,
+    orgPort: OrgMembershipPort,
+): Boolean = orgPort.deptSubtreeOf(actor).contains(order.deptCode)
 
 /** 申请人资格 guard（#5 撤回——gateDriven 结论驱动跳过：审批人 ≠ 申请人，§4.11.13-三-4） */
 private fun checkApplicantGuard(

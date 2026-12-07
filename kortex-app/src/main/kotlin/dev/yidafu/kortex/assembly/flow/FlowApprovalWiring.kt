@@ -3,10 +3,12 @@ package dev.yidafu.kortex.assembly.flow
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.flow.api.ApprovalDecisionPort
 import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
+import dev.yidafu.kortex.flow.core.kernel.FlowEventTypes
 import dev.yidafu.kortex.flow.core.kernel.Vote
 import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
 import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
 import dev.yidafu.kortex.flow.core.kernel.engine.ExecutionStore
+import dev.yidafu.kortex.flow.core.kernel.engine.InstanceSnapshot
 import dev.yidafu.kortex.flow.core.kernel.ports.EventPublisherPort
 import dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook
 import dev.yidafu.kortex.flow.core.kernel.ports.TaskHookContext
@@ -115,40 +117,61 @@ class FlowInstanceEventBridge(
         // 同 businessKey 多闸位下 businessKey+defKey 反查有歧义——scope.businessKey = 引擎键恒同值兜底）
         val approvalInstanceId = instanceIdOf(event) ?: event.scope.businessKey.orEmpty()
         when (event.eventType) {
-            dev.yidafu.kortex.flow.core.kernel.FlowEventTypes.INSTANCE_COMPLETED,
-            dev.yidafu.kortex.flow.core.kernel.FlowEventTypes.INSTANCE_TERMINATED,
-            -> resolve(event, approvalInstanceId)
+            FlowEventTypes.INSTANCE_COMPLETED ->
+                resolveCompleted(event, approvalInstanceId)
 
-            dev.yidafu.kortex.flow.core.kernel.FlowEventTypes.INSTANCE_RECALLED ->
+            // 终止 ≠ 通过：AUTO_REJECT / FORCE_TERMINATE / REJECT·TERMINATE / terminate end 全走本臂。
+            // 无 REJECT 票的终止（超时自动驳回、管理员强终）必须映射为驳回，绝不可回落 onApproved——
+            // 否则「终止审批实例」会变相放行工单（P0 修复：原实现两事件同臂且只查 REJECT 票）。
+            FlowEventTypes.INSTANCE_TERMINATED ->
+                resolveTerminated(event, approvalInstanceId)
+
+            FlowEventTypes.INSTANCE_RECALLED ->
                 decisions.onWithdrawn(approvalInstanceId, event.scope.businessKey.orEmpty(), initiatorOf(event))
 
             else -> Unit
         }
     }
 
-    private fun resolve(
+    /** 完成态：含 REJECT 票 = 驳回；否则 = 通过（正常收尾路径） */
+    private fun resolveCompleted(
         event: KEvent,
         approvalInstanceId: String,
     ) {
         val engineKey = event.scope.businessKey.orEmpty()
-        val snapshot =
-            store.loadInstance(engineKey) ?: run {
-                log.warn("instance terminal event without snapshot: engineKey={}", engineKey)
-                return
-            }
-        val rejected = snapshot.tasks.any { it.vote == Vote.REJECT }
+        val snapshot = loadSnapshot(engineKey) ?: return
+        val rejectTask = snapshot.tasks.firstOrNull { it.vote == Vote.REJECT }
         val actor = snapshot.tasks.lastOrNull { it.vote != null }?.assignee ?: initiatorOf(event)
-        if (rejected) {
-            decisions.onRejected(
-                approvalInstanceId,
-                engineKey,
-                actor,
-                snapshot.tasks.firstOrNull { it.vote == Vote.REJECT }?.comment,
-            )
+        if (rejectTask != null) {
+            decisions.onRejected(approvalInstanceId, engineKey, actor, rejectTask.comment)
         } else {
             decisions.onApproved(approvalInstanceId, engineKey, actor)
         }
     }
+
+    /** 终止态：恒按驳回收口（REJECT 票优先取其意见；无票 = AUTO_REJECT/强终，携带终止原因） */
+    private fun resolveTerminated(
+        event: KEvent,
+        approvalInstanceId: String,
+    ) {
+        val engineKey = event.scope.businessKey.orEmpty()
+        val snapshot = loadSnapshot(engineKey)
+        val rejectTask = snapshot?.tasks?.firstOrNull { it.vote == Vote.REJECT }
+        val actor =
+            rejectTask?.assignee
+                ?: snapshot?.tasks?.lastOrNull { it.vote != null }?.assignee
+                ?: initiatorOf(event)
+        val comment = rejectTask?.comment ?: "审批实例终止（${terminateReasonOf(event)}）"
+        decisions.onRejected(approvalInstanceId, engineKey, actor, comment)
+    }
+
+    private fun loadSnapshot(engineKey: String): InstanceSnapshot? =
+        store.loadInstance(engineKey) ?: run {
+            log.warn("instance terminal event without snapshot: engineKey={}", engineKey)
+            null
+        }
+
+    private fun terminateReasonOf(event: KEvent): String = (event.payload?.get("reason") as? JsonPrimitive)?.content ?: "TERMINATED"
 
     private fun instanceIdOf(event: KEvent): String? = (event.payload?.get("instanceId") as? JsonPrimitive)?.content
 

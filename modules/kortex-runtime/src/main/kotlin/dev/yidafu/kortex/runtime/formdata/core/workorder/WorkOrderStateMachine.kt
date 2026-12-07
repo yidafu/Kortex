@@ -37,6 +37,9 @@ enum class Guard {
     /** actor = 申请人 */
     APPLICANT,
 
+    /** actor = 申请人或主管（CANCEL 前两态——§4.11.4 #11「申请人仅前两态、主管任意在途」） */
+    APPLICANT_OR_SUPERVISOR,
+
     /** actor = handler 或主管（主管判定经组织端口；A4 fake = handler 或池成员） */
     HANDLER_OR_SUPERVISOR,
 
@@ -154,14 +157,14 @@ object WorkOrderStateMachine {
                 WoState.PENDING_DISPATCH,
                 WoAction.CANCEL,
                 WoState.CANCELLED,
-                listOf(Guard.REASON_REQUIRED),
+                listOf(Guard.APPLICANT_OR_SUPERVISOR, Guard.REASON_REQUIRED),
                 terminalReason = WoCloseReason.OTHER,
             ),
             WoTransition(
                 WoState.PENDING_ACCEPT,
                 WoAction.CANCEL,
                 WoState.CANCELLED,
-                listOf(Guard.REASON_REQUIRED),
+                listOf(Guard.APPLICANT_OR_SUPERVISOR, Guard.REASON_REQUIRED),
                 terminalReason = WoCloseReason.OTHER,
             ),
             WoTransition(

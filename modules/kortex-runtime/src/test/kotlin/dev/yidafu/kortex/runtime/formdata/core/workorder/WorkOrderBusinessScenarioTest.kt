@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.runtime.formdata.core.workorder
 
 import dev.yidafu.kortex.runtime.formdata.core.workorder.Guard.APPLICANT
+import dev.yidafu.kortex.runtime.formdata.core.workorder.Guard.APPLICANT_OR_SUPERVISOR
 import dev.yidafu.kortex.runtime.formdata.core.workorder.Guard.APPROVER_SET
 import dev.yidafu.kortex.runtime.formdata.core.workorder.Guard.DISPATCH_RESULT_NON_EMPTY
 import dev.yidafu.kortex.runtime.formdata.core.workorder.Guard.HANDLER_OR_POOL_MEMBER
@@ -255,7 +256,7 @@ class WorkOrderBusinessScenarioTest {
 
     /**
      * 取消三源与终态封闭（§7.2 终止一期口径 A-8a：终止 = 直接置已取消 + 原因留痕）：待派单 /
-     * 待接单 / 处理中三源均可取消，关闭原因缺省 OTHER；处理中的取消额外要求处理人/主管身份
+     * 待接单 / 处理中三源均可取消，关闭原因缺省 OTHER；前两态要求申请人或主管，处理中要求处理人/主管
      * （在办工单不能被旁人撤单）。已关闭与已取消零出边，不可撤销、不可重开（C-4 终态不可逆）。
      */
     @Test
@@ -264,7 +265,7 @@ class WorkOrderBusinessScenarioTest {
             val cancelled = step(from, CANCEL)
             assertEquals(CANCELLED, cancelled.to)
             assertEquals(OTHER, cancelled.terminalReason, "取消关闭原因缺省 OTHER（终止缘由由命令 reason 记录）")
-            assertEquals(listOf(REASON_REQUIRED), cancelled.guards, "取消须填原因")
+            assertEquals(listOf(APPLICANT_OR_SUPERVISOR, REASON_REQUIRED), cancelled.guards, "取消须申请人/主管 + 原因必填")
         }
         val fromProcessing = step(PROCESSING, CANCEL)
         assertEquals(listOf(HANDLER_OR_SUPERVISOR, REASON_REQUIRED), fromProcessing.guards, "处理中撤单须处理人/主管")
@@ -346,7 +347,7 @@ class WorkOrderBusinessScenarioTest {
         assertEquals(listOf(DISPATCH_RESULT_NON_EMPTY, TARGET_ACTIVE), step(PENDING_DISPATCH, DISPATCH).guards, "派单须结果非空 + 目标在职")
         assertEquals(listOf(HANDLER_OR_SUPERVISOR), step(PROCESSING, CLOSE).guards, "办结须处理人/主管")
         assertEquals(listOf(HANDLER_OR_SUPERVISOR, REASON_REQUIRED), step(PENDING_ACCEPT, RETURN_TO_POOL).guards)
-        assertEquals(listOf(REASON_REQUIRED), step(PENDING_DISPATCH, CANCEL).guards)
+        assertEquals(listOf(APPLICANT_OR_SUPERVISOR, REASON_REQUIRED), step(PENDING_DISPATCH, CANCEL).guards)
         assertEquals(listOf(APPLICANT), step(PENDING_APPROVAL, WITHDRAW).guards)
     }
 
