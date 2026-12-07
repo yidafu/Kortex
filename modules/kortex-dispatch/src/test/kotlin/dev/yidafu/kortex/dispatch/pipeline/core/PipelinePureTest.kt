@@ -718,7 +718,14 @@ class PipelinePureTest {
         val resolution = resolver.resolveWithRules(ctx, listOf(rule), evaluateConditions = false)
         assertEquals(listOf("stub-a"), resolution.keys.map { it.username })
         // evaluateConditions=true：条件假 → 不参与 → 绑定集空 → assignee 分支回落（keys 空）
-        assertTrue(resolver.resolveWithRules(ctx, listOf(rule), evaluateConditions = true).keys.isEmpty())
+        val miss = resolver.resolveWithRules(ctx, listOf(rule), evaluateConditions = true)
+        assertTrue(miss.keys.isEmpty())
+        val trace = miss.hitChain.single()
+        assertEquals(rule.ruleKey, trace.ruleKey)
+        assertEquals(rule.version, trace.version)
+        assertFalse(trace.conditionMet)
+        assertTrue(trace.resultKeys.isEmpty())
+        assertTrue(trace.steps.isEmpty())
     }
 
     @Test

@@ -63,6 +63,10 @@ class RuleResolver(
         for (rule in rules) {
             val stepCtx = stepContextOf(ctx, rule)
             val conditionMet = !evaluateConditions || conditionMet(rule, stepCtx)
+            if (!conditionMet) {
+                hitChain += RuleHitTrace(rule.ruleKey, rule.version, conditionMet = false, resultKeys = emptyList())
+                continue
+            }
             val pipe = executeStepPipe(rule.steps, stepCtx, registrar::lookup) { _, _ -> emptyList() }
             hitChain +=
                 RuleHitTrace(
@@ -72,10 +76,8 @@ class RuleResolver(
                     resultKeys = pipe.acc.map { it.username },
                     steps = pipe.hitTrace,
                 )
-            if (conditionMet) {
-                entries += pipe.acc
-                hitRules += rule
-            }
+            entries += pipe.acc
+            hitRules += rule
             notes += stepCtx.notes
             matchedRegionKey = stepCtx.matchedRegionKey ?: matchedRegionKey
             gridMode = stepCtx.gridMode ?: gridMode
@@ -90,7 +92,7 @@ class RuleResolver(
             combineMode = if (entries.size > 1) CombineMode.CASCADE else null,
             hitRules = hitRules,
         ).takeIf { it.keys.isNotEmpty() && ctx.trigger.ruleKeys.isNotEmpty() }
-            ?: assigneeBranch(ctx) // 绑定集空 → 八类办理人解析器分支（结果同汇下游各阶段）
+            ?: assigneeBranch(ctx).copy(hitChain = hitChain)
     }
 
     /** ② 分支：resolverKey = ruleInputs.assigneeResolver 键值（未声明/未注册 = 空结果） */

@@ -38,10 +38,12 @@ class DispatchPipeline(
                 ctx = ctx,
                 keys = afterFallback.keys,
                 resolvedStrategy = null,
+                // 办理人回落保留诊断链，但不从失败的规则分支推断策略。
                 rosterDutyParticipated =
-                    resolution.hitChain.any { trace ->
-                        trace.steps.any { it.dispatcher == BuiltinDispatcherKeys.ROSTER_DUTY }
-                    },
+                    resolution.hitRules.isNotEmpty() &&
+                        resolution.hitChain.any { trace ->
+                            trace.steps.any { it.dispatcher == BuiltinDispatcherKeys.ROSTER_DUTY }
+                        },
             )
         return outcomeApplier.profiledResult(
             StageOutcome(
