@@ -20,13 +20,22 @@ command -v oasdiff >/dev/null 2>&1 || {
   exit 1
 }
 cd "$(dirname "$0")/../../.."
+# 基线 ref 必须真实存在：CONTRACT_BASE_REF 指错时不得全量 skip 后假绿（原实现静默跳过即 exit 0）。
+if ! git rev-parse --verify "${BASE}^{commit}" >/dev/null 2>&1; then
+  echo "contract breaking-change gate FAILED: baseline ref 不可解析（${BASE}）" >&2
+  exit 1
+fi
 domains=(design common runtime dispatch audit intake workforce sla message)
 status=0
+compared=0
+skipped=()
 for domain in "${domains[@]}"; do
   if ! git cat-file -e "${BASE}:openapi/${domain}.yaml" 2>/dev/null; then
     echo "[${domain}] baseline ${BASE} has no openapi/${domain}.yaml (new file, skip)"
+    skipped+=("${domain}")
     continue
   fi
+  compared=$((compared + 1))
   if out="$(oasdiff breaking --fail-on ERR "${BASE}:openapi/${domain}.yaml" "openapi/${domain}.yaml")"; then
     if [ -n "$out" ] && [ "$out" != "No changes detected" ]; then
       echo "[${domain}] non-blocking hints:"
@@ -42,4 +51,11 @@ if [ "${status}" -ne 0 ]; then
   echo "contract breaking-change gate FAILED (baseline ${BASE})" >&2
   exit 1
 fi
-echo "contract breaking-change gate passed (baseline ${BASE}, ${#domains[@]} files)"
+if [ "${compared}" -eq 0 ]; then
+  echo "contract breaking-change gate FAILED: baseline ${BASE} 无可比 spec（全部 skip）" >&2
+  exit 1
+fi
+if [ "${#skipped[@]}" -gt 0 ]; then
+  echo "note: baseline 缺以下 spec（按新增文件处理，无破坏性对比）：${skipped[*]}"
+fi
+echo "contract breaking-change gate passed (baseline ${BASE}, compared ${compared}/${#domains[@]} files)"
