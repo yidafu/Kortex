@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.flow.core.definition.ir.IrEdge
 import dev.yidafu.kortex.flow.core.definition.ir.IrNode
 import dev.yidafu.kortex.flow.core.definition.ir.NodeType
+import dev.yidafu.kortex.flow.core.kernel.ExecutionState
 import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
 import dev.yidafu.kortex.flow.core.kernel.FlowEventTypes
 import dev.yidafu.kortex.flow.core.kernel.WaitReason
@@ -26,9 +27,10 @@ sealed interface DockOrPass {
         val wait: WaitReason,
     ) : DockOrPass
 
-    /** 网关 / start / join 放行：沿选中边继续（chosen > 1 = fork 派生） */
+    /** 网关 / start / join 放行；join 可把游标交还给原 fork 执行。 */
     data class Pass(
         val chosen: List<IrEdge>,
+        val continuation: ExecutionRow? = null,
     ) : DockOrPass
 
     /** end：作用域收尾 / 全树终结 */
@@ -161,6 +163,7 @@ object MiTaskBehavior : NodeBehavior {
                 miRole = MiRole.PARENT
                 miTotal = assignees.size
                 miActive = if (approval.sequential) 1 else assignees.size
+                if (approval.sequential) miRemainingAssignees = assignees.drop(1)
             }
         val count = if (approval.sequential) 1 else assignees.size
         expand(ctx, node, parent, exec, assignees.take(count))
@@ -174,9 +177,16 @@ object MiTaskBehavior : NodeBehavior {
         node: IrNode,
         parent: ActivityInstRow,
     ) {
-        val assignees = ctx.assignment.resolve(assignmentQuery(ctx, node))
-        val nextIndex = parent.miCompleted + parent.miReject
-        if (nextIndex < assignees.size && parent.miActive < 1) {
+        if (parent.miActive == 0) {
+            val remaining =
+                parent.miRemainingAssignees
+                    ?: throw KortexException(FlowErrorCodes.OPERATION_NOT_ALLOWED, "存量顺序会签缺冻结名单，无法安全继续")
+            val next =
+                remaining.firstOrNull()
+                    ?: throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "顺序会签未收敛但冻结名单已耗尽")
+            val nextIndex =
+                ctx.aggregate.activityInsts.values
+                    .count { it.parentInstId == parent.id }
             val exec =
                 ctx.aggregate.execution(parent.executionId)
                     ?: throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "聚合行引用缺失（I7 违例路径）")
@@ -186,7 +196,8 @@ object MiTaskBehavior : NodeBehavior {
                     miRole = MiRole.CHILD
                     miIndex = nextIndex
                 }
-            ctx.aggregate.newTask(child, node.name, listOf(assignees[nextIndex]), miInstId = parent.id)
+            ctx.aggregate.newTask(child, node.name, listOf(next), miInstId = parent.id)
+            parent.miRemainingAssignees = remaining.drop(1)
             parent.miActive = 1
             ctx.aggregate.markDirty(parent)
         }
@@ -235,10 +246,7 @@ object ExclusiveGatewayBehavior : NodeBehavior {
 }
 
 /**
- * 并行网关：fork（入度 1）= Pass 全出边（每出边一子执行）；join（入度 > 1）= 到达记账——
- * 未满 Dock（本执行停靠等待 join）、满 = 放行（§2.5.8①：其余到达执行 TERMINATED + 记账行
- * COMPLETED + 计数清零〔循环重入合法〕 + 本执行〔最后到达分支〕续走——「最后到达分支续走」
- * 形态差 = 实现自由度，§2.5.1 已声明投影不可辨）。
+ * 并行网关：fork 放行全出边，join 未满停靠，满时消费分支并交回原 fork 执行续流。
  */
 object ParallelGatewayBehavior : NodeBehavior {
     override fun enter(
@@ -258,15 +266,16 @@ object ParallelGatewayBehavior : NodeBehavior {
         if (record.arrivedCount < inDegree) {
             return DockOrPass.Dock(WaitReason.JOIN)
         }
-        // 满 = 放行：消耗其余停靠执行 + 记账行 COMPLETED 清零 + 本执行续走（join + fork 组合 = 全出边派生）
-        ctx.aggregate
-            .runningExecutionsAt(node.key)
-            .filter { it.id != exec.id }
-            .forEach { ctx.aggregate.endExecution(it, dev.yidafu.kortex.flow.core.kernel.ExecutionState.TERMINATED, ctx.now()) }
+        val arrived = ctx.aggregate.runningExecutionsAt(node.key)
+        val anchor =
+            ctx.aggregate.joinAnchor(arrived, inDegree)
+                ?: throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "并行汇聚缺少同一 fork 的完整分支：${node.key}")
+        arrived
+            .filter { it.id != anchor.id }
+            .forEach { ctx.aggregate.endExecution(it, ExecutionState.TERMINATED, ctx.now()) }
         record.arrivedCount = 0
         ctx.aggregate.completeActivityInst(record, ctx.now())
-        ctx.aggregate.markDirty(record)
-        return DockOrPass.Pass(outgoing)
+        return DockOrPass.Pass(outgoing, continuation = anchor)
     }
 
     /** 到达记账（并发首达竞态 = 活跃记账行部分唯一索引拦一 → 冲突重试收敛，§2.5.8①） */

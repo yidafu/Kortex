@@ -84,6 +84,41 @@ class FlowTaskFacadeIT {
     }
 
     @Test
+    fun `候选回写守卫——未签收替换成功，已终局与非法标识拒绝`() {
+        val adapter =
+            dev.yidafu.kortex.flow.infra
+                .FlowTaskAssignmentAdapter()
+        dispatcherOf(approvalIr).dispatch(
+            dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
+                .Start("BK-TASK", "proc-approval", "alice"),
+        )
+        val task = inTx { store.loadInstance("BK-TASK") }!!.tasks.single()
+        assertTrue(adapter.addCandidatesIfUnclaimed(task.id.toString(), listOf("bob", "bob"), "group-a"))
+        inTx { store.loadInstance("BK-TASK") }!!.tasks.single().let {
+            assertEquals(listOf("bob"), it.candidateUsers)
+            assertEquals(listOf("group-a"), it.candidateGroups)
+        }
+        service().claim(TaskActionCommand(taskId = task.id, actor = "bob"))
+        assertTrue(!adapter.addCandidatesIfUnclaimed(task.id.toString(), listOf("carol"), null))
+        assertFailsWith<KortexException> { adapter.addCandidatesIfUnclaimed("abc", listOf("carol"), null) }
+        assertFailsWith<KortexException> { adapter.addCandidatesIfUnclaimed("999999", listOf("carol"), null) }
+    }
+
+    @Test
+    fun `办理命令非法票值与打回目标容错`() {
+        val svc = service()
+        dispatcherOf(approvalIr).dispatch(
+            dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
+                .Start("BK-TASK", "proc-approval", "alice"),
+        )
+        val task = inTx { store.loadInstance("BK-TASK") }!!.tasks.single()
+        assertFailsWith<KortexException> { svc.complete(TaskActionCommand(taskId = task.id, actor = "alice", vote = "MAYBE")) }
+        assertFailsWith<KortexException> {
+            svc.complete(TaskActionCommand(taskId = 999999, actor = "alice", vote = "REJECT", comment = "x", rejectTarget = "start"))
+        }
+    }
+
+    @Test
     fun `待办已办与任务命令全链——claim transfer addSign complete 与 todo 谓词`() {
         val svc = service()
         dispatcherOf(approvalIr).dispatch(

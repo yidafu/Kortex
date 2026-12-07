@@ -2,11 +2,15 @@ package dev.yidafu.kortex.flow.it
 
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.flow.core.boundaryIr
+import dev.yidafu.kortex.flow.core.definition.ir.ApprovalIr
+import dev.yidafu.kortex.flow.core.definition.ir.ApprovalPolicyIr
 import dev.yidafu.kortex.flow.core.forkJoinIr
+import dev.yidafu.kortex.flow.core.kernel.ExecutionState
 import dev.yidafu.kortex.flow.core.kernel.JobType
 import dev.yidafu.kortex.flow.core.kernel.TaskState
 import dev.yidafu.kortex.flow.core.kernel.Vote
 import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
+import dev.yidafu.kortex.flow.core.miIr
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -56,6 +60,64 @@ class FlowStoreIT {
         assertNull(inTx { store.taskBusinessKey(-1) })
         assertNull(inTx { store.activityInstBusinessKey(-1) })
         assertNull(inTx { store.loadInstance("BK-MISSING") })
+    }
+
+    @Test
+    fun `顺序会签用持久冻结名单，不受实时分派名单缩减影响`() {
+        var candidates = listOf("alice", "bob")
+        val ir = miIr(ApprovalIr(ApprovalPolicyIr.ALL, sequential = true))
+        val harness = PgHarness(ir, store = store, assignment = { candidates })
+        val bk = "BK-MI-ROSTER"
+        harness.start(bk)
+        val first = assertNotNull(inTx { store.loadInstance(bk) }).tasks.single()
+        candidates = listOf("alice")
+        harness.dispatcher.dispatch(FlowCommand.TaskComplete(first.id, Vote.APPROVE, null, "alice"))
+        val second = assertNotNull(inTx { store.loadInstance(bk) }).tasks.single { !it.state.isFinal }
+        assertEquals(listOf("bob"), second.candidateUsers)
+    }
+
+    @Test
+    fun `冻结名单耗尽仍不收敛属不变量破坏，运行期硬失败`() {
+        val ir = miIr(ApprovalIr(ApprovalPolicyIr.ALL, sequential = true))
+        val harness =
+            PgHarness(
+                ir,
+                store = store,
+                assignment =
+                    dev.yidafu.kortex.flow.core
+                        .FakeAssignment(default = listOf("a", "b")),
+            )
+        val bk = "BK-MI-EXHAUSTED"
+        harness.start(bk)
+        rawUpdate("UPDATE kx_flow_activity_inst SET mi_remaining_assignees = '[]'::jsonb WHERE instance_id = '$bk' AND mi_role = 'PARENT'")
+        val first = assertNotNull(inTx { store.loadInstance(bk) }).tasks.single()
+        val ex =
+            assertFailsWith<KortexException> { harness.dispatcher.dispatch(FlowCommand.TaskComplete(first.id, Vote.APPROVE, null, "a")) }
+        assertEquals(50001, ex.errorCode.code)
+    }
+
+    @Test
+    fun `存量顺序会签缺冻结名单时拒绝继续而不是重解析人员`() {
+        val ir = miIr(ApprovalIr(ApprovalPolicyIr.ALL, sequential = true))
+        val harness =
+            PgHarness(
+                ir,
+                store = store,
+                assignment =
+                    dev.yidafu.kortex.flow.core
+                        .FakeAssignment(default = listOf("a", "b")),
+            )
+        val bk = "BK-MI-LEGACY"
+        harness.start(bk)
+        rawUpdate("UPDATE kx_flow_activity_inst SET mi_remaining_assignees = NULL WHERE instance_id = '$bk' AND mi_role = 'PARENT'")
+        val first = assertNotNull(inTx { store.loadInstance(bk) }).tasks.single()
+        val ex =
+            assertFailsWith<KortexException> {
+                harness.dispatcher.dispatch(FlowCommand.TaskComplete(first.id, Vote.APPROVE, null, "a"))
+            }
+        assertEquals(40950, ex.errorCode.code)
+        assertTrue(ex.message!!.contains("冻结名单"), ex.message)
+        assertEquals(TaskState.CREATED, assertNotNull(inTx { store.loadInstance(bk) }).tasks.single().state)
     }
 
     @Test
@@ -123,6 +185,13 @@ class FlowStoreIT {
         assertEquals("TIMER", job.type.name)
         assertNotNull(inTx { store.jobBusinessKey(job.id) })
         assertNull(inTx { store.jobBusinessKey(-1) })
+        // 载荷非对象（异形 JSONB）→ 解码降级 null，不炸实例装载
+        rawUpdate("UPDATE kx_flow_job SET payload = '[1]'::jsonb WHERE id = ${job.id}")
+        assertEquals(null, inTx { store.loadInstance("BK-JOB") }!!.jobs.single { it.id == job.id }.payload)
+        rawUpdate("UPDATE kx_flow_job SET payload = '{\"x\":1}'::jsonb WHERE id = ${job.id}")
+        assertEquals(null, inTx { store.loadInstance("BK-JOB") }!!.jobs.single { it.id == job.id }.payload)
+        rawUpdate("UPDATE kx_flow_job SET payload = '{\"action\":{\"x\":1}}'::jsonb WHERE id = ${job.id}")
+        assertEquals(null, inTx { store.loadInstance("BK-JOB") }!!.jobs.single { it.id == job.id }.payload)
     }
 
     @Test
@@ -134,10 +203,11 @@ class FlowStoreIT {
         val taskB = snapshot.tasks.first { it.nodeKey == "b" }
         harness.dispatcher.dispatch(FlowCommand.TaskComplete(taskA.id, Vote.APPROVE, null, "alice"))
         harness.dispatcher.dispatch(FlowCommand.TaskComplete(taskB.id, Vote.APPROVE, null, "alice"))
-        // join 消费到达执行 →「最后到达分支续走」形态差（投影不可辨 §2.5.1）——
-        // 实例完成判定锚 = flow.instance.completed 事件 + 全树无活跃执行（I7）
         assertTrue(harness.publisher.types().contains(dev.yidafu.kortex.flow.core.kernel.FlowEventTypes.INSTANCE_COMPLETED))
-        assertTrue(inTx { store.loadInstance("BK-JOIN") }!!.executions.none { !it.isTerminal })
+        val completed = assertNotNull(inTx { store.loadInstance("BK-JOIN") })
+        assertEquals(snapshot.root().id, completed.root().id)
+        assertEquals(ExecutionState.COMPLETED, completed.root().state)
+        assertTrue(completed.executions.all { it.isTerminal })
         assertTrue(countOf("kx_flow_transition_log", "business_key", "BK-JOIN") >= 3)
     }
 }

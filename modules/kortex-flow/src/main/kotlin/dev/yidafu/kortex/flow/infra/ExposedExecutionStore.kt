@@ -258,6 +258,7 @@ class ExposedExecutionStore : ExecutionStore {
             it[miActive] = row.miActive
             it[miCompleted] = row.miCompleted
             it[miReject] = row.miReject
+            it[miRemainingAssignees] = row.miRemainingAssignees
             it[enteredAt] = row.enteredAt.toOffsetDateTime()
             it[completedAt] = row.completedAt?.toOffsetDateTime()
             it[rev] = 1
@@ -274,6 +275,7 @@ class ExposedExecutionStore : ExecutionStore {
                 it[miActive] = row.miActive
                 it[miCompleted] = row.miCompleted
                 it[miReject] = row.miReject
+                it[miRemainingAssignees] = row.miRemainingAssignees
                 it[completedAt] = row.completedAt?.toOffsetDateTime()
                 it[rev] = row.expectedRev + 1
             }

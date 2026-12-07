@@ -76,6 +76,7 @@ internal fun toActivityInstRow(r: ResultRow): ActivityInstRow =
         miActive = r[FlowActivityInstTable.miActive],
         miCompleted = r[FlowActivityInstTable.miCompleted],
         miReject = r[FlowActivityInstTable.miReject],
+        miRemainingAssignees = r[FlowActivityInstTable.miRemainingAssignees],
         enteredAt = r[FlowActivityInstTable.enteredAt].toKotlinInstant(),
         completedAt = r[FlowActivityInstTable.completedAt]?.toKotlinInstant(),
         rev = r[FlowActivityInstTable.rev],

@@ -17,11 +17,8 @@ object AdvanceEngine {
         from: ExecutionRow,
     ): DockResult {
         var cursor = from
-        var steps = 0
         while (true) {
-            if (++steps > ctx.config.maxAdvanceSteps) {
-                throw KortexException(FlowErrorCodes.CONCURRENT_MODIFICATION, "advance 步数上界（动态死环纵深）：${from.id}")
-            }
+            ctx.countAdvanceStep(cursor.id)
             val currentKey =
                 cursor.activityId
                     ?: throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "执行行缺当前活动键：${cursor.id}")
@@ -45,7 +42,7 @@ object AdvanceEngine {
 
                 is DockOrPass.Pass -> {
                     recordTransientHistory(ctx, cursor, node)
-                    val outcome = cross(ctx, cursor, d.chosen)
+                    val outcome = cross(ctx, d.continuation ?: cursor, d.chosen)
                     outcome.terminal?.let { return it }
                     cursor = outcome.cursor
                 }

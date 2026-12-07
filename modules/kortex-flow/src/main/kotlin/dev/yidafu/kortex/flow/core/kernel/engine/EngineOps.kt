@@ -154,7 +154,7 @@ internal object EngineOps {
             }
 
             ApprovalPolicyIr.ANY -> {
-                parent.miCompleted + parent.miReject >= 1
+                parent.miCompleted > 0 || parent.miReject == parent.miTotal
             }
 
             ApprovalPolicyIr.M_OF_N -> {

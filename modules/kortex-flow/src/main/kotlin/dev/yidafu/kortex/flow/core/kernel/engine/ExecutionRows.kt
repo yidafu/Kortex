@@ -78,6 +78,7 @@ data class ActivityInstRow(
     var miActive: Int = 0,
     var miCompleted: Int = 0,
     var miReject: Int = 0,
+    var miRemainingAssignees: List<String>? = null,
     var enteredAt: Instant,
     var completedAt: Instant? = null,
     var rev: Long = 0,

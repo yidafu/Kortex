@@ -45,7 +45,7 @@ object ScopeResolver {
             )
         }
         ctx.aggregate.endExecution(root, ExecutionState.COMPLETED, ctx.now())
-        ctx.events.event(FlowEventTypes.INSTANCE_COMPLETED)
+        ctx.events.event(FlowEventTypes.INSTANCE_COMPLETED, payload = ApprovalConclusion.payload(ctx))
         return DockResult.InstanceCompleted
     }
 

@@ -133,19 +133,17 @@ class FlowInstanceEventBridge(
         }
     }
 
-    /** 完成态：含 REJECT 票 = 驳回；否则 = 通过（正常收尾路径） */
+    /** 正常收尾只消费内核产出的结论，不从历史任务重新投票。 */
     private fun resolveCompleted(
         event: KEvent,
         approvalInstanceId: String,
     ) {
         val engineKey = event.scope.businessKey.orEmpty()
-        val snapshot = loadSnapshot(engineKey) ?: return
-        val rejectTask = snapshot.tasks.firstOrNull { it.vote == Vote.REJECT }
-        val actor = snapshot.tasks.lastOrNull { it.vote != null }?.assignee ?: initiatorOf(event)
-        if (rejectTask != null) {
-            decisions.onRejected(approvalInstanceId, engineKey, actor, rejectTask.comment)
-        } else {
-            decisions.onApproved(approvalInstanceId, engineKey, actor)
+        val actor = payloadText(event, "decidedBy") ?: initiatorOf(event)
+        when (payloadText(event, "approvalConclusion")) {
+            "REJECTED" -> decisions.onRejected(approvalInstanceId, engineKey, actor, payloadText(event, "decisionComment"))
+            "APPROVED" -> decisions.onApproved(approvalInstanceId, engineKey, actor)
+            else -> error("流程完成事件缺少有效审批结论")
         }
     }
 
@@ -171,7 +169,12 @@ class FlowInstanceEventBridge(
             null
         }
 
-    private fun terminateReasonOf(event: KEvent): String = (event.payload?.get("reason") as? JsonPrimitive)?.content ?: "TERMINATED"
+    private fun payloadText(
+        event: KEvent,
+        key: String,
+    ): String? = (event.payload?.get(key) as? JsonPrimitive)?.content
+
+    private fun terminateReasonOf(event: KEvent): String = payloadText(event, "reason") ?: "TERMINATED"
 
     private fun instanceIdOf(event: KEvent): String? = (event.payload?.get("instanceId") as? JsonPrimitive)?.content
 

@@ -323,6 +323,15 @@ class ExecutionAggregate(
     /** 停靠在某节点上的非终态执行（join 等待 / 任务等待） */
     fun runningExecutionsAt(nodeKey: String): List<ExecutionRow> = executions.values.filter { !it.isTerminal && it.activityId == nodeKey }
 
+    /** shortcut: 结构化合流中，fork 原执行和它的直接子分支全部抵达同一 join；非结构化拓扑需独立激活标识。 */
+    internal fun joinAnchor(
+        arrived: List<ExecutionRow>,
+        expected: Int,
+    ): ExecutionRow? {
+        if (arrived.size != expected) return null
+        return arrived.firstOrNull { anchor -> arrived.all { it.id == anchor.id || it.parentExecutionId == anchor.id } }
+    }
+
     /** 活动实例按节点键（含 join 记账行 / MI 父子行） */
     fun instsOfNode(nodeKey: String): List<ActivityInstRow> = activityInsts.values.filter { it.activityId == nodeKey }
 

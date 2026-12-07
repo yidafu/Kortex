@@ -242,7 +242,8 @@ class KernelEngineTest {
         assertEquals(1, aggregate.activeJoinRecord("join")!!.arrivedCount)
         child.activityId = "join"
         assertEquals(DockResult.InstanceCompleted, AdvanceEngine.advance(ctx, child))
-        assertEquals(dev.yidafu.kortex.flow.core.kernel.ExecutionState.TERMINATED, root.state)
+        assertEquals(dev.yidafu.kortex.flow.core.kernel.ExecutionState.COMPLETED, root.state)
+        assertEquals(dev.yidafu.kortex.flow.core.kernel.ExecutionState.TERMINATED, child.state)
         assertNull(aggregate.activeJoinRecord("join"))
         val record = aggregate.instsOfNode("join").single { it.forkBase != null }
         assertEquals(dev.yidafu.kortex.flow.core.kernel.ActivityInstState.COMPLETED, record.state)

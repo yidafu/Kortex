@@ -31,6 +31,9 @@ object AddSignHandler : CommandHandler {
         if (node == null) {
             throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "MI 节点缺失：${parent.activityId}")
         }
+        if (node.approval?.sequential == true) {
+            throw KortexException(FlowErrorCodes.OPERATION_NOT_ALLOWED, "顺序会签暂不接受加签；避免破坏冻结顺序", denyIssues(DenyReason.TASK))
+        }
         parent.miTotal += 1
         parent.miActive += 1
         ctx.aggregate.markDirty(parent)

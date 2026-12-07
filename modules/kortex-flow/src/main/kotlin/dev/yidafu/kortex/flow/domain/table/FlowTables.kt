@@ -149,6 +149,7 @@ object FlowActivityInstTable : Table("kx_flow_activity_inst") {
     val miActive = integer("mi_active").default(0)
     val miCompleted = integer("mi_completed").default(0)
     val miReject = integer("mi_reject").default(0)
+    val miRemainingAssignees = jsonb("mi_remaining_assignees", stringListCodec.first, stringListCodec.second).nullable()
     val enteredAt = timestampWithTimeZone("entered_at")
     val completedAt = timestampWithTimeZone("completed_at").nullable()
     val rev = long("rev").default(0)

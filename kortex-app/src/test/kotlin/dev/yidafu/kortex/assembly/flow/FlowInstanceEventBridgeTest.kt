@@ -102,13 +102,22 @@ class FlowInstanceEventBridgeTest {
     private fun event(
         type: String,
         reason: String? = null,
+        conclusion: String? = null,
     ): KEvent =
         KEvent(
             eventId = "e-1",
             eventType = type,
             occurredAt = Instant.parse("2026-12-07T00:00:00Z"),
             scope = KEventScope(businessKey = "bk-1"),
-            payload = reason?.let { buildJsonObject { put("reason", it) } },
+            payload =
+                buildJsonObject {
+                    reason?.let { put("reason", it) }
+                    conclusion?.let {
+                        put("approvalConclusion", it)
+                        put("decidedBy", "approver")
+                        put("decisionComment", "意见")
+                    }
+                },
         )
 
     @Test
@@ -126,14 +135,14 @@ class FlowInstanceEventBridgeTest {
     }
 
     @Test
-    fun `完成态无驳回票仍是通过`() {
-        bridge(listOf(Vote.APPROVE)).publish(event(FlowEventTypes.INSTANCE_COMPLETED))
+    fun `完成态以明确通过结论为准而不是历史拒票`() {
+        bridge(listOf(Vote.REJECT)).publish(event(FlowEventTypes.INSTANCE_COMPLETED, conclusion = "APPROVED"))
         assertEquals("APPROVED:bk-1:approver", decided.single())
     }
 
     @Test
-    fun `完成态有驳回票判驳回`() {
-        bridge(listOf(Vote.REJECT)).publish(event(FlowEventTypes.INSTANCE_COMPLETED))
+    fun `完成态以明确驳回结论与意见判驳回`() {
+        bridge(listOf(Vote.APPROVE)).publish(event(FlowEventTypes.INSTANCE_COMPLETED, conclusion = "REJECTED"))
         assertEquals("REJECTED:bk-1:approver:意见", decided.single())
     }
 }

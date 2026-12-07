@@ -47,6 +47,14 @@ class CommandContext(
 
     val config: KernelConfig get() = deps.config
 
+    private var advanceSteps = 0
+
+    fun countAdvanceStep(executionId: Long) {
+        if (++advanceSteps > config.maxAdvanceSteps) {
+            throw KortexException(FlowErrorCodes.CONCURRENT_MODIFICATION, "advance 步数上界（动态死环纵深）：$executionId")
+        }
+    }
+
     /** R12-c 任务表单钩子（E18——缺省 null） */
     val taskHook: dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook? get() = deps.taskHook
 

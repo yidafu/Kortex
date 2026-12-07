@@ -233,7 +233,7 @@ class BusinessChainCorpusTest {
 
     // ---- 一网统管告警（60100，一期先导：双硬条件 join 收敛） ----
 
-    /** BF-17（60100 §三：多审核人集齐通过 ∧ 复查无告警）：join 记账三入边齐方放行，单边齐不误放；放行即实例收敛（fork 首支执行行随合流消亡，终态断言落收据与事件）。 */
+    /** BF-17（60100 §三）：三路齐到才放行，由原根执行收尾。 */
     @Test
     fun `一网统管双硬条件join收敛`() {
         val h = Harness(ir60100(), assignment = modelAssignment())
@@ -249,6 +249,7 @@ class BusinessChainCorpusTest {
                 .single { it.nodeKey == "review2" && !it.state.isFinal }
         val receipt = h.dispatcher.dispatch(FlowCommand.TaskComplete(last.id, Vote.APPROVE, null, "alice", null))
         assertEquals("INSTANCE_COMPLETED", receipt.summary["outcome"])
+        assertEquals(ExecutionState.COMPLETED, h.store.root("WO-60100-0001").state)
         assertTrue(h.publisher.types().contains(FlowEventTypes.INSTANCE_COMPLETED))
         assertTrue(h.store.tasksOf("WO-60100-0001").all { it.state.isFinal })
     }
@@ -356,11 +357,10 @@ class BusinessChainCorpusTest {
     // ---- 三来工单（50100：A_PLUS 档或签 MI） ----
 
     /**
-     * BF-31（三来工单/50100 §三 a_plus0~3_reviewer_array）：或签 ANY——任一票即收敛（同意 / 驳回皆然，
-     * 引擎收敛即推进；驳回票原样落任务 vote 由业务侧映射处理），余票随收敛取消。
+     * BF-31（三来工单/50100 §三 a_plus0~3_reviewer_array）：或签 ANY 首拒后继续等待，首过后取消余票。
      */
     @Test
-    fun `三来工单或签首票收敛`() {
+    fun `三来工单或签首过收敛`() {
         val h = Harness(ir50100(), assignment = modelAssignment())
         h.start("WO-50100-0001")
         assertEquals(4, activeTasks(h, "WO-50100-0001", "plusMi").size)
@@ -372,6 +372,8 @@ class BusinessChainCorpusTest {
                 .single { it.nodeKey == "plusMi" && it.vote == Vote.REJECT }
                 .vote,
         )
+        assertEquals(3, activeTasks(h, "WO-50100-0001", "plusMi").size)
+        completeByNode(h, "WO-50100-0001", "plusMi", "p1", Vote.APPROVE)
         assertTrue(h.store.tasksOf("WO-50100-0001").all { it.state.isFinal })
         assertTrue(h.publisher.types().contains(FlowEventTypes.INSTANCE_COMPLETED))
     }
