@@ -35,6 +35,7 @@ Kortex2 是 Kortex（`/Users/yidafu/github/Kortex`，**只读参考仓，勿改�
 - `表单设计器核心设计.md`（R14）；`流程表单设计核心设计.md`（R15，七步工作台）；`工单工作台读面核心设计.md`。
 - 其余域：`分派域` / `SLA域` / `人员组织域` / `排班值班域` / `消息通知域` / `审计域` / `接入集成域` / `统计报表域` 核心设计。
 - `包结构规范.md` — 模块 / 包 / 四层 / 命名 / 新结构准入；`UI风格与布局规范.md` — token 与布局唯一权威；`UI后台路由与页面布局方案.md`；`错误码占用表.md`。
+- `数据模型与ER图.md` — 数据面横切权威：73 张平台自有表的分域 ER 图（Mermaid）+ 逻辑关系字典 + 链路数据契约 + 逐表逐列数据字典 + 迁移/未落表面；表结构变更须同步。
 - `docs/rewrite-plan.md` — 里程碑与分期执行序权威（§4.8）；`docs/design/Kortex概要设计.md` — 汇编态读序入口。
 - `docs/design/ui/**` — HTML 设计稿；站内引用一律 `pathname:///design-ui/...`。
 
@@ -57,6 +58,7 @@ Kortex2 是 Kortex（`/Users/yidafu/github/Kortex`，**只读参考仓，勿改�
 
 - 二期：WB6 home；无分页参数读端点的前端分页降级；api-client message 导出面；Flowable 8 差分 oracle 未立项（当前证据 = 单测 + Testcontainers IT + E2E）。
 - 流程域：`flow.task.created` 未发射 + `claimed/completed` 载荷缺 taskId（TTO 时钟暂降级仅 TTR）；`kx_sla_node_binding` CRUD 与节点停留段；`receiveTask` 未收编；`failureMode=ROUTE` + 错误边界事件；`BpmnParser` 按节点族拆分（现 569 行，唯一行数例外）。
+- 分派（2026-12-06 S1 批 + 同日补批）：工单族分派作者面缺位（`wo_dispatch_ref` 台账列 + 步⑥工单族页签，~3d 另批——当前工单族走兜底池为正确行为）；`dispatch_refs` 四项已全接（ruleKey/ruleVersion 钉版 + `fallbackChain` 声明序 + 条目级 `multiPersonStrategy`），节点表单投影按 `form` 段**扁平**直带（DSL 变量 = 裸字段键；整段 `{form,task,env}` 直传是恒假条件事故根因）；candidateOnly 决策行同事务**直插**——写失败如实上抛（PG 语句错即事务中止，吞掉会在 commit 期变 UnexpectedRollbackException），非 candidate 路径仍 shortTx 隔离；决策行完整出箱化留 S2；RR 计数器仍 REQUIRES_NEW（RR 策略规则在任务族命令事务内仍取第二连接）；`kortex.flow.assignment.mode` 三态闭集启动期校验；`WO_TRANSFER` 无生产触发方（G7 后半）；`KORTEX_HIKARI_MAX_POOL` 须 ≥ 2× 峰值命令并发（部署口径，README 待标注）。
 - E2E：宿主缺口须同时设 `E2E_BACKEND_URL`；本地库 `e2e-flow-17` / `e2e-flow-37` 残留按 `e2e/README.md` 清理。
 - UI：契约扩列前部分列占位（`DictType.itemCount` / `TaskSummary` 发起人 / `DraftRow` 业务号等）；死信分页 hook 形参化。
 - 批次历史与逐批门禁数据：`docs/design/archive/AGENTS-批次历史.md`。

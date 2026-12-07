@@ -10,8 +10,11 @@
 // 顶层排序 = 业务读序（2026-11-09 用户裁定）：概要设计（系统是什么，升顶层居首）→ 工单业务流程（业务做什么）
 // → 产品说明（用户用什么）→ 设计文档（怎么实现）→ 重写计划（怎么执行）。
 const coreDesign = [
+  { type: 'doc', id: 'design/流程表单分派-核心实现说明', label: '三域核心实现导读' },
+  { type: 'doc', id: 'design/流程-表单-分派-三域交互说明', label: '三域交互与数据交接' },
   { type: 'doc', id: 'design/包结构规范', label: '包结构规范' },
   { type: 'doc', id: 'design/设计模式与架构模式应用', label: '设计模式' },
+  { type: 'doc', id: 'design/数据模型与ER图', label: '数据模型与ER图' },
   { type: 'doc', id: 'design/UI风格与布局规范', label: 'UI规范' },
   { type: 'doc', id: 'design/UI后台路由与页面布局方案', label: '后台路由与布局（提案）' },
   { type: 'doc', id: 'design/表单域核心设计', label: '表单域' },
