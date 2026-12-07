@@ -8,6 +8,7 @@ import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
 import dev.yidafu.kortex.flow.core.kernel.FlowEventTypes
 import dev.yidafu.kortex.flow.core.kernel.WaitReason
 import dev.yidafu.kortex.flow.core.kernel.command.CommandContext
+import dev.yidafu.kortex.flow.core.kernel.ports.AssignmentQuery
 import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskRequest
 import kotlin.time.Duration
 import kotlinx.serialization.json.buildJsonObject
@@ -86,6 +87,27 @@ object EndBehavior : NodeBehavior {
     ): DockOrPass = DockOrPass.Complete(node.terminate)
 }
 
+/** 候选集解析查询组装（三调用点单源——节点 + FL8 投影 + 实例锚；S1 候选直取接线） */
+private fun assignmentQuery(
+    ctx: CommandContext,
+    node: IrNode,
+): AssignmentQuery =
+    AssignmentQuery(
+        node = node,
+        projection = ctx.projection.projectionFor(node.key),
+        instanceId = ctx.aggregate.businessKey(),
+        releaseId = ctx.releaseId,
+        defKey = ctx.ir.processKey,
+        defVersion = ctx.defVersion,
+        // 根执行行命令上下文内必在（I7）；started_by 自 V17 建表即有且 START 恒写 actor——
+        // orEmpty 仅为类型收口（String? → String），无数据面缺位臂
+        initiator =
+            ctx.aggregate
+                .root()
+                .startedBy
+                .orEmpty(),
+    )
+
 /**
  * userTask：活动实例 ACTIVE + 候选集解析（AssignmentPort 唯一入口）→ 任务行 + 边界 / 超时作业登记。
  * 候选集空 = 分派解析配置错误 → 40950（DenyReason.TASK——任务面不可开工）。
@@ -96,7 +118,7 @@ object UserTaskBehavior : NodeBehavior {
         node: IrNode,
         exec: ExecutionRow,
     ): DockOrPass {
-        val candidates = ctx.assignment.resolve(node, ctx.projection.projectionFor(node.key))
+        val candidates = ctx.assignment.resolve(assignmentQuery(ctx, node))
         if (candidates.isEmpty()) {
             throw KortexException(FlowErrorCodes.OPERATION_NOT_ALLOWED, "候选集解析为空（任务面不可开工）：${node.key}")
         }
@@ -130,7 +152,7 @@ object MiTaskBehavior : NodeBehavior {
         exec: ExecutionRow,
     ): DockOrPass {
         val approval = requireApproval(node)
-        val assignees = ctx.assignment.resolve(node, ctx.projection.projectionFor(node.key))
+        val assignees = ctx.assignment.resolve(assignmentQuery(ctx, node))
         if (assignees.isEmpty()) {
             throw KortexException(FlowErrorCodes.OPERATION_NOT_ALLOWED, "MI 基数解析为空（会签不可展开）：${node.key}")
         }
@@ -152,7 +174,7 @@ object MiTaskBehavior : NodeBehavior {
         node: IrNode,
         parent: ActivityInstRow,
     ) {
-        val assignees = ctx.assignment.resolve(node, ctx.projection.projectionFor(node.key))
+        val assignees = ctx.assignment.resolve(assignmentQuery(ctx, node))
         val nextIndex = parent.miCompleted + parent.miReject
         if (nextIndex < assignees.size && parent.miActive < 1) {
             val exec =

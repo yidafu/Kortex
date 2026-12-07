@@ -34,13 +34,26 @@ fun interface FlowClock {
     fun now(): Instant
 }
 
-/** 候选集与 MI 基数唯一解析入口（供给方 = 分派域 TaskAssignmentPort 适配，§7-8） */
+/**
+ * 候选集解析查询（S1 候选直取接线——节点 + FL8 表单投影 + 实例锚）：
+ * [instanceId] = 引擎键（businessKey 三同值）；[releaseId] = 实例钉版联合发布快照（根执行行
+ * 承载，存量实例 null）；[defKey]/[defVersion] = 定义键与钉定版本（分派触发与决策行保真）；
+ * [initiator] = 发起人快照（SUPERIOR/INITIATOR 面分派器与兜底链消费）。
+ */
+data class AssignmentQuery(
+    val node: IrNode,
+    val projection: JsonObject,
+    val instanceId: String,
+    val releaseId: String?,
+    val defKey: String,
+    val defVersion: Int,
+    val initiator: String,
+)
+
+/** 候选集与 MI 基数唯一解析入口（供给方 = app 装配 DispatchAssignmentAdapter——fixedUsers 直带 ∥ 分派管道候选直取） */
 fun interface AssignmentPort {
     /** @return 候选集（MI 基数 = 候选集 size——不开放 loopCardinality 字面量，§2.3） */
-    fun resolve(
-        node: IrNode,
-        projection: JsonObject,
-    ): List<String>
+    fun resolve(query: AssignmentQuery): List<String>
 }
 
 /** 事件发布端口（供给方 = 消息域平台 kx_outbox_event；事务内收集、事务尾写入，§2.5.5） */

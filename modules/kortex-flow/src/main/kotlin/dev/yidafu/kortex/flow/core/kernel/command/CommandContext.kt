@@ -58,6 +58,9 @@ class CommandContext(
         ProjectionBuilder(aggregate.businessKey(), ir.processKey, command.actor, deps.clock, deps.snapshotPort, aggregate)
     }
 
+    /** 实例钉版联合发布快照 id（聚合承继装载快照 ∥ START 绑定——R15 §9.2；存量实例 null 兼容） */
+    val releaseId: String? get() = aggregate.releaseId
+
     /** 历史 / 转移日志 / 事件收集器（惰性——首次访问在根执行就位后） */
     val events: KernelEventCollector by lazy {
         KernelEventCollector(aggregate.businessKey(), ir.processKey, deps.clock, deps.publisher)

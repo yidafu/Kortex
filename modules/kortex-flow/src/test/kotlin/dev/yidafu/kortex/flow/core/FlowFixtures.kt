@@ -26,6 +26,7 @@ import dev.yidafu.kortex.flow.core.kernel.engine.OptimisticConflictException
 import dev.yidafu.kortex.flow.core.kernel.engine.ScopeType
 import dev.yidafu.kortex.flow.core.kernel.engine.TaskRow
 import dev.yidafu.kortex.flow.core.kernel.ports.AssignmentPort
+import dev.yidafu.kortex.flow.core.kernel.ports.AssignmentQuery
 import dev.yidafu.kortex.flow.core.kernel.ports.ConditionEvaluatorPort
 import dev.yidafu.kortex.flow.core.kernel.ports.DefinitionSnapshotPort
 import dev.yidafu.kortex.flow.core.kernel.ports.EventPublisherPort
@@ -484,10 +485,7 @@ class FakeAssignment(
     private val byNode: Map<String, List<String>> = emptyMap(),
     private val default: List<String> = listOf("alice"),
 ) : AssignmentPort {
-    override fun resolve(
-        node: IrNode,
-        projection: JsonObject,
-    ): List<String> = byNode[node.key] ?: default
+    override fun resolve(query: AssignmentQuery): List<String> = byNode[query.node.key] ?: default
 }
 
 /** 命令运行面（dispatcher + 全 fake 端口组装） */

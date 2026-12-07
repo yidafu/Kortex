@@ -83,6 +83,24 @@ class KernelEngineTest {
     }
 
     @Test
+    fun `候选查询组装 startedBy 缺位空串收口`() {
+        val h = harness(linearIr())
+        val (aggregate, root) = rootAt(h.ir.startOf(null)!!.key)
+        root.startedBy = null // START 恒写 actor 的类型收口臂——缺位形态走 orEmpty 空串
+        val ctx = ctx(h, aggregate)
+        AdvanceEngine.advance(ctx, root)
+        assertEquals("t1", root.activityId)
+        assertEquals(1, aggregate.tasks.values.size)
+        assertEquals(
+            "alice",
+            aggregate.tasks.values
+                .single()
+                .candidateUsers
+                .single(),
+        )
+    }
+
+    @Test
     fun `抵达 end 收尾实例完成`() {
         val h = harness(linearIr())
         val (aggregate, root) = started(h)

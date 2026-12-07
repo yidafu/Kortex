@@ -99,6 +99,12 @@ kover {
                     "dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskRequest",
                     "dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskResult",
                     "dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskResult\$Companion",
+                    // S1 候选直取查询载体（2026-12-06 批新增——纯查询记录，消费面在 app 装配适配器，
+                    // getter 面归 app 模块覆盖率；查询语义由内核行为测试经 AssignmentPort 真调用承载）
+                    "dev.yidafu.kortex.flow.core.kernel.ports.AssignmentQuery",
+                    // R12-c 任务钩子接口默认方法桥（2026-12-06 批新增——$DefaultImpls 编译器合成物，
+                    // 头注类目 2 同款；接口默认方法真实行为由 taskHook 装配面测试承载）
+                    "dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook\$DefaultImpls",
                 )
                 classes(
                     "dev.yidafu.kortex.flow.core.kernel.command.FlowCommand\$*",

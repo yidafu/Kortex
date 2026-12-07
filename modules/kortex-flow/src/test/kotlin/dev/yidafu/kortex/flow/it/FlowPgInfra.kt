@@ -231,7 +231,7 @@ class PgHarness(
 /**
  * 每用例清库（表间无 FK——直删序任意；保留序列现值无碍唯一性）。
  * 表清单由 information_schema 派生（2026-12-06 审查修复：硬编码 12 表名清单对新迁移的漂移方向是
- * 「静默缺表 → 跨用例脏数据串扰」——实测量已漏 kx_process_draft；kx_flow*/kx_process* 全集自动收录）。
+ * 「静默缺表 → 跨用例脏数据串扰」——实测量已漏 kx_process_draft；kx_flow 系与 kx_process 系全集自动收录）。
  */
 fun truncateFlowTables() {
     FlowPgInfra.dataSource.connection.use { conn ->

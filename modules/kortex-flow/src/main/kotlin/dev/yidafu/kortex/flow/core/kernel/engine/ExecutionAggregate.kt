@@ -34,6 +34,12 @@ class ExecutionAggregate(
 
     val isNewInstance: Boolean = snapshot == null
 
+    /** 实例钉版联合发布快照 id（装载快照承继 ∥ START 绑定写入；存量实例 null 兼容——R15 §9.2） */
+    val releaseId: String?
+        get() = instanceBinding?.releaseId ?: loadedReleaseId
+
+    private val loadedReleaseId: String? = snapshot?.releaseId
+
     /** MIGRATE 命令换钉的目标版 IR（flush 随变更集落库——store 更新实例版本绑定） */
     var migratedIr: ProcessIr? = null
 
