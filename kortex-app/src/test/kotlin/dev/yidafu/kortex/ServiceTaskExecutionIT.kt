@@ -3,6 +3,7 @@ package dev.yidafu.kortex
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.spi.SpiRegistry
 import dev.yidafu.kortex.common.spi.SpiTypeKeys
+import dev.yidafu.kortex.flow.api.ReplaySafeServiceTaskInvoker
 import dev.yidafu.kortex.flow.api.ServiceTaskInvokeContext
 import dev.yidafu.kortex.flow.api.ServiceTaskInvokeResult
 import dev.yidafu.kortex.flow.compiler.BpmnCompiler
@@ -142,22 +143,13 @@ class ServiceTaskExecutionIT {
     }
 
     @Test
-    fun `HTTP 失败 CONTINUE 不阻塞——重试穷尽沿默认出线停靠下游`() {
+    fun `发布拒绝事务内 HTTP 服务任务`() {
         seedForm()
         val defKey = "it-svc-http"
-        publish(
-            defKey,
-            serviceProcessXml(
-                defKey,
-                "<kortex:serviceTask carrier=\"HTTP\" url=\"http://127.0.0.1:1/hook\" timeoutMs=\"100\" retryCount=\"1\" failureMode=\"CONTINUE\"/>",
-            ),
-        )
-        val bk = "IT-SVC-2"
-        dispatcher.dispatch(FlowCommand.Start(bk, defKey, "sys:it", "it-svc-2"))
-
-        val snapshot = transaction { store.loadInstance(bk) } ?: fail("实例缺失：$bk")
-        assertEquals("t", snapshot.tasks.single().nodeKey, "CONTINUE = 失败告警走默认出线不阻塞")
-        assertTrue(outboxCount("flow.service.executed") >= 2)
+        val xml = serviceProcessXml(defKey, """<kortex:serviceTask carrier="HTTP" url="http://127.0.0.1:1/hook"/>""")
+        val ex = kotlin.test.assertFailsWith<KortexException> { publish(defKey, xml) }
+        assertEquals(42271, ex.errorCode.code)
+        assertTrue(ex.issues.orEmpty().any { it.field.contains("V3_SERVICE_TASK_HTTP_SYNC") })
     }
 
     @Test
@@ -191,7 +183,7 @@ class ServiceTaskExecutionIT {
     }
 
     /** IT 专用调用方（outputs 透传投影锚） */
-    private class EchoInvoker : dev.yidafu.kortex.flow.api.ServiceTaskInvoker {
+    private class EchoInvoker : ReplaySafeServiceTaskInvoker {
         override fun invoke(ctx: ServiceTaskInvokeContext): ServiceTaskInvokeResult =
             ServiceTaskInvokeResult(
                 outputs =

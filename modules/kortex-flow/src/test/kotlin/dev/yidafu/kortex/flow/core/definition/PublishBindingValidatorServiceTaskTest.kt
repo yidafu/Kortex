@@ -6,6 +6,7 @@ import dev.yidafu.kortex.common.spi.SpiTypeKeys
 import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
 import dev.yidafu.kortex.flow.api.FormDirectoryRef
 import dev.yidafu.kortex.flow.api.FormVersionStructure
+import dev.yidafu.kortex.flow.api.ReplaySafeServiceTaskInvoker
 import dev.yidafu.kortex.flow.api.ServiceTaskInvokeContext
 import dev.yidafu.kortex.flow.api.ServiceTaskInvokeResult
 import dev.yidafu.kortex.flow.core.definition.CompileIssueLevel
@@ -88,7 +89,7 @@ class PublishBindingValidatorServiceTaskTest {
     }
 
     /** 注册实现占位（备案存在性校验只查注册表，不调用） */
-    private class ServiceTaskInvokerStub : dev.yidafu.kortex.flow.api.ServiceTaskInvoker {
+    private class ServiceTaskInvokerStub : ReplaySafeServiceTaskInvoker {
         override fun invoke(ctx: ServiceTaskInvokeContext): ServiceTaskInvokeResult = ServiceTaskInvokeResult()
     }
 

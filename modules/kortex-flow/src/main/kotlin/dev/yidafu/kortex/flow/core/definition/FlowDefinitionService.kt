@@ -8,6 +8,7 @@ import dev.yidafu.kortex.common.spi.SpiRegistry
 import dev.yidafu.kortex.common.spi.SpiTypeKeys
 import dev.yidafu.kortex.flow.api.CompileIssueValue
 import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
+import dev.yidafu.kortex.flow.api.ReplaySafeServiceTaskInvoker
 import dev.yidafu.kortex.flow.api.ServiceTaskInvokeResult
 import dev.yidafu.kortex.flow.core.definition.ir.FormBindingIr
 import dev.yidafu.kortex.flow.core.definition.ir.IrNode
@@ -69,11 +70,14 @@ class PublishBindingValidator(
         issues: MutableList<CompileIssue>,
     ) {
         val st = node.serviceTask ?: return
+        if (st.carrier == ServiceTaskCarrierIr.HTTP) {
+            issues += CompileIssue("V3_SERVICE_TASK_HTTP_SYNC", CompileIssueLevel.ERROR, node.key, "HTTP 服务任务不得在流程事务内同步执行")
+            return
+        }
         val registry = spiRegistry ?: return
         val key = st.spiTypeKey ?: return
-        if (st.carrier == ServiceTaskCarrierIr.SPI &&
-            key != ServiceTaskInvokeResult.BUILTIN_KEY &&
-            registry.lookup<Any>(SpiTypeKeys.SERVICE_TASK, key) == null
+        if (key != ServiceTaskInvokeResult.BUILTIN_KEY &&
+            registry.lookup<Any>(SpiTypeKeys.SERVICE_TASK, key)?.implementation !is ReplaySafeServiceTaskInvoker
         ) {
             issues +=
                 CompileIssue(

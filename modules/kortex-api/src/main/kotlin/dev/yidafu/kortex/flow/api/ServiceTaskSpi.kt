@@ -7,11 +7,14 @@ import kotlinx.serialization.json.JsonObject
  * SpiTypeKeys.SERVICE_TASK）：
  * - 实现经 SpiRegistry 注册（键 = spiTypeKey；可用实现清单 = noop ∪ 注册表启用条目）；
  * - 调用发生在流程命令事务内（同步直执）——实现不得回调流程命令（同事务重入）；
- * - 外部副作用无法随事务回滚 = 至少一次语义，幂等安全由实现声明。
+ * - 同步只接受 [ReplaySafeServiceTaskInvoker]：短操作，无不可回滚的外部副作用。
  */
 fun interface ServiceTaskInvoker {
     fun invoke(ctx: ServiceTaskInvokeContext): ServiceTaskInvokeResult
 }
+
+/** Implement only for bounded operations that may be safely called again after transaction rollback. */
+fun interface ReplaySafeServiceTaskInvoker : ServiceTaskInvoker
 
 /** 调用上下文（requestMapping 字面量占位符已由执行器替换完成——零表达式纪律，原仓 D2） */
 data class ServiceTaskInvokeContext(
