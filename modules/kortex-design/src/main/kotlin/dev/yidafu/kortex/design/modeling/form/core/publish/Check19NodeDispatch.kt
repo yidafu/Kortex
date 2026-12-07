@@ -1,6 +1,8 @@
 package dev.yidafu.kortex.design.modeling.form.core.publish
 
 import dev.yidafu.kortex.design.modeling.form.core.port.ScriptEvaluator
+import dev.yidafu.kortex.design.modeling.form.core.spec.FieldKeySpecs
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow
 import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
 import dev.yidafu.kortex.dispatch.api.DispatchDslStep
 import dev.yidafu.kortex.dispatch.api.DispatcherTypeRegistryPort
@@ -38,7 +40,11 @@ class Check19NodeDispatch(
     override val order: Int = 19
 
     override fun check(ctx: PublishContext): List<PublishIssueValue> {
-        if (ctx.tableGroup.isEmpty() || ctx.userTasks.isEmpty()) return emptyList()
+        val workOrderIssues =
+            ctx.def.woDispatchSpec
+                ?.let { checkWorkOrder(it, ctx.rows) }
+                .orEmpty()
+        if (ctx.tableGroup.isEmpty() || ctx.userTasks.isEmpty()) return workOrderIssues
         val issues = mutableListOf<PublishIssueValue>()
         val allowedVars = ctx.rows.map { it.fieldKey }.toSet()
         val registered = dispatcherTypes?.registered()
@@ -50,34 +56,52 @@ class Check19NodeDispatch(
                 issues += issue("用户任务节点无分派配置（须有 ≥1 原子分派器步骤）", node)
                 continue
             }
-            // ③–⑦ validateSpec 单源（空 steps 臂已前置 continue 不会触发；compile 注入发布档口径）
-            for (message in NodeDispatchDsl.validateSpec(spec, allowedVars) { source -> scripts.compile(source) }) {
-                issues += issue(message, node)
-            }
-            // ② 分派器类型注册臂（registry 缺位 = 跳过）
+            issues += checkSpec(spec, allowedVars, registered).map { issue(it, node) }
+        }
+        return issues + workOrderIssues
+    }
+
+    /** 工单族与节点共享校验，但只允许工单主表/表单主段变量，不引用任务节点。 */
+    fun checkWorkOrder(
+        spec: DispatchDslSpec,
+        rows: List<FormFieldRow>,
+    ): List<PublishIssueValue> {
+        val allowedVars =
+            rows
+                .filter { !it.deprecated && it.parentFieldKey == null && it.dataType != FieldKeySpecs.DATA_TYPE_SUBTABLE }
+                .mapTo(WORK_ORDER_FIELDS.toMutableSet()) { it.fieldKey }
+        val condition = spec.condition
+        val invalidCondition = condition != null && (condition !is JsonObject || hasInvalidScript(condition))
+        return buildList {
+            if (!spec.enabled) add(issue("工单族分派不可停用；不配置时请清除草稿", null))
+            if (invalidCondition) add(issue("工单族分派条件须为条件对象或包含字符串脚本的对象", null))
+            val validated = if (invalidCondition) spec.copy(condition = null) else spec
+            addAll(checkSpec(validated, allowedVars, dispatcherTypes?.registered()).map { issue(it, null) })
+        }
+    }
+
+    // 共享 DSL 读取 script 前要求 primitive；拒绝 JSON 数组/对象等而非让转换异常变成 500。
+    private fun hasInvalidScript(condition: JsonObject): Boolean =
+        "script" in condition && (condition["script"] as? JsonPrimitive)?.isString != true
+
+    private fun checkSpec(
+        spec: DispatchDslSpec,
+        allowedVars: Set<String>,
+        registered: Set<String>?,
+    ): List<String> =
+        buildList {
+            addAll(NodeDispatchDsl.validateSpec(spec, allowedVars, scripts::compile))
             if (registered != null) {
                 for (step in spec.steps) {
                     if (NodeDispatchDsl.normalizeDispatcher(step.dispatcher) !in registered) {
-                        issues += issue("分派器类型未注册/停用：${step.dispatcher}", node)
+                        add("分派器类型未注册/停用：${step.dispatcher}")
                     }
                 }
             }
-            // ⑧ 兜底链未声明 ERROR（S1 批：声明链已是运行期权威执行序——空声明 = 依赖内置五级链，
-            // 本节点兜底意图不可见；动态来源须显式表态。静态非空来源静默）
             if (spec.fallbackChain.isNullOrEmpty() && hasDepletableSource(spec)) {
-                issues +=
-                    PublishIssueValue(
-                        CHECK_ID,
-                        "ERROR",
-                        null,
-                        "兜底链未声明（动态候选来源须显式声明级别序；空 = 依赖内置五级链，本节点兜底意图不可见）：$node",
-                        step = STEP,
-                        nodeKey = node,
-                    )
+                add("兜底链未声明（动态候选来源须显式声明级别序；空 = 依赖内置五级链，本节点兜底意图不可见）：${spec.nodeKey}")
             }
         }
-        return issues
-    }
 
     /**
      * 兜底链必要性：任一步骤的候选来源「可能耗尽」（动态检索：org/role/crew/skill/region-mapping…）
@@ -104,11 +128,12 @@ class Check19NodeDispatch(
     /** 分派面 issue（step="6" 分派步骤口径——§8.1 issue 定位结构） */
     private fun issue(
         message: String,
-        nodeKey: String,
+        nodeKey: String?,
     ): PublishIssueValue = PublishIssueValue(CHECK_ID, "ERROR", null, message, step = STEP, nodeKey = nodeKey)
 
     companion object {
         const val CHECK_ID = "19"
         const val STEP = "6"
+        private val WORK_ORDER_FIELDS = setOf("title", "priority", "deadlineAt", "woTypeCode")
     }
 }

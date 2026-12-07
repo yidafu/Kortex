@@ -2,6 +2,9 @@ package dev.yidafu.kortex.design.modeling.form.web
 
 import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.common.json.KJson
+import dev.yidafu.kortex.design.api.WorkOrderDispatchRequest
+import dev.yidafu.kortex.design.api.WorkOrderDispatchResponse
 import dev.yidafu.kortex.design.api.model.FlowFormBlock
 import dev.yidafu.kortex.design.api.model.FlowFormDetail
 import dev.yidafu.kortex.design.api.model.FlowFormIssue
@@ -22,6 +25,7 @@ import dev.yidafu.kortex.design.api.model.ReleaseResult
 import dev.yidafu.kortex.design.api.model.ReleaseSummary
 import dev.yidafu.kortex.design.api.model.TableGroupSave
 import dev.yidafu.kortex.design.api.model.TableGroupView
+import dev.yidafu.kortex.design.api.model.WorkOrderDispatchSpec
 import dev.yidafu.kortex.design.api.rest.FlowFormsApi
 import dev.yidafu.kortex.design.modeling.form.core.FormPublishService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormListService
@@ -31,17 +35,24 @@ import dev.yidafu.kortex.design.modeling.form.core.flowform.NodeDispatchService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.PreviewService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.ProcessLinkService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.TableGroupService
+import dev.yidafu.kortex.design.modeling.form.core.flowform.WorkOrderDispatchService
 import dev.yidafu.kortex.design.modeling.form.web.mapper.releaseBlocksOf
 import dev.yidafu.kortex.design.modeling.form.web.mapper.releaseDispatchRefsOf
 import dev.yidafu.kortex.design.modeling.form.web.mapper.releaseNodeBindingsOf
 import dev.yidafu.kortex.design.modeling.form.web.mapper.releaseTableGroupOf
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toDetail
+import dev.yidafu.kortex.design.modeling.form.web.mapper.toDsl
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toNodeDispatchViews
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toTableGroupView
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toWire
 import dev.yidafu.kortex.flow.api.FlowApiErrorCodes
 import dev.yidafu.kortex.flow.api.FlowFormReleasePort
 import kotlinx.datetime.Instant as KInstant
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
@@ -61,6 +72,7 @@ class FlowFormsController(
     private val tableGroupService: TableGroupService,
     private val nodeBindings: NodeBindingService,
     private val nodeDispatchers: NodeDispatchService,
+    private val workOrderDispatch: WorkOrderDispatchService,
     private val processLinks: ProcessLinkService,
     private val listService: FlowFormListService,
     private val previewService: PreviewService,
@@ -105,6 +117,16 @@ class FlowFormsController(
         formKey: String,
         nodeDispatchSave: NodeDispatchSave,
     ): ResponseEntity<List<NodeDispatchView>> = ResponseEntity.ok(nodeDispatchers.save(formKey, nodeDispatchSave).toNodeDispatchViews())
+
+    override fun saveWorkOrderDispatch(
+        formKey: String,
+        workOrderDispatchRequest: WorkOrderDispatchRequest,
+    ): ResponseEntity<WorkOrderDispatchResponse> {
+        val spec = decodeWorkOrderSpec(workOrderDispatchRequest.spec)
+        val nextVersion = workOrderDispatch.save(formKey, workOrderDispatchRequest.versionNo, spec?.toDsl())
+        val responseSpec = spec?.let { KJson.default.encodeToJsonElement(WorkOrderDispatchSpec.serializer(), it) } ?: JsonNull
+        return ResponseEntity.ok(WorkOrderDispatchResponse(versionNo = nextVersion, spec = responseSpec))
+    }
 
     // ------------------------------------------------------------ R15-4 落位（#1 清单 + #10-#14 校验/发布/历史/快照/预览）
 
@@ -251,6 +273,7 @@ class FlowFormsController(
                 blocks = releaseBlocksOf(detail.blocks),
                 nodeBindings = releaseNodeBindingsOf(detail.nodeBindings),
                 dispatchRefs = releaseDispatchRefsOf(detail.dispatchRefs),
+                woDispatchRef = detail.woDispatchRef?.toWire(),
                 irHash = detail.irHash,
                 manifestHash = detail.manifestHash,
                 publishedBy = detail.publishedBy,
@@ -277,6 +300,21 @@ class FlowFormsController(
             ),
         )
     }
+}
+
+private fun decodeWorkOrderSpec(value: JsonElement): WorkOrderDispatchSpec? {
+    if (value == JsonNull) return null
+    val spec =
+        try {
+            KJson.default.decodeFromJsonElement(WorkOrderDispatchSpec.serializer(), value)
+        } catch (ex: SerializationException) {
+            throw KortexException(ErrorCodes.BAD_REQUEST, "工单族分派 spec 载荷无效").also { it.initCause(ex) }
+        }
+    // 明确停用不是合法配置；清除须传 null。
+    if ((value as? JsonObject)?.get("enabled") == JsonPrimitive(false)) {
+        throw KortexException(ErrorCodes.VALIDATION_FAILED, "工单族分派不可停用；不配置时请清除草稿")
+    }
+    return spec
 }
 
 /** OffsetDateTime → kotlinx Instant（wire 侧时间载体——生成契约 kotlinx.datetime.Instant） */

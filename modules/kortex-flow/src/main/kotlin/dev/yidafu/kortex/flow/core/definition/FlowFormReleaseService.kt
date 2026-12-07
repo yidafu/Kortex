@@ -6,6 +6,7 @@ import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.crypto.CryptoBox
+import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.design.api.FormReleaseArtifact
 import dev.yidafu.kortex.design.api.FormReleasePort
 import dev.yidafu.kortex.dispatch.api.CompiledRuleRef
@@ -13,6 +14,7 @@ import dev.yidafu.kortex.dispatch.api.DispatchRuleCompilePort
 import dev.yidafu.kortex.dispatch.api.NodeDispatchSpec
 import dev.yidafu.kortex.flow.api.FlowApiErrorCodes
 import dev.yidafu.kortex.flow.api.FlowFormReleasePort
+import dev.yidafu.kortex.flow.api.NodeRuleRef
 import dev.yidafu.kortex.flow.api.ReleaseDetailValue
 import dev.yidafu.kortex.flow.api.ReleaseResultValue
 import dev.yidafu.kortex.flow.api.ReleaseSummaryValue
@@ -103,6 +105,10 @@ class FlowFormReleaseService(
                     formKey,
                     draftDispatches.map { NodeDispatchSpec(it.nodeKey, null, it.specJson) },
                 )
+            val woDispatchRef =
+                formArtifact.woDispatchSpec
+                    ?.let { dispatchPort.compileWorkOrderForRelease(formKey, it) }
+                    ?.let { NodeRuleRef(it.ruleKey, it.ruleVersion, it.multiPersonStrategy, it.fallbackChain) }
             // 3e release_version = max+1（INSERT-only 台账 latest；UK (form_key, release_version) 兜底并发）
             val releaseVersion = (releaseRepo.latestReleaseVersion(formKey) ?: 0) + 1
             val releaseId = UUID.randomUUID().toString()
@@ -120,6 +126,7 @@ class FlowFormReleaseService(
                     nodeBindings,
                     dispatchRefsJson,
                     tableVersionsJson,
+                    woDispatchRef,
                 )
             val now = nowOffset()
             releaseRepo.insertRelease(
@@ -135,6 +142,7 @@ class FlowFormReleaseService(
                     blocks = formArtifact.blocks,
                     nodeBindings = nodeBindings,
                     dispatchRefs = dispatchRefsJson,
+                    woDispatchRef = woDispatchRef,
                     irHash = segment.irHash,
                     manifestHash = manifestHash,
                     idempotencyKey = idempotencyKey,
@@ -272,6 +280,7 @@ class FlowFormReleaseService(
             blocks = blocks,
             nodeBindings = nodeBindings,
             dispatchRefs = dispatchRefs,
+            woDispatchRef = woDispatchRef,
             irHash = irHash,
             manifestHash = manifestHash,
             publishedBy = publishedBy,
@@ -340,6 +349,7 @@ class FlowFormReleaseService(
         nodeBindings: kotlinx.serialization.json.JsonElement,
         dispatchRefs: kotlinx.serialization.json.JsonElement,
         tableVersions: kotlinx.serialization.json.JsonElement,
+        woDispatchRef: NodeRuleRef?,
     ): String {
         val canonical =
             buildJsonObject {
@@ -353,6 +363,7 @@ class FlowFormReleaseService(
                 put("blocks", formArtifact.blocks)
                 put("nodeBindings", nodeBindings)
                 put("dispatchRefs", dispatchRefs)
+                woDispatchRef?.let { put("woDispatchRef", KJson.default.encodeToJsonElement(NodeRuleRef.serializer(), it)) }
                 put("irHash", irHash)
             }
         return CryptoBox.sha256Hex(canonical.toString().toByteArray(Charsets.UTF_8))

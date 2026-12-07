@@ -20,6 +20,7 @@ import dev.yidafu.kortex.runtime.api.OrgMembershipPort
 import dev.yidafu.kortex.runtime.api.SlaDocumentClockPort
 import dev.yidafu.kortex.runtime.api.SubmitPackage
 import dev.yidafu.kortex.runtime.api.WoTypeApi
+import dev.yidafu.kortex.runtime.api.WorkOrderDispatchPort
 import dev.yidafu.kortex.runtime.formdata.core.event.RuntimeEvents
 import dev.yidafu.kortex.runtime.formdata.core.takeover.WriteInvocation
 import dev.yidafu.kortex.runtime.formdata.core.takeover.WriteTakeoverDispatcher
@@ -99,6 +100,7 @@ class DocumentSubmitService(
     private val orgPort: OrgMembershipPort,
     private val commandService: dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService,
     private val gateService: dev.yidafu.kortex.runtime.formdata.core.workorder.GateService,
+    private val dispatchPort: WorkOrderDispatchPort,
 ) {
     // 幂等胶水单源（WriteIdempotencySupport 收敛批——回放形态注入：首响应 = DocumentMutationResult 快照）
     private val idemSupport =
@@ -150,6 +152,7 @@ class DocumentSubmitService(
             businessKey = businessKey,
             formKey = snapshot.formKey,
             formVersion = snapshot.version,
+            dispatchReleaseId = dispatchPort.releaseIdAtCreation(snapshot),
             woTypeCode = snapshot.woTypeCode ?: "000000",
             deptCode = dept?.code ?: "ROOT",
             deptName = dept?.name ?: "未解析部门",

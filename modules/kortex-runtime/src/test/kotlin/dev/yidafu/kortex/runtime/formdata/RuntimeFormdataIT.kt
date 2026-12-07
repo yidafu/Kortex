@@ -204,6 +204,7 @@ class RuntimeFormdataIT {
                     "V4__runtime_work_order.sql",
                     "V24__runtime_wo_gate.sql",
                     "V28__runtime_wo_handle_record.sql",
+                    "V31__runtime_work_order_dispatch_pin.sql",
                 ).joinToString("\n") {
                     SchemaBoot::class.java.classLoader
                         .getResource(it)!!

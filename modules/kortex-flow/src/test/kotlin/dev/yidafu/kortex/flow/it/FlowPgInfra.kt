@@ -48,6 +48,7 @@ object FlowPgInfra {
                         applyScript("V18__flow_form_release.sql")
                         applyScript("V19__process_draft.sql")
                         applyScript("V21__flow_variable.sql")
+                        applyScript("V30__flow_work_order_dispatch.sql")
                         applyScript("V33__flow_sequential_mi_roster.sql")
                         Database.connect(dataSource).also { database = it }
                     }

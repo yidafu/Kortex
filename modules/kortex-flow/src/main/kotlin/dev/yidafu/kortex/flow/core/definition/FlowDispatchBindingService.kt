@@ -41,6 +41,14 @@ class FlowDispatchBindingService(
         return refs[nodeKey]
     }
 
+    override fun workOrderReleaseId(
+        formKey: String,
+        processDefKey: String,
+        formVersion: Int,
+    ): String? = releaseRepository.findWorkOrderReleaseId(formKey, processDefKey, formVersion)
+
+    override fun workOrderRef(releaseId: String): NodeRuleRef? = releaseRepository.findWorkOrderRef(releaseId)
+
     /** 缓存键（台账 INSERT-only 不可变——超限整体清空后重建，避免无界增长） */
     private fun bounded(releaseId: String): String {
         if (cache.size >= maxEntries) cache.clear()

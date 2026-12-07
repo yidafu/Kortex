@@ -44,6 +44,9 @@ class FlowDispatchBindingServiceIT {
         releaseId: String,
         releaseVersion: Int,
         refs: kotlinx.serialization.json.JsonElement,
+        woDispatchRef: NodeRuleRef? = null,
+        processDefKey: String = proc,
+        formVersion: Int = 1,
     ) {
         FlowPgInfra.db()
         transaction {
@@ -51,15 +54,16 @@ class FlowDispatchBindingServiceIT {
                 FlowFormReleaseRow(
                     releaseId = releaseId,
                     formKey = form,
-                    processDefKey = proc,
+                    processDefKey = processDefKey,
                     releaseVersion = releaseVersion,
-                    formVersion = 1,
+                    formVersion = formVersion,
                     processVersion = 1,
                     tableVersions = emptyMap(),
                     tableGroup = JsonObject(emptyMap()),
                     blocks = JsonObject(emptyMap()),
                     nodeBindings = JsonObject(emptyMap()),
                     dispatchRefs = refs,
+                    woDispatchRef = woDispatchRef,
                     irHash = "",
                     manifestHash = "",
                     idempotencyKey = null,
@@ -102,6 +106,41 @@ class FlowDispatchBindingServiceIT {
                 },
                 buildJsonObject { put("ruleVersion", buildJsonArray { }) }, // ruleVersion 非标量臂
                 kotlinx.serialization.json.JsonPrimitive("bare"), // 非对象条目臂
+                buildJsonObject { put("nodeKey", "task_missing_rule") }, // ruleKey 缺位臂
+                buildJsonObject {
+                    put("nodeKey", "task_null_version")
+                    put("ruleKey", "ff:rule-x")
+                    put("ruleVersion", kotlinx.serialization.json.JsonNull)
+                }, // ruleVersion null 臂
+                buildJsonObject {
+                    put("nodeKey", "task_chain_not_array")
+                    put("ruleKey", "ff:rule-y")
+                    put("ruleVersion", 1)
+                    put("fallbackChain", "SUPERIOR")
+                }, // 链非数组臂
+                buildJsonObject {
+                    put("nodeKey", "task_chain_bool")
+                    put("ruleKey", "ff:rule-bool")
+                    put("ruleVersion", 1)
+                    put(
+                        "fallbackChain",
+                        buildJsonArray {
+                            add(JsonPrimitive("SUPERIOR"))
+                            add(JsonPrimitive(true))
+                        },
+                    )
+                }, // 链布尔项臂
+                buildJsonObject {
+                    put("nodeKey", "task_chain_missing_key")
+                    put("ruleKey", "ff:rule-w")
+                    put("ruleVersion", 1)
+                }, // 链键缺位臂
+                buildJsonObject {
+                    put("nodeKey", "task_chain_absent")
+                    put("ruleKey", "ff:rule-z")
+                    put("ruleVersion", 1)
+                    put("fallbackChain", kotlinx.serialization.json.JsonNull)
+                }, // 链 null 臂
             ),
         )
         transaction {
@@ -166,6 +205,31 @@ class FlowDispatchBindingServiceIT {
             )
             // 异形链整链丢弃（宁走内置固定序，不半截执行作者声明）
             assertEquals(NodeRuleRef("ff:rule-b", 1), service.ref(proc, "rid-bind-5", null, "task_b"))
+        }
+    }
+
+    @Test
+    fun `工单只钉匹配版本的最新有配置发布并始终按原发布读取`() {
+        val original = NodeRuleRef("ff-wo:pin", 1, "RR", listOf("SUPERIOR", "REGION"))
+        val updated = original.copy(ruleVersion = 2)
+        insertRelease("rid-wo-original", 1, refsOf(), original)
+        insertRelease("rid-wo-updated", 2, refsOf(), updated)
+        insertRelease("rid-wo-new-form-version", 3, refsOf(), updated, formVersion = 2)
+        insertRelease("rid-wo-other-process", 4, refsOf(), updated, processDefKey = "other-process")
+        transaction {
+            assertEquals("rid-wo-updated", service.workOrderReleaseId(form, proc, 1))
+            assertEquals("rid-wo-new-form-version", service.workOrderReleaseId(form, proc, 2))
+            assertNull(service.workOrderReleaseId(form, proc, 3))
+            assertNull(service.ref(proc, "rid-wo-original", null, "workOrder"))
+        }
+
+        insertRelease("rid-wo-cleared", 5, refsOf())
+        transaction {
+            assertNull(service.workOrderReleaseId(form, proc, 1))
+            assertNull(service.workOrderRef("rid-wo-cleared"))
+            assertNull(service.workOrderRef("rid-wo-absent"))
+            assertEquals(original, service.workOrderRef("rid-wo-original"))
+            assertEquals(updated, service.workOrderRef("rid-wo-updated"))
         }
     }
 

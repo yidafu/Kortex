@@ -119,9 +119,13 @@ const tableDef = (tableName: string) => ({
 
 let stub: ReturnType<typeof stubFetch>;
 
-function mountWorkbench(flags: boolean[], initialPath = "/design/flow-forms/device-change") {
+function mountWorkbench(
+  flags: boolean[],
+  initialPath = "/design/flow-forms/device-change",
+  getDetail: () => FlowFormDetail = () => detail(flags),
+) {
   stub.on("GET", /\/api\/flow-forms\/device-change\/table-group$/, () => envelope({ tables: [] }));
-  stub.on("GET", /\/api\/flow-forms\/device-change$/, () => envelope(detail(flags)));
+  stub.on("GET", /\/api\/flow-forms\/device-change$/, () => envelope(getDetail()));
   stub.on("GET", /\/api\/tables\/wo_alarm_record$/, () => envelope(tableDef("wo_alarm_record")));
   stub.on("GET", /\/api\/tables/, () => envelope(tableEntries));
   stub.on("GET", /\/api\/forms\/device-change\/fields$/, () => envelope([]));
@@ -667,7 +671,123 @@ describe("流程表单七步工作台", () => {
     });
   });
 
-  it("「按节点预览」按钮 → navigate 独立预览页路由（§11.5 侧板拆页）", async () => {
+  it("步⑥工单分派与流程任务保留独立草稿，保存和清除使用表单版本 CAS", async () => {
+    await initLocale();
+    stub = stubFetch();
+    const flags = [true, true, true, true, true, false, false];
+    let versionNo = 17;
+    let spec: FlowFormDetail["workOrderDispatch"] = null;
+    const path = /\/api\/flow-forms\/device-change\/work-order-dispatch$/;
+    stub.on("GET", /\/api\/forms\/device-change$/, () => envelope({ versionNo }));
+    stub.on("PUT", path, () => {
+      const request = stub.calls.at(-1)?.body as { versionNo: number; spec: typeof spec };
+      spec = request.spec;
+      return envelope({ versionNo: ++versionNo, spec });
+    });
+    mountWorkbench(flags, "/design/flow-forms/device-change?step=6", () => ({
+      ...detail(flags),
+      workOrderDispatch: spec,
+    }));
+    const nodeTab = await screen.findByRole("tab", { name: "流程任务", selected: true });
+    const orderTab = screen.getByRole("tab", { name: "工单分派" });
+    fireEvent.click(screen.getByRole("button", { name: "＋ 添加分派步骤" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "触发条件" }), {
+      target: { value: "priority >= 2" },
+    });
+    fireEvent.click(orderTab);
+    const save = await screen.findByRole("button", { name: "保存工单分派" });
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "＋ 添加分派步骤" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "分派器" }), {
+      target: { value: "person" },
+    });
+    fireEvent.change(await screen.findByRole("textbox", { name: "person.usernames" }), {
+      target: { value: "draft-owner" },
+    });
+    fireEvent.click(nodeTab);
+    expect(screen.getByRole("textbox", { name: "触发条件" })).toHaveValue("priority >= 2");
+    fireEvent.click(orderTab);
+    expect(screen.getByRole("textbox", { name: "person.usernames" })).toHaveValue("draft-owner");
+    fireEvent.click(save);
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(stub.calls.filter((call) => call.method === "PUT").map((call) => call.body)).toEqual([
+      {
+        versionNo: 17,
+        spec: {
+          steps: [
+            {
+              dispatcher: "person",
+              op: "REPLACE",
+              runIf: "ALWAYS",
+              config: { usernames: ["draft-owner"] },
+            },
+          ],
+        },
+      },
+    ]);
+    expect(screen.getByRole("button", { name: "校验与发布" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "清除工单分派" }));
+    fireEvent.click(save);
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(
+      stub.calls
+        .filter((call) => call.method === "PUT")
+        .map((call) => call.body)
+        .at(-1),
+    ).toEqual({
+      versionNo: 18,
+      spec: null,
+    });
+    fireEvent.click(nodeTab);
+    expect(screen.getByRole("textbox", { name: "触发条件" })).toHaveValue("priority >= 2");
+  });
+
+  it("步⑥工单分派：CAS 40922 保留本地编辑并反馈冲突", async () => {
+    await initLocale();
+    stub = stubFetch();
+    stub.on("GET", /\/api\/forms\/device-change$/, () => envelope({ versionNo: 17 }));
+    stub.on("PUT", /\/api\/flow-forms\/device-change\/work-order-dispatch$/, () => conflict(40922));
+    mountWorkbench([true, true, true, true, true, false, false]);
+    fireEvent.click(await screen.findByRole("tab", { name: "工单分派" }));
+    fireEvent.click(await screen.findByRole("button", { name: "＋ 添加分派步骤" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "触发条件" }), {
+      target: { value: "priority === 3" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存工单分派" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("刷新后重试（40922）");
+    expect(screen.getByRole("textbox", { name: "触发条件" })).toHaveValue("priority === 3");
+  });
+
+  it("步⑥工单分派：未绑定流程时不读写草稿", async () => {
+    await initLocale();
+    stub = stubFetch();
+    const flags = [true, true, true, true, true, false, false];
+    mountWorkbench(flags, undefined, () => ({
+      ...detail(flags),
+      summary: { ...detail(flags).summary, processDefKey: null },
+    }));
+    fireEvent.click(await screen.findByRole("tab", { name: "工单分派" }));
+    expect(screen.getByText("请先绑定 BPMN 流程，再配置工单分派。")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "保存工单分派" })).toBeNull();
+    expect(stub.calls.some((call) => call.url.endsWith("/api/forms/device-change"))).toBe(false);
+  });
+
+  it("步⑦显示最新发布快照中锁定的工单分派规则版本", async () => {
+    await initLocale();
+    stub = stubFetch();
+    const flags = [true, true, true, true, true, true, true];
+    stub.on("GET", /\/api\/flow-forms\/device-change\/releases\?/, () => envelope({ items: [] }));
+    stub.on("GET", /\/api\/flow-forms\/device-change\/releases\/4$/, () =>
+      envelope({ woDispatchRef: { ruleKey: "ff:test", ruleVersion: 2 } }),
+    );
+    mountWorkbench(flags, "/design/flow-forms/device-change?step=7", () => ({
+      ...detail(flags),
+      summary: { ...detail(flags).summary, latestReleaseVersion: 4 },
+    }));
+    expect(await screen.findByText("ff:test · v2")).toBeTruthy();
+  });
+
+  it("「按节点预览」按钮 → navigate 独立预览页路由（§11.5 拆页）", async () => {
     await initLocale();
     stub = stubFetch();
     const { router } = mountWorkbench([true, false, false, false, false, false, false]);

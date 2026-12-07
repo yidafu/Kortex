@@ -319,6 +319,7 @@ export function FlowFormWorkbench({ formKey }: { formKey: string }) {
         {currentStep === "5" && <StepMatrix formKey={formKey} detail={data} />}
         {currentStep === "6" && (
           <StepDispatch
+            key={formKey}
             formKey={formKey}
             detail={data}
             onNext={

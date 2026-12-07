@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
+import dev.yidafu.kortex.dispatch.api.DispatchTriggerType
 import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.ActorInfo
 import dev.yidafu.kortex.runtime.formdata.core.event.RuntimeEvents
@@ -200,6 +201,7 @@ class GateConcluder(
                         businessKey = row.businessKey,
                         action = WoAction.DISPATCH,
                         actor = ActorInfo(actor),
+                        dispatchTriggerType = DispatchTriggerType.WO_CREATED,
                     ),
                 )
             }.onFailure {

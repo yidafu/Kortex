@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  useFlowFormReleaseDetail,
   useFlowFormReleases,
   usePublishMutation,
   useValidateMutation,
@@ -95,6 +96,11 @@ export function StepValidate({ formKey, detail }: { formKey: string; detail: Flo
   const { t } = useTranslation();
   const qc = useQueryClient();
   const releases = useFlowFormReleases(formKey);
+  const latestRelease = useFlowFormReleaseDetail(
+    formKey,
+    detail.summary.latestReleaseVersion ?? null,
+  );
+  const workOrderRule = latestRelease.data?.woDispatchRef;
   const validate = useValidateMutation(formKey);
   const publish = usePublishMutation(formKey);
   // 校验报告就地呈现（运行前 = readiness 派生过渡；运行后 = 端点报告全量覆盖）
@@ -303,6 +309,14 @@ export function StepValidate({ formKey, detail }: { formKey: string; detail: Flo
                   : "—"}
               </span>
             </div>
+            {workOrderRule != null && (
+              <div {...stylex.props(styles.releaseRow)}>
+                <span {...stylex.props(styles.muted)}>{t("flowForms.s7WorkOrderRule")}</span>
+                <span {...stylex.props(styles.releaseVersion)}>
+                  {workOrderRule.ruleKey} · v{workOrderRule.ruleVersion}
+                </span>
+              </div>
+            )}
             <div {...stylex.props(styles.releaseRow)}>
               <span {...stylex.props(styles.muted)}>{t("flowForms.s7NextRelease")}</span>
               <span {...stylex.props(styles.spacer)} />

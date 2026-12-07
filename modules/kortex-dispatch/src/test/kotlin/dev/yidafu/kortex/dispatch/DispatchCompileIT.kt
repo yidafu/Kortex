@@ -14,8 +14,12 @@ import dev.yidafu.kortex.dispatch.api.ScoredTarget
 import dev.yidafu.kortex.dispatch.api.StepOp
 import dev.yidafu.kortex.dispatch.api.VarDecl
 import dev.yidafu.kortex.dispatch.config.core.DispatchRuleCompilePortImpl
+import dev.yidafu.kortex.dispatch.config.core.DispatchRuleService
+import dev.yidafu.kortex.dispatch.config.core.RuleDraftPayload
 import dev.yidafu.kortex.dispatch.config.domain.repository.DispatchRuleRepository
 import dev.yidafu.kortex.dispatch.config.domain.repository.DispatcherStateRepository
+import dev.yidafu.kortex.dispatch.core.DispatchErrorCodes
+import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionListRepository
 import dev.yidafu.kortex.dispatch.infra.DispatchRegistrar
 import dev.yidafu.kortex.dispatch.infra.DispatchTransactions
 import dev.yidafu.kortex.dispatch.infra.DispatcherTypeRegistryAdapter
@@ -67,6 +71,9 @@ class DispatchCompileIT {
 
     @Autowired
     lateinit var repo: DispatchRuleRepository
+
+    @Autowired
+    lateinit var ruleService: DispatchRuleService
 
     @Autowired
     lateinit var stateRepository: DispatcherStateRepository
@@ -168,6 +175,37 @@ class DispatchCompileIT {
             status.setRollbackOnly()
         }
         assertTrue(rowsOf("form-rb", "task_rb").isEmpty())
+    }
+
+    @Test
+    fun `工单规则随调用端回滚且管理写面不可抢占键或修改已发布规则`() {
+        val formKey = "form-wo-guard"
+        val key = DispatchRuleCompilePortImpl.workOrderRuleKeyOf(formKey)
+        val spec = dsl().copy(nodeKey = "workOrder")
+        TransactionTemplate(txManager).execute { status ->
+            compilePort.compileWorkOrderForRelease(formKey, spec)
+            status.setRollbackOnly()
+        }
+        assertTrue(ruleService.listVersions(key).isEmpty())
+
+        val payload = RuleDraftPayload("ordinary rule", emptyList(), emptyList(), null, null, null)
+        assertReleaseOwned { ruleService.create(key, payload, "it") }
+        inTx { compilePort.compileWorkOrderForRelease(formKey, spec) }
+        val row = ruleService.listVersions(key).single()
+
+        assertReleaseOwned { ruleService.update(row.id, payload, row.versionNo, "it") }
+        assertReleaseOwned { ruleService.publish(row.id, row.versionNo, "it") }
+        assertReleaseOwned { ruleService.disable(row.id, row.versionNo, "it") }
+        assertReleaseOwned { ruleService.enable(row.id, row.versionNo, "it") }
+        assertReleaseOwned { ruleService.delete(row.id, row.versionNo, "it") }
+        assertReleaseOwned { ruleService.copy(row.id, "$key-other", "it") }
+        assertEquals(row.versionNo, ruleService.get(row.id).versionNo)
+        assertEquals("ordinary-work-order-copy", ruleService.copy(row.id, "ordinary-work-order-copy", "it").ruleKey)
+    }
+
+    private fun assertReleaseOwned(operation: () -> Any?) {
+        val ex = assertThrows<KortexException> { operation() }
+        assertEquals(DispatchErrorCodes.DISPATCH_RULE_SOURCE_FIELD_LOCKED, ex.errorCode)
     }
 
     @Test
@@ -279,6 +317,8 @@ class DispatchCompileIT {
     @EnableTransactionManagement
     @Import(
         DispatchRuleRepository::class,
+        DispatchRuleService::class,
+        RegionListRepository::class,
         DispatcherStateRepository::class,
         DispatchTransactions::class,
         DispatchRegistrar::class,

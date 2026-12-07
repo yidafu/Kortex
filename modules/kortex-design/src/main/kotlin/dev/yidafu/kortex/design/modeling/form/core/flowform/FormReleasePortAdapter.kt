@@ -7,9 +7,12 @@ import dev.yidafu.kortex.design.api.FormReleaseArtifact
 import dev.yidafu.kortex.design.api.FormReleasePort
 import dev.yidafu.kortex.design.modeling.form.core.FormErrorCodes
 import dev.yidafu.kortex.design.modeling.form.core.FormPublishService
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check19NodeDispatch
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotAssembler
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
+import dev.yidafu.kortex.design.modeling.form.domain.repository.FormFieldRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepository
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormVersionRow
 import java.time.OffsetDateTime
 import java.util.Objects
@@ -33,6 +36,8 @@ class FormReleasePortAdapter(
     private val publishService: FormPublishService,
     private val defRepo: FormDefRepository,
     private val versionRepo: FormVersionRepository,
+    private val fieldRepo: FormFieldRepository,
+    private val check19: Check19NodeDispatch,
 ) : FormReleasePort {
     override fun publishForRelease(
         formKey: String,
@@ -40,10 +45,20 @@ class FormReleasePortAdapter(
         now: OffsetDateTime,
     ): FormReleaseArtifact {
         val def =
-            defRepo.findByKey(formKey) ?: throw KortexException(FormErrorCodes.FORM_DEF_NOT_FOUND, "表单不存在：$formKey")
+            defRepo.lockForDispatch(formKey) ?: throw KortexException(FormErrorCodes.FORM_DEF_NOT_FOUND, "表单不存在：$formKey")
         if (!publishService.hasDraftChanges(formKey)) {
             // 无脏稿 = 复用最新 form_version（§8.2 组合快照口径）；v0 恒判脏稿（无前版可比对），
             // 复用臂可达时 currentVersion ≥ 1 成立——无需 <1 防御臂（引擎批死臂摘除同款）
+            def.woDispatchSpec?.let { spec ->
+                val issues = check19.checkWorkOrder(spec, fieldRepo.listByFormKey(formKey, includeDeprecated = false))
+                if (issues.isNotEmpty()) {
+                    throw KortexException(
+                        FormErrorCodes.RELEASE_VALIDATION,
+                        "工单族分派发布校验未通过（${issues.size} 项）：$formKey",
+                        issues.map { FieldIssue(it.checkId, it.message) },
+                    )
+                }
+            }
             return artifactOf(def, def.currentVersion, reused = true, warnings = emptyList())
         }
         // 有脏稿 = 发布管线（校验链 #1–#19 同事务重跑——防「校验后改稿」窗口；issues 携 42271 全群回滚）
@@ -67,7 +82,7 @@ class FormReleasePortAdapter(
 
     /** 版本行快照回读 → manifest 拷贝段（写后同事务读——发布落版本行 / 复用臂历史行必在场，无防御臂） */
     private fun artifactOf(
-        def: dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow,
+        def: FormDefRow,
         version: Int,
         reused: Boolean,
         warnings: List<String>,
@@ -94,6 +109,7 @@ class FormReleasePortAdapter(
             tableGroup = snapshot.getOrDefault("tableGroup", EMPTY_JSON),
             blocks = snapshot.getOrDefault("blocks", EMPTY_JSON),
             warnings = warnings,
+            woDispatchSpec = def.woDispatchSpec,
         )
     }
 }

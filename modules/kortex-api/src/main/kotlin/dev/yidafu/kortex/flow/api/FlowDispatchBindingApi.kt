@@ -1,9 +1,12 @@
 package dev.yidafu.kortex.flow.api
 
+import kotlinx.serialization.Serializable
+
 /**
  * 节点分派绑定 ref（release dispatch_refs 单条投影）：编译期 (ruleKey, ruleVersion) 精确对 +
  * 发布期作者声明面（条目级多人策略 / 兜底链——运行期按声明执行，不再走缺省推断）。
  */
+@Serializable
 data class NodeRuleRef(
     val ruleKey: String,
     val ruleVersion: Int,
@@ -26,4 +29,14 @@ interface FlowDispatchBindingPort {
         formKey: String?,
         nodeKey: String,
     ): NodeRuleRef?
+
+    /** 只看表单版本与流程匹配的最新发布行。最新行未配置工单规则时返回 null。 */
+    fun workOrderReleaseId(
+        formKey: String,
+        processDefKey: String,
+        formVersion: Int,
+    ): String?
+
+    /** 工单运行期按已钉定的 releaseId 读取规则。 */
+    fun workOrderRef(releaseId: String): NodeRuleRef?
 }

@@ -36,6 +36,11 @@ class DispatchRuleCompileBridge(
         formKey: String,
         nodeSpecs: List<NodeDispatchSpec>,
     ): List<CompiledRuleRef> = impl.compileForRelease(formKey, nodeSpecs)
+
+    override fun compileWorkOrderForRelease(
+        formKey: String,
+        spec: DispatchDslSpec,
+    ): CompiledRuleRef? = impl.compileWorkOrderForRelease(formKey, spec)
 }
 
 /** 分派器类型注册查询桥（委托 registrar 适配——注册且启用中 typeKey 归一形集合） */

@@ -3,6 +3,7 @@ package dev.yidafu.kortex.flow.domain.table
 import dev.yidafu.kortex.common.db.AuditColumns
 import dev.yidafu.kortex.common.json.JsonElementCarrier
 import dev.yidafu.kortex.common.json.KJson
+import dev.yidafu.kortex.flow.api.NodeRuleRef
 import dev.yidafu.kortex.flow.core.definition.ir.ProcessIr
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -334,9 +335,9 @@ object NodeBindingTable : Table("kx_node_binding") {
 }
 
 /**
- * kx_flow_form_release 联合发布快照台账（R15 §8.3 16 列——INSERT-only 不可变；release_version =
+ * kx_flow_form_release 联合发布快照台账（R15 §8.3 INSERT-only 不可变；release_version =
  * 发布序号非版本轴，latest = max(release_version)，无 SUPERSEDED 状态更新）。
- * 快照内容 = 指针（form_version/process_version 追溯）+ 拷贝（manifest jsonb 五段——运行时不受
+ * 快照内容 = 指针（form_version/process_version 追溯）+ manifest（含可空工单分派规则引用——运行时不受
  * 资产后续演进影响）；与 kx_process_publish_snapshot 同事务双写不冲突（§8.3 各自独立语义）。
  */
 object FlowFormReleaseTable : Table("kx_flow_form_release") {
@@ -351,6 +352,7 @@ object FlowFormReleaseTable : Table("kx_flow_form_release") {
     val blocks = jsonb("blocks", JsonElementCarrier::serialize, JsonElementCarrier::deserialize)
     val nodeBindings = jsonb("node_bindings", JsonElementCarrier::serialize, JsonElementCarrier::deserialize)
     val dispatchRefs = jsonb("dispatch_refs", JsonElementCarrier::serialize, JsonElementCarrier::deserialize)
+    val woDispatchRef = jsonb<NodeRuleRef>("wo_dispatch_ref", KJson.default).nullable()
     val irHash = varchar("ir_hash", 64)
     val manifestHash = varchar("manifest_hash", 64)
 

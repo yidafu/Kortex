@@ -17,6 +17,7 @@ object WorkOrderTable : LongIdTable("kx_work_order"), AuditColumns {
     val businessKey = varchar("business_key", 64)
     val formKey = varchar("form_key", 64)
     val formVersion = integer("form_version")
+    val dispatchReleaseId = varchar("dispatch_release_id", 64).nullable()
     val woTypeCode = varchar("wo_type_code", 6)
     val woTypeSubCode = varchar("wo_type_sub_code", 6).nullable()
     val deptCode = varchar("dept_code", 64)
@@ -100,6 +101,7 @@ data class WorkOrderRow(
     override val createTime: OffsetDateTime,
     override val updateBy: String,
     override val updateTime: OffsetDateTime,
+    val dispatchReleaseId: String? = null,
 ) : AuditColumnsCarrier {
     companion object {
         fun of(r: ResultRow): WorkOrderRow =
@@ -139,6 +141,7 @@ data class WorkOrderRow(
                 createTime = r[WorkOrderTable.createTime],
                 updateBy = r[WorkOrderTable.updateBy],
                 updateTime = r[WorkOrderTable.updateTime],
+                dispatchReleaseId = r[WorkOrderTable.dispatchReleaseId],
             )
     }
 }

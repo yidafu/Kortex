@@ -212,6 +212,7 @@ class FormTableLinkIT {
                     "V4__runtime_work_order.sql",
                     "V17__flow_core_tables.sql",
                     "V18__flow_form_release.sql",
+                    "V29__design_work_order_dispatch.sql",
                 ).joinToString("\n") {
                     SchemaBoot::class.java.classLoader
                         .getResource(it)!!

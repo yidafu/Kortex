@@ -3,11 +3,17 @@ package dev.yidafu.kortex.flow.it
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
+import dev.yidafu.kortex.common.crypto.CryptoBox
 import dev.yidafu.kortex.design.api.FormReleaseArtifact
 import dev.yidafu.kortex.design.api.FormReleasePort
+import dev.yidafu.kortex.design.api.WORK_ORDER_DISPATCH_NODE_KEY
 import dev.yidafu.kortex.dispatch.api.CompiledRuleRef
+import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
+import dev.yidafu.kortex.dispatch.api.DispatchDslStep
 import dev.yidafu.kortex.dispatch.api.DispatchRuleCompilePort
 import dev.yidafu.kortex.dispatch.api.NodeDispatchSpec
+import dev.yidafu.kortex.flow.api.NodeRuleRef
+import dev.yidafu.kortex.flow.api.ReleaseResultValue
 import dev.yidafu.kortex.flow.compiler.BpmnCompiler
 import dev.yidafu.kortex.flow.core.definition.FlowDefinitionService
 import dev.yidafu.kortex.flow.core.definition.FlowFormReleaseService
@@ -27,6 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -36,6 +43,8 @@ import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 /*
  * 联合发布编排 IT（R15-4 验收门禁——§8.2 单事务原子性〔失败零行〕/ 幂等回放 / 草稿置发布基线 /
@@ -46,6 +55,8 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 private const val IT_FORM = "ff_release_it"
 private const val IT_PROC = "proc-release-it"
+private const val WORK_ORDER_HASH_PART =
+    """"woDispatchRef":{"ruleKey":"ff-wo:form-test","ruleVersion":1,"multiPersonStrategy":"RR","fallbackChain":["SUPERIOR","REGION"]},"""
 private val IT_NOW: OffsetDateTime = OffsetDateTime.parse("2026-11-15T00:00:00Z")
 
 /** 表单发布端口契约 fake（产物可注入 + 失败开关——MANDATORY 契约面） */
@@ -70,6 +81,9 @@ private class FakeDispatchCompile : DispatchRuleCompilePort {
     var refs: List<CompiledRuleRef> = emptyList()
     var failure: KortexException? = null
     val specCalls = mutableListOf<List<NodeDispatchSpec>>()
+    val workOrderCalls = mutableListOf<DispatchDslSpec>()
+    var workOrderRef: CompiledRuleRef? = null
+    var workOrderFailure: KortexException? = null
 
     override fun compileForRelease(
         formKey: String,
@@ -78,6 +92,16 @@ private class FakeDispatchCompile : DispatchRuleCompilePort {
         specCalls += nodeSpecs
         failure?.let { throw it }
         return refs
+    }
+
+    override fun compileWorkOrderForRelease(
+        formKey: String,
+        spec: DispatchDslSpec,
+    ): CompiledRuleRef? {
+        assertEquals(IT_FORM, formKey)
+        workOrderCalls += spec
+        workOrderFailure?.let { throw it }
+        return workOrderRef
     }
 }
 
@@ -222,6 +246,45 @@ class FlowFormReleaseServiceIT {
     }
 
     @Test
+    fun `工单规则单独入版并纳入 manifest 清除后保持旧发布不变`() {
+        val artifact = base()
+        val spec = DispatchDslSpec(WORK_ORDER_DISPATCH_NODE_KEY, listOf(DispatchDslStep("PERSON")))
+        val ref = NodeRuleRef("ff-wo:form-test", 1, "RR", listOf("SUPERIOR", "REGION"))
+        formPort.artifact = artifact.copy(woDispatchSpec = spec)
+        dispatchPort.workOrderRef = CompiledRuleRef(spec.nodeKey, ref.ruleKey, ref.ruleVersion, ref.multiPersonStrategy, ref.fallbackChain)
+
+        val result = service.release(IT_FORM, "idem-wo-first", "it-actor")
+        val detail = assertNotNull(service.releaseDetail(IT_FORM, result.releaseVersion))
+        assertEquals(ref, detail.woDispatchRef)
+        assertEquals("[]", detail.dispatchRefs.toString())
+        assertEquals(expectedHash(result, artifact, includeWorkOrderRef = true), result.manifestHash)
+        assertEquals(listOf(spec), dispatchPort.workOrderCalls)
+
+        formPort.artifact = artifact.copy(reused = true)
+        val cleared = service.release(IT_FORM, "idem-wo-cleared", "it-actor")
+        assertNull(assertNotNull(service.releaseDetail(IT_FORM, cleared.releaseVersion)).woDispatchRef)
+        assertEquals(expectedHash(cleared, artifact, includeWorkOrderRef = false), cleared.manifestHash)
+        assertEquals(ref, service.releaseDetail(IT_FORM, result.releaseVersion)?.woDispatchRef)
+        assertEquals(listOf(spec), dispatchPort.workOrderCalls)
+    }
+
+    private fun expectedHash(
+        result: ReleaseResultValue,
+        artifact: FormReleaseArtifact,
+        includeWorkOrderRef: Boolean,
+    ): String {
+        val json =
+            """{"formKey":"$IT_FORM","processDefKey":"$IT_PROC","releaseVersion":${result.releaseVersion},""" +
+                """"formVersion":${result.formVersion},"processVersion":${result.processVersion},""" +
+                """"tableVersions":{"wo_release_it":3},"tableGroup":${artifact.tableGroup},"blocks":${artifact.blocks},""" +
+                """"nodeBindings":[{"nodeKey":"task_a","formVersion":1,"blocks":[{"blockKey":"basic","mode":"EDIT"}]}],""" +
+                """"dispatchRefs":[],""" +
+                (if (includeWorkOrderRef) WORK_ORDER_HASH_PART else "") +
+                """"irHash":"${result.irHash}"}"""
+        return CryptoBox.sha256Hex(json.toByteArray())
+    }
+
+    @Test
     fun `幂等回放——同键同结果零新版本 + 无键重发 40981 + release 只增`() {
         formPort.artifact = base()
         val first = service.release(IT_FORM, "idem-replay", "it-actor")
@@ -243,15 +306,23 @@ class FlowFormReleaseServiceIT {
         assertFalse(replaySecond.firstPublish)
     }
 
-    @Test
-    fun `原子性——分派编译失败零落行（台账・绑定・流程版本三处全空）`() {
-        formPort.artifact = base()
-        dispatchPort.failure =
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `原子性——节点或工单分派编译失败零落行`(workOrder: Boolean) {
+        val artifact = base()
+        val failure =
             KortexException(
                 dev.yidafu.kortex.common.api
                     .ErrorCode(42253, "DISPATCH_RULE_CONDITION_INVALID"),
-                "节点 task_a 无分派配置",
+                "无分派配置",
             )
+        if (workOrder) {
+            formPort.artifact = artifact.copy(woDispatchSpec = DispatchDslSpec(WORK_ORDER_DISPATCH_NODE_KEY))
+            dispatchPort.workOrderFailure = failure
+        } else {
+            formPort.artifact = artifact
+            dispatchPort.failure = failure
+        }
         val ex = assertFailsWith<KortexException> { service.release(IT_FORM, "idem-atomic", "it-actor") }
         assertEquals(42253, ex.errorCode.code)
         transaction {
@@ -265,7 +336,8 @@ class FlowFormReleaseServiceIT {
     @Test
     fun `草稿置发布基线——首轮消费草稿、次轮无脏稿复用 process_version`() {
         formPort.artifact = base()
-        service.release(IT_FORM, "idem-baseline-1", "it-actor")
+        val first = service.release(IT_FORM, "idem-baseline-1", "it-actor")
+        assertTrue(first.irHash.isNotBlank())
         // 草稿已置基线：draft_xml 清空（draft_version_no 计数器保留）
         transaction {
             val def = defRepo.findDef(IT_PROC)!!
@@ -284,6 +356,8 @@ class FlowFormReleaseServiceIT {
         val third = service.release(IT_FORM, "idem-baseline-3", "it-actor")
         assertEquals(3, third.releaseVersion)
         assertEquals(1, third.processVersion, "空串草稿同侧复用流程版本")
+        assertEquals(first.irHash, second.irHash)
+        assertEquals(first.irHash, third.irHash)
     }
 
     @Test

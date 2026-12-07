@@ -1,5 +1,6 @@
 package dev.yidafu.kortex.design.api
 
+import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
 import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonElement
 
@@ -9,6 +10,9 @@ import kotlinx.serialization.json.JsonElement
  * 实现零自开事务零自提交（调用方 @Transactional 内 REQUIRED 加入同一事务），任一失败抛异常
  * 全群回滚——无半套 form_version 无孤儿快照行）。
  */
+
+/** 工单族编译共用的内部键，不是 BPMN 节点 ID。 */
+const val WORK_ORDER_DISPATCH_NODE_KEY = "workOrder"
 
 /** 表单发布产物（release manifest 供源——§8.3 拷贝段 + form_version 指针） */
 data class FormReleaseArtifact(
@@ -26,6 +30,8 @@ data class FormReleaseArtifact(
     val blocks: JsonElement,
     /** 发布 WARN 族（放行进 ReleaseResult.warnings——§8.1 WARN 不阻断） */
     val warnings: List<String>,
+    /** 当前经校验的工单族草稿，由联合发布单独钉版。 */
+    val woDispatchSpec: DispatchDslSpec? = null,
 )
 
 interface FormReleasePort {

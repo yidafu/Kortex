@@ -168,6 +168,9 @@ interface WoTypeApi {
  * A4 = stub 落池：无分派配置时返回池兜底结果）。触发类型 = 工单族四值。
  */
 interface WorkOrderDispatchPort {
+    /** 联合发布的工单分派快照，在创建工单时锁定。 */
+    fun releaseIdAtCreation(snapshot: PublishedSnapshot): String? = null
+
     fun resolveForWorkOrder(trigger: WorkOrderDispatchTrigger): WorkOrderDispatchOutcome
 }
 
@@ -182,6 +185,7 @@ data class WorkOrderDispatchTrigger(
     /** 规则入参投影（表单数据扁平投影 + 主表列；触发直带） */
     val ruleInputs: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
     val actor: String,
+    val dispatchReleaseId: String? = null,
 )
 
 /**

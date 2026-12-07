@@ -1,9 +1,11 @@
 package dev.yidafu.kortex.design.modeling.form.core.publish
 
+import dev.yidafu.kortex.design.api.WORK_ORDER_DISPATCH_NODE_KEY
 import dev.yidafu.kortex.design.api.model.NodeBindingBlock
 import dev.yidafu.kortex.design.api.model.NodeBindingView
 import dev.yidafu.kortex.design.modeling.form.core.port.ScriptEvaluator
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotBlock
+import dev.yidafu.kortex.design.modeling.form.core.spec.FieldKeySpecs
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormSource
@@ -74,8 +76,9 @@ class Check18Check19Test {
         blocks: List<SnapshotBlock> = listOf(SnapshotBlock("basic", "基本信息", 0), SnapshotBlock("detail", "明细", 1)),
         fields: List<FormFieldRow> = listOf(field("amount")),
         tableGroup: List<FormTableGroupRow> = listOf(groupRow("wo_main")),
+        woDispatchSpec: DispatchDslSpec? = null,
     ) = PublishContext(
-        def = def(),
+        def = def().copy(woDispatchSpec = woDispatchSpec),
         rows = fields,
         bindings = emptyList(),
         tableEntries = emptyList(),
@@ -174,6 +177,53 @@ class Check18Check19Test {
     @Test
     fun `#19 独立表单跳过——未绑流程零回归`() {
         assertTrue(Check19NodeDispatch(FakeScripts(), null).check(ctx(userTasks = emptyList())).isEmpty())
+    }
+
+    @Test
+    fun `#19 工单族校验不依赖任务节点且仅接受主段变量`() {
+        val check = Check19NodeDispatch(FakeScripts(), FakeRegistryTypes(setOf("person")))
+        val formFields =
+            listOf(
+                field("amount"),
+                field("lines").copy(dataType = FieldKeySpecs.DATA_TYPE_SUBTABLE),
+                field("rowAmount").copy(parentFieldKey = "lines"),
+                field("retired").copy(deprecated = true),
+            )
+        val base = spec(WORK_ORDER_DISPATCH_NODE_KEY)
+        val allowed =
+            base.copy(
+                condition =
+                    buildJsonObject {
+                        put("script", "return form.title && form.priority && form.deadlineAt && form.woTypeCode && form.amount")
+                    },
+            )
+        assertTrue(check.check(ctx(fields = formFields, woDispatchSpec = allowed)).isEmpty())
+        val denied = base.copy(condition = buildJsonObject { put("script", "return form.lines || form.rowAmount || form.retired") })
+        val issues = check.check(ctx(fields = formFields, woDispatchSpec = denied))
+        assertEquals(3, issues.size)
+        assertTrue(issues.all { it.step == "6" && it.nodeKey == null && it.message.contains("变量越界") })
+        assertTrue(check.checkWorkOrder(base, formFields).isEmpty())
+        val tree =
+            base.copy(
+                condition =
+                    buildJsonObject {
+                        put("op", "eq")
+                        put("var", "amount")
+                        put("value", 2)
+                    },
+            )
+        assertTrue(check.checkWorkOrder(tree, formFields).isEmpty())
+        val nonObject = base.copy(condition = buildJsonArray {})
+        val nonObjectIssue = check.checkWorkOrder(nonObject, formFields).single()
+        assertTrue(nonObjectIssue.message.contains("条件须为"))
+        val numericScript = base.copy(condition = buildJsonObject { put("script", 1) })
+        val numericIssue = check.checkWorkOrder(numericScript, formFields).single()
+        assertTrue(numericIssue.message.contains("字符串脚本"))
+        val malformed = base.copy(condition = buildJsonObject { put("script", buildJsonArray {}) }, enabled = false)
+        val malformedIssues = check.checkWorkOrder(malformed, formFields)
+        assertEquals(2, malformedIssues.size)
+        assertTrue(malformedIssues.any { it.message.contains("不可停用") })
+        assertTrue(malformedIssues.any { it.message.contains("字符串脚本") })
     }
 
     @Test

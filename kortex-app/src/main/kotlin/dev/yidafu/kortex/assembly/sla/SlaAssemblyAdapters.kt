@@ -192,6 +192,7 @@ class SlaActionBridge(
                 formKey = order.formKey,
                 woTypeCode = order.woTypeCode,
                 actor = actor,
+                dispatchReleaseId = order.dispatchReleaseId,
             ),
         )
 

@@ -276,6 +276,30 @@ async function ensureProcessAssets(
   });
 }
 
+type WoDispatchRef = { ruleKey: string; ruleVersion: number };
+
+async function readWorkOrderRule(request: APIRequestContext, version: number) {
+  return (
+    await apiCall<{ woDispatchRef?: WoDispatchRef }>(
+      request,
+      "GET",
+      `/flow-forms/${formKey}/releases/${version}`,
+    )
+  ).woDispatchRef;
+}
+
+async function completeApproval(request: APIRequestContext, businessKey: string) {
+  for (const nodeKey of ["task_apply", "task_approve"]) {
+    const task = await findFlowTask(request, APPROVER, businessKey);
+    expect(task.nodeKey).toBe(nodeKey);
+    await apiCall(request, "POST", `/flow/tasks/${task.taskId}/complete`, {
+      data: { vote: "APPROVE", comment: "同意" },
+      actor: APPROVER,
+      idempotencyKey: e2eKey(`nr-complete-${task.taskId}`),
+    });
+  }
+}
+
 interface BindingSpec {
   nodeKey: string;
   blockKey: string;
@@ -302,7 +326,7 @@ async function rebind(request: APIRequestContext, bindings: BindingSpec[]): Prom
 }
 
 /** 发起建单（审批绑定生效 = PENDING_APPROVAL；引擎停靠同步写任务行） */
-async function launch(request: APIRequestContext, title: string): Promise<string> {
+async function launch(request: APIRequestContext, title: string, count = 2): Promise<string> {
   const result = await apiCall<{ businessKey: string; status: string }>(
     request,
     "POST",
@@ -312,7 +336,7 @@ async function launch(request: APIRequestContext, title: string): Promise<string
       data: {
         formKey,
         title,
-        payload: { main: { apply_title: title, apply_count: 2 } },
+        payload: { main: { apply_title: title, apply_count: count } },
       },
     },
   );
@@ -355,12 +379,31 @@ test.describe.serial("R15-6 运行态按节点渲染：钉版 + 视图解析 + �
     await ensureTable(request);
     await ensureForm(request);
     await ensureProcessAssets(request, V1_BINDINGS);
+  });
+
+  test("① 步骤⑥保存工单分派，联合发布 v1 锁定规则", async ({ page, request }) => {
+    await page.goto(`/design/flow-forms/${formKey}?step=6`);
+    await page.getByRole("tab", { name: "工单分派" }).click();
+    await page.getByRole("button", { name: /添加分派步骤/ }).click();
+    await page.getByRole("combobox", { name: "分派器" }).selectOption("person");
+    await page.getByRole("textbox", { name: "person.usernames" }).fill("demo-bob");
+    await page
+      .getByRole("textbox", { name: "触发条件" })
+      .fill("function evaluate(ctx) { return ctx.apply_count === 2; }");
+    const saving = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PUT" && response.url().endsWith("/work-order-dispatch"),
+    );
+    await page.getByRole("button", { name: "保存工单分派" }).click();
+    expect((await saving).status()).toBe(200);
+
     releaseV1 = await apiCall<ReleaseResult>(request, "POST", `/flow-forms/${formKey}/publish`, {
       idempotencyKey: e2eKey("nr-release-v1"),
     });
-  });
-
-  test("① 联合发布 v1：版本三元 + 表单转 PUBLISHED + 台账 latest=1", async ({ request }) => {
+    expect(await readWorkOrderRule(request, 1)).toMatchObject({
+      ruleKey: expect.stringMatching(/^ff-wo:/),
+      ruleVersion: 1,
+    });
     expect(releaseV1.firstPublish).toBe(true);
     expect(releaseV1.formVersion).toBeGreaterThanOrEqual(1);
     expect(releaseV1.processVersion).toBeGreaterThanOrEqual(1);
@@ -369,12 +412,12 @@ test.describe.serial("R15-6 运行态按节点渲染：钉版 + 视图解析 + �
     const def = await tryGet<{ status: string }>(request, `/forms/${formKey}`);
     expect(def?.status, "联合发布后表单状态未转 PUBLISHED").toBe("PUBLISHED");
     // 台账读面（§8.3 INSERT-only）：release_version 倒序、latest = max
-    const page = await apiCall<{ items: Array<{ releaseVersion: number }> }>(
+    const history = await apiCall<{ items: Array<{ releaseVersion: number }> }>(
       request,
       "GET",
       `/flow-forms/${formKey}/releases?page=1&size=20`,
     );
-    expect(page.items.map((row) => row.releaseVersion)).toEqual([1]);
+    expect(history.items.map((row) => row.releaseVersion)).toEqual([1]);
   });
 
   test("② START 视角全块全编辑，TASK 视角按首节点绑定裁剪（节点差异）", async ({ request }) => {
@@ -411,6 +454,23 @@ test.describe.serial("R15-6 运行态按节点渲染：钉版 + 视图解析 + �
 
   test("③ 在途隔离：v2 改绑后新单按 v2、在途单仍按 v1", async ({ request }) => {
     await rebind(request, V2_BINDINGS);
+    const { versionNo } = await apiCall<{ versionNo: number }>(request, "GET", `/forms/${formKey}`);
+    await apiCall(request, "PUT", `/flow-forms/${formKey}/work-order-dispatch`, {
+      data: {
+        versionNo,
+        spec: {
+          steps: [
+            {
+              dispatcher: "person",
+              op: "REPLACE",
+              runIf: "ALWAYS",
+              config: { usernames: [APPROVER] },
+            },
+          ],
+          condition: { op: "eq", var: "apply_count", value: 2 },
+        },
+      },
+    });
     const releaseV2 = await apiCall<ReleaseResult>(
       request,
       "POST",
@@ -462,5 +522,51 @@ test.describe.serial("R15-6 运行态按节点渲染：钉版 + 视图解析 + �
     expect(historyPkg!.viewMode).toBe("HISTORY");
     expect(historyPkg!.editableBlocks ?? []).toEqual([]);
     expect(historyPkg!.editablePaths).toEqual([]);
+  });
+
+  test("⑤ 审批后的工单分派使用建单时的规则，条件未命中或清除不套用旧规则", async ({ request }) => {
+    const v1 = (await readWorkOrderRule(request, 1))!;
+    const v2 = (await readWorkOrderRule(request, 2))!;
+    expect(v2).toMatchObject({ ruleKey: v1.ruleKey, ruleVersion: v1.ruleVersion + 1 });
+
+    const low = await launch(request, "R15-6 条件不命中", 1);
+    const { versionNo } = await apiCall<{ versionNo: number }>(request, "GET", `/forms/${formKey}`);
+    await apiCall(request, "PUT", `/flow-forms/${formKey}/work-order-dispatch`, {
+      data: { versionNo, spec: null },
+    });
+    const v3 = await apiCall<ReleaseResult>(request, "POST", `/flow-forms/${formKey}/publish`, {
+      idempotencyKey: e2eKey("nr-release-v3"),
+    });
+    expect(v3.irHash).not.toBe("");
+    expect(await readWorkOrderRule(request, v3.releaseVersion)).toBeFalsy();
+    const cleared = await launch(request, "R15-6 清除后的新单");
+
+    const task = await findFlowTask(request, APPROVER, orderV1);
+    await apiCall(request, "POST", `/flow/tasks/${task.taskId}/complete`, {
+      data: { vote: "APPROVE", comment: "同意" },
+      actor: APPROVER,
+      idempotencyKey: e2eKey(`nr-complete-${task.taskId}`),
+    });
+    for (const order of [orderV2, low, cleared]) await completeApproval(request, order);
+
+    const outcome = (businessKey: string) =>
+      apiCall<{ status: string; order: { handlerActor?: string } }>(
+        request,
+        "GET",
+        `/form-data/${businessKey}`,
+      );
+    for (const [order, handlerActor] of [
+      [orderV1, "demo-bob"],
+      [orderV2, APPROVER],
+    ] as const) {
+      await expect
+        .poll(() => outcome(order))
+        .toMatchObject({ status: "PENDING_ACCEPT", order: { handlerActor } });
+    }
+    for (const order of [low, cleared]) {
+      const submitted = await outcome(order);
+      expect(submitted.status).toBe("PENDING_DISPATCH");
+      expect(submitted.order.handlerActor).toBeFalsy();
+    }
   });
 });

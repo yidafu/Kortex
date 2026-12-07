@@ -2,6 +2,7 @@ package dev.yidafu.kortex.design.modeling.form.domain.table
 
 import dev.yidafu.kortex.common.db.AuditColumns
 import dev.yidafu.kortex.common.json.KJson
+import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
 import dev.yidafu.kortex.runtime.api.PublishConfigView
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
@@ -39,6 +40,12 @@ object FormDefTable : LongIdTable("kx_form_def"), AuditColumns {
             { KJson.default.encodeToString(PublishConfigView.serializer(), it) },
             { KJson.default.decodeFromString(PublishConfigView.serializer(), it) },
         ).nullable()
+    val woDispatchSpec =
+        jsonb(
+            "wo_dispatch_spec",
+            { KJson.default.encodeToString(DispatchDslSpec.serializer(), it) },
+            { KJson.default.decodeFromString(DispatchDslSpec.serializer(), it) },
+        ).nullable()
     override val createBy = varchar("create_by", 64)
     override val createTime = timestampWithTimeZone("create_time")
     override val updateBy = varchar("update_by", 64)
@@ -72,6 +79,7 @@ data class FormDefRow(
     val updateTime: java.time.OffsetDateTime,
     /** 表单组级发布配置声明（列缺省/解析失败降级空配置——键全空 = 默认通道；编辑器写面随元数据管理批） */
     val publishConfig: PublishConfigView = PublishConfigView(),
+    val woDispatchSpec: DispatchDslSpec? = null,
 ) {
     companion object {
         fun of(r: ResultRow): FormDefRow =
@@ -89,6 +97,7 @@ data class FormDefRow(
                 source = FormSource.valueOf(r[FormDefTable.assetSource]),
                 versionNo = r[FormDefTable.versionNo],
                 publishConfig = r[FormDefTable.publishConfig] ?: PublishConfigView(),
+                woDispatchSpec = r[FormDefTable.woDispatchSpec],
                 createBy = r[FormDefTable.createBy],
                 createTime = r[FormDefTable.createTime],
                 updateBy = r[FormDefTable.updateBy],

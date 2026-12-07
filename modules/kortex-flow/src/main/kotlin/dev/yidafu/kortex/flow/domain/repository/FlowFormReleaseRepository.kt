@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.flow.domain.repository
 
 import dev.yidafu.kortex.common.json.KJson
+import dev.yidafu.kortex.flow.api.NodeRuleRef
 import dev.yidafu.kortex.flow.domain.table.FlowFormReleaseTable
 import dev.yidafu.kortex.flow.domain.table.NodeBindingTable
 import java.time.OffsetDateTime
@@ -44,6 +45,7 @@ data class FlowFormReleaseRow(
     val idempotencyKey: String?,
     val publishedBy: String,
     val publishedAt: OffsetDateTime,
+    val woDispatchRef: NodeRuleRef? = null,
 )
 
 /** 节点绑定行载体（kx_node_binding——R15-6 视图解析第二臂；blocks = `[{blockKey, mode}]` 原文） */
@@ -143,6 +145,31 @@ class FlowFormReleaseRepository {
             .firstOrNull()
             ?.let(::of)
 
+    /** 新单钉版：先选匹配的最新行，再判断有无规则。清除配置的新行会屏蔽旧配置。 */
+    fun findWorkOrderReleaseId(
+        formKey: String,
+        processDefKey: String,
+        formVersion: Int,
+    ): String? =
+        FlowFormReleaseTable
+            .select(FlowFormReleaseTable.releaseId, FlowFormReleaseTable.woDispatchRef)
+            .where {
+                (FlowFormReleaseTable.formKey eq formKey) and
+                    (FlowFormReleaseTable.processDefKey eq processDefKey) and
+                    (FlowFormReleaseTable.formVersion eq formVersion)
+            }.orderBy(FlowFormReleaseTable.releaseVersion to SortOrder.DESC)
+            .limit(1)
+            .firstOrNull()
+            ?.takeIf { it[FlowFormReleaseTable.woDispatchRef] != null }
+            ?.get(FlowFormReleaseTable.releaseId)
+
+    fun findWorkOrderRef(releaseId: String): NodeRuleRef? =
+        FlowFormReleaseTable
+            .select(FlowFormReleaseTable.woDispatchRef)
+            .where { FlowFormReleaseTable.releaseId eq releaseId }
+            .firstOrNull()
+            ?.get(FlowFormReleaseTable.woDispatchRef)
+
     /** 发布历史分页（release_version 倒序——最新在前；行数 = 台账全量） */
     fun listPage(
         formKey: String,
@@ -178,6 +205,7 @@ class FlowFormReleaseRepository {
             it[blocks] = row.blocks
             it[nodeBindings] = row.nodeBindings
             it[dispatchRefs] = row.dispatchRefs
+            it[woDispatchRef] = row.woDispatchRef
             it[irHash] = row.irHash
             it[manifestHash] = row.manifestHash
             it[idempotencyKey] = row.idempotencyKey
@@ -232,6 +260,7 @@ class FlowFormReleaseRepository {
             blocks = r[FlowFormReleaseTable.blocks],
             nodeBindings = r[FlowFormReleaseTable.nodeBindings],
             dispatchRefs = r[FlowFormReleaseTable.dispatchRefs],
+            woDispatchRef = r[FlowFormReleaseTable.woDispatchRef],
             irHash = r[FlowFormReleaseTable.irHash],
             manifestHash = r[FlowFormReleaseTable.manifestHash],
             idempotencyKey = r[FlowFormReleaseTable.idempotencyKey],

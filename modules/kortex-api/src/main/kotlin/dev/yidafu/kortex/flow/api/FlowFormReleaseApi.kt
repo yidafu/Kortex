@@ -91,4 +91,5 @@ data class ReleaseDetailValue(
     val manifestHash: String,
     val publishedBy: String,
     val publishedAt: OffsetDateTime,
+    val woDispatchRef: NodeRuleRef? = null,
 )

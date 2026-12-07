@@ -50,6 +50,9 @@ val handWrittenSchemas: Map<String, Map<String, String>> =
                 "AddColumnChange" to "dev.yidafu.kortex.design.api.SchemaPlanChange.AddColumn",
                 "CreateIndexChange" to "dev.yidafu.kortex.design.api.SchemaPlanChange.CreateIndex",
                 "AlterColumnTypeChange" to "dev.yidafu.kortex.design.api.SchemaPlanChange.AlterColumnType",
+                // JsonNull preserves required explicit null even though HTTP JSON normally omits nullable fields.
+                "WorkOrderDispatchRequest" to "dev.yidafu.kortex.design.api.WorkOrderDispatchRequest",
+                "WorkOrderDispatchResponse" to "dev.yidafu.kortex.design.api.WorkOrderDispatchResponse",
             ),
         // message：接收人规则密封族（RecipientRule oneOf 七分支 = 六类口径，消息通知域 §2.5.9；
         // 形态同 ConditionNode——@JsonClassDiscriminator + @SerialName，见 RecipientRuleDef.kt 头注）

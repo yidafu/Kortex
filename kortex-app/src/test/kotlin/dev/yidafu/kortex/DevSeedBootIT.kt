@@ -91,8 +91,9 @@ class DevSeedBootIT {
             // V26 远传表报警（小表 90600）流程表单演示种子入链——25 文件；
             // V27 异常上报（10100 族代表码 101000）流程表单演示种子入链——26 文件；
             // V28 人员办理台账 kx_wo_handle_record（我经手历史 + 人员统计）入链——27 文件；
-            // V32 dev 种子表单发布配置固化 + V33 顺序会签冻结名单入链——29 文件
-            assertEquals(29, count("kx_migration_history"))
+            // V29–V31 工单族分派三域列/表入链——30 文件；
+            // V32 dev 种子表单发布配置固化 + V33 顺序会签冻结名单入链——32 文件
+            assertEquals(32, count("kx_migration_history"))
         }
     }
 

@@ -1,5 +1,6 @@
 package dev.yidafu.kortex.design.modeling.form.web.mapper
 
+import dev.yidafu.kortex.design.api.WORK_ORDER_DISPATCH_NODE_KEY
 import dev.yidafu.kortex.design.api.model.DispatchRef
 import dev.yidafu.kortex.design.api.model.FlowFormBlock
 import dev.yidafu.kortex.design.api.model.FlowFormDetail
@@ -12,12 +13,16 @@ import dev.yidafu.kortex.design.api.model.NodeDispatchView
 import dev.yidafu.kortex.design.api.model.ProcessLinkView
 import dev.yidafu.kortex.design.api.model.TableGroupEntry
 import dev.yidafu.kortex.design.api.model.TableGroupView
+import dev.yidafu.kortex.design.api.model.WorkOrderDispatchRef
+import dev.yidafu.kortex.design.api.model.WorkOrderDispatchSpec
 import dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormAggregate
 import dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormReadService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.GroupEntryProjection
 import dev.yidafu.kortex.design.modeling.form.core.flowform.ProcessLinkProjection
 import dev.yidafu.kortex.design.modeling.form.core.flowform.ReadinessStep
 import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
+import dev.yidafu.kortex.dispatch.api.DispatchDslStep
+import dev.yidafu.kortex.flow.api.NodeRuleRef
 import java.time.OffsetDateTime
 import kotlinx.datetime.Instant
 import kotlinx.serialization.json.JsonArray
@@ -81,6 +86,7 @@ fun FlowFormAggregate.toDetail(): FlowFormDetail =
         processDraftVersionNo = processDraftVersionNo,
         nodeBindings = nodeBindings,
         nodeDispatchers = nodeDispatchers.toNodeDispatchViews(),
+        workOrderDispatch = def.woDispatchSpec?.toWorkOrderDispatchSpec(),
         readiness = readiness.toWire(),
         processDraft = processDraft,
     )
@@ -89,10 +95,7 @@ fun FlowFormAggregate.toDetail(): FlowFormDetail =
 fun DispatchDslSpec.toNodeDispatchView(): NodeDispatchView =
     NodeDispatchView(
         nodeKey = nodeKey,
-        steps =
-            steps.map {
-                NodeDispatchStep(dispatcher = it.dispatcher, op = it.op, runIf = it.runIf, config = it.config ?: JsonNull)
-            },
+        steps = steps.map(DispatchDslStep::toWire),
         multiPersonStrategy = multiPersonStrategy,
         fallbackChain = fallbackChain,
         condition = condition,
@@ -100,6 +103,35 @@ fun DispatchDslSpec.toNodeDispatchView(): NodeDispatchView =
     )
 
 fun List<DispatchDslSpec>.toNodeDispatchViews(): List<NodeDispatchView> = map { it.toNodeDispatchView() }
+
+private fun DispatchDslStep.toWire(): NodeDispatchStep =
+    NodeDispatchStep(dispatcher = dispatcher, op = op, runIf = runIf, config = config ?: JsonNull)
+
+/** 固定内部键仅供编译；草稿协议不暴露为 BPMN 节点。 */
+fun WorkOrderDispatchSpec.toDsl(): DispatchDslSpec =
+    DispatchDslSpec(
+        nodeKey = WORK_ORDER_DISPATCH_NODE_KEY,
+        steps = steps.map { DispatchDslStep(it.dispatcher, it.op, it.runIf, it.config) },
+        multiPersonStrategy = multiPersonStrategy,
+        fallbackChain = fallbackChain,
+        condition = condition,
+    )
+
+fun DispatchDslSpec.toWorkOrderDispatchSpec(): WorkOrderDispatchSpec =
+    WorkOrderDispatchSpec(
+        steps = steps.map(DispatchDslStep::toWire),
+        multiPersonStrategy = multiPersonStrategy,
+        fallbackChain = fallbackChain,
+        condition = condition,
+    )
+
+fun NodeRuleRef.toWire(): WorkOrderDispatchRef =
+    WorkOrderDispatchRef(
+        ruleKey = ruleKey,
+        ruleVersion = ruleVersion,
+        multiPersonStrategy = multiPersonStrategy,
+        fallbackChain = fallbackChain,
+    )
 
 /** 流程绑定投影 → 线格式视图（#5——ref = flow.api ProcessDefRef 单源） */
 fun ProcessLinkProjection.toWire(): ProcessLinkView =

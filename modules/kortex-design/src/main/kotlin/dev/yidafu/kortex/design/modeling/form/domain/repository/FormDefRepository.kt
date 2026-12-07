@@ -6,6 +6,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefTable
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormSource
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
+import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
 import dev.yidafu.kortex.runtime.api.PublishConfigView
 import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.Op
@@ -62,6 +63,15 @@ class FormDefRepository {
                     (FormDefTable.formKey eq formKey) and (FormDefTable.deleted eq false)
                 }
             }.firstOrNull()
+            ?.let(FormDefRow::of)
+
+    /** 草稿绑定检查与写入串行；联合发布复用 form_version 时也锁定草稿。 */
+    fun lockForDispatch(formKey: String): FormDefRow? =
+        FormDefTable
+            .selectAll()
+            .where { (FormDefTable.formKey eq formKey) and (FormDefTable.deleted eq false) }
+            .forUpdate()
+            .firstOrNull()
             ?.let(FormDefRow::of)
 
     fun findByWoTypeCode(typeCode: String): FormDefRow? =
@@ -168,6 +178,25 @@ class FormDefRepository {
         }) {
             it[FormDefTable.woTypeCode] = woTypeCode
             it[fieldsFinalized] = false
+            it[versionNo] = expectedVersion + 1
+            it.stampUpdated(FormDefTable, actor, now)
+        } > 0
+
+    /** 只改工单族草稿；不影响字段定稿和 BPMN 草稿版本。 */
+    fun casWorkOrderDispatch(
+        id: Long,
+        expectedVersion: Long,
+        spec: DispatchDslSpec?,
+        actor: String,
+        now: OffsetDateTime,
+    ): Boolean =
+        FormDefTable.update({
+            (FormDefTable.id eq id) and
+                (FormDefTable.versionNo eq expectedVersion) and
+                (FormDefTable.deleted eq false) and
+                (FormDefTable.status neq FormStatus.DISABLED.name)
+        }) {
+            it[woDispatchSpec] = spec
             it[versionNo] = expectedVersion + 1
             it.stampUpdated(FormDefTable, actor, now)
         } > 0

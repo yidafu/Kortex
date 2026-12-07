@@ -98,6 +98,7 @@ class DataQueryIT {
         fun createAll() {
             exec(classpathSql("V2__design_modeling_form.sql"))
             exec(classpathSql("V4__runtime_work_order.sql"))
+            exec(classpathSql("V31__runtime_work_order_dispatch_pin.sql"))
             exec(classpathSql("V8__audit.sql"))
             exec(
                 """

@@ -6,6 +6,8 @@ import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
+import dev.yidafu.kortex.common.json.KJson
+import dev.yidafu.kortex.design.api.WORK_ORDER_DISPATCH_NODE_KEY
 import dev.yidafu.kortex.design.api.model.PgColumnType
 import dev.yidafu.kortex.design.api.model.TableRole
 import dev.yidafu.kortex.design.modeling.form.core.FormDefService
@@ -17,8 +19,13 @@ import dev.yidafu.kortex.design.modeling.form.core.FormReferenceAnalyzer
 import dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService
 import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.FakeFlowFormPort
+import dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormReadService
+import dev.yidafu.kortex.design.modeling.form.core.flowform.WorkOrderDispatchService
 import dev.yidafu.kortex.design.modeling.form.core.port.TableRegistryReadAdapter
 import dev.yidafu.kortex.design.modeling.form.core.port.WoTypeQueryAdapter
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check20GateKeys
+import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotAssembler
+import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotPayload
 import dev.yidafu.kortex.design.modeling.form.core.spec.FieldSaveCmd
 import dev.yidafu.kortex.design.modeling.form.core.widget.WidgetRegistryService
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FieldBindingRepository
@@ -55,6 +62,10 @@ import dev.yidafu.kortex.design.wotype.core.WoTypeQueryService
 import dev.yidafu.kortex.design.wotype.domain.repository.WoTypeRepository
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeStatus
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeTable
+import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
+import dev.yidafu.kortex.dispatch.api.DispatchDslStep
+import dev.yidafu.kortex.flow.api.ApprovalTemplateReadPort
+import dev.yidafu.kortex.flow.api.ApprovalTemplateRef
 import dev.yidafu.kortex.flow.api.CompileIssueValue
 import dev.yidafu.kortex.flow.api.FlowFormReleasePort
 import dev.yidafu.kortex.flow.api.ReleaseDetailValue
@@ -62,6 +73,7 @@ import dev.yidafu.kortex.flow.api.ReleaseResultValue
 import dev.yidafu.kortex.flow.api.ReleaseSummaryValue
 import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.OutboxPublisher
+import dev.yidafu.kortex.runtime.api.GateBindingView
 import dev.yidafu.kortex.runtime.api.PublishConfigView
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -149,6 +161,7 @@ class FormModelingIT {
         FormFieldService::class,
         FormLayoutService::class,
         FormPublishService::class,
+        WorkOrderDispatchService::class,
         dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormAssetSourceAdapter::class,
         dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormReadService::class,
         dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormListService::class,
@@ -195,6 +208,7 @@ class FormModelingIT {
         Check09Bean::class,
         Check18Bean::class,
         Check19Bean::class,
+        Check20GateKeys::class,
         DesignWidgetSeeder::class,
     )
     class Cfg {
@@ -224,6 +238,13 @@ class FormModelingIT {
         fun flowFormReleasePort(): FakeFlowFormReleasePort = FakeFlowFormReleasePort()
 
         @Bean
+        fun approvalTemplates(): ApprovalTemplateReadPort =
+            object : ApprovalTemplateReadPort {
+                override fun templateRefOf(defKey: String): ApprovalTemplateRef? =
+                    if (defKey == "std-approval") ApprovalTemplateRef(defKey, "PUBLISHED", false) else null
+            }
+
+        @Bean
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
     }
 
@@ -239,6 +260,7 @@ class FormModelingIT {
                     "V4__runtime_work_order.sql",
                     "V17__flow_core_tables.sql",
                     "V18__flow_form_release.sql",
+                    "V29__design_work_order_dispatch.sql",
                 ).joinToString("\n") {
                     SchemaBoot::class.java.classLoader
                         .getResource(it)!!
@@ -293,6 +315,10 @@ class FormModelingIT {
     @Autowired lateinit var layoutService: FormLayoutService
 
     @Autowired lateinit var publishService: FormPublishService
+
+    @Autowired lateinit var workOrderDispatch: WorkOrderDispatchService
+
+    @Autowired lateinit var flowFormRead: FlowFormReadService
 
     @Autowired lateinit var versionQueryService: FormVersionQueryService
 
@@ -849,19 +875,35 @@ class FormModelingIT {
         fieldService.saveFields("it-pubcfg", listOf(cmd("f_str", groupName = "main")))
         bindingService.saveBindings("it-pubcfg", listOf(FieldBindingService.BindingCmd("f_str", "wo_it_pubcfg", "col_str")))
         layoutService.saveLayout("it-pubcfg", blocksLayout("main"))
-        // 携声明发布：publishConfig 非空分支（updatePublishConfig 落库 + effectiveDef 重载——
-        // Check14/Check15 读到的即本次声明值）+ 二次 findByKey 防御抛不触发（行在场）
-        val declared =
-            publishService.publish(
-                "it-pubcfg",
-                PublishConfigView(slaKey = "sla-declared-pubcfg", approvalKey = "std-approval"),
-            )
+        val completionGate = GateBindingView("COMPLETION", "std-approval")
+        val config = PublishConfigView(slaKey = "sla-declared-pubcfg", approvalKey = "std-approval", approvalGates = listOf(completionGate))
+        val declared = publishService.publish("it-pubcfg", config)
         assertTrue(declared.published, "issues=${declared.issues}")
-        val saved = defService.getDetail("it-pubcfg").row.publishConfig
-        assertEquals("sla-declared-pubcfg", saved.slaKey, "声明配置已落库")
-        assertEquals("std-approval", saved.approvalKey, "审批声明已落库")
-        // 沿用库现值分支（publishConfig null——幂等防呆 40927 先于分支，声明值不改写）
+        val before = defService.getDetail("it-pubcfg").row
+        assertEquals(config, before.publishConfig)
         assertFormError(40927) { publishService.publish("it-pubcfg") }
+
+        // 移除已有办结闸并提交非法报备闸：失败返回后，不得改定义头或创建版本。
+        val invalid = config.copy(approvalGates = listOf(GateBindingView("REPORT", "missing-template")))
+        val denied = publishService.publish("it-pubcfg", invalid)
+        assertFalse(denied.published)
+        assertContains(denied.issues.map { it.checkId }, "20")
+        val after = defService.getDetail("it-pubcfg").row
+        assertEquals(config, after.publishConfig)
+        assertEquals(before.versionNo, after.versionNo)
+        assertEquals(1, after.currentVersion)
+
+        val next = config.copy(approvalGates = emptyList())
+        assertEquals(2, publishService.publish("it-pubcfg", next).version)
+        assertEquals(next, defService.getDetail("it-pubcfg").row.publishConfig)
+        val frozen =
+            tx {
+                (1..2).map { version ->
+                    val row = assertNotNull(formVersionRepo.findByVersion("it-pubcfg", version))
+                    SnapshotAssembler.parse(row.snapshot).publishConfig
+                }
+            }
+        assertEquals(listOf(config, next), frozen)
     }
 
     @Test
@@ -1153,6 +1195,37 @@ class FormModelingIT {
             listOf(cmd("n1", dataType = "text", widget = "textarea", label = "改标", groupName = "main")),
         )
         assertEquals(100, publishService.publish("it-cov-nolayout").version)
+
+        // 上版载荷可解析但字段结构不可解码 → hasDraftChanges 保守放行（decodedFields 降级臂）
+        tx {
+            formVersionRepo.insert(
+                "it-cov-nolayout",
+                101,
+                run {
+                    val base = SnapshotAssembler.parse(assertNotNull(formVersionRepo.findByVersion("it-cov-nolayout", 100)).snapshot)
+                    val badJson =
+                        JsonObject(
+                            base.json + ("fields" to JsonPrimitive("not-an-array")),
+                        )
+                    KJson.default.encodeToJsonElement(
+                        SnapshotPayload.serializer(),
+                        SnapshotPayload(
+                            badJson,
+                            base.dictKeys,
+                            base.deprecatedKeys,
+                            base.publishConfig,
+                        ),
+                    )
+                },
+                emptyList(),
+                emptyList(),
+                "t",
+                java.time.OffsetDateTime.now(),
+            )
+            FormDefTable.update({ FormDefTable.formKey eq "it-cov-nolayout" }) { it[FormDefTable.currentVersion] = 101 }
+        }
+        assertTrue(publishService.hasDraftChanges("it-cov-nolayout"), "上版结构不可解码 = 保守视为有改动")
+        assertEquals(102, publishService.publish("it-cov-nolayout").version)
 
         // 布局二次保存（update 路径）
         layoutService.saveLayout("it-cov-unbound", buildJsonObject { put("v", 1) })
@@ -1478,6 +1551,54 @@ class FormModelingIT {
         // R15-4 校验/脏稿读面 40425 同错误语义（自包含——查无此行）
         assertFormError(40425) { publishService.validate("it-ghost") }
         assertFormError(40425) { publishService.hasDraftChanges("it-ghost") }
+    }
+
+    @Test
+    fun `工单族草稿使用表单 CAS 并在复用版本时重新校验`() {
+        val formKey = "it-wo-dispatch"
+        relportFixture(formKey, "084000", "084100", "wo_it_wo_dispatch", "FP84")
+        val spec =
+            DispatchDslSpec(
+                WORK_ORDER_DISPATCH_NODE_KEY,
+                steps = listOf(DispatchDslStep("ACTIVE")),
+                fallbackChain = listOf("DISPATCH_CENTER"),
+            )
+        val version = createdVersion(formKey)
+        assertFormError(40439) { workOrderDispatch.save("it-dispatch-missing", version, spec) }
+        assertFormError(40412) { workOrderDispatch.save(formKey, version, spec) }
+        val processKey = "it-wo-dispatch-process"
+        tx {
+            val def = requireNotNull(defRepo.findByKey(formKey))
+            defRepo.updatePublishConfig(def.id, def.publishConfig.copy(approvalKey = processKey), "it", OffsetDateTime.now())
+        }
+        val bad = spec.copy(condition = buildJsonObject { put("script", "return form.childOnly > 1") })
+        assertFormError(42201) { workOrderDispatch.save(formKey, version, bad) }
+        val savedVersion = workOrderDispatch.save(formKey, version, spec)
+        assertEquals(version + 1, savedVersion)
+        assertEquals(spec, flowFormRead.getDetail(formKey).def.woDispatchSpec)
+        assertFormError(40922) { workOrderDispatch.save(formKey, version, null) }
+        val artifact = tx { releasePortAdapter.publishForRelease(formKey, "it", OffsetDateTime.now()) }
+        assertFalse(artifact.reused)
+        assertEquals(spec, artifact.woDispatchSpec)
+        val releasedVersion = createdVersion(formKey)
+        val reusedWithRule = tx { releasePortAdapter.publishForRelease(formKey, "it", OffsetDateTime.now()) }
+        assertTrue(reusedWithRule.reused)
+        assertEquals(spec, reusedWithRule.woDispatchSpec)
+        tx {
+            FormDefTable.update({ FormDefTable.formKey eq formKey }) { it[woDispatchSpec] = bad }
+        }
+        val issue = assertFailsWith<KortexException> { tx { releasePortAdapter.publishForRelease(formKey, "it", OffsetDateTime.now()) } }
+        assertEquals(42271, issue.errorCode.code)
+        assertTrue(issue.issues.orEmpty().isNotEmpty())
+        assertTrue(issue.issues.orEmpty().all { it.field == "19" })
+        assertEquals(releasedVersion + 1, workOrderDispatch.save(formKey, releasedVersion, null))
+        assertNull(flowFormRead.getDetail(formKey).def.woDispatchSpec)
+        val reused = tx { releasePortAdapter.publishForRelease(formKey, "it", OffsetDateTime.now()) }
+        assertTrue(reused.reused)
+        assertEquals(artifact.formVersion, reused.formVersion)
+        assertNull(reused.woDispatchSpec)
+        publishService.disable(formKey)
+        assertFormError(40927) { workOrderDispatch.save(formKey, createdVersion(formKey), spec) }
     }
 
     @Test

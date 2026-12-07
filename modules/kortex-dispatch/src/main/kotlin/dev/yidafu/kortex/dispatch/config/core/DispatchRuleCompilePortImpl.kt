@@ -25,6 +25,7 @@ import dev.yidafu.kortex.dispatch.core.DispatchErrorCodes
 import java.security.MessageDigest
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.Objects
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -48,9 +49,9 @@ import kotlinx.serialization.json.jsonPrimitive
  *   §2.4.7 状态正交语义）；复用路径状态漂移经 CAS 同步。
  */
 
-/** 校验段产物（spec 原载 + 解析 DSL + 条件拆分产物——零 issue 才进持久化段） */
+/** 已解析的 DSL 与条件拆分产物；零 issue 才进持久化段。 */
 private data class NodeCompileInput(
-    val spec: NodeDispatchSpec,
+    val nodeName: String?,
     val dsl: DispatchDslSpec,
     val condition: ConditionNode?,
     val conditionScript: String?,
@@ -68,15 +69,33 @@ class DispatchRuleCompilePortImpl(
         // 校验段（纯读零仓写）：解析 → 条件拆分 → 形态校验逐节点聚合——任一 issue 即全群拒绝
         val issues = mutableListOf<String>()
         val validated = nodeSpecs.mapNotNull { spec -> validateNode(spec, issues) }
+        rejectIssues(issues, FIELD_NODE_DISPATCH)
+        // 持久化段（调用方事务内）：内容三元比对 → 复用当前版本 / max+1 新版本行
+        return validated.map { input -> persistOne(formKey, input, ruleKeyOf(formKey, input.dsl.nodeKey)) }
+    }
+
+    override fun compileWorkOrderForRelease(
+        formKey: String,
+        spec: DispatchDslSpec,
+    ): CompiledRuleRef? {
+        val issues = mutableListOf<String>()
+        val input = validateDsl("工单分派", spec, issues)
+        rejectIssues(issues, FIELD_WORK_ORDER_DISPATCH)
+        if (!spec.enabled) return null
+        return persistOne(formKey, Objects.requireNonNull<NodeCompileInput>(input), workOrderRuleKeyOf(formKey))
+    }
+
+    private fun rejectIssues(
+        issues: List<String>,
+        field: String,
+    ) {
         if (issues.isNotEmpty()) {
             throw KortexException(
                 DispatchErrorCodes.DISPATCH_RULE_CONDITION_INVALID,
-                "节点分派编译失败（${issues.size} 项）：${issues.joinToString("; ")}",
-                issues.map { FieldIssue(field = FIELD_NODE_DISPATCH, message = it) },
+                "分派编译失败（${issues.size} 项）：${issues.joinToString("; ")}",
+                issues.map { FieldIssue(field = field, message = it) },
             )
         }
-        // 持久化段（调用方事务内）：内容三元比对 → 复用当前版本 / max+1 新版本行
-        return validated.map { input -> persistOne(formKey, input) }
     }
 
     /** 单节点校验段（解析 + 条件拆分 + 形态校验；任一臂失败即记 issue 并弃该节点产物） */
@@ -85,6 +104,14 @@ class DispatchRuleCompilePortImpl(
         issues: MutableList<String>,
     ): NodeCompileInput? {
         val dsl = parseDsl(spec, issues) ?: return null
+        return validateDsl(spec.nodeName, dsl, issues)
+    }
+
+    private fun validateDsl(
+        nodeName: String?,
+        dsl: DispatchDslSpec,
+        issues: MutableList<String>,
+    ): NodeCompileInput? {
         val conditionPair =
             try {
                 splitCondition(dsl.condition)
@@ -93,7 +120,7 @@ class DispatchRuleCompilePortImpl(
                 return null
             }
         issues += NodeDispatchDsl.validateSpec(dsl, allowedVars = null, compile = ::compileConditionScript)
-        return NodeCompileInput(spec, dsl, conditionPair.first, conditionPair.second)
+        return NodeCompileInput(nodeName, dsl, conditionPair.first, conditionPair.second)
     }
 
     /** DSL 解析（KJson 单例——未知键容忍随全局口径；失败聚合为该节点 issue） */
@@ -127,9 +154,9 @@ class DispatchRuleCompilePortImpl(
     private fun persistOne(
         formKey: String,
         input: NodeCompileInput,
+        ruleKey: String,
     ): CompiledRuleRef {
         val dsl = input.dsl
-        val ruleKey = ruleKeyOf(formKey, dsl.nodeKey)
         val steps = dsl.steps.map(::toDispatchStep)
         val desiredStatus = if (dsl.enabled) DispatchRuleStatus.PUBLISHED else DispatchRuleStatus.DISABLED
         val latest = store.listVersions(ruleKey).firstOrNull()
@@ -149,7 +176,7 @@ class DispatchRuleCompilePortImpl(
                 id = 0,
                 ruleKey = ruleKey,
                 version = nextVersion,
-                name = nameOf(formKey, input.spec.nodeName, dsl.nodeKey),
+                name = nameOf(formKey, input.nodeName, dsl.nodeKey),
                 status = desiredStatus,
                 source = DispatchRuleSource.CUSTOM,
                 decisionVisible = false,
@@ -226,15 +253,23 @@ class DispatchRuleCompilePortImpl(
 
         /** 编译失败 FieldIssue 字段位（问题列表分组锚） */
         private const val FIELD_NODE_DISPATCH = "nodeDispatch"
+        private const val FIELD_WORK_ORDER_DISPATCH = "workOrderDispatch"
+
+        internal const val WORK_ORDER_RULE_PREFIX = "ff-wo:"
+
+        /** 每个表单独立于节点 rule_key，且不受配置内容或承载键影响。 */
+        fun workOrderRuleKeyOf(formKey: String): String = WORK_ORDER_RULE_PREFIX + keyDigest(formKey)
 
         /** rule_key 确定性生成（"ff:" + sha256(formKey:nodeKey) hex 前 32 位——负字节 and 0xFF 口径防符号扩展） */
         fun ruleKeyOf(
             formKey: String,
             nodeKey: String,
-        ): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest("$formKey:$nodeKey".toByteArray(Charsets.UTF_8))
+        ): String = "ff:" + keyDigest("$formKey:$nodeKey")
+
+        private fun keyDigest(value: String): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
             val hex = digest.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
-            return "ff:" + hex.take(RULE_KEY_HASH_CHARS)
+            return hex.take(RULE_KEY_HASH_CHARS)
         }
     }
 }

@@ -1408,6 +1408,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/flow-forms/{formKey}/work-order-dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 保存工单族分派草稿（传 null 清除配置） */
+        put: operations["saveWorkOrderDispatch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/flow-forms/{formKey}/validate": {
         parameters: {
             query?: never;
@@ -2742,6 +2761,7 @@ export interface components {
             processDraftVersionNo?: number | null;
             nodeBindings: components["schemas"]["NodeBindingView"][];
             nodeDispatchers: components["schemas"]["NodeDispatchView"][];
+            workOrderDispatch?: components["schemas"]["WorkOrderDispatchSpec"] | null;
             /** @description 七步就绪态（①–⑦ 逐项） */
             readiness: components["schemas"]["FlowFormReadinessStep"][];
         };
@@ -2870,6 +2890,30 @@ export interface components {
             /** Format: int64 */
             versionNo: number;
         };
+        /** @description 工单族分派草稿（无节点键；null 表示未配置） */
+        WorkOrderDispatchSpec: {
+            steps: components["schemas"]["NodeDispatchStep"][];
+            multiPersonStrategy?: string | null;
+            fallbackChain?: string[];
+            /** @description 触发条件（结构化条件树或脚本） */
+            condition?: Record<string, unknown> | null;
+        };
+        WorkOrderDispatchRequest: {
+            /**
+             * Format: int64
+             * @description 表单定义的乐观锁版本号（GET /forms/{formKey}）
+             */
+            versionNo: number;
+            spec: components["schemas"]["WorkOrderDispatchSpec"] | null;
+        };
+        WorkOrderDispatchResponse: {
+            /**
+             * Format: int64
+             * @description 保存后的表单定义版本号
+             */
+            versionNo: number;
+            spec: components["schemas"]["WorkOrderDispatchSpec"] | null;
+        };
         /** @description 发布前校验载荷（R15 §12.1#10——scope 缺省全链） */
         FlowFormValidateRequest: {
             /** @description 校验范围（缺省全链；预留分步校验——裸字符串） */
@@ -2905,6 +2949,14 @@ export interface components {
             multiPersonStrategy?: string | null;
             fallbackChain?: string[];
         };
+        /** @description 已发布的工单族分派规则引用 */
+        WorkOrderDispatchRef: {
+            ruleKey: string;
+            /** Format: int32 */
+            ruleVersion: number;
+            multiPersonStrategy?: string | null;
+            fallbackChain: string[];
+        } | null;
         /** @description 联合发布结果（R15 §8.4） */
         ReleaseResult: {
             /** Format: int32 */
@@ -2965,6 +3017,7 @@ export interface components {
             blocks: components["schemas"]["FlowFormBlock"][];
             nodeBindings: components["schemas"]["NodeBindingView"][];
             dispatchRefs: components["schemas"]["DispatchRef"][];
+            woDispatchRef?: components["schemas"]["WorkOrderDispatchRef"] | null;
             irHash: string;
             manifestHash: string;
             publishedBy: string;
@@ -5748,6 +5801,61 @@ export interface operations {
             /** @description 乐观锁 CAS 失配（40902） */
             409: components["responses"]["Conflict"];
             /** @description 形态校验失败（42201——op/runIf 词表/步骤形态） */
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    saveWorkOrderDispatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "versionNo": 3,
+                 *       "spec": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["WorkOrderDispatchRequest"];
+            };
+        };
+        responses: {
+            /** @description 保存后的草稿与表单新版本号 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "versionNo": 4,
+                     *       "spec": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["WorkOrderDispatchResponse"];
+                };
+            };
+            /** @description 请求载荷无效（40001） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 流程表单不存在（40439）或未绑定流程（40412） */
+            404: components["responses"]["NotFound"];
+            /** @description 表单乐观锁 CAS 失配（40922）或表单停用（40927） */
+            409: components["responses"]["Conflict"];
+            /** @description 工单族分派配置校验失败（42201） */
             422: components["responses"]["ValidationError"];
             500: components["responses"]["ServerError"];
         };

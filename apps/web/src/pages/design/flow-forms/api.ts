@@ -23,6 +23,8 @@ export type NodeBindingView = Schemas["NodeBindingView"];
 export type NodeBindingSave = Schemas["NodeBindingSave"];
 export type NodeDispatchView = Schemas["NodeDispatchView"];
 export type NodeDispatchSave = Schemas["NodeDispatchSave"];
+export type WorkOrderDispatchSpec = Schemas["WorkOrderDispatchSpec"];
+export type WorkOrderDispatchRequest = Schemas["WorkOrderDispatchRequest"];
 export type FlowFormValidationReport = Schemas["FlowFormValidationReport"];
 export type ReleaseResult = Schemas["ReleaseResult"];
 export type ReleaseSummary = Schemas["ReleaseSummary"];
@@ -197,6 +199,39 @@ export function useNodeDispatchersMutation(formKey: string) {
   return { save };
 }
 
+export function useWorkOrderDispatchDraft(formKey: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["flow-form-work-order-dispatch", formKey],
+    enabled,
+    queryFn: async () => {
+      // 先读 CAS 版本，避免把较新的版本号与较旧的分派草稿配对。
+      const path = { formKey };
+      const { data: form } = await client.GET("/forms/{formKey}", { params: { path } });
+      const { data: detail } = await client.GET("/flow-forms/{formKey}", { params: { path } });
+      if (form == null || detail == null) return null;
+      return { versionNo: form.versionNo, spec: detail.workOrderDispatch ?? null };
+    },
+  });
+}
+
+export function useWorkOrderDispatchMutation(formKey: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: WorkOrderDispatchRequest) => {
+      const { data } = await client.PUT("/flow-forms/{formKey}/work-order-dispatch", {
+        params: { path: { formKey } },
+        body,
+      });
+      return data!;
+    },
+    onSuccess: (result) => {
+      qc.setQueryData(["flow-form-work-order-dispatch", formKey], result);
+      void qc.invalidateQueries({ queryKey: ["flow-form", formKey] });
+      void qc.invalidateQueries({ queryKey: ["form", formKey] });
+    },
+  });
+}
+
 /** 发布前校验（#10——R15-4 落位前 501 占位；按钮禁用态注记由页面承载，钩子先备位） */
 export function useValidateMutation(formKey: string) {
   return useMutation({
@@ -231,6 +266,19 @@ export function useFlowFormReleases(formKey: string) {
         params: { path: { formKey }, query: { page: 1, size: 20 } },
       });
       return data ?? { items: [], page: 1, size: 20, total: 0, totalPages: 0 };
+    },
+  });
+}
+
+export function useFlowFormReleaseDetail(formKey: string, releaseVersion: number | null) {
+  return useQuery({
+    queryKey: ["flow-form-release", formKey, releaseVersion],
+    enabled: releaseVersion !== null,
+    queryFn: async () => {
+      const { data } = await client.GET("/flow-forms/{formKey}/releases/{releaseVersion}", {
+        params: { path: { formKey, releaseVersion: releaseVersion! } },
+      });
+      return data ?? null;
     },
   });
 }

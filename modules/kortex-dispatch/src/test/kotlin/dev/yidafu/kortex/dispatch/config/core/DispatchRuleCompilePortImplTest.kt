@@ -57,6 +57,35 @@ class DispatchRuleCompilePortImplTest {
         assertEquals(3, setOf(key, otherForm, otherNode).size)
     }
 
+    @Test
+    fun `工单编译键独立并复用规则内容版本`() {
+        val dsl = spec(nodeKey = "workOrder")
+        val node = impl.compileForRelease("form-a", listOf(nodeSpec(dsl))).single()
+        val first = checkNotNull(impl.compileWorkOrderForRelease("form-a", dsl))
+        val strategyOnly = checkNotNull(impl.compileWorkOrderForRelease("form-a", dsl.copy(multiPersonStrategy = "ALL")))
+        val changed = dsl.copy(steps = listOf(DispatchDslStep("PERSON")))
+        val second = checkNotNull(impl.compileWorkOrderForRelease("form-a", changed))
+        assertEquals("ff-wo:c0ca42f8f6a5ad575369fec243e1e457", first.ruleKey)
+        assertEquals(3, setOf(node.ruleKey, first.ruleKey, DispatchRuleCompilePortImpl.workOrderRuleKeyOf("form-b")).size)
+        assertEquals(first.copy(multiPersonStrategy = "ALL"), strategyOnly)
+        assertEquals(first.copy(ruleVersion = 2), second)
+        assertEquals(listOf(1, 1, 2), store.rows.map { it.version })
+    }
+
+    @Test
+    fun `工单复用仍编译条件且禁用不回刷旧版本`() {
+        val dsl = spec(nodeKey = "workOrder", condition = scriptCondition("function evaluate(ctx) { return true; }"))
+        impl.compileWorkOrderForRelease("form-a", dsl)
+        evaluator.compileResult = "编译失败"
+        val ex = assertThrows<KortexException> { impl.compileWorkOrderForRelease("form-a", dsl) }
+        assertEquals(DispatchErrorCodes.DISPATCH_RULE_CONDITION_INVALID, ex.errorCode)
+        evaluator.compileResult = null
+        assertNull(impl.compileWorkOrderForRelease("form-a", dsl.copy(enabled = false)))
+        assertEquals(3, evaluator.compiledScripts.size)
+        assertEquals(DispatchRuleStatus.PUBLISHED, store.rows.single().status)
+        assertEquals(0, store.casCalls)
+    }
+
     // ---------------------------------------------------------------- 编译插入与 ref 携带
 
     @Test

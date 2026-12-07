@@ -2748,6 +2748,52 @@ paths:
           "$ref": "./common.yaml#/components/responses/ValidationError"
         "500":
           "$ref": "./common.yaml#/components/responses/ServerError"
+  "/flow-forms/{formKey}/work-order-dispatch":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags:
+        - FlowForms
+      operationId: saveWorkOrderDispatch
+      summary: 保存工单族分派草稿（传 null 清除配置）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WorkOrderDispatchRequest"
+            example: { versionNo: 3, spec: null }
+      responses:
+        "200":
+          description: 保存后的草稿与表单新版本号
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/WorkOrderDispatchResponse"
+              example: { versionNo: 4, spec: null }
+        "400":
+          description: 请求载荷无效（40001）
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ErrorEnvelope"
+        "401":
+          "$ref": "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          description: 流程表单不存在（40439）或未绑定流程（40412）
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          description: 表单乐观锁 CAS 失配（40922）或表单停用（40927）
+          "$ref": "./common.yaml#/components/responses/Conflict"
+        "422":
+          description: 工单族分派配置校验失败（42201）
+          "$ref": "./common.yaml#/components/responses/ValidationError"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
   "/flow-forms/{formKey}/validate":
     parameters:
       - name: formKey
@@ -5710,6 +5756,10 @@ components:
           type: array
           items:
             "$ref": "#/components/schemas/NodeDispatchView"
+        workOrderDispatch:
+          oneOf:
+            - "$ref": "#/components/schemas/WorkOrderDispatchSpec"
+            - type: "null"
         readiness:
           type: array
           description: 七步就绪态（①–⑦ 逐项）
@@ -5971,6 +6021,52 @@ components:
         versionNo:
           type: integer
           format: int64
+    WorkOrderDispatchSpec:
+      type: object
+      description: 工单族分派草稿（无节点键；null 表示未配置）
+      required:
+        - steps
+      properties:
+        steps:
+          type: array
+          minItems: 1
+          items:
+            "$ref": "#/components/schemas/NodeDispatchStep"
+        multiPersonStrategy:
+          type: string
+          nullable: true
+        fallbackChain:
+          type: array
+          items:
+            type: string
+        condition:
+          type: object
+          nullable: true
+          description: 触发条件（结构化条件树或脚本）
+    WorkOrderDispatchRequest:
+      type: object
+      required: [versionNo, spec]
+      properties:
+        versionNo:
+          type: integer
+          format: int64
+          description: 表单定义的乐观锁版本号（GET /forms/{formKey}）
+        spec:
+          oneOf:
+            - "$ref": "#/components/schemas/WorkOrderDispatchSpec"
+            - type: "null"
+    WorkOrderDispatchResponse:
+      type: object
+      required: [versionNo, spec]
+      properties:
+        versionNo:
+          type: integer
+          format: int64
+          description: 保存后的表单定义版本号
+        spec:
+          oneOf:
+            - "$ref": "#/components/schemas/WorkOrderDispatchSpec"
+            - type: "null"
     FlowFormValidateRequest:
       type: object
       description: 发布前校验载荷（R15 §12.1#10——scope 缺省全链）
@@ -6038,6 +6134,24 @@ components:
         ruleKey:
           type: string
           description: 分派规则键（"ff:" + sha256 截断——确定性稳定）
+        ruleVersion:
+          type: integer
+          format: int32
+        multiPersonStrategy:
+          type: string
+          nullable: true
+        fallbackChain:
+          type: array
+          items:
+            type: string
+    WorkOrderDispatchRef:
+      type: object
+      nullable: true
+      description: 已发布的工单族分派规则引用
+      required: [ruleKey, ruleVersion, fallbackChain]
+      properties:
+        ruleKey:
+          type: string
         ruleVersion:
           type: integer
           format: int32
@@ -6191,6 +6305,10 @@ components:
           type: array
           items:
             "$ref": "#/components/schemas/DispatchRef"
+        woDispatchRef:
+          oneOf:
+            - "$ref": "#/components/schemas/WorkOrderDispatchRef"
+            - type: "null"
         irHash:
           type: string
         manifestHash:

@@ -51,6 +51,7 @@ class DispatchRuleService(
         payload: RuleDraftPayload,
         actor: String,
     ): DispatchRuleRow {
+        guardWorkOrderKey(ruleKey)
         validateDraftPayload(payload.steps, payload.inputVars, payload.condition, payload.conditionScript, payload.geoListKeys)
         if (ruleRepository.findActiveDraft(ruleKey) != null) {
             throw KortexException(DispatchErrorCodes.DISPATCH_RULE_DRAFT_EXISTS, "同 rule_key 已有活动草稿：$ruleKey")
@@ -175,6 +176,7 @@ class DispatchRuleService(
         actor: String,
     ): DispatchRuleRow {
         val existing = requireRule(id)
+        guardWorkOrderKey(existing.ruleKey)
         val ok = ruleRepository.casTransition(id, expectedVersionNo, target, actor, OffsetDateTime.now(ZoneOffset.UTC))
         if (!ok) throw KortexException(ErrorCodes.VERSION_CONFLICT, "规则版本冲突：${existing.ruleKey}")
         return requireRule(id)
@@ -198,6 +200,7 @@ class DispatchRuleService(
         newRuleKey: String,
         actor: String,
     ): DispatchRuleRow {
+        guardWorkOrderKey(newRuleKey)
         val source = requireRule(id)
         if (ruleRepository.findActiveDraft(newRuleKey) != null) {
             throw KortexException(DispatchErrorCodes.DISPATCH_RULE_DRAFT_EXISTS, "同 rule_key 已有活动草稿：$newRuleKey")
@@ -314,7 +317,14 @@ class DispatchRuleService(
         }
     }
 
+    private fun guardWorkOrderKey(ruleKey: String) {
+        if (ruleKey.startsWith(DispatchRuleCompilePortImpl.WORK_ORDER_RULE_PREFIX)) {
+            throw KortexException(DispatchErrorCodes.DISPATCH_RULE_SOURCE_FIELD_LOCKED, "工单分派规则由发布台账管理：$ruleKey")
+        }
+    }
+
     private fun guardMutable(rule: DispatchRuleRow) {
+        guardWorkOrderKey(rule.ruleKey)
         if (rule.source == DispatchRuleSource.BUILTIN) {
             throw KortexException(DispatchErrorCodes.DISPATCH_RULE_SOURCE_FIELD_LOCKED, "BUILTIN 本体锁定（40938）")
         }

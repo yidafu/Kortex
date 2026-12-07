@@ -111,6 +111,7 @@ class FormRuntimeBridgeIT {
                     "V2__design_modeling_form.sql",
                     "V4__runtime_work_order.sql",
                     "V5__design_dict_wotype.sql",
+                    "V29__design_work_order_dispatch.sql",
                 ).joinToString("\n") {
                     SchemaBoot::class.java.classLoader
                         .getResource(it)!!

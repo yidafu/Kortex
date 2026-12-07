@@ -374,6 +374,7 @@ class WorkOrderCommandService(
                     coordinate = cmd.dispatchCoordinate,
                     ruleInputs = cmd.dispatchRuleInputs,
                     actor = cmd.actor.username,
+                    dispatchReleaseId = order.dispatchReleaseId,
                 ),
             )
         val holder = holderOf(outcome.assigneeKey, outcome.poolKey)

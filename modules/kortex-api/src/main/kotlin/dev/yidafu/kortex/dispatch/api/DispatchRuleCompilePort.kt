@@ -36,6 +36,12 @@ interface DispatchRuleCompilePort {
         formKey: String,
         nodeSpecs: List<NodeDispatchSpec>,
     ): List<CompiledRuleRef>
+
+    /** 工单规则独立于流程任务命名空间；禁用配置仍校验，但不写规则版本。 */
+    fun compileWorkOrderForRelease(
+        formKey: String,
+        spec: DispatchDslSpec,
+    ): CompiledRuleRef?
 }
 
 /**

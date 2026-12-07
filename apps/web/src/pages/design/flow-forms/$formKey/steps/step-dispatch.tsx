@@ -6,25 +6,11 @@
 // 2026-12-06 手写 config JSON 退役：参数经 configSchema 表单录入，结构化对象直存步骤草稿
 // （无 JSON 文本往返与重排键位搬移）；定义外的存量键在表单内只读可见、可逐键删除、回写原样保留。
 import { ApiError, type ApiFieldIssue } from "@kortex/api-client";
-import {
-  Button,
-  Empty,
-  IconButton,
-  KeyCap,
-  LinkButton,
-  ListRow,
-  Panel,
-  Select,
-  Switch,
-  Tag,
-  Textarea,
-  toast,
-} from "@kortex/ui";
+import { Button, Empty, KeyCap, LinkButton, ListRow, Panel, Tabs, Tag, toast } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDispatcherCatalog } from "../../../../admin/dispatch/dispatchers/api";
-import { ConfigSchemaForm } from "../../../../admin/dispatch/shared/config-schema-form";
 import {
   isConflictError,
   isNotImplementedError,
@@ -32,16 +18,64 @@ import {
   type FlowFormDetail,
   type NodeDispatchView,
 } from "../../api";
-import {
-  DISPATCH_OP_KEYS,
-  DISPATCH_RUNIF_KEYS,
-  FALLBACK_CHAIN_KEYS,
-  MULTI_PERSON_STRATEGY_KEYS,
-  readinessMap,
-  type NodeBindingLike,
-} from "../../session";
+import { readinessMap, type NodeBindingLike } from "../../session";
+import { DispatchPipeline, normalizeDispatchSpec } from "./dispatch-pipeline";
 import { KvRow, ReadinessCard, StepIntro } from "./step-chrome";
 import { StepScaffold } from "./step-scaffold";
+import { StepWorkOrderDispatch } from "./step-work-order-dispatch";
+
+const tabsLayout = stylex.create({
+  root: { display: "flex", flex: 1, flexDirection: "column", gap: 10, minHeight: 0, minWidth: 0 },
+  panel: { display: "flex", flex: 1, minHeight: 0, minWidth: 0 },
+  hidden: { display: "none" },
+});
+
+type DispatchProps = { formKey: string; detail: FlowFormDetail; onNext?: () => void };
+
+export function StepDispatch(props: DispatchProps) {
+  const { t } = useTranslation();
+  const [tab, setTab] = useState("node");
+  const [hasOpenedWorkOrder, setHasOpenedWorkOrder] = useState(false);
+  const nodeTab = t("flowForms.s6NodeTab");
+  const workOrderTab = t("flowForms.s6WorkOrderTab");
+  return (
+    <div {...stylex.props(tabsLayout.root)}>
+      <Tabs
+        ariaLabel={t("flowForms.s6Title")}
+        tabs={[
+          { key: "node", label: nodeTab },
+          { key: "work-order", label: workOrderTab },
+        ]}
+        activeKey={tab}
+        onChange={(key) => {
+          setTab(key);
+          if (key === "work-order") setHasOpenedWorkOrder(true);
+        }}
+      />
+      <div
+        role="tabpanel"
+        aria-label={nodeTab}
+        hidden={tab !== "node"}
+        {...stylex.props(tabsLayout.panel, tab !== "node" && tabsLayout.hidden)}
+      >
+        <StepNodeDispatch {...props} />
+      </div>
+      {hasOpenedWorkOrder && (
+        <div
+          role="tabpanel"
+          aria-label={workOrderTab}
+          hidden={tab !== "work-order"}
+          {...stylex.props(tabsLayout.panel, tab !== "work-order" && tabsLayout.hidden)}
+        >
+          <StepWorkOrderDispatch
+            formKey={props.formKey}
+            bound={Boolean(props.detail.summary.processDefKey)}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
 
 const styles = stylex.create({
   banner: {
@@ -74,54 +108,9 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
   nodeMeta: { alignItems: "center", display: "flex", flexShrink: 0, gap: 4 },
-  stepCard: {
-    borderColor: "var(--kx-border)",
-    borderRadius: 10,
-    borderStyle: "solid",
-    borderWidth: 1,
-    display: "flex",
-    flexDirection: "column",
-    gap: 8,
-    padding: 10,
-  },
-  stepCardActive: {
-    borderColor: "var(--kx-primary)",
-    boxShadow: "0 0 0 1px var(--kx-primary)",
-  },
-  stepHead: { alignItems: "center", display: "flex", gap: 8 },
-  stepSelects: {
-    display: "grid",
-    gap: 8,
-    gridTemplateColumns: "minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr)",
-    "@media (max-width: 1279px)": {
-      gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr)",
-    },
-  },
-  field: { display: "flex", flexDirection: "column", gap: 3, minWidth: 0 },
-  fieldLabel: { color: "var(--kx-fg-muted)", fontSize: 11.5 },
-  stepActions: { alignItems: "center", display: "flex", flexShrink: 0, gap: 4, marginLeft: "auto" },
-  configRow: { alignItems: "center", display: "flex", flexWrap: "wrap", gap: 6 },
-  configChip: {
-    backgroundColor: "var(--kx-surface-2)",
-    borderColor: "var(--kx-border)",
-    borderRadius: 4,
-    borderStyle: "solid",
-    borderWidth: 1,
-    color: "var(--kx-fg-muted)",
-    fontFamily: "var(--kx-font-mono)",
-    fontSize: 11,
-    padding: "1px 6px",
-  },
-  configArea: {
-    borderTop: "1px solid var(--kx-border)",
-    paddingTop: 10,
-  },
-  muted: { color: "var(--kx-fg-muted)", fontSize: 12 },
   spacer: { flex: 1 },
+  muted: { color: "var(--kx-fg-muted)", fontSize: 12 },
   footer: { alignItems: "center", display: "flex", gap: 10, paddingTop: 4 },
-  grid2: { display: "grid", gap: 12, gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" },
-  chipRow: { alignItems: "center", display: "flex", flexWrap: "wrap", gap: 6 },
-  code: { fontFamily: "var(--kx-font-mono)", fontSize: 11.5 },
   semRow: {
     borderBottom: "1px dashed var(--kx-border)",
     display: "flex",
@@ -133,51 +122,6 @@ const styles = stylex.create({
   semDesc: { color: "var(--kx-fg-muted)", fontSize: 11.5, lineHeight: 1.55 },
 });
 
-type Step = NodeDispatchView["steps"][number];
-
-/** 分派器键归一（spec 大写下划线词表 → 运行期小写连字符——后端 NodeDispatchDsl.normalizeDispatcher
- * 同语义词表对齐；目录 typeKey / configSchema 查询键 = 归一形，存量大写 spec 直配在此归一口径显示） */
-function normalizeDispatcherKey(raw: string): string {
-  return raw.trim().toLowerCase().replace(/_/g, "-");
-}
-
-/** 步骤 config 归一为对象（契约 required object；缺位/非对象形态防御回落空对象——表单只读写对象） */
-function asConfig(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-function normalizeView(view: NodeDispatchView): NodeDispatchView {
-  return {
-    ...view,
-    steps: view.steps.map((step) => ({
-      ...step,
-      dispatcher: normalizeDispatcherKey(step.dispatcher),
-      config: asConfig(step.config),
-    })),
-  };
-}
-
-function summaryOf(config: Record<string, unknown>): [string, string][] {
-  return Object.entries(config)
-    .slice(0, 3)
-    .map(([key, value]) => {
-      const text =
-        typeof value === "string"
-          ? value
-          : typeof value === "number" || typeof value === "boolean"
-            ? String(value)
-            : Array.isArray(value)
-              ? `[${value.length}]`
-              : "{…}";
-      return [key, text];
-    });
-}
-
-/** 「添加分派步骤」缺省分派器 = 产品缺省选择（可选集恒来自目录；该键停用/缺席时回落目录首个启用项） */
-const DEFAULT_STEP_DISPATCHER = "org";
-
 const emptyView = (nodeKey: string): NodeDispatchView => ({
   nodeKey,
   steps: [],
@@ -187,15 +131,7 @@ const emptyView = (nodeKey: string): NodeDispatchView => ({
   enabled: true,
 });
 
-export function StepDispatch({
-  formKey,
-  detail,
-  onNext,
-}: {
-  formKey: string;
-  detail: FlowFormDetail;
-  onNext?: () => void;
-}) {
+function StepNodeDispatch({ formKey, detail, onNext }: DispatchProps) {
   const { t } = useTranslation();
   const { save } = useNodeDispatchersMutation(formKey);
   // 分派器目录 = 可选集唯一来源（清单与启停——前端零硬编码词表）；configSchema 经共享表单按 typeKey 取
@@ -205,7 +141,9 @@ export function StepDispatch({
   );
   const [selectedKey, setSelectedKey] = useState<string | null>(userTasks[0]?.nodeKey ?? null);
   const [views, setViews] = useState<Record<string, NodeDispatchView>>(() =>
-    Object.fromEntries(detail.nodeDispatchers.map((view) => [view.nodeKey, normalizeView(view)])),
+    Object.fromEntries(
+      detail.nodeDispatchers.map((view) => [view.nodeKey, normalizeDispatchSpec(view)]),
+    ),
   );
   const [conflict, setConflict] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -218,8 +156,6 @@ export function StepDispatch({
   const step6 = readiness["6"];
 
   const catalogItems = catalog.data ?? [];
-  const enabledItems = catalogItems.filter((item) => item.enabled);
-
   const viewOf = (nodeKey: string): NodeDispatchView => views[nodeKey] ?? emptyView(nodeKey);
 
   const conditionOf = (nodeKey: string): string => {
@@ -228,16 +164,6 @@ export function StepDispatch({
     return typeof condition?.script === "string" ? condition.script : "";
   };
   const activeStepOf = (nodeKey: string): number => activeStep[nodeKey] ?? 0;
-
-  /** 分派器下拉选项 = 目录启用项（现选中项已停用时保留在场——可辨可换）；目录未就绪 = 仅现值占位 */
-  const dispatcherOptionsFor = (current: string) => {
-    const pool = enabledItems.some((item) => item.typeKey === current)
-      ? enabledItems
-      : [...enabledItems, ...catalogItems.filter((item) => item.typeKey === current)];
-    return pool.length === 0
-      ? [{ value: current, label: current }]
-      : pool.map((item) => ({ value: item.typeKey, label: item.title }));
-  };
 
   const patchView = (
     nodeKey: string,
@@ -254,42 +180,6 @@ export function StepDispatch({
     setConflict(false);
     setSaveError(null);
     setSaveIssues([]);
-  };
-
-  const patchStep = (nodeKey: string, index: number, patch: Partial<Step>) => {
-    patchView(nodeKey, (view) => ({
-      steps: view.steps.map((step, i) => (i === index ? { ...step, ...patch } : step)),
-    }));
-  };
-
-  const removeStep = (nodeKey: string, index: number) => {
-    patchView(nodeKey, (view) => ({ steps: view.steps.filter((_, i) => i !== index) }));
-    setActiveStep((prev) => ({ ...prev, [nodeKey]: Math.max(0, index - 1) }));
-  };
-
-  const moveStep = (nodeKey: string, index: number, delta: number) => {
-    const target = index + delta;
-    if (target < 0 || target >= viewOf(nodeKey).steps.length) return;
-    patchView(nodeKey, (view) => {
-      const steps = [...view.steps];
-      const moved = steps.splice(index, 1)[0];
-      if (moved === undefined) return {};
-      steps.splice(target, 0, moved);
-      return { steps };
-    });
-    // 参数表容器键含下标——下标变更即重挂（NumberField 本地态按移动后的步骤重播种）
-    setActiveStep((prev) => ({ ...prev, [nodeKey]: target }));
-  };
-
-  const addStep = (nodeKey: string) => {
-    const dispatcher =
-      enabledItems.find((item) => item.typeKey === DEFAULT_STEP_DISPATCHER)?.typeKey ??
-      enabledItems[0]?.typeKey ??
-      DEFAULT_STEP_DISPATCHER;
-    patchView(nodeKey, (view) => ({
-      steps: [...view.steps, { dispatcher, op: "REPLACE", runIf: "ALWAYS", config: {} }],
-    }));
-    setActiveStep((prev) => ({ ...prev, [nodeKey]: viewOf(nodeKey).steps.length }));
   };
 
   const configuredNodes = userTasks.filter((node) => viewOf(node.nodeKey).steps.length > 0).length;
@@ -331,7 +221,9 @@ export function StepDispatch({
       { nodes, versionNo: detail.processDraftVersionNo ?? 0 },
       {
         onSuccess: (result) => {
-          setViews(Object.fromEntries(result.map((view) => [view.nodeKey, normalizeView(view)])));
+          setViews(
+            Object.fromEntries(result.map((view) => [view.nodeKey, normalizeDispatchSpec(view)])),
+          );
           toast(t("flowForms.s6Saved"), "success");
         },
         onError: (err) => {
@@ -478,237 +370,22 @@ export function StepDispatch({
               </Tag>
             }
           />
-          <Panel
+          <DispatchPipeline
+            spec={activeView}
+            scopeKey={activeKey}
             title={`${t("flowForms.s6Pipeline")} · ${activeNode?.nodeName ?? activeKey}`}
-            hint={activeKey}
-            actions={
-              <div {...stylex.props(styles.stepHead)}>
-                <span {...stylex.props(styles.fieldLabel)}>{t("flowForms.s6Enabled")}</span>
-                <Switch
-                  checked={activeView.enabled}
-                  onChange={(checked) => {
-                    patchView(activeKey, { enabled: checked });
-                  }}
-                  ariaLabel={t("flowForms.s6Enabled")}
-                />
-              </div>
+            activeIndex={activeIndex}
+            setActiveStep={(index) => setActiveStep((prev) => ({ ...prev, [activeKey]: index }))}
+            patchSpec={(patch) => patchView(activeKey, patch)}
+            conditionValue={conditionValue}
+            onConditionChange={(value) =>
+              setConditionText((prev) => ({ ...prev, [activeKey]: value }))
             }
-          >
-            {activeView.steps.length === 0 ? (
-              <div {...stylex.props(styles.muted)}>{t("flowForms.s6NoStepsHint")}</div>
-            ) : (
-              activeView.steps.map((step, index) => {
-                const isActive = index === activeIndex;
-                const summary = summaryOf(step.config);
-                return (
-                  <div
-                    key={`${step.dispatcher}-${index}`}
-                    {...stylex.props(styles.stepCard, isActive && styles.stepCardActive)}
-                  >
-                    <div {...stylex.props(styles.stepHead)}>
-                      <ListRow
-                        variant="chip"
-                        selected={isActive}
-                        style={{ flexShrink: 0 }}
-                        onClick={() => {
-                          setActiveStep((prev) => ({ ...prev, [activeKey]: index }));
-                        }}
-                      >
-                        {t("flowForms.s6StepN", { n: index + 1 })}
-                      </ListRow>
-                      <div {...stylex.props(styles.stepActions)}>
-                        <IconButton
-                          variant="secondary"
-                          size="sm"
-                          aria-label={t("flowForms.s6MoveUp")}
-                          onClick={() => moveStep(activeKey, index, -1)}
-                        >
-                          ↑
-                        </IconButton>
-                        <IconButton
-                          variant="secondary"
-                          size="sm"
-                          aria-label={t("flowForms.s6MoveDown")}
-                          onClick={() => moveStep(activeKey, index, 1)}
-                        >
-                          ↓
-                        </IconButton>
-                        <IconButton
-                          variant="secondary"
-                          size="sm"
-                          aria-label={t("flowForms.s6Delete")}
-                          onClick={() => removeStep(activeKey, index)}
-                        >
-                          ✕
-                        </IconButton>
-                      </div>
-                    </div>
-                    <div {...stylex.props(styles.stepSelects)}>
-                      <div {...stylex.props(styles.field)}>
-                        <span {...stylex.props(styles.fieldLabel)}>
-                          {t("flowForms.s6Dispatcher")}
-                        </span>
-                        <Select
-                          value={step.dispatcher}
-                          // 换分派器 = 换参数表：config 清空重填（与分派规则编辑器同口径）
-                          onChange={(value) => {
-                            patchStep(activeKey, index, { dispatcher: value, config: {} });
-                          }}
-                          ariaLabel={t("flowForms.s6Dispatcher")}
-                          size="sm"
-                          options={dispatcherOptionsFor(step.dispatcher)}
-                        />
-                      </div>
-                      <div {...stylex.props(styles.field)}>
-                        <span {...stylex.props(styles.fieldLabel)}>{t("flowForms.s6Merge")}</span>
-                        <Select
-                          value={step.op}
-                          onChange={(value) => {
-                            patchStep(activeKey, index, { op: value });
-                          }}
-                          ariaLabel={t("flowForms.s6Merge")}
-                          size="sm"
-                          options={DISPATCH_OP_KEYS.map((key) => ({
-                            value: key,
-                            label: t(`flowForms.op${key.charAt(0)}${key.slice(1).toLowerCase()}`),
-                          }))}
-                        />
-                      </div>
-                      <div {...stylex.props(styles.field)}>
-                        <span {...stylex.props(styles.fieldLabel)}>{t("flowForms.s6RunWhen")}</span>
-                        <Select
-                          value={step.runIf}
-                          onChange={(value) => {
-                            patchStep(activeKey, index, { runIf: value });
-                          }}
-                          ariaLabel={t("flowForms.s6RunWhen")}
-                          size="sm"
-                          options={DISPATCH_RUNIF_KEYS.map((key) => ({
-                            value: key,
-                            label: t(
-                              key === "ALWAYS"
-                                ? "flowForms.runIfAlways"
-                                : "flowForms.runIfOnlyIfEmpty",
-                            ),
-                          }))}
-                        />
-                      </div>
-                    </div>
-                    <div {...stylex.props(styles.configRow)}>
-                      {summary.length === 0 ? (
-                        <span {...stylex.props(styles.muted)}>{t("flowForms.s6ConfigEmpty")}</span>
-                      ) : (
-                        summary.map(([key, value]) => (
-                          <span key={key} {...stylex.props(styles.configChip)}>
-                            {key}: {value}
-                          </span>
-                        ))
-                      )}
-                      <LinkButton
-                        onClick={() => {
-                          setActiveStep((prev) => ({ ...prev, [activeKey]: index }));
-                        }}
-                      >
-                        {isActive ? t("flowForms.s6ConfigEditing") : t("flowForms.s6EditConfig")}
-                      </LinkButton>
-                    </div>
-                    {isActive && (
-                      // key = 节点:下标:分派器——任一变更即重挂（参数表本地态随新步骤/新定义重播种）
-                      <div
-                        key={`${activeKey}:${index}:${step.dispatcher}`}
-                        {...stylex.props(styles.configArea)}
-                      >
-                        <ConfigSchemaForm
-                          compact
-                          typeKey={step.dispatcher}
-                          config={step.config}
-                          onChange={(next) => patchStep(activeKey, index, { config: next })}
-                        />
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-            <div>
-              <Button size="sm" onClick={() => addStep(activeKey)}>
-                ＋ {t("flowForms.s6AddStep")}
-              </Button>
-            </div>
-          </Panel>
-          <div {...stylex.props(styles.grid2)}>
-            <Panel title={t("flowForms.s6Strategy")} hint={t("flowForms.s6StrategyHint")}>
-              <div {...stylex.props(styles.field)}>
-                <span {...stylex.props(styles.fieldLabel)}>{t("flowForms.s6MultiStrategy")}</span>
-                <Select
-                  value={activeView.multiPersonStrategy ?? ""}
-                  onChange={(value) => {
-                    patchView(activeKey, { multiPersonStrategy: value === "" ? null : value });
-                  }}
-                  ariaLabel={t("flowForms.s6MultiStrategy")}
-                  size="sm"
-                  options={[
-                    { value: "", label: t("flowForms.strategyNone") },
-                    ...MULTI_PERSON_STRATEGY_KEYS.map((key) => ({
-                      value: key,
-                      label: t(`flowForms.strategy${key}`),
-                    })),
-                  ]}
-                />
-              </div>
-              <div {...stylex.props(styles.field)}>
-                <span {...stylex.props(styles.fieldLabel)}>{t("flowForms.s6Fallback")}</span>
-                <div {...stylex.props(styles.chipRow)}>
-                  {(activeView.fallbackChain ?? []).map((key, index) => (
-                    <Tag key={key} tone="muted">
-                      <span {...stylex.props(styles.code)}>{index + 1}</span>
-                      {t(`flowForms.fallback${key}`)}
-                      <IconButton
-                        variant="ghost"
-                        size="xs"
-                        aria-label={`${t("flowForms.s6Delete")} ${key}`}
-                        onClick={() => {
-                          patchView(activeKey, (view) => ({
-                            fallbackChain: (view.fallbackChain ?? []).filter((k) => k !== key),
-                          }));
-                        }}
-                      >
-                        ×
-                      </IconButton>
-                    </Tag>
-                  ))}
-                  {FALLBACK_CHAIN_KEYS.filter(
-                    (key) => !(activeView.fallbackChain ?? []).includes(key),
-                  ).map((key) => (
-                    <LinkButton
-                      key={key}
-                      onClick={() => {
-                        patchView(activeKey, (view) => ({
-                          fallbackChain: [...(view.fallbackChain ?? []), key],
-                        }));
-                      }}
-                    >
-                      ＋ {t(`flowForms.fallback${key}`)}
-                    </LinkButton>
-                  ))}
-                </div>
-                <span {...stylex.props(styles.fieldLabel)}>{t("flowForms.s6FallbackHint")}</span>
-              </div>
-            </Panel>
-            <Panel title={t("flowForms.s6Condition")} hint={t("flowForms.s6ConditionHint")}>
-              <Textarea
-                value={conditionValue}
-                onChange={(value) => {
-                  setConditionText((prev) => ({ ...prev, [activeKey]: value }));
-                }}
-                mono
-                rows={5}
-                ariaLabel={t("flowForms.s6Condition")}
-                placeholder="priority >= 3"
-              />
-              <div {...stylex.props(styles.muted)}>{t("flowForms.s6ConditionNote")}</div>
-            </Panel>
-          </div>
+            enabled={activeView.enabled}
+            onToggle={(enabled) => patchView(activeKey, { enabled })}
+            emptyHint={t("flowForms.s6NoStepsHint")}
+            conditionNote={t("flowForms.s6ConditionNote")}
+          />
           <div {...stylex.props(styles.footer)}>
             <span {...stylex.props(styles.muted)}>{t("flowForms.s6FooterHint")}</span>
             <div {...stylex.props(styles.spacer)} />

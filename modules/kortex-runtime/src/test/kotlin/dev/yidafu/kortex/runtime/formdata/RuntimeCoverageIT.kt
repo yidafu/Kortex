@@ -383,6 +383,7 @@ class RuntimeCoverageIT {
                     "V4__runtime_work_order.sql",
                     "V24__runtime_wo_gate.sql",
                     "V28__runtime_wo_handle_record.sql",
+                    "V31__runtime_work_order_dispatch_pin.sql",
                 ).joinToString("\n") {
                     CovSchemaBoot::class.java.classLoader
                         .getResource(it)!!
