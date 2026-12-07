@@ -664,7 +664,7 @@ class RuntimeCoverageIT {
         ) { commandService.execute(WorkOrderCommand(bk, WoAction.DISPATCH, ActorInfo("boss"), targetPoolKey = "no-such-pool")) }
         // 优先级调整 + 终态拒
         commandService.changePriority(bk, "URGENT", ActorInfo("alice"))
-        commandService.execute(WorkOrderCommand(bk, WoAction.CANCEL, ActorInfo("boss"), reason = "r", closeReason = "OTHER"))
+        commandService.execute(WorkOrderCommand(bk, WoAction.CANCEL, ActorInfo("alice"), reason = "r", closeReason = "OTHER"))
         assertCode(40901) { commandService.changePriority(bk, "LOW", ActorInfo("alice")) }
         // detail：40490 双语义（单据缺/版本缺同码——工作台读面 §2-2-3，C8 收口）
         assertCode(40490) { queryService.detail("COV-NONE-1", null, "alice") }
@@ -681,7 +681,7 @@ class RuntimeCoverageIT {
         val withdrawn = extensionService.operate(bk, row.id, "WITHDRAW", null, ActorInfo("alice"))
         assertEquals("WITHDRAWN", withdrawn.status)
         // 终态单拒延期
-        commandService.execute(WorkOrderCommand(bk, WoAction.CANCEL, ActorInfo("boss"), reason = "r", closeReason = "OTHER"))
+        commandService.execute(WorkOrderCommand(bk, WoAction.CANCEL, ActorInfo("alice"), reason = "r", closeReason = "OTHER"))
         assertCode(40901) { extensionService.apply(bk, OffsetDateTime.now().plusDays(9), "late", null, ActorInfo("alice")) }
         assertCode(40490) { extensionService.list("COV-NONE-2") }
     }
@@ -808,7 +808,8 @@ class RuntimeCoverageIT {
             dev.yidafu.kortex.dispatch.api
                 .WorkOrderDispatchOutcome(7L, "hero", null, emptyList(), degraded = false, fallbackLevel = null)
         val resolved = submitService.create(cmd())
-        assertEquals("PENDING_ACCEPT", resolved.status)
+        // 唯一处置人 = 派单即接单（60100）：建单后直达 PROCESSING
+        assertEquals("PROCESSING", resolved.status)
         assertEquals("hero", resolved.assigneeKey)
         assertEquals(7L, resolved.decisionId)
         covDispatch.outcome = null
@@ -913,7 +914,7 @@ class RuntimeCoverageIT {
         }
         val detail = queryService.detail(bk, null, "alice")
         assertTrue(detail.payload.containsKey("amount"))
-        commandService.execute(WorkOrderCommand(bk, WoAction.CANCEL, ActorInfo("boss"), reason = "r", closeReason = "INVALID"))
+        commandService.execute(WorkOrderCommand(bk, WoAction.CANCEL, ActorInfo("alice"), reason = "r", closeReason = "INVALID"))
         assertCode(40901) { submitService.update(cmd(businessKey = bk)) }
     }
 
@@ -1041,7 +1042,7 @@ class RuntimeCoverageIT {
         // 真实一笔到终态（CANCELLED）+ 迁移日志行——arm ① 载体（直读仓 = TransactionTemplate 短事务）
         val realResult =
             commandService.execute(
-                WorkOrderCommand(bk, WoAction.CANCEL, ActorInfo("boss"), reason = "r", closeReason = "OTHER"),
+                WorkOrderCommand(bk, WoAction.CANCEL, ActorInfo("alice"), reason = "r", closeReason = "OTHER"),
             )
         TransactionTemplate(txManager).execute {
             transitionRepo.insert(
@@ -1178,8 +1179,9 @@ class RuntimeCoverageIT {
         assertEquals("000000", inTx { orderRepo.requireByBusinessKey(created.businessKey) }.woTypeCode)
         val bk = created.businessKey
         val row = extensionService.apply(bk, OffsetDateTime.now().plusDays(4), "r", null, ActorInfo("alice"))
-        // 申请人本身在固化集外但 applicant 直批允许（L139 第二臂）
-        val approved = extensionService.operate(bk, row.id, "APPROVE", null, ActorInfo("alice"))
+        // 申请人不可自批（职责分离）；固化审批人 boss 可批
+        assertCode(40991) { extensionService.operate(bk, row.id, "APPROVE", null, ActorInfo("alice")) }
+        val approved = extensionService.operate(bk, row.id, "APPROVE", null, ActorInfo("boss"))
         assertEquals("APPROVED", approved.status)
     }
 

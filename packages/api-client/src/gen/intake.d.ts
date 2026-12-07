@@ -306,6 +306,13 @@ export interface components {
             latitude?: number | null;
             /** @description 坐标系（缺省 GCJ02） */
             coordSystem?: string | null;
+            /**
+             * @description 外部建单初始态（报文状态码或六态名；20100 A-10 映射：0 待派 / 1 处理中 / 2 已完成 /
+             *     3、99 已取消 / 未识别 → 待派 + 留痕）。缺省按发布配置路由。
+             */
+            initialStatus?: string | null;
+            /** @description 指定处理人（E-1 复合命令；initialStatus=1 时必填） */
+            assignee?: string | null;
         };
         /** @description 建单结果（幂等命中回放首响应） */
         OpenFormDataCreated: {

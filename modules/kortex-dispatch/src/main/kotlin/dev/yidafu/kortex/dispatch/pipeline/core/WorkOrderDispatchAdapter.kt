@@ -29,7 +29,9 @@ class WorkOrderDispatchAdapter(
         val outcome = facade.resolve(trigger)
         return WorkOrderDispatchOutcome(
             decisionId = outcome.decisionId,
-            assigneeKey = null, // 指派形态填充位——管道主通道产物恒候选集（§2.4-4 认领模型）
+            // 唯一候选 = 指派形态（「处置人唯一时派单即接单」的业务前提，60100 §一.3）；
+            // 多候选 = 认领模型，保持空 assignee 落池待抢单（§2.4-4）。
+            assigneeKey = outcome.candidates.singleOrNull()?.username,
             poolKey = derivePoolKey(outcome.matchedRegionKey, outcome.gridMode),
             candidates = outcome.candidates,
             degraded = outcome.abnormal != null,

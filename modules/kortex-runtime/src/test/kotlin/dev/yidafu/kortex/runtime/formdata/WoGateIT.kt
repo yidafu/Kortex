@@ -195,7 +195,9 @@ class WoGateIT {
         fun dispatchPort(): WorkOrderDispatchPort =
             object : WorkOrderDispatchPort {
                 override fun resolveForWorkOrder(trigger: WorkOrderDispatchTrigger): WorkOrderDispatchOutcome =
-                    WorkOrderDispatchOutcome(null, "bob", null, emptyList(), degraded = false, fallbackLevel = null)
+                    // 池形态：建单保持 PENDING_ACCEPT（唯一处置人形态会触发「派单即接单」直达 PROCESSING，
+                    // 本 IT 的 createProcessing 刻意显式 ACCEPT 以覆盖接单路径）
+                    WorkOrderDispatchOutcome(null, null, "pool-x", emptyList(), degraded = false, fallbackLevel = null)
             }
     }
 

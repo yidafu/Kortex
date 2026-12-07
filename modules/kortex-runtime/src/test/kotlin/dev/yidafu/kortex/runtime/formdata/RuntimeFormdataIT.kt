@@ -5,6 +5,7 @@ import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
 import dev.yidafu.kortex.common.spi.PluginStateSource
 import dev.yidafu.kortex.common.spi.SpiRegistry
+import dev.yidafu.kortex.dispatch.api.DispatchTriggerType
 import dev.yidafu.kortex.dispatch.api.WorkOrderDispatchOutcome
 import dev.yidafu.kortex.intake.core.idempotency.IdempotencyPortImpl
 import dev.yidafu.kortex.intake.domain.repository.IntakeIdempotencyRepository
@@ -257,6 +258,12 @@ class RuntimeFormdataIT {
 
     class RecordingSlaClock : SlaDocumentClockPort {
         val calls = mutableListOf<String>()
+        var policyDeadline: String? = null
+
+        override fun deadlineFor(
+            slaKey: String?,
+            startedAt: String,
+        ): String? = policyDeadline
 
         override fun onCreated(
             businessKey: String,
@@ -333,9 +340,12 @@ class RuntimeFormdataIT {
 
     class FakeDispatchPort : WorkOrderDispatchPort {
         var outcome: WorkOrderDispatchOutcome? = null
+        var lastTrigger: WorkOrderDispatchTrigger? = null
 
-        override fun resolveForWorkOrder(trigger: WorkOrderDispatchTrigger): WorkOrderDispatchOutcome =
-            outcome ?: WorkOrderDispatchOutcome(null, null, null, emptyList(), degraded = true, fallbackLevel = "EMPTY")
+        override fun resolveForWorkOrder(trigger: WorkOrderDispatchTrigger): WorkOrderDispatchOutcome {
+            lastTrigger = trigger
+            return outcome ?: WorkOrderDispatchOutcome(null, null, null, emptyList(), degraded = true, fallbackLevel = "EMPTY")
+        }
     }
 
     class FakeSnapshotApi(
@@ -449,22 +459,30 @@ class RuntimeFormdataIT {
         deadlineAt: OffsetDateTime? = null,
         idemKey: String? = null,
         businessKey: String? = null,
+        initialStatus: String? = null,
+        assignee: String? = null,
+        longitude: Double? = null,
+        latitude: Double? = null,
+        title: String = "IT 单",
+        priority: String? = null,
     ): DocumentSubmitCommand =
         DocumentSubmitCommand(
             formKey = formKey,
             payload = SubmitPackage(SubmitFields(main = main)),
-            title = "IT 单",
+            title = title,
             description = null,
-            priority = null,
+            priority = priority,
             sourceChannel = null,
             sourceSystem = null,
             deadlineAt = deadlineAt,
-            longitude = null,
-            latitude = null,
+            longitude = longitude,
+            latitude = latitude,
             coordSystem = null,
             actor = ActorInfo("alice"),
             idemKey = idemKey,
             businessKey = businessKey,
+            initialStatus = initialStatus,
+            assignee = assignee,
         )
 
     @Autowired private lateinit var poolRepo: WorkOrderPoolRepository
@@ -679,9 +697,15 @@ class RuntimeFormdataIT {
         assertEquals("CANCELLED", withdrawn.toStatus)
         assertEquals("WITHDRAWN", inTx { orderRepo.requireByBusinessKey(ap) }.closeReason)
 
-        // REJECT → CANCELLED（APPROVAL_REJECTED）
+        // 直接 APPROVE/REJECT 一律拒（P0：审批结论只能由审批流驱动）
         insertOrder("IT-AP-2", "PENDING_APPROVAL")
-        val rejected = commandService.execute(WorkOrderCommand("IT-AP-2", WoAction.REJECT, ActorInfo("approver")))
+        assertKortex(40302) { commandService.execute(WorkOrderCommand("IT-AP-2", WoAction.REJECT, ActorInfo("approver"))) }
+
+        // REJECT → CANCELLED（APPROVAL_REJECTED；gateInstanceId 模拟闸位结论驱动）
+        val rejected =
+            commandService.execute(
+                WorkOrderCommand("IT-AP-2", WoAction.REJECT, ActorInfo("approver"), gateInstanceId = "IT-GATE-REJ"),
+            )
         assertEquals("CANCELLED", rejected.toStatus)
         assertEquals("APPROVAL_REJECTED", inTx { orderRepo.requireByBusinessKey("IT-AP-2") }.closeReason)
 
@@ -689,7 +713,10 @@ class RuntimeFormdataIT {
         insertOrder("IT-AP-3", "PENDING_APPROVAL")
         val slaBefore = slaClock.calls.count { it == "onApproved" }
         val armsBeforeApprove = slaClock.calls.count { it == "arm" }
-        val approved = commandService.execute(WorkOrderCommand("IT-AP-3", WoAction.APPROVE, ActorInfo("approver")))
+        val approved =
+            commandService.execute(
+                WorkOrderCommand("IT-AP-3", WoAction.APPROVE, ActorInfo("approver"), gateInstanceId = "IT-GATE-APV"),
+            )
         assertEquals("PENDING_DISPATCH", approved.toStatus)
         assertEquals(slaBefore + 1, slaClock.calls.count { it == "onApproved" })
         assertEquals(armsBeforeApprove + 1, slaClock.calls.count { it == "arm" })
@@ -739,11 +766,161 @@ class RuntimeFormdataIT {
         assertEquals("PENDING_DISPATCH", empty.status) // 空结果保持待分派（degraded 不阻塞）
         assertEquals(null, empty.assigneeKey)
 
+        // 唯一处置人 = 派单即接单（60100 形态）：建单自动派单命中 bob 后同事务 ACCEPT → PROCESSING
         dispatchPort.outcome = WorkOrderDispatchOutcome(42L, "bob", null, emptyList(), degraded = false, fallbackLevel = null)
-        val resolved = createDefault()
-        assertEquals("PENDING_ACCEPT", resolved.status)
+        val resolved = submitService.create(cmd(longitude = 120.1, latitude = 30.2))
+        assertEquals("PROCESSING", resolved.status)
         assertEquals("bob", resolved.assigneeKey)
         assertEquals(42L, resolved.decisionId)
+        val order = inTx { orderRepo.requireByBusinessKey(resolved.businessKey) }
+        assertEquals("bob", order.handlerActor)
+        assertTrue(order.processingStartedAt != null, "派单即接单须落 processing_started_at")
+        assertEquals(
+            "ACCEPT",
+            inTx {
+                transitionRepo
+                    .pageByBusinessKey(resolved.businessKey, 1, 20)
+                    .first
+                    .last()
+                    .action
+            },
+        )
+        // 60100 规则输入/坐标必须进入分派管道（原实现只传四键，规则与地理维静默失效）
+        val trigger = requireNotNull(dispatchPort.lastTrigger)
+        assertEquals(DispatchTriggerType.WO_CREATED, trigger.triggerType)
+        assertEquals(120.1, trigger.coordinate?.lon)
+        assertEquals(30.2, trigger.coordinate?.lat)
+        assertEquals(10.5, (trigger.ruleInputs["amount"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDouble())
+        assertEquals("IT 单", (trigger.ruleInputs["title"] as? kotlinx.serialization.json.JsonPrimitive)?.content)
+
+        // 落池（无唯一处置人）= PENDING_ACCEPT 等人工认领（不得自动接单）
+        dispatchPort.outcome = WorkOrderDispatchOutcome(43L, null, "pool-x", emptyList(), degraded = false, fallbackLevel = null)
+        val pooled = createDefault()
+        assertEquals("PENDING_ACCEPT", pooled.status)
+        // 坐标半缺（仅经度）不触发 GeoPoint 构造
+        dispatchPort.outcome = null
+        submitService.create(cmd(longitude = 120.0))
+        assertTrue(dispatchPort.lastTrigger?.coordinate == null)
+        assertEquals("pool-x", pooled.poolKey)
+        assertTrue(inTx { orderRepo.requireByBusinessKey(pooled.businessKey) }.processingStartedAt == null)
+    }
+
+    @Test
+    fun `类型时限——无显式截止时按绑定 SLA 策略计算主表 deadline_at`() {
+        seedOrg()
+        snapshots.register("it-form", PublishConfigView(slaKey = "it-sla"))
+        val policyDeadline = OffsetDateTime.now().plusHours(18)
+        slaClock.policyDeadline = policyDeadline.toString()
+        val created = submitService.create(cmd())
+        slaClock.policyDeadline = null
+        val order = inTx { orderRepo.requireByBusinessKey(created.businessKey) }
+        assertTrue(order.deadlineAt != null, "策略时限须落到主表 deadline_at（60100 18h 形态）")
+        assertEquals(policyDeadline.toInstant().toEpochMilli(), order.deadlineAt!!.toInstant().toEpochMilli())
+        // 显式截止优先于策略计算
+        val explicit = OffsetDateTime.now().plusHours(3)
+        val explicitCreated = submitService.create(cmd(deadlineAt = explicit))
+        assertEquals(
+            explicit.toInstant().toEpochMilli(),
+            inTx { orderRepo.requireByBusinessKey(explicitCreated.businessKey) }.deadlineAt!!.toInstant().toEpochMilli(),
+        )
+    }
+
+    @Test
+    fun `自动派单规则入参投影——主表列与截止时间直带`() {
+        seedOrg()
+        snapshots.register("it-form")
+        dispatchPort.outcome = null
+        val deadline = OffsetDateTime.now().plusHours(3)
+        val created = submitService.create(cmd(deadlineAt = deadline, priority = "HIGH"))
+        val trigger = requireNotNull(dispatchPort.lastTrigger)
+        assertEquals("HIGH", (trigger.ruleInputs["priority"] as? kotlinx.serialization.json.JsonPrimitive)?.content)
+        assertEquals(deadline.toString(), (trigger.ruleInputs["deadlineAt"] as? kotlinx.serialization.json.JsonPrimitive)?.content)
+        assertEquals("IT 单", (trigger.ruleInputs["title"] as? kotlinx.serialization.json.JsonPrimitive)?.content)
+        assertTrue(created.businessKey.isNotEmpty())
+    }
+
+    @Test
+    fun `同键重放——幂等记录过期后按 event 锚回放且不重复写迁移`() {
+        seedOrg()
+        snapshots.register("it-form")
+        dispatchPort.outcome = null
+        val created = createDefault()
+        val bk = created.businessKey
+        val first =
+            commandService.execute(
+                WorkOrderCommand(bk, WoAction.DISPATCH, ActorInfo("boss"), targetHandlerActor = "bob", idemKey = "idem-expired-1"),
+            )
+        assertEquals("PENDING_ACCEPT", first.toStatus)
+        val transitionsBefore = countRows("SELECT COUNT(*)::text FROM kx_wo_transition WHERE business_key = ?", bk)
+        // 模拟 24h 清理：幂等记录消失后同键重放（P1：不得 CAS 0 后重复 insert 撞 uk）
+        execSql("DELETE FROM kx_idempotency_record WHERE idem_key = 'idem-expired-1'")
+        assertEquals(
+            0,
+            countRows("SELECT COUNT(*)::text FROM kx_idempotency_record WHERE idem_key = 'idem-expired-1'"),
+            "幂等记录须已删除（否则走 begin 回放，覆盖不到 event 锚反查）",
+        )
+        val replay =
+            commandService.execute(
+                WorkOrderCommand(bk, WoAction.DISPATCH, ActorInfo("boss"), targetHandlerActor = "bob", idemKey = "idem-expired-1"),
+            )
+        assertEquals(first.eventId, replay.eventId)
+        assertEquals("PENDING_ACCEPT", replay.toStatus)
+        assertEquals(
+            transitionsBefore,
+            countRows("SELECT COUNT(*)::text FROM kx_wo_transition WHERE business_key = ?", bk),
+            "回放不得重复写迁移行",
+        )
+    }
+
+    @Test
+    fun `20100 外部初始态映射——建单即处理中待派办结取消与未知兜底`() {
+        seedOrg()
+        snapshots.register("it-form")
+        dispatchPort.outcome = null // 待派分支不依赖其它用例残留的派单结果
+
+        // 1 = 办理中 → PROCESSING（E-1 带指定处理人的建单复合命令）
+        val processing = submitService.create(cmd(initialStatus = "1", assignee = "bob"))
+        assertEquals("PROCESSING", processing.status)
+        val processingRow = inTx { orderRepo.requireByBusinessKey(processing.businessKey) }
+        assertEquals("bob", processingRow.handlerActor)
+        assertTrue(processingRow.processingStartedAt != null)
+        assertEquals("PROCESSING", processingRow.status)
+
+        // 1 缺指定处理人 → 42201（不得凭空进处理中）
+        assertKortex(42201) { submitService.create(cmd(initialStatus = "1")) }
+        // 指定处理人不在职 → 42201
+        orgPort.inactive = setOf("gone")
+        assertKortex(42201) { submitService.create(cmd(initialStatus = "1", assignee = "gone")) }
+        orgPort.inactive = emptySet()
+
+        // 0 / 缺省 = 待派；2 = 建单即办结；3/99 = 建单即取消
+        assertEquals("PENDING_DISPATCH", submitService.create(cmd(initialStatus = "0")).status)
+        // A-10：报文自带执行人不改初始态——作为指定处理人走分派（待接单）
+        val withExecutor = submitService.create(cmd(initialStatus = "0", assignee = "bob"))
+        assertEquals("PENDING_ACCEPT", withExecutor.status)
+        assertEquals("bob", inTx { orderRepo.requireByBusinessKey(withExecutor.businessKey) }.handlerActor)
+        val closed = submitService.create(cmd(initialStatus = "2"))
+        assertEquals("CLOSED", closed.status)
+        assertEquals("RESOLVED", inTx { orderRepo.requireByBusinessKey(closed.businessKey) }.closeReason)
+        assertTrue(inTx { orderRepo.requireByBusinessKey(closed.businessKey) }.completedAt != null)
+        val cancelled = submitService.create(cmd(initialStatus = "99"))
+        assertEquals("CANCELLED", cancelled.status)
+        assertEquals("INVALID", inTx { orderRepo.requireByBusinessKey(cancelled.businessKey) }.closeReason)
+        assertEquals(
+            "OTHER",
+            inTx { orderRepo.requireByBusinessKey(submitService.create(cmd(initialStatus = "3")).businessKey) }.closeReason,
+        )
+
+        // 未识别 → 待派 + 留痕（不拒单，A-10 兜底）
+        assertEquals("PENDING_DISPATCH", submitService.create(cmd(initialStatus = "7")).status)
+        // 六态名直传：待接单 / 待审批拒（后者只能经 PRE 审批）；空白 = 缺省
+        assertEquals("PENDING_ACCEPT", submitService.create(cmd(initialStatus = "PENDING_ACCEPT")).status)
+        assertEquals("PENDING_DISPATCH", submitService.create(cmd(initialStatus = " ")).status)
+        assertKortex(42201) { submitService.create(cmd(initialStatus = "PENDING_APPROVAL")) }
+
+        // 审批绑定单拒外部初始态（不得绕过 PRE 审批）
+        snapshots.register("it-form", PublishConfigView(approvalKey = "it-approval-def"))
+        assertKortex(42201) { submitService.create(cmd(initialStatus = "0")) }
     }
 
     @Test

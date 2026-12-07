@@ -5,9 +5,9 @@ import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
-import dev.yidafu.kortex.common.crypto.CryptoBox
 import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.dispatch.api.DispatchTriggerType
+import dev.yidafu.kortex.dispatch.api.GeoPoint
 import dev.yidafu.kortex.intake.api.IdempotencyPort
 import dev.yidafu.kortex.intake.api.IdempotencyScope
 import dev.yidafu.kortex.message.api.KEvent
@@ -31,6 +31,7 @@ import java.time.OffsetDateTime
 import kotlinx.datetime.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.stereotype.Service
@@ -55,6 +56,11 @@ data class WorkOrderCommand(
     // 闸位结论驱动标记（§4.11.13-三-4——GateService.onGateConcluded 唯一合法置位：跳过「提交人资格」
     // guard〔审批人 ≠ handler〕，改验闸位行 IN_FLIGHT 即资格；同时跳过命令入口闸位改道防重入）
     val gateInstanceId: String? = null,
+    // 自动派单触发上下文（创建面 WO_CREATED / 审批后补派 WO_CREATED / 手工派单缺省 WO_MANUAL_DISPATCH）：
+    // 规则入参 = 表单主表投影 + 主表列；坐标 = 归一后 GCJ02（分派地理维入口）。§4.11.6/§4.12.1。
+    val dispatchTriggerType: DispatchTriggerType = DispatchTriggerType.WO_MANUAL_DISPATCH,
+    val dispatchRuleInputs: JsonObject = JsonObject(emptyMap()),
+    val dispatchCoordinate: GeoPoint? = null,
 )
 
 /** 命令结果（WorkOrderActionResult 的域载体；eventId = 幂等锚回显） */
@@ -115,25 +121,63 @@ class WorkOrderCommandService(
      */
     fun executeGateDriven(cmd: WorkOrderCommand): WorkOrderCommandResult = doExecute(cmd)
 
-    private fun doExecute(cmd: WorkOrderCommand): WorkOrderCommandResult {
-        // 幂等层①（API Idempotency-Key；begin 判定先于一切写）。intake.api 契约三结果型——旧
-        // InFlight 独立码 40902 随 Conflict 合并退役（并发重入经 impl 5s 轮询后同 40903 拒绝）
+    /** 命令前置段产物（幂等判定/闸位改道/重放已在 prepare 内收口；replay/gateResult 非空即终局） */
+    private data class Prepared(
+        val order: WorkOrderRow?,
+        val transition: WoTransition?,
+        val eventId: String,
+        val idemRecordId: String?,
+        val replay: WorkOrderCommandResult? = null,
+        val gateResult: WorkOrderCommandResult? = null,
+    )
+
+    /** 幂等 → 载单 → 迁移/guard → 闸位改道 → 同键重放（三出口在此收口，主流程保持单一路径） */
+    private fun prepare(cmd: WorkOrderCommand): Prepared {
         val idem =
-            idemSupport.begin(cmd.idemKey, cmd.actor.username, IdempotencyScope.DOCUMENT_UPDATE, digestOf(cmd))
-        idem.replay?.let { return it }
+            idemSupport.begin(cmd.idemKey, cmd.actor.username, IdempotencyScope.DOCUMENT_UPDATE, WorkOrderCommandSupport.digestOf(cmd))
+        idem.replay?.let { return Prepared(order = null, transition = null, eventId = "", idemRecordId = null, replay = it) }
         val order = orderRepo.requireByBusinessKey(cmd.businessKey)
+        // 幂等记录已过期（24h 清理）的同键重放：先按历史迁移行重算 event_id 反查——此时单据状态已
+        // 推进到目标态，直接 resolve 会 40901；命中即回放且不重复写迁移（P1）。未命中才走迁移校验。
+        if (idem.recordId != null) {
+            val replayRow =
+                transitionRepo
+                    .findReplayCandidates(order.businessKey, cmd.action.name, cmd.actor.username)
+                    .firstOrNull { WorkOrderCommandSupport.eventIdOfRow(cmd, it.fromStatus, it.toStatus) == it.eventId }
+            if (replayRow != null) {
+                val current = orderRepo.requireByBusinessKey(cmd.businessKey)
+                val replay =
+                    WorkOrderCommandResult(
+                        businessKey = cmd.businessKey,
+                        fromStatus = replayRow.fromStatus ?: order.status,
+                        toStatus = current.status,
+                        eventId = replayRow.eventId,
+                        assigneeKey = current.handlerActor,
+                        poolKey = current.poolKey,
+                    )
+                idemSupport.complete(idem.recordId, WorkOrderCommandResult.json(replay).toString())
+                return Prepared(order, null, replayRow.eventId, idem.recordId, replay = replay)
+            }
+        }
         val transition =
             WorkOrderStateMachine.resolve(WoState.valueOf(order.status), cmd.action)
                 ?: throw KortexException(ErrorCodes.STATE_CONFLICT, "非法迁移：${order.status} × ${cmd.action}（迁移表外一律拒绝；终态不可变）")
         checkGuards(order, cmd, transition)
-
-        // 闸位改道（§4.11.13-三——迁移表零改动，guard 分叉改道）：绑定在场 = 同事务闸位编排，
-        // 原命令不执行；gateDriven 重入跳过防环。裁定④互斥在 commandGateBinding 前置（40928）。
         gateRedirectOf(order, cmd)?.let { gateResult ->
             idemSupport.complete(idem.recordId, WorkOrderCommandResult.json(gateResult).toString())
-            return gateResult
+            return Prepared(order, transition, "", idem.recordId, gateResult = gateResult)
         }
+        return Prepared(order, transition, WorkOrderCommandSupport.eventIdOf(order, cmd, transition), idem.recordId)
+    }
 
+    private fun doExecute(cmd: WorkOrderCommand): WorkOrderCommandResult {
+        val prepared = prepare(cmd)
+        prepared.replay?.let { return it }
+        prepared.gateResult?.let { return it }
+        val order = checkNotNull(prepared.order)
+        val transition = checkNotNull(prepared.transition)
+        val eventId = prepared.eventId
+        val idemRecordId = prepared.idemRecordId
         // DISPATCH/TRANSFER 目标解析（手工目标优先；DISPATCH 无目标 = 自动派单经端口）
         var decisionId: Long? = null
         var holder: HolderUpdate? = null
@@ -142,16 +186,17 @@ class WorkOrderCommandService(
             decisionId = resolved.decisionId
             holder = resolved.holder
             if (holder == null) {
-                // §4.11.6 结果应用 3：空结果落兜底池保持待分派（不阻塞——PRD 硬约束），记 degraded
-                return emptyDispatchResult(cmd, order, decisionId)
+                // §4.11.6 结果应用 3：空结果落兜底池保持待分派（不阻塞——PRD 硬约束），记 degraded；
+                // 幂等行照常 complete（原实现提前 return 跳过 complete → 同键重试永久 40903）
+                val empty = emptyDispatchResult(cmd, order, decisionId)
+                idemSupport.complete(idemRecordId, WorkOrderCommandResult.json(empty).toString())
+                return empty
             }
         }
         if (cmd.action == WoAction.ACCEPT && order.handlerActor == null) {
-            // 认领路径（§4.11.4 迁移 #7 guard：actor ∈ pool 成员）：认领并写 handler、保留池
             holder = HolderUpdate(cmd.actor.username, cmd.actor.displayName, order.poolKey, order.poolName)
         }
 
-        val eventId = eventIdOf(order, cmd, transition)
         val now = OffsetDateTime.now()
         val terminal = transition.terminalReason?.let { TerminalUpdate(closeReason = cmd.closeReason ?: it.name) }
         val updated =
@@ -166,7 +211,23 @@ class WorkOrderCommandService(
                 terminal = terminal,
                 processingStart = transition.marksProcessingStart,
                 clearHandler = transition.clearsHandler,
-            ) ?: classifyOnReload(cmd, transition, eventId)
+            ) ?: run {
+                // 并发竞态 CAS 0：重载分类（已到目标态 + event 行在 = 幂等回放）。回放不得再写迁移/
+                // 事件/审计（赢家已写；重复 insert 会撞 uk_wo_transition_event/seq）。
+                val reloaded = classifyOnReload(cmd, transition, eventId)
+                val replay =
+                    WorkOrderCommandResult(
+                        businessKey = cmd.businessKey,
+                        fromStatus = order.status,
+                        toStatus = reloaded.status,
+                        eventId = eventId,
+                        decisionId = decisionId,
+                        assigneeKey = reloaded.handlerActor,
+                        poolKey = reloaded.poolKey,
+                    )
+                idemSupport.complete(idemRecordId, WorkOrderCommandResult.json(replay).toString())
+                return replay
+            }
 
         // 同事务四件套之二：迁移日志（seq = 迁移后 version_no；uk(event_id) 即幂等层③）
         transitionRepo.insert(
@@ -180,7 +241,7 @@ class WorkOrderCommandService(
             reason = cmd.reason,
             eventId = eventId,
             occurredAt = now,
-            detail = transitionDetail(updated, holder),
+            detail = transitionDetailOf(updated, holder),
             actor = cmd.actor.username,
         )
         clockHookOf(cmd.action, cmd.businessKey, updated.status)
@@ -190,24 +251,7 @@ class WorkOrderCommandService(
         if (cmd.action == WoAction.WITHDRAW && order.status == WoState.PENDING_APPROVAL.name) {
             approvalPort.withdrawGate(cmd.businessKey, cmd.actor.username)
         }
-        outbox.publish(
-            KEvent(
-                eventId = eventId,
-                eventType = RuntimeEvents.ofAction(cmd.action.name),
-                occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
-                actor = ActorSnapshot(username = cmd.actor.username),
-                scope = KEventScope(businessKey = cmd.businessKey, formKey = updated.formKey),
-                payload = transitionDetail(updated, holder),
-            ),
-        )
-        audit.record(
-            AuditEntry(
-                action = "WO_${cmd.action.name}",
-                businessKey = cmd.businessKey,
-                actor = cmd.actor.username,
-                detail = transitionDetail(updated, holder),
-            ),
-        )
+        publishTransitionSideEffects(outbox, audit, cmd, updated, holder, eventId)
         val result =
             WorkOrderCommandResult(
                 businessKey = cmd.businessKey,
@@ -218,7 +262,7 @@ class WorkOrderCommandService(
                 assigneeKey = holder?.handlerActor,
                 poolKey = holder?.poolKey ?: updated.poolKey,
             )
-        idemSupport.complete(idem.recordId, WorkOrderCommandResult.json(result).toString())
+        idemSupport.complete(idemRecordId, WorkOrderCommandResult.json(result).toString())
         return result
     }
 
@@ -243,9 +287,16 @@ class WorkOrderCommandService(
         if (WorkOrderStateMachine.isTerminal(WoState.valueOf(order.status))) {
             throw KortexException(ErrorCodes.STATE_CONFLICT, "终态单据不可调整优先级")
         }
+        // 优先级调整资格：申请人 / 处理人 / 主管（与改单同口径，避免任意 actor 扰动在途时效）
+        if (actor.username != order.startedBy &&
+            actor.username != order.handlerActor &&
+            !orgPort.deptSubtreeOf(actor.username).contains(order.deptCode)
+        ) {
+            throw KortexException(ErrorCodes.FORBIDDEN, "仅申请人、处理人或主管可调整优先级")
+        }
         val now = OffsetDateTime.now()
         orderRepo.updatePriority(businessKey, priority, actor.username, now)
-        val eventId = ulid()
+        val eventId = WorkOrderCommandSupport.newEventId()
         // 非迁移动作同样落人员办理台账（人 + 动作 + 工单——与 outbox/审计同锚）
         transitionRepo.recordHandle(
             businessKey = businessKey,
@@ -312,10 +363,12 @@ class WorkOrderCommandService(
         val outcome =
             dispatchPort.resolveForWorkOrder(
                 WorkOrderDispatchTrigger(
-                    triggerType = DispatchTriggerType.WO_MANUAL_DISPATCH,
+                    triggerType = cmd.dispatchTriggerType,
                     businessKey = order.businessKey,
                     formKey = order.formKey,
                     woTypeCode = order.woTypeCode,
+                    coordinate = cmd.dispatchCoordinate,
+                    ruleInputs = cmd.dispatchRuleInputs,
                     actor = cmd.actor.username,
                 ),
             )
@@ -340,7 +393,7 @@ class WorkOrderCommandService(
         order: WorkOrderRow,
         decisionId: Long?,
     ): WorkOrderCommandResult {
-        val eventId = ulid()
+        val eventId = WorkOrderCommandSupport.newEventId()
         val now = OffsetDateTime.now()
         val detail =
             buildJsonObject {
@@ -397,27 +450,6 @@ class WorkOrderCommandService(
         }
     }
 
-    /** event_id = sha256(businessKey|action|from|to|actor|idemKey ?: ulid)——§4.11.7 */
-    private fun eventIdOf(
-        order: WorkOrderRow,
-        cmd: WorkOrderCommand,
-        transition: WoTransition,
-    ): String =
-        CryptoBox.sha256Hex(
-            "${order.businessKey}|${cmd.action.name}|${order.status}|${transition.to.name}|${cmd.actor.username}|${cmd.idemKey ?: ulid()}",
-        )
-
-    private fun transitionDetail(
-        updated: WorkOrderRow,
-        holder: HolderUpdate?,
-    ) = buildJsonObject {
-        put("status", updated.status)
-        put("versionNo", updated.versionNo)
-        if (holder?.handlerActor != null) put("handlerActor", holder.handlerActor)
-        if (holder?.poolKey != null) put("poolKey", holder.poolKey)
-        if (updated.closeReason != null) put("closeReason", updated.closeReason)
-    }
-
     /**
      * SLA 时钟接线（恰一次——重放路径已在幂等层①/③ 提前返回，§4.12.4；终态携 updated.status——
      * conclusion 判定权威在 SLA 域）。R11-e 首响钟：APPROVE arm（审批路径进入待受理面）/ ACCEPT
@@ -454,13 +486,4 @@ class WorkOrderCommandService(
             }
         }
     }
-
-    private fun digestOf(cmd: WorkOrderCommand): String =
-        CryptoBox.sha256Hex("${cmd.action}|${cmd.targetHandlerActor}|${cmd.targetPoolKey}|${cmd.closeReason}|${cmd.reason}")
-
-    private fun ulid(): String =
-        java.util.UUID
-            .randomUUID()
-            .toString()
-            .replace("-", "")
 }

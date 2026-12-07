@@ -310,6 +310,15 @@ export interface components {
             latitude?: number;
             /** @description 坐标系（缺省 GCJ02，分派 geo 匹配入口） */
             coordSystem?: string;
+            /**
+             * @description 建单初始态（外部报文状态码或六态名）。缺省按发布配置路由（审批绑定 → PENDING_APPROVAL，
+             *     否则 PENDING_DISPATCH）。收敛映射（00-公共约定 §7.2 / 20100 §3.3 A-10）：
+             *     0 → PENDING_DISPATCH；1 → PROCESSING（须同时给 assignee）；2 → CLOSED；3/99 → CANCELLED；
+             *     空/未识别 → PENDING_DISPATCH。仅创建时点生效，更新时忽略。
+             */
+            initialStatus?: string | null;
+            /** @description 指定处理人（E-1「带指定处理人的建单复合命令」——initialStatus=1 时必填；机器建单外部执行人键） */
+            assignee?: string | null;
         };
         FormDataMutationResult: {
             businessKey: string;

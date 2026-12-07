@@ -58,6 +58,8 @@ class OpenFormDataSubmitAdapter(
                 actor = machineActor(credential),
                 idemKey = idemKey,
                 businessKey = null,
+                initialStatus = formData.initialStatus,
+                assignee = formData.assignee,
             )
 
         /** 机器主体合成（sys:<system_key>——R5；display_name 快照随凭证） */

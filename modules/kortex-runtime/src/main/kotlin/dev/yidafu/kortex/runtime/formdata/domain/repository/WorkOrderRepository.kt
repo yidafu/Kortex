@@ -60,6 +60,15 @@ class WorkOrderRepository {
         status: String,
         actor: String,
         now: OffsetDateTime,
+        coordSystem: String = "GCJ02",
+        handlerActor: String? = null,
+        handlerName: String? = null,
+        poolKey: String? = null,
+        poolName: String? = null,
+        assignedAt: OffsetDateTime? = null,
+        processingStartedAt: OffsetDateTime? = null,
+        completedAt: OffsetDateTime? = null,
+        closeReason: String? = null,
     ): Long =
         WorkOrderTable
             .insert {
@@ -81,6 +90,15 @@ class WorkOrderRepository {
                 it[WorkOrderTable.deadlineAt] = deadlineAt
                 it[WorkOrderTable.longitude] = longitude
                 it[WorkOrderTable.latitude] = latitude
+                it[WorkOrderTable.coordSystem] = coordSystem
+                it[WorkOrderTable.handlerActor] = handlerActor
+                it[WorkOrderTable.handlerName] = handlerName
+                it[WorkOrderTable.poolKey] = poolKey
+                it[WorkOrderTable.poolName] = poolName
+                it[WorkOrderTable.assignedAt] = assignedAt
+                it[WorkOrderTable.processingStartedAt] = processingStartedAt
+                it[WorkOrderTable.completedAt] = completedAt
+                it[WorkOrderTable.closeReason] = closeReason
                 it[WorkOrderTable.status] = status
                 it.stampCreated(WorkOrderTable, actor, now)
             }.let { checkNotNull(it)[WorkOrderTable.id].value }

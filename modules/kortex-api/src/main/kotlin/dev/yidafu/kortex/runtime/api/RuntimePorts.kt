@@ -220,6 +220,16 @@ interface WorkOrderApprovalPort {
  */
 interface SlaDocumentClockPort {
     /**
+     * 按绑定 SLA 策略计算主表截止时刻（R4 权威上移／60100 等级时限 18h 等类型时限入口）。
+     * [startedAt] = 建单发起时刻（DURATION 起算锚）；返回 ISO-8601 字符串，无策略/不可计算 = null。
+     * 缺省 null = 未装配真 SLA 域的降级面（不造值——调用方保持显式截止或空）。
+     */
+    fun deadlineFor(
+        slaKey: String?,
+        startedAt: String,
+    ): String? = null
+
+    /**
      * 创建步序「截止时间提取」后同事务直调：建投影行 / INVALID 复活 + bindSlaKey；
      * [deadlineAt] = 主表权威值（R4 副本同事务同步；过去时刻 42264 同事务拒——回滚提交）；
      * [startedAt] = 主表发起时刻（DURATION 反解锚，不可变可固化）；[slaKey] = 表单组级发布配置声明

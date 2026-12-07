@@ -122,6 +122,21 @@ class WorkOrderTransitionRepository {
             WorkOrderTransitionRow::of,
         )
 
+    /** 同单同动作同操作人的历史迁移行（幂等记录过期后的同键重放反查——event_id 由行 from/to 重算比对） */
+    fun findReplayCandidates(
+        businessKey: String,
+        action: String,
+        actorKey: String,
+    ): List<WorkOrderTransitionRow> =
+        WorkOrderTransitionTable
+            .selectAll()
+            .where {
+                (WorkOrderTransitionTable.businessKey eq businessKey) and
+                    (WorkOrderTransitionTable.action eq action) and
+                    (WorkOrderTransitionTable.actorKey eq actorKey)
+            }.orderBy(WorkOrderTransitionTable.seq to org.jetbrains.exposed.v1.core.SortOrder.DESC)
+            .map(WorkOrderTransitionRow::of)
+
     /** 时间线（seq 升序分页；§4.11.8 读义务） */
     fun pageByBusinessKey(
         businessKey: String,

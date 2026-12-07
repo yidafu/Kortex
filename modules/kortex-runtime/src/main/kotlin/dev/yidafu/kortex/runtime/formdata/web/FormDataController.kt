@@ -1,5 +1,7 @@
 package dev.yidafu.kortex.runtime.formdata.web
 
+import dev.yidafu.kortex.common.api.ErrorCodes
+import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.runtime.api.ActorInfo
 import dev.yidafu.kortex.runtime.api.model.DeadlineMark
 import dev.yidafu.kortex.runtime.api.model.ExtensionCreateRequest
@@ -73,6 +75,10 @@ class FormDataController(
         formDataSubmitRequest: FormDataSubmitRequest,
         idempotencyKey: String?,
     ): ResponseEntity<FormDataMutationResult> {
+        // 创建面幂等键必填（容量裁定：日增 1–2 万单 + 告警风暴峰值——42202 而非静默降级）
+        if (idempotencyKey.isNullOrBlank()) {
+            throw KortexException(ErrorCodes.IDEMPOTENCY_KEY_MISSING, "建单须携带 Idempotency-Key")
+        }
         val cmd = toCommand(formDataSubmitRequest, xActorId, idempotencyKey, null)
         return ResponseEntity.ok(toMutationResult(submitService.create(cmd)))
     }
@@ -460,5 +466,7 @@ class FormDataController(
         actor = ActorInfo(actor),
         idemKey = idemKey,
         businessKey = businessKey,
+        initialStatus = request.initialStatus,
+        assignee = request.assignee,
     )
 }
