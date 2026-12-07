@@ -92,8 +92,54 @@ class DispatchRuleRepository : DispatchRuleStore {
             }.firstOrNull()
             ?.let(DispatchRuleRow::of)
 
-    /** 解析参与集：PUBLISHED ∧ 生效期内 ∧ 未删（§2.4.7 读侧判定；生效期窗内存滤——状态与生效期正交） */
+    /**
+     * 解析参与集（§2.4.7 读侧判定）：PUBLISHED ∧ 生效期内 ∧ 未删——**每 rule_key 版本唯一**
+     * （§2.4.1 修订：历史版本不参与堆叠合并；生效期未到的次新版本不顶替在窗版本）。
+     */
     fun findResolvable(
+        ruleKeys: List<String>,
+        now: OffsetDateTime,
+    ): List<DispatchRuleRow> = findLatestPerKey(ruleKeys, now)
+
+    /** 每 rule_key 取可解析集内最大 version（版本唯一解析；无钉版触发与沙箱共用） */
+    fun findLatestPerKey(
+        ruleKeys: List<String>,
+        now: OffsetDateTime,
+    ): List<DispatchRuleRow> = findResolved(ruleKeys, emptyMap(), now)
+
+    /**
+     * 解析集 = 逐 key 判定：钉版键精确命中（缺失即该 key 空缺、不回落）、未钉键取最新。
+     * pins 里不属于 ruleKeys 的键一律忽略——「多带 pin 不会多解析」由本方法保证，
+     * 不依赖调用方保证 pins ⊆ ruleKeys（防跨 key 串规则）。
+     */
+    fun findResolved(
+        ruleKeys: List<String>,
+        pins: Map<String, Int>,
+        now: OffsetDateTime,
+    ): List<DispatchRuleRow> {
+        val rows = findResolvableVersions(ruleKeys, now)
+        return ruleKeys.mapNotNull { key ->
+            val candidates = rows.filter { it.ruleKey == key }
+            val pinned = pins[key]
+            if (pinned != null) {
+                candidates.firstOrNull { it.version == pinned }
+            } else {
+                candidates.maxByOrNull { it.version }
+            }
+        }
+    }
+
+    /**
+     * 触发级钉版解析：精确 (ruleKey, version) 命中可解析集——钉版 DISABLED / 出生效窗 =
+     * 该 key 空缺，**不回落其它版本**（重发布不改在途行为的钉版语义）。
+     */
+    fun findPinned(
+        pins: Map<String, Int>,
+        now: OffsetDateTime,
+    ): List<DispatchRuleRow> = findResolved(pins.keys.toList(), pins, now)
+
+    /** 可解析候选全集（PUBLISHED ∧ 生效期内 ∧ 未删；生效期窗内存滤——状态与生效期正交） */
+    private fun findResolvableVersions(
         ruleKeys: List<String>,
         now: OffsetDateTime,
     ): List<DispatchRuleRow> =

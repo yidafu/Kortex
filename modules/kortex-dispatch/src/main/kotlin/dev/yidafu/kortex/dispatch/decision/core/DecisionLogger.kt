@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
@@ -31,28 +32,63 @@ class DecisionLogger(
     private val transactions: DispatchTransactions,
     private val eventPublisher: DispatchEventPublisher,
 ) {
-    /** 程序行追加（⑥b；返回决策行 id，失败降级 null——人员结果照常返回） */
+    /** 程序行追加（⑥b）：候选直取 = 同事务且不吞错；其余 = 独立短事务且失败降级 */
     fun append(
         ctx: DispatchContext,
         result: PipelineResult,
     ): Long? =
+        if (ctx.trigger.candidateOnly) {
+            appendInCallerTx(ctx, result)
+        } else {
+            appendIsolated(ctx, result)
+        }
+
+    /**
+     * 候选直取（任务族内核命令事务内）：同事务直插——零第二连接（单池死锁面），外层回滚决策行同亡
+     * （无孤儿）；NESTED savepoint 已实证不可用（SpringTxNestedPropagationIT）。本分支**不吞错**：
+     * PG 语句失败即事务中止，吞掉只会把真实原因推后成 commit 处的 UnexpectedRollbackException。
+     * 事务外直调（单测/工具面）退化为自开 REQUIRED——生产路径恒在命令事务内。
+     */
+    private fun appendInCallerTx(
+        ctx: DispatchContext,
+        result: PipelineResult,
+    ): Long {
+        val row = rowOf(ctx, result)
+        val id =
+            if (TransactionManager.currentOrNull() != null) {
+                repository.insert(row)
+            } else {
+                transactions.requiredTx { repository.insert(row) }
+            }
+        return id.also { publishEvent(it) }
+    }
+
+    /** 独立短事务（REQUIRES_NEW）：写失败降级 decisionId=null——人员结果照常返回，无孤儿行 */
+    private fun appendIsolated(
+        ctx: DispatchContext,
+        result: PipelineResult,
+    ): Long? =
         try {
-            val snapshot = maskSnapshot(ctx)
-            val row = assembleRow(ctx, result, snapshot)
-            transactions
-                .shortTx { repository.insert(row) }
-                .also { id ->
-                    eventPublisher.publishAfterCommit(
-                        DispatchEvent(
-                            type = DispatchEvents.DECISION_CREATED,
-                            anchors = mapOf("decisionId" to id.toString()),
-                        ),
-                    )
-                }
+            val id = transactions.shortTx { repository.insert(rowOf(ctx, result)) }
+            id.also { publishEvent(it) }
         } catch (ex: Exception) {
             log.warn("决策日志写入失败（traceId={}）：{}", ctx.traceId, ex.message)
             null
         }
+
+    private fun rowOf(
+        ctx: DispatchContext,
+        result: PipelineResult,
+    ): DispatchDecisionRow = assembleRow(ctx, result, maskSnapshot(ctx))
+
+    private fun publishEvent(decisionId: Long) {
+        eventPublisher.publishAfterCommit(
+            DispatchEvent(
+                type = DispatchEvents.DECISION_CREATED,
+                anchors = mapOf("decisionId" to decisionId.toString()),
+            ),
+        )
+    }
 
     /** 输入快照脱敏（mask 键命中整键连值剥除——fail-safe 宁掩勿漏） */
     internal fun maskSnapshot(ctx: DispatchContext): JsonObject {

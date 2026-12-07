@@ -39,9 +39,11 @@ class RuleResolver(
     /** 绑定解析主链（worker 段调用；绑定空 → ② AssigneeResolver 分支同汇 §2.4.1 步 5） */
     fun resolve(ctx: DispatchContext): BindingResolution {
         if (ctx.trigger.ruleKeys.isEmpty()) return assigneeBranch(ctx)
+        val now = java.time.OffsetDateTime.now(ZoneOffset.UTC)
         val rules =
             transactions.readOnly {
-                ruleRepository.findResolvable(ctx.trigger.ruleKeys, java.time.OffsetDateTime.now(ZoneOffset.UTC))
+                // 逐 key 判定：钉版键精确 (key, version)、未钉键取最新 PUBLISHED（版本唯一，不堆叠）
+                ruleRepository.findResolved(ctx.trigger.ruleKeys, ctx.trigger.ruleVersionPins, now)
             }
         return resolveWithRules(ctx, rules, evaluateConditions = true)
     }

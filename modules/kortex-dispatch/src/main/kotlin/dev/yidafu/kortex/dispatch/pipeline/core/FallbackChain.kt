@@ -104,6 +104,7 @@ class FallbackChain(
         ctx: DispatchContext,
         kept: SafetyNetResult,
         geo: GeoStageResult,
+        declared: List<String> = emptyList(),
     ): FallbackResult {
         if (kept.keys.isNotEmpty() && ctx.abnormal == null) return FallbackResult.passThrough(kept)
         val state =
@@ -111,13 +112,24 @@ class FallbackChain(
                 matchedRegionKey = geo.matchedRegion?.regionKey ?: ctx.matchedRegionKey,
                 regionChain = geo.regionChain,
             )
-        for (step in steps()) {
+        for (step in stepsFor(declared)) {
             val level = step.level // 级别读取（链路锚——各级 FallbackStep 声明面恒触达）
             val hit = runCatching { step.resolve(ctx, state) }.getOrElse { null } ?: continue
             val rechecked = activeSafetyNet.apply(hit) // 每级命中重过安全网
             if (rechecked.keys.isNotEmpty()) return FallbackResult(level, rechecked.keys, null)
         }
         return FallbackResult.exhausted()
+    }
+
+    /**
+     * 声明序解析（dispatch_refs.fallbackChain 消费面——发布期作者声明即运行期执行序）：
+     * 空声明 = 内置固定序；非空 = 按声明序过滤内置步骤（未知级别丢弃——Check19 闭集已拦，
+     * 此处防御）。NODE/DUTY 保留在默认序内（起步常态未命中），不进作者可选集。
+     */
+    internal fun stepsFor(declared: List<String>): List<FallbackStep> {
+        if (declared.isEmpty()) return steps()
+        val byLevel = steps().associateBy { it.level }
+        return declared.distinct().mapNotNull { level -> byLevel[level] }
     }
 
     /** 链序固定（五级结构保留——起步 DUTY/NODE 常态未命中） */

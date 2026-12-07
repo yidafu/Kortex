@@ -126,6 +126,27 @@ class DispatchCompileIT {
     }
 
     @Test
+    fun `版本唯一解析 latest 每键最新与钉版精确命中不串版本`() {
+        inTx { compilePort.compileForRelease("form-pin", listOf(nodeSpec("task_pin", dsl(orgKey = "dept_a")))) }
+        val second = inTxResult { compilePort.compileForRelease("form-pin", listOf(nodeSpec("task_pin", dsl(orgKey = "dept_b")))) }
+        assertEquals(2, second[0].ruleVersion)
+        val key = DispatchRuleCompilePortImpl.ruleKeyOf("form-pin", "task_pin")
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        // 版本唯一：latest 每 key 只回最大 version——历史 v1 不堆叠进解析集（§2.4.1 修订）
+        val latest = transactions.readOnly { repo.findLatestPerKey(listOf(key), now) }
+        assertEquals(listOf(2), latest.map { it.version })
+        // 钉版精确命中历史版本（v1 仍 PUBLISHED 未退役）
+        val pinnedV1 = transactions.readOnly { repo.findPinned(mapOf(key to 1), now) }
+        assertEquals(listOf(1), pinnedV1.map { it.version })
+        // 钉缺失 / 钉 DISABLED 版本号 = 该 key 空缺（不回落其它版本）
+        assertTrue(transactions.readOnly { repo.findPinned(mapOf(key to 3), now) }.isEmpty())
+        inTx { compilePort.compileForRelease("form-pin", listOf(nodeSpec("task_pin", dsl(enabled = false)))) }
+        assertTrue(transactions.readOnly { repo.findPinned(mapOf(key to 3), now) }.isEmpty())
+        val latestAfterDisabled = transactions.readOnly { repo.findLatestPerKey(listOf(key), now) }
+        assertEquals(listOf(2), latestAfterDisabled.map { it.version }) // DISABLED v3 不顶替在窗 v2
+    }
+
+    @Test
     fun `enabled 停用插入 DISABLED 不参与解析与复用启用翻转 PUBLISHED`() {
         inTx { compilePort.compileForRelease("form-enabled", listOf(nodeSpec("task_on", dsl(enabled = false)))) }
         val key = DispatchRuleCompilePortImpl.ruleKeyOf("form-enabled", "task_on")

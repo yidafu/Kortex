@@ -34,31 +34,43 @@ class DispatchFacade(
     override fun resolve(trigger: DispatchTrigger): DispatchOutcome {
         val ctx = DispatchContext.of(trigger) // 步 0：组装（坐标归一在触发方；dispatchTime 缺省当前）
         val future = executor.submit { pipeline.runInternal(ctx) } // 步 1：VT 提交 + 上下文捕获装饰
-        return try {
-            val result = future.get(totalBudgetMs(), TimeUnit.MILLISECONDS)
-            pipeline.applyOutcome(ctx, result) // 步 9–11（命令线程 / 调用方事务上下文）
-        } catch (ex: java.util.concurrent.TimeoutException) {
-            future.cancel(true) // 中断 worker 段——单次不重试，降级路径照常留痕
-            ctx.note("预算超时中断：${ex.message}")
-            ctx.abnormal =
-                AbnormalMark(
-                    AbnormalKind.TIMEOUT,
-                    FallbackReason.RULE_TIMEOUT.name,
-                )
-            pipeline.applyOutcome(ctx, emptyLike(ctx, FallbackReason.RULE_TIMEOUT.name))
-        } catch (ex: Exception) {
-            ctx.note("管道异常收口：${ex.message}") // 总 catch（PRD 硬约束 3）——异常面进留痕不丢
-            ctx.abnormal =
-                AbnormalMark(
-                    AbnormalKind.ERROR,
-                    FallbackReason.RULE_ERROR.name,
-                )
-            pipeline.applyOutcome(ctx, emptyLike(ctx, FallbackReason.RULE_ERROR.name))
-        }
+        val result =
+            try {
+                future.get(totalBudgetMs(trigger.candidateOnly), TimeUnit.MILLISECONDS)
+            } catch (ex: java.util.concurrent.TimeoutException) {
+                future.cancel(true) // 中断 worker 段——单次不重试，降级路径照常留痕
+                ctx.note("预算超时中断：${ex.message}")
+                ctx.abnormal =
+                    AbnormalMark(
+                        AbnormalKind.TIMEOUT,
+                        FallbackReason.RULE_TIMEOUT.name,
+                    )
+                emptyLike(ctx, FallbackReason.RULE_TIMEOUT.name)
+            } catch (ex: Exception) {
+                ctx.note("管道异常收口：${ex.message}") // 总 catch（PRD 硬约束 3）——异常面进留痕不丢
+                ctx.abnormal =
+                    AbnormalMark(
+                        AbnormalKind.ERROR,
+                        FallbackReason.RULE_ERROR.name,
+                    )
+                emptyLike(ctx, FallbackReason.RULE_ERROR.name)
+            }
+        // 步 9–11（命令线程 / 调用方事务上下文）：收口件自身的失败面已按档分流
+        // （candidateOnly 决策行同事务失败上抛；shortTx 路径降级 + 写回失败只注记），
+        // 故此处不再套总 catch——否则会对已中止事务二次收口，真实原因被掩盖。
+        return pipeline.applyOutcome(ctx, result)
     }
 
-    /** 总预算 = 策略预算 + 解析余量 500ms，钳 ≤3s */
-    internal fun totalBudgetMs(): Long = min(configSource.ruleBudgetMs() + RESOLUTION_MARGIN_MS, MAX_BUDGET_MS)
+    /**
+     * 总预算 = 策略预算 + 解析余量 500ms，钳 ≤3s；候选直取档（candidateOnly——挂在调用方
+     * 命令事务上）独立 500ms 钳，不随策略预算放大锁持有面。
+     */
+    internal fun totalBudgetMs(candidateOnly: Boolean): Long =
+        if (candidateOnly) {
+            min(configSource.candidateBudgetMs(), MAX_BUDGET_MS)
+        } else {
+            min(configSource.ruleBudgetMs() + RESOLUTION_MARGIN_MS, MAX_BUDGET_MS)
+        }
 
     /** 空产物（超时/异常收口——人员结果照常组装：空候选 + fallback 注记 + degraded） */
     private fun emptyLike(

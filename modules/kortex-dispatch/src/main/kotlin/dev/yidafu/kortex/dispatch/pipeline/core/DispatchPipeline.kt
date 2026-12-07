@@ -30,7 +30,8 @@ class DispatchPipeline(
         val resolution = ruleResolver.resolve(ctx) // 步 3① + 5②（绑定空分支内汇）
         val geo = geoStage(ctx) // 步 4：coordinate 非空才走；null = 静默跳过
         val kept = activeSafetyNet.apply(resolution.keys) // 步 6③：不可 off
-        val afterFallback = fallbackChain.ensure(ctx, kept, geo) // 步 7⑤（先于多人策略）
+        // 步 7⑤（先于多人策略）：作者声明序优先，空声明 = 内置固定序
+        val afterFallback = fallbackChain.ensure(ctx, kept, geo, ctx.trigger.fallbackChain)
         val (finalKeys, strategyName) =
             multiPersonStrategy.select(
                 // 步 8④：RR 计数独立短事务；ROSTER_DUTY 参与过 → 缺省 DUTY_SEQUENCE
@@ -111,8 +112,10 @@ class OutcomeApplier(
             return result.toOutcome(decisionId = null, ctx = ctx).copy(writeBack = plan)
         }
         val writeBack =
-            if (ctx.trigger.triggerType.isWorkOrderFamily()) {
-                null // 工单族 ⑥a 任务写回不发生（§2.4.1 R11 段——结果经 WorkOrderDispatchPort 交工单执行器）
+            if (ctx.trigger.candidateOnly || ctx.trigger.triggerType.isWorkOrderFamily()) {
+                // 候选直取（任务族内核 AssignmentPort 路径——候选由调用方落 kx_flow_task）/ 工单族
+                // ⑥a 任务写回均不发生（§2.4.1 R11 段）；决策行照写
+                null
             } else {
                 outcomeWriter.writeBack(ctx, result)
             }

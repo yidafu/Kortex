@@ -51,7 +51,7 @@ interface DispatchPipelineApi {
 /**
  * 分派触发（调用方编排层组装）：K2 起步 = 直连规则键调用形态（无 BindingSourcePort 绑定投影，
  * §2.1 N3）——ruleKeys 限定绑定集、ruleInputs = assembleInputs 后投影扁平面（v0.23 formSnapshot
- * 直带语义：触发直带零 FormDataPort 调用）。role = 本次解析的分派角色（D14 执行入参）。
+ * 直带语义：表单投影一律触发直带——FormDataPort 已随 S1 批退役）。role = 本次解析的分派角色（D14 执行入参）。
  */
 data class DispatchTrigger(
     val triggerType: DispatchTriggerType,
@@ -83,6 +83,22 @@ data class DispatchTrigger(
     val dryRun: Boolean = false,
     /** 多人策略覆写（> 条目级 > 类型缺省推断，D14） */
     val multiPersonStrategyOverride: String? = null,
+    /**
+     * 触发级规则版本钉（发布快照 dispatch_refs 编译产物——精确 (ruleKey, version) 解析；
+     * 钉版 DISABLED / 出生效窗 = 该 key 空缺，不回落其它版本——重发布不改在途行为）。
+     * 空 = 每 key 取可解析集内最新 PUBLISHED 版本。
+     */
+    val ruleVersionPins: Map<String, Int> = emptyMap(),
+    /**
+     * 触发级兜底链（发布快照 dispatch_refs 编译产物——级别执行序，闭集 REGION/SUPERIOR/DISPATCH_CENTER）；
+     * 空 = 内置固定序（NODE→REGION→DUTY→SUPERIOR→DISPATCH_CENTER，工单族与存量调用方零回归）。
+     */
+    val fallbackChain: List<String> = emptyList(),
+    /**
+     * 候选直取（任务族内核 AssignmentPort 路径）：跳 ⑥a 任务写回——候选由调用方落
+     * kx_flow_task；决策行照写。预算走候选直取独立档（见 DispatchConfigSource.candidateBudgetMs）。
+     */
+    val candidateOnly: Boolean = false,
 )
 
 /** 分派产出（「人 + 理由 + abnormal」，§2.4.7 产出契约；决策行落库失败时 decisionId 空） */

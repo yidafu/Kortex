@@ -835,6 +835,155 @@ class DispatchDomainIT {
         )
     }
 
+    // ---------------------------------------------------------------- 触发级钉版解析 + 候选直取
+
+    @Test
+    fun `触发级钉版精确命中历史版本 不串最新且缺失版本不回落`() {
+        val v1Payload =
+            RuleDraftPayload(
+                name = "钉版v1",
+                steps = listOf(DispatchStep(dispatcher = "ORG", config = buildJsonObject { put("orgKeys", "dept-a") })),
+                inputVars = emptyList(),
+                condition = null,
+                conditionScript = null,
+                geoListKeys = null,
+            )
+        val d1 = ruleService.create("wo-pin-rule", v1Payload, "t")
+        ruleService.publish(d1.id, d1.versionNo, "t")
+        val v2Payload =
+            v1Payload.copy(
+                name = "钉版v2",
+                steps = listOf(DispatchStep(dispatcher = "ORG", config = buildJsonObject { put("orgKeys", "crew-repair") })),
+            )
+        val d2 = ruleService.create("wo-pin-rule", v2Payload, "t")
+        ruleService.publish(d2.id, d2.versionNo, "t")
+        assertEquals(
+            listOf(2, 1),
+            transactions.readOnly { ruleRepository.listVersions("wo-pin-rule") }.map { it.version },
+        )
+
+        // 无钉 → 版本唯一解析只回最新 v2（v1 不堆叠合并）→ repair-a
+        val latestOutcome =
+            woDispatchPort.resolveForWorkOrder(
+                DispatchTrigger(
+                    triggerType = DispatchTriggerType.WO_CREATED,
+                    defKey = "wo-def",
+                    instanceId = "wo-pin-inst-1",
+                    nodeKey = "dispatch",
+                    businessKey = "WO-PIN-LATEST",
+                    initiator = ActorSnapshot(username = "alice"),
+                    ruleKeys = listOf("wo-pin-rule"),
+                ),
+            )
+        assertEquals(setOf("repair-a"), latestOutcome.candidates.map { it.username }.toSet())
+
+        // 钉 v1 → 精确 (key,1) 命中 → alice（重发布不改在途行为）
+        val pinnedOutcome =
+            woDispatchPort.resolveForWorkOrder(
+                DispatchTrigger(
+                    triggerType = DispatchTriggerType.WO_CREATED,
+                    defKey = "wo-def",
+                    instanceId = "wo-pin-inst-2",
+                    nodeKey = "dispatch",
+                    businessKey = "WO-PIN-V1",
+                    initiator = ActorSnapshot(username = "alice"),
+                    ruleKeys = listOf("wo-pin-rule"),
+                    ruleVersionPins = mapOf("wo-pin-rule" to 1),
+                ),
+            )
+        assertEquals(setOf("alice"), pinnedOutcome.candidates.map { it.username }.toSet())
+
+        // 钉缺失版本号 → 规则集该 key 空缺（不回落 v1/v2 任一版本），管道兜底链照常接管（SUPERIOR）
+        val missingOutcome =
+            woDispatchPort.resolveForWorkOrder(
+                DispatchTrigger(
+                    triggerType = DispatchTriggerType.WO_CREATED,
+                    defKey = "wo-def",
+                    instanceId = "wo-pin-inst-3",
+                    nodeKey = "dispatch",
+                    businessKey = "WO-PIN-MISS",
+                    initiator = ActorSnapshot(username = "alice"),
+                    ruleKeys = listOf("wo-pin-rule"),
+                    ruleVersionPins = mapOf("wo-pin-rule" to 9),
+                ),
+            )
+        assertEquals(setOf("boss"), missingOutcome.candidates.map { it.username }.toSet()) // 兜底产物，非版本串接
+    }
+
+    @Test
+    fun `候选直取 candidateOnly 跳任务写回决策行照写`() {
+        val payload =
+            RuleDraftPayload(
+                name = "直取规则",
+                steps = listOf(DispatchStep(dispatcher = "person", config = buildJsonObject { put("usernames", "alice") })),
+                inputVars = emptyList(),
+                condition = null,
+                conditionScript = null,
+                geoListKeys = null,
+            )
+        val draft = ruleService.create("wo-cand-rule", payload, "t")
+        ruleService.publish(draft.id, draft.versionNo, "t")
+        taskPort.claimedTask = null
+        val before = transactions.readOnly { decisionRepository.count(org.jetbrains.exposed.v1.core.Op.TRUE) }
+
+        val outcome =
+            facade.resolve(
+                DispatchTrigger(
+                    triggerType = DispatchTriggerType.TASK_CREATED,
+                    defKey = "flow-def",
+                    instanceId = "flow-inst-cand",
+                    taskId = "task-cand-1",
+                    nodeKey = "approve",
+                    initiator = ActorSnapshot(username = "alice"),
+                    ruleKeys = listOf("wo-cand-rule"),
+                    candidateOnly = true,
+                ),
+            )
+        assertEquals(setOf("alice"), outcome.candidates.map { it.username }.toSet())
+        assertNull(taskPort.candidates["task-cand-1"]) // ⑥a 任务写回跳过——候选由调用方（内核 AssignmentPort）落 kx_flow_task
+        assertNotNull(outcome.decisionId) // 决策行照写
+        assertTrue(transactions.readOnly { decisionRepository.count(org.jetbrains.exposed.v1.core.Op.TRUE) } > before)
+    }
+
+    @Test
+    fun `候选直取在调用方事务内走同连接写决策行`() {
+        val payload =
+            RuleDraftPayload(
+                name = "直取事务内",
+                steps = listOf(DispatchStep(dispatcher = "person", config = buildJsonObject { put("usernames", "alice") })),
+                inputVars = emptyList(),
+                condition = null,
+                conditionScript = null,
+                geoListKeys = null,
+            )
+        val draft = ruleService.create("wo-cand-tx-rule", payload, "t")
+        ruleService.publish(draft.id, draft.versionNo, "t")
+
+        var decisionId: Long? = null
+        var visibleInCallerTx = false
+        // 生产形态：挂在调用方（流程命令）事务内——决策行必须与命令同连接同事务
+        transactions.requiredTx {
+            val outcome =
+                facade.resolve(
+                    DispatchTrigger(
+                        triggerType = DispatchTriggerType.TASK_CREATED,
+                        defKey = "flow-def",
+                        instanceId = "flow-inst-cand-tx",
+                        nodeKey = "approve",
+                        initiator = ActorSnapshot(username = "alice"),
+                        ruleKeys = listOf("wo-cand-tx-rule"),
+                        candidateOnly = true,
+                    ),
+                )
+            decisionId = outcome.decisionId
+            visibleInCallerTx =
+                outcome.decisionId?.let { id -> transactions.readOnly { decisionRepository.findById(id) } } != null
+        }
+        val id = decisionId ?: error("候选直取未写决策行")
+        assertTrue(visibleInCallerTx, "决策行应在调用方事务内可见（同连接同事务，非第二连接）")
+        assertNotNull(transactions.readOnly { decisionRepository.findById(id) })
+    }
+
     // ---------------------------------------------------------------- 沙箱三断言 + 重派守卫 + 纠偏
 
     @Test
@@ -3958,5 +4107,24 @@ class DispatchDomainIT {
             )
         val fallback = fallbackChain.ensure(ctx, kept, dev.yidafu.kortex.dispatch.pipeline.core.GeoStageResult.EMPTY)
         assertNotNull(fallback.level) // 降级态不透传——逐级兜底或耗尽（DISPATCH_CENTER/NO_PERSON）
+    }
+
+    @Test
+    fun `作者声明兜底链序驱动执行序 空声明保持内置序`() {
+        // 空声明 = 内置固定序（工单族与存量调用方零回归）
+        assertEquals(
+            listOf("NODE", "REGION", "DUTY", "SUPERIOR", "DISPATCH_CENTER"),
+            fallbackChain.stepsFor(emptyList()).map { it.level },
+        )
+        // 声明序即执行序（dispatch_refs.fallbackChain 消费面）
+        assertEquals(
+            listOf("SUPERIOR", "REGION"),
+            fallbackChain.stepsFor(listOf("SUPERIOR", "REGION")).map { it.level },
+        )
+        // 未知级别防御性丢弃（发布期 Check19 闭集已拦）+ 重复声明去重
+        assertEquals(
+            listOf("REGION"),
+            fallbackChain.stepsFor(listOf("REGION", "GHOST", "REGION")).map { it.level },
+        )
     }
 }

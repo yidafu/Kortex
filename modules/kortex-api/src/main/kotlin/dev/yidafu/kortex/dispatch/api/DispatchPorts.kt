@@ -1,24 +1,11 @@
 package dev.yidafu.kortex.dispatch.api
 
-import kotlinx.serialization.json.JsonObject
-
 /*
  * 分派域邻域端口族（§2.1 端口表）：消费端口接口物理落 kortex-api，dispatch 域只依赖接口，
  * 实现一律装配层/消费域注入（模块解耦裁定——域零邻域实现可独立运行/测试/整体替换）。
+ * FormDataPort 已退役（2026-12-06 S1 批——零实现零调用的死契约；坐标/原值树一律触发直带，
+ * 「dispatch 反向读表单表」的诱饵面消除；分派域核心设计 §2.1 端口表同步修订）。
  */
-
-/** 表单运行态读面（app 装配；触发直带投影/ruleInputs 时零调用——v0.23 语义，早期主通道） */
-interface FormDataPort {
-    /** formRef → {main, subtables} 原值树（FORM_FIELD 映射取值回退通道） */
-    fun readTree(
-        formKey: String,
-        formVersion: Int,
-        businessKey: String,
-    ): JsonObject?
-
-    /** 坐标回退读取（D45 归一 GCJ02——触发未带坐标时管道回源） */
-    fun readCoordinate(businessKey: String): GeoPoint?
-}
 
 /** 绑定集条目（未来流程域节点绑定行投影；K2 起步无供给 = 直连规则键调用形态） */
 data class DispatchBindingEntry(
@@ -145,6 +132,12 @@ interface DispatchConfigSource {
 
     /** 规则分派预算（ms；管道总预算 = 策略预算 + 解析余量 500ms，钳 ≤3s） */
     fun ruleBudgetMs(): Long
+
+    /**
+     * 候选直取档预算（ms）：candidateOnly 触发挂在调用方命令事务上，预算不随策略预算放大
+     * 锁持有面——独立 500ms 钳。接口缺省 500，配置面可覆写。
+     */
+    fun candidateBudgetMs(): Long = 500L
 
     /** 容量维总开关（false = CAPACITY 收窄步无显式 capacityLimit 时 candidates 原样） */
     fun capacityEnabled(): Boolean
