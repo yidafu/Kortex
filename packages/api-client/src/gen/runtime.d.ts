@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 单据列表（可见域按 scope 收敛——MINE 缺省 / POOL / DEPT 仅主管角色） */
+        /** 单据列表（可见域按 scope 收敛——MINE 缺省 / POOL / DEPT 仅主管角色 / HANDLED 本人经手） */
         get: operations["listFormData"];
         put?: never;
         /** 创建单据（原 START 时点——幂等 → 校验管线 → 发号 → 主表骨架 → 接管/默认级联 → 派单触发，单事务） */
@@ -917,7 +917,8 @@ export interface operations {
     listFormData: {
         parameters: {
             query?: {
-                scope?: "MINE" | "POOL" | "DEPT";
+                /** @description MINE = 发起 ∪ 当前处理；POOL = 工单池成员；DEPT = 部门子树（主管）；HANDLED = 本人经手历史（人员办理台账，含已转出/已办结） */
+                scope?: "MINE" | "POOL" | "DEPT" | "HANDLED";
                 handlerActor?: string;
                 poolKey?: string;
                 formKey?: string;
