@@ -30,7 +30,7 @@ class DocumentListService(
     @Autowired(required = false) private val slaPort: SlaProjectionPort? = null,
 ) {
     companion object {
-        val SCOPES = listOf("MINE", "POOL", "DEPT")
+        val SCOPES = listOf("MINE", "POOL", "DEPT", "HANDLED")
         val SORTS = listOf("DEFAULT", "DEADLINE")
         val DEADLINE_FILTERS = listOf("UPCOMING", "BREACHED", "OVERDUE")
         const val MAX_DEPT_FILTER = 2000

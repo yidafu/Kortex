@@ -58,6 +58,8 @@ import dev.yidafu.kortex.runtime.formdata.core.query.WorkOrderVisibilityService
 import dev.yidafu.kortex.runtime.formdata.core.takeover.WriteTakeoverDispatcher
 import dev.yidafu.kortex.runtime.formdata.core.validation.RuntimeValidationConfiguration
 import dev.yidafu.kortex.runtime.formdata.core.workorder.GateService
+import dev.yidafu.kortex.runtime.formdata.core.workorder.WoAction
+import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommand
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService
 import dev.yidafu.kortex.runtime.formdata.domain.repository.ExtensionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
@@ -66,6 +68,7 @@ import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderDraftReposi
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderPoolRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderTransitionRepository
+import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderHandleRecordTable
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.DataQueryGateway
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.DynamicTableGateway
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.FormDataChangeRecorder
@@ -82,6 +85,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -256,6 +260,7 @@ class WorkbenchReadIT {
                     "V4__runtime_work_order.sql",
                     "V15__runtime_wo_draft.sql",
                     "V24__runtime_wo_gate.sql",
+                    "V28__runtime_wo_handle_record.sql",
                 ).joinToString("\n") {
                     WbSchemaBoot::class.java.classLoader
                         .getResource(it)!!
@@ -452,6 +457,10 @@ class WorkbenchReadIT {
 
     @Autowired private lateinit var orderRepo: WorkOrderRepository
 
+    @Autowired private lateinit var commandService: WorkOrderCommandService
+
+    @Autowired private lateinit var transitionRepo: WorkOrderTransitionRepository
+
     @Autowired private lateinit var enricher: dev.yidafu.kortex.runtime.formdata.core.query.DeadlineMarkEnricher
 
     @Autowired private lateinit var extensionRepo: ExtensionRepository
@@ -485,7 +494,10 @@ class WorkbenchReadIT {
     /** 用例隔离（共享容器单 PG——用例前清运行态表，防种子跨用例渗透） */
     @BeforeEach
     fun cleanTables() {
-        execDdl("TRUNCATE kx_work_order, kx_wo_transition, kx_wo_extension, kx_form_data_version, kx_wo_draft, wo_it_record, wo_it_item")
+        execDdl(
+            "TRUNCATE kx_work_order, kx_wo_transition, kx_wo_handle_record, kx_wo_extension, " +
+                "kx_form_data_version, kx_wo_draft, wo_it_record, wo_it_item",
+        )
         slaProjection.breached = emptySet()
         slaProjection.projections = emptyMap()
         slaProjection.fail = false
@@ -827,6 +839,35 @@ class WorkbenchReadIT {
         assertKortex(42201) { list(scope = "ALL") }
         assertKortex(42201) { list(sort = "WO_TYPE") }
         assertKortex(42201) { list(deadlineFilter = "PAST") }
+    }
+
+    @Test
+    fun `WB1 scope=HANDLED——人员办理台账：转出后原处理人仍可查、未经手不可见、迁移日志同事务双写`() {
+        seedOrg()
+        snapshots.register("it-form")
+        seedOrder("BK-H1", status = "PENDING_DISPATCH", startedBy = "alice")
+        // boss 派单 → bob 转派 carol（bob 经手后不再是当前处理人）
+        commandService.execute(
+            WorkOrderCommand("BK-H1", WoAction.DISPATCH, ActorInfo("boss"), targetHandlerActor = "bob"),
+        )
+        commandService.execute(
+            WorkOrderCommand("BK-H1", WoAction.TRANSFER, ActorInfo("bob"), reason = "转派", targetHandlerActor = "carol"),
+        )
+        assertEquals("carol", inTx { orderRepo.requireByBusinessKey("BK-H1") }.handlerActor)
+        // 原处理人 bob 经手历史可见（MINE 已不可见——当前处理人 = carol）
+        assertEquals(setOf("BK-H1"), keysOf(list(actor = "bob", scope = "HANDLED")).toSet())
+        assertTrue(keysOf(list(actor = "bob")).isEmpty())
+        // 派单动作同样计入 boss 的经手历史；未动作的申请人 / 目标处理人不可见
+        assertEquals(setOf("BK-H1"), keysOf(list(actor = "boss", scope = "HANDLED")).toSet())
+        assertTrue(keysOf(list(actor = "alice", scope = "HANDLED")).isEmpty())
+        assertTrue(keysOf(list(actor = "carol", scope = "HANDLED")).isEmpty())
+        // 台账行数与迁移日志一致（DISPATCH + TRANSFER；同事务双写、event_id 同锚）
+        assertEquals(2L, inTx { WorkOrderHandleRecordTable.selectAll().count() })
+        assertEquals(2L, inTx { transitionRepo.pageByBusinessKey("BK-H1", 1, 50).second })
+        // 非迁移动作（优先级调整）同样落台账但不占迁移 seq
+        commandService.changePriority("BK-H1", "HIGH", ActorInfo("boss"))
+        assertEquals(3L, inTx { WorkOrderHandleRecordTable.selectAll().count() })
+        assertEquals(2L, inTx { transitionRepo.pageByBusinessKey("BK-H1", 1, 50).second })
     }
 
     @Test

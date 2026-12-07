@@ -197,12 +197,17 @@ class RuntimeFormdataIT {
     ) {
         fun createAll() {
             val migrations =
-                listOf("V2__design_modeling_form.sql", "V3__platform_core.sql", "V4__runtime_work_order.sql", "V24__runtime_wo_gate.sql")
-                    .joinToString("\n") {
-                        SchemaBoot::class.java.classLoader
-                            .getResource(it)!!
-                            .readText()
-                    }
+                listOf(
+                    "V2__design_modeling_form.sql",
+                    "V3__platform_core.sql",
+                    "V4__runtime_work_order.sql",
+                    "V24__runtime_wo_gate.sql",
+                    "V28__runtime_wo_handle_record.sql",
+                ).joinToString("\n") {
+                    SchemaBoot::class.java.classLoader
+                        .getResource(it)!!
+                        .readText()
+                }
             val business =
                 """
                 CREATE TABLE wo_it_record (

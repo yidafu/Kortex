@@ -179,10 +179,12 @@ class DocumentQueryService(
 class WorkOrderVisibilityService(
     private val orderRepo: WorkOrderRepository,
     private val orgPort: OrgMembershipPort,
+    private val transitionRepo: WorkOrderTransitionRepository,
 ) {
     /**
-     * scope 可见域解析（WB1——可见域谓词单点：MINE = 申请人 ∪ 处理人 / POOL = 池成员 / DEPT = 主管子树；
-     * DEPT 非主管 40302 / 词表非法 42201——§2-11-①「scope 角色闸先行，终止不装配」）。
+     * scope 可见域解析（WB1——可见域谓词单点：MINE = 申请人 ∪ 处理人 / POOL = 池成员 / DEPT = 主管子树 /
+     * HANDLED = 本人经手（人员办理台账子查询，含已转出/已办结）；DEPT 非主管 40302 / 词表非法 42201——
+     * §2-11-①「scope 角色闸先行，终止不装配」）。
      */
     @Transactional(readOnly = true)
     fun resolveScope(
@@ -201,6 +203,8 @@ class WorkOrderVisibilityService(
                 if (pools.isEmpty()) t.poolKey eq "" else t.poolKey inList pools
             }
 
+            "HANDLED" -> transitionRepo.handledBusinessKeyScope(actor)
+
             "DEPT" -> {
                 val t = dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable
                 val subtree = orgPort.deptSubtreeOf(actor)
@@ -211,7 +215,7 @@ class WorkOrderVisibilityService(
             }
 
             else -> {
-                throw KortexException(ErrorCodes.VALIDATION_FAILED, "未知 scope：$scope（MINE|POOL|DEPT）")
+                throw KortexException(ErrorCodes.VALIDATION_FAILED, "未知 scope：$scope（MINE|POOL|DEPT|HANDLED）")
             }
         }
 

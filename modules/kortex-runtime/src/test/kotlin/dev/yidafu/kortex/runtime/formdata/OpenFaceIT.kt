@@ -188,6 +188,7 @@ class OpenFaceIT {
                     "V3__platform_core.sql",
                     "V4__runtime_work_order.sql",
                     "V24__runtime_wo_gate.sql",
+                    "V28__runtime_wo_handle_record.sql",
                     "V9__intake.sql",
                 ).joinToString("\n") {
                     OpenSchemaBoot::class.java.classLoader

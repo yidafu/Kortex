@@ -8,23 +8,29 @@ import dev.yidafu.kortex.runtime.formdata.domain.table.FormDataVersionRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.FormDataVersionTable
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderDraftRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderDraftTable
+import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderHandleRecordTable
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderPoolRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderPoolTable
+import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTransitionRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTransitionTable
 import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonElement
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Component
 
 /*
- * 运行态支撑四仓（迁移日志 append-only / 工单池 / 普适延期 / 表单数据版本快照）。
- * 迁移日志 insert 唯一（禁 update/delete——§4.11.7 只增纪律，仓面不提供改写方法即防线）。
+ * 运行态支撑仓（迁移日志 + 人员办理台账 append-only / 工单池 / 普适延期 / 表单数据版本快照）。
+ * 迁移日志 insert 唯一（禁 update/delete——§4.11.7 只增纪律，仓面不提供改写方法即防线）；
+ * 迁移日志写入同事务双写人员办理台账（人员维度主索引，见 [WorkOrderHandleRecordTable]）。
  */
 
 @Component
@@ -43,22 +49,73 @@ class WorkOrderTransitionRepository {
         occurredAt: OffsetDateTime,
         detail: JsonElement?,
         actor: String,
-    ): Long =
-        WorkOrderTransitionTable
-            .insert {
-                it[WorkOrderTransitionTable.businessKey] = businessKey
-                it[WorkOrderTransitionTable.seq] = seq
-                it[WorkOrderTransitionTable.fromStatus] = fromStatus
-                it[WorkOrderTransitionTable.toStatus] = toStatus
-                it[WorkOrderTransitionTable.action] = action
-                it[WorkOrderTransitionTable.actorKey] = actorKey
-                it[WorkOrderTransitionTable.actorName] = actorName
-                it[WorkOrderTransitionTable.reason] = reason
-                it[WorkOrderTransitionTable.eventId] = eventId
-                it[WorkOrderTransitionTable.occurredAt] = occurredAt
-                it[WorkOrderTransitionTable.detail] = detail
-                it.stampCreated(WorkOrderTransitionTable, actor, occurredAt)
-            }.let { checkNotNull(it)[WorkOrderTransitionTable.id].value }
+    ): Long {
+        val id =
+            WorkOrderTransitionTable
+                .insert {
+                    it[WorkOrderTransitionTable.businessKey] = businessKey
+                    it[WorkOrderTransitionTable.seq] = seq
+                    it[WorkOrderTransitionTable.fromStatus] = fromStatus
+                    it[WorkOrderTransitionTable.toStatus] = toStatus
+                    it[WorkOrderTransitionTable.action] = action
+                    it[WorkOrderTransitionTable.actorKey] = actorKey
+                    it[WorkOrderTransitionTable.actorName] = actorName
+                    it[WorkOrderTransitionTable.reason] = reason
+                    it[WorkOrderTransitionTable.eventId] = eventId
+                    it[WorkOrderTransitionTable.occurredAt] = occurredAt
+                    it[WorkOrderTransitionTable.detail] = detail
+                    it.stampCreated(WorkOrderTransitionTable, actor, occurredAt)
+                }.let { checkNotNull(it)[WorkOrderTransitionTable.id].value }
+        // 同事务双写人员办理台账（同一 event_id：状态审计权威 + 人员维度主索引，幂等层③同锚）
+        recordHandle(
+            businessKey = businessKey,
+            actorKey = actorKey,
+            actorName = actorName,
+            action = action,
+            fromStatus = fromStatus,
+            toStatus = toStatus,
+            eventId = eventId,
+            occurredAt = occurredAt,
+            actor = actor,
+        )
+        return id
+    }
+
+    /** 非迁移动作（PRIORITY_CHANGE / 空派单）补记人员办理行；event_id 由调用方生成（幂等锚） */
+    @Suppress("LongParameterList") // 台账行 = 人员办理列集平铺
+    fun recordHandle(
+        businessKey: String,
+        actorKey: String,
+        actorName: String?,
+        action: String,
+        fromStatus: String?,
+        toStatus: String?,
+        eventId: String,
+        occurredAt: OffsetDateTime,
+        actor: String,
+    ) {
+        WorkOrderHandleRecordTable.insert {
+            it[WorkOrderHandleRecordTable.businessKey] = businessKey
+            it[WorkOrderHandleRecordTable.actorKey] = actorKey
+            it[WorkOrderHandleRecordTable.actorName] = actorName
+            it[WorkOrderHandleRecordTable.action] = action
+            it[WorkOrderHandleRecordTable.fromStatus] = fromStatus
+            it[WorkOrderHandleRecordTable.toStatus] = toStatus
+            it[WorkOrderHandleRecordTable.eventId] = eventId
+            it[WorkOrderHandleRecordTable.occurredAt] = occurredAt
+            it.stampCreated(WorkOrderHandleRecordTable, actor, occurredAt)
+        }
+    }
+
+    /** 人员历史可见域谓词（scope=HANDLED）：business_key ∈ 该 actor 经手工单集（子查询下推） */
+    fun handledBusinessKeyScope(actor: String): Op<Boolean> {
+        val handled =
+            WorkOrderHandleRecordTable
+                .select(WorkOrderHandleRecordTable.businessKey)
+                .where { WorkOrderHandleRecordTable.actorKey eq actor }
+                .withDistinct()
+        return WorkOrderTable.businessKey inSubQuery handled
+    }
 
     fun findByEventId(eventId: String): WorkOrderTransitionRow? =
         WorkOrderTransitionTable.selectAll().where { WorkOrderTransitionTable.eventId eq eventId }.singleOrNull()?.let(

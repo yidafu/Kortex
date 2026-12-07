@@ -9,9 +9,9 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * 运行态支撑四表（A4）：迁移日志 / 工单池 / 普适延期 / 表单数据版本快照——
- * 表单域核心设计 §4.11.7（kx_wo_transition 只增 append-only）/ §4.11.6（池成员派生不建成员表）/
- * §4.9.2（kx_wo_extension 每单至多一条 PENDING）/ §4.6（docVersion 快照写壳件）。
+ * 运行态支撑表（A4）：迁移日志 / 人员办理台账 / 工单池 / 普适延期 / 表单数据版本快照——
+ * 表单域核心设计 §4.11.7（kx_wo_transition 与 kx_wo_handle_record 只增 append-only）/ §4.11.6
+ * （池成员派生不建成员表）/ §4.9.2（kx_wo_extension 每单至多一条 PENDING）/ §4.6（docVersion 快照写壳件）。
  */
 
 /** kx_wo_transition 迁移日志（业务审计权威；只增不改不删——§4.11.7） */
@@ -78,6 +78,66 @@ data class WorkOrderTransitionRow(
                 eventId = r[WorkOrderTransitionTable.eventId],
                 occurredAt = r[WorkOrderTransitionTable.occurredAt],
                 detail = r[WorkOrderTransitionTable.detail],
+            )
+    }
+}
+
+/**
+ * kx_wo_handle_record 人员办理台账（人 + 动作 + 工单；只增——§4.11.7）：按 actor 维度查询历史
+ * 工单与人员统计的人员侧索引，不替代 [WorkOrderTransitionTable] 的状态审计权威。写入与迁移日志
+ * 同事务双写、event_id 同锚（幂等层③复用）；action 词表 = WoAction ∪ PRIORITY_CHANGE。
+ */
+object WorkOrderHandleRecordTable : LongIdTable("kx_wo_handle_record"), AuditColumns {
+    val businessKey = varchar("business_key", 64)
+    val actorKey = varchar("actor_key", 64)
+    val actorName = varchar("actor_name", 64).nullable()
+
+    /** HUMAN / SYSTEM（统计口径只取 HUMAN；系统动作保留可追溯） */
+    val actorType = varchar("actor_type", 8).default("HUMAN")
+    val action = varchar("action", 24)
+    val fromStatus = varchar("from_status", 24).nullable()
+    val toStatus = varchar("to_status", 24).nullable()
+    val eventId = varchar("event_id", 64)
+    val occurredAt = timestampWithTimeZone("occurred_at")
+    override val createBy = varchar("create_by", 64)
+    override val createTime = timestampWithTimeZone("create_time")
+    override val updateBy = varchar("update_by", 64)
+    override val updateTime = timestampWithTimeZone("update_time")
+
+    init {
+        uniqueIndex(customIndexName = "uk_wo_handle_event", eventId)
+        // 人员历史主索引（清单序 occurred_at DESC, id DESC——V28 迁移 SQL 为 DESC 人工对照权威）
+        index(customIndexName = "idx_wo_handle_actor_time", isUnique = false, actorKey, occurredAt)
+        index(customIndexName = "idx_wo_handle_business_time", isUnique = false, businessKey, occurredAt)
+    }
+}
+
+/** kx_wo_handle_record 行载体（纯数据；唯一持久化接触点 = 伴生 [of]） */
+data class WorkOrderHandleRecordRow(
+    val id: Long,
+    val businessKey: String,
+    val actorKey: String,
+    val actorName: String?,
+    val actorType: String,
+    val action: String,
+    val fromStatus: String?,
+    val toStatus: String?,
+    val eventId: String,
+    val occurredAt: OffsetDateTime,
+) {
+    companion object {
+        fun of(r: ResultRow): WorkOrderHandleRecordRow =
+            WorkOrderHandleRecordRow(
+                id = r[WorkOrderHandleRecordTable.id].value,
+                businessKey = r[WorkOrderHandleRecordTable.businessKey],
+                actorKey = r[WorkOrderHandleRecordTable.actorKey],
+                actorName = r[WorkOrderHandleRecordTable.actorName],
+                actorType = r[WorkOrderHandleRecordTable.actorType],
+                action = r[WorkOrderHandleRecordTable.action],
+                fromStatus = r[WorkOrderHandleRecordTable.fromStatus],
+                toStatus = r[WorkOrderHandleRecordTable.toStatus],
+                eventId = r[WorkOrderHandleRecordTable.eventId],
+                occurredAt = r[WorkOrderHandleRecordTable.occurredAt],
             )
     }
 }

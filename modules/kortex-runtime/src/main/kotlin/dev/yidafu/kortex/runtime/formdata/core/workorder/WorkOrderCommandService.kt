@@ -243,10 +243,24 @@ class WorkOrderCommandService(
         if (WorkOrderStateMachine.isTerminal(WoState.valueOf(order.status))) {
             throw KortexException(ErrorCodes.STATE_CONFLICT, "终态单据不可调整优先级")
         }
-        orderRepo.updatePriority(businessKey, priority, actor.username, OffsetDateTime.now())
+        val now = OffsetDateTime.now()
+        orderRepo.updatePriority(businessKey, priority, actor.username, now)
+        val eventId = ulid()
+        // 非迁移动作同样落人员办理台账（人 + 动作 + 工单——与 outbox/审计同锚）
+        transitionRepo.recordHandle(
+            businessKey = businessKey,
+            actorKey = actor.username,
+            actorName = actor.displayName,
+            action = "PRIORITY_CHANGE",
+            fromStatus = order.status,
+            toStatus = order.status,
+            eventId = eventId,
+            occurredAt = now,
+            actor = actor.username,
+        )
         outbox.publish(
             KEvent(
-                eventId = ulid(),
+                eventId = eventId,
                 eventType = RuntimeEvents.WO_PRIORITY_CHANGED,
                 occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
                 actor = ActorSnapshot(username = actor.username),
@@ -327,12 +341,25 @@ class WorkOrderCommandService(
         decisionId: Long?,
     ): WorkOrderCommandResult {
         val eventId = ulid()
+        val now = OffsetDateTime.now()
         val detail =
             buildJsonObject {
                 put("status", order.status)
                 put("degraded", true)
                 put("fallbackLevel", "EMPTY_RESULT")
             }
+        // 空派单不改状态（无迁移行）但仍是人员动作——台账补记保证「人+动作+工单」完整
+        transitionRepo.recordHandle(
+            businessKey = cmd.businessKey,
+            actorKey = cmd.actor.username,
+            actorName = cmd.actor.displayName,
+            action = cmd.action.name,
+            fromStatus = order.status,
+            toStatus = order.status,
+            eventId = eventId,
+            occurredAt = now,
+            actor = cmd.actor.username,
+        )
         outbox.publish(
             KEvent(
                 eventId = eventId,
