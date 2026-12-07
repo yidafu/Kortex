@@ -30,7 +30,9 @@ const BASELINE = {
   "kortex-design": { min: [100, 100], excludes: 57 },
   "kortex-dispatch": { min: [100, 100], excludes: 9 },
   // 2026-11-21 服务任务 T1 批：ServiceTaskRequest/Result 及其 Companion 三条数据载体入 kortex-flow excludes（IrNode 载体同口径）
-  "kortex-flow": { min: [99, 97], excludes: 36 },
+  // 2026-12-06 S1 候选直取批：AssignmentQuery 查询载体一条入 excludes（消费面在 app 装配，数据载体口径）
+  // + TaskFormHook$DefaultImpls 接口默认方法桥一条（编译器合成物，头注类目 2 同款）
+  "kortex-flow": { min: [99, 97], excludes: 38 },
   "kortex-flow-compiler": { min: [100, 100], excludes: 6 },
   // 2026-11-15 棘轮：INSTRUCTION 95 → 97（实测 98.38%，留 1.38pt 余量）；BRANCH 90 不动（实测 91.04% 余量偏薄）
   "kortex-intake": { min: [97, 90], excludes: 10 },
