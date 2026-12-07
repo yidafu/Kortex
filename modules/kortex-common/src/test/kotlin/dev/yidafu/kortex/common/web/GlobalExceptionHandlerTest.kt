@@ -24,6 +24,7 @@ import org.springframework.validation.FieldError
 import org.springframework.validation.method.MethodValidationResult
 import org.springframework.validation.method.ParameterValidationResult
 import org.springframework.web.bind.MethodArgumentNotValidException
+import org.springframework.web.bind.MissingRequestHeaderException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.method.annotation.HandlerMethodValidationException
 import org.springframework.web.servlet.resource.NoResourceFoundException
@@ -73,6 +74,15 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, response.statusCode)
         assertEquals(42201, response.body?.code)
         assertEquals("VALIDATION_FAILED", response.body?.messageKey)
+    }
+
+    @Test
+    fun `MissingRequestHeader 分支——40101 认证面`() {
+        val parameter = MethodParameter(this::class.java.getDeclaredMethod("dummyHandler", SampleBody::class.java), 0)
+        val response = handler.handleMissingHeader(MissingRequestHeaderException("X-Actor-Id", parameter))
+        assertEquals(HttpStatus.UNAUTHORIZED, response.statusCode)
+        assertEquals(40101, response.body?.code)
+        assertEquals("UNAUTHORIZED", response.body?.messageKey)
     }
 
     @Test

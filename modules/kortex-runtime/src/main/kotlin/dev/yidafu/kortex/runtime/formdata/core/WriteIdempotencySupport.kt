@@ -67,11 +67,28 @@ internal class WriteIdempotencySupport<R>(
         }
     }
 
-    /** 首响应回写（DONE + 200）——recordId 缺省（无幂等键）为 no-op */
+    /**
+     * 首响应回写（DONE + 200）——recordId 缺省（无幂等键）为 no-op。
+     * 有活动事务 = afterCommit 回写（业务回滚时不得留下 DONE 幽灵记录——原实现同事务内直写，
+     * 外层回滚后幂等行仍 DONE，同键重试会回放一个不存在的单据）。
+     */
     fun complete(
         recordId: String?,
         responseSnapshot: String,
     ) {
-        if (recordId != null) idempotency.complete(recordId, responseSnapshot, 200)
+        if (recordId == null) return
+        if (TransactionSynchronizationManager.isActualTransactionActive() &&
+            TransactionSynchronizationManager.isSynchronizationActive()
+        ) {
+            TransactionSynchronizationManager.registerSynchronization(
+                object : TransactionSynchronization {
+                    override fun afterCommit() {
+                        idempotency.complete(recordId, responseSnapshot, 200)
+                    }
+                },
+            )
+        } else {
+            idempotency.complete(recordId, responseSnapshot, 200)
+        }
     }
 }

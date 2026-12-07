@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.MethodArgumentNotValidException
+import org.springframework.web.bind.MissingRequestHeaderException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.HandlerMethodValidationException
@@ -44,6 +45,11 @@ class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException::class)
     fun handleNotReadable(ex: HttpMessageNotReadableException): ResponseEntity<ApiEnvelope<Unit>> =
         envelope(HttpStatus.BAD_REQUEST, ErrorCodes.BAD_REQUEST, "请求体不可读：${ex.cause?.message ?: ex.message}", null)
+
+    /** 缺平台身份头（X-Actor-Id）→ 40101（认证面错误，不得落 50001 兜底） */
+    @ExceptionHandler(MissingRequestHeaderException::class)
+    fun handleMissingHeader(ex: MissingRequestHeaderException): ResponseEntity<ApiEnvelope<Unit>> =
+        envelope(HttpStatus.UNAUTHORIZED, ErrorCodes.UNAUTHORIZED, "缺少必需请求头：${ex.headerName}", null)
 
     /** 静态资源/路径未命中 → 40401 */
     @ExceptionHandler(NoResourceFoundException::class)

@@ -12,6 +12,7 @@ import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.like
+import org.jetbrains.exposed.v1.core.notInList
 import org.jetbrains.exposed.v1.core.or
 
 /*
@@ -105,7 +106,10 @@ object ListPredicates {
             }
 
             "OVERDUE" -> {
-                (WorkOrderTable.deadlineAt.isNotNull()) and (WorkOrderTable.deadlineAt less q.now)
+                // 与 isOverdue 同口径：终态单即使截止已过也不进超期列表（原实现漏排终态，列表与旗标互相矛盾）
+                (WorkOrderTable.deadlineAt.isNotNull()) and
+                    (WorkOrderTable.deadlineAt less q.now) and
+                    (WorkOrderTable.status notInList TERMINAL_STATUSES)
             }
 
             "BREACHED" -> {

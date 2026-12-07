@@ -135,7 +135,11 @@ class ExtensionService(
         val approvers = parseApprovers(extension.resolvedApprovers)
         when (operation) {
             "APPROVE", "REJECT" -> {
-                if (actor.username !in approvers && actor.username != extension.applicant) {
+                // 自批禁止：申请人即使出现在规则解析结果里也不得批准自己的延期（职责分离硬约束）
+                if (actor.username == extension.applicant) {
+                    throw KortexException(RuntimeErrorCodes.WO_EXTENSION_STATE_CONFLICT, "申请人不可自批延期")
+                }
+                if (actor.username !in approvers) {
                     throw KortexException(RuntimeErrorCodes.WO_EXTENSION_STATE_CONFLICT, "非固化审批人（${approvers.joinToString(",")}）不可操作")
                 }
             }
