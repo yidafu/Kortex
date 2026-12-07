@@ -5,7 +5,7 @@ import dev.yidafu.kortex.dispatch.api.DispatchEventPublisher
 import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.KEventScope
 import dev.yidafu.kortex.message.api.OutboxPublisher
-import java.util.UUID
+import java.util.*
 import kotlinx.datetime.Instant
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put

@@ -12,13 +12,7 @@ import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommand
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
-import dev.yidafu.kortex.sla.api.DocumentDimensions
-import dev.yidafu.kortex.sla.api.SlaActionOutcome
-import dev.yidafu.kortex.sla.api.SlaDocumentActionPort
-import dev.yidafu.kortex.sla.api.SlaDocumentReadPort
-import dev.yidafu.kortex.sla.api.TaskQueryPort
-import dev.yidafu.kortex.sla.api.TaskRef
-import dev.yidafu.kortex.sla.api.UrgeRecipientPort
+import dev.yidafu.kortex.sla.api.*
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
@@ -157,7 +151,10 @@ class SlaActionBridge(
                         targetHandlerActor = candidate.username,
                     ),
                 )
-            SlaActionOutcome.Success(listOfNotNull(result.assigneeKey), "执行器 DISPATCH 应用（decisionId=${result.decisionId}）")
+            SlaActionOutcome.Success(
+                listOfNotNull(result.assigneeKey),
+                "执行器 DISPATCH 应用（decisionId=${result.decisionId}）",
+            )
         }.getOrElse { SlaActionOutcome.Skipped("AUTO_ASSIGN 失败收口：${it.message?.take(200)}") }
 
     override fun recallRedispatch(
@@ -183,7 +180,7 @@ class SlaActionBridge(
             SlaActionOutcome.Success(emptyList(), "priority=$priority")
         }.getOrElse { SlaActionOutcome.Skipped("CHANGE_PRIORITY 失败：${it.message?.take(200)}") }
 
-    /** WO_ESCALATION 管道解析（触发直带——分派域 v0.23 formSnapshot 直带语义零 FormDataPort 调用） */
+    /** WO_ESCALATION 管道解析（触发直带——表单投影/坐标一律直带，FormDataPort 已退役） */
     private fun resolveForEscalation(
         order: WorkOrderRow,
         actor: String,

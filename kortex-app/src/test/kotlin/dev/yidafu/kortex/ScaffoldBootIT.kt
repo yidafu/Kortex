@@ -69,6 +69,15 @@ class ScaffoldBootIT {
         assertTrue(dispatchEventPublisher is dev.yidafu.kortex.assembly.dispatch.DispatchOutboxBridge)
     }
 
+    /** S1 候选直取接线：AssignmentPort 换真 + 防静默回退（DefaultAssignmentPort fixedUsers-only 退役） */
+    @Autowired
+    lateinit var assignmentPort: dev.yidafu.kortex.flow.core.kernel.ports.AssignmentPort
+
+    @Test
+    fun `候选集解析端口装配换真且无缺省回退（S1）`() {
+        assertTrue(assignmentPort is dev.yidafu.kortex.assembly.flow.DispatchAssignmentAdapter)
+    }
+
     @Test
     fun `应用装配且数据源连通`() {
         dataSource.connection.use { connection ->

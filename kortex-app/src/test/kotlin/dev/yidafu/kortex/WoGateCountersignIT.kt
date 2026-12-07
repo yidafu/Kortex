@@ -72,7 +72,10 @@ class WoGateCountersignIT {
             conn.createStatement().use { stmt ->
                 stmt.execute(
                     "UPDATE kx_form_def SET publish_config = ?::jsonb WHERE form_key = 'seed-approval-sheet'"
-                        .replace("?", "'{\"approvalGates\":[{\"gate\":\"COMPLETION\",\"approvalKey\":\"countersign-approval\"}]}'"),
+                        .replace(
+                            "?",
+                            "'{\"approvalGates\":[{\"gate\":\"COMPLETION\",\"approvalKey\":\"countersign-approval\"}]}'",
+                        ),
                 )
             }
         }
@@ -181,8 +184,24 @@ class WoGateCountersignIT {
         assertEquals(2, tasks.size)
 
         // 双 APPROVE（任一次序）→ ALL 收敛 → INSTANCE_COMPLETED → 网桥结论路由
-        dispatcher.dispatch(FlowCommand.TaskComplete(tasks[0], Vote.APPROVE, "同意办结", actor = "demo-alice", idemKey = "it-cs-1-${tasks[0]}"))
-        dispatcher.dispatch(FlowCommand.TaskComplete(tasks[1], Vote.APPROVE, "同意办结", actor = "demo-bob", idemKey = "it-cs-2-${tasks[1]}"))
+        dispatcher.dispatch(
+            FlowCommand.TaskComplete(
+                tasks[0],
+                Vote.APPROVE,
+                "同意办结",
+                actor = "demo-alice",
+                idemKey = "it-cs-1-${tasks[0]}",
+            ),
+        )
+        dispatcher.dispatch(
+            FlowCommand.TaskComplete(
+                tasks[1],
+                Vote.APPROVE,
+                "同意办结",
+                actor = "demo-bob",
+                idemKey = "it-cs-2-${tasks[1]}",
+            ),
+        )
 
         assertEquals("CLOSED", statusOf(bk))
         val concluded = transaction { gateService.listGates(bk).single() }
@@ -211,8 +230,24 @@ class WoGateCountersignIT {
         assertEquals(2, tasks.size)
 
         // 首票 APPROVE 不收敛（M_OF_N/ALL 需全量）+ 次票 REJECT 短路
-        dispatcher.dispatch(FlowCommand.TaskComplete(tasks[0], Vote.APPROVE, null, actor = "demo-alice", idemKey = "it-cr-1-${tasks[0]}"))
-        dispatcher.dispatch(FlowCommand.TaskComplete(tasks[1], Vote.REJECT, "证据不足", actor = "demo-bob", idemKey = "it-cr-2-${tasks[1]}"))
+        dispatcher.dispatch(
+            FlowCommand.TaskComplete(
+                tasks[0],
+                Vote.APPROVE,
+                null,
+                actor = "demo-alice",
+                idemKey = "it-cr-1-${tasks[0]}",
+            ),
+        )
+        dispatcher.dispatch(
+            FlowCommand.TaskComplete(
+                tasks[1],
+                Vote.REJECT,
+                "证据不足",
+                actor = "demo-bob",
+                idemKey = "it-cr-2-${tasks[1]}",
+            ),
+        )
 
         assertEquals("PROCESSING", statusOf(bk))
         val rejected = transaction { gateService.listGates(bk).single() }

@@ -3,15 +3,7 @@ package dev.yidafu.kortex
 import dev.yidafu.kortex.common.json.KJson
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.add
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.*
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
@@ -65,10 +57,12 @@ class EnvelopeWireIT {
                 buildJsonObject {
                     value.forEach { (k, v) -> put(k.toString(), jsonElement(v)) }
                 }
+
             is List<*> ->
                 buildJsonArray {
                     value.forEach { add(jsonElement(it)) }
                 }
+
             else -> JsonPrimitive(value.toString())
         }
 
@@ -163,7 +157,13 @@ class EnvelopeWireIT {
         val formKey = "envwire-issue-${System.nanoTime()}"
         assertEquals(
             0,
-            envelopeCode(post("/api/forms", "envwire-idem-$formKey", mapOf("formKey" to formKey, "name" to "明细信封"))),
+            envelopeCode(
+                post(
+                    "/api/forms",
+                    "envwire-idem-$formKey",
+                    mapOf("formKey" to formKey, "name" to "明细信封"),
+                ),
+            ),
         )
         val rows =
             listOf(

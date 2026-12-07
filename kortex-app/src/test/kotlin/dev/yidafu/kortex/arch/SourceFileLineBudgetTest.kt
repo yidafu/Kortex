@@ -3,6 +3,7 @@ package dev.yidafu.kortex.arch
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
+import dev.yidafu.kortex.arch.SourceFileLineBudgetTest.Companion.VETERANS
 import java.nio.file.Files
 import java.nio.file.Path
 import org.junit.jupiter.api.Assertions.assertTrue

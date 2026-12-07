@@ -14,12 +14,7 @@ import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort
 import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskRequest
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
+import kotlin.test.*
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals as junitEquals
@@ -140,7 +135,14 @@ class SpiHttpServiceTaskExecutorTest {
     @Test
     fun `HTTP 2xx 纯文本——成功且空 outputs（fire-and-forget 常态）`() {
         val result =
-            executor.execute(request(ServiceTaskIr(carrier = ServiceTaskCarrierIr.HTTP, url = "http://127.0.0.1:$port/plain")))
+            executor.execute(
+                request(
+                    ServiceTaskIr(
+                        carrier = ServiceTaskCarrierIr.HTTP,
+                        url = "http://127.0.0.1:$port/plain",
+                    ),
+                ),
+            )
         assertTrue(result.success, "实际：${result.error}")
         assertTrue(result.outputs.isEmpty())
     }
@@ -148,7 +150,14 @@ class SpiHttpServiceTaskExecutorTest {
     @Test
     fun `HTTP 2xx 空响应体——成功且空 outputs`() {
         val result =
-            executor.execute(request(ServiceTaskIr(carrier = ServiceTaskCarrierIr.HTTP, url = "http://127.0.0.1:$port/blank")))
+            executor.execute(
+                request(
+                    ServiceTaskIr(
+                        carrier = ServiceTaskCarrierIr.HTTP,
+                        url = "http://127.0.0.1:$port/blank",
+                    ),
+                ),
+            )
         assertTrue(result.success, "实际：${result.error}")
         assertTrue(result.outputs.isEmpty())
     }
@@ -156,7 +165,14 @@ class SpiHttpServiceTaskExecutorTest {
     @Test
     fun `HTTP 2xx JSON——顶层字符串字段投影，非字符串丢弃`() {
         val result =
-            executor.execute(request(ServiceTaskIr(carrier = ServiceTaskCarrierIr.HTTP, url = "http://127.0.0.1:$port/json")))
+            executor.execute(
+                request(
+                    ServiceTaskIr(
+                        carrier = ServiceTaskCarrierIr.HTTP,
+                        url = "http://127.0.0.1:$port/json",
+                    ),
+                ),
+            )
         assertTrue(result.success, "实际：${result.error}")
         val obj = result.outputs.jsonObject
         assertEquals("done", obj["status"]!!.jsonPrimitive.content)

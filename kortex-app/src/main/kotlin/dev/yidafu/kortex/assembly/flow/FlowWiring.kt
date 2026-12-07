@@ -9,22 +9,12 @@ import dev.yidafu.kortex.dispatch.api.TaskAssignmentPort
 import dev.yidafu.kortex.flow.api.FlowFormAssetReadPort
 import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
 import dev.yidafu.kortex.flow.compiler.BpmnCompiler
-import dev.yidafu.kortex.flow.core.definition.FlowDefinitionService
-import dev.yidafu.kortex.flow.core.definition.FlowDefinitionSnapshotPort
-import dev.yidafu.kortex.flow.core.definition.FlowFormReleaseService
-import dev.yidafu.kortex.flow.core.definition.ProcessCompilerPort
-import dev.yidafu.kortex.flow.core.definition.ProcessDraftService
-import dev.yidafu.kortex.flow.core.definition.PublishBindingValidator
+import dev.yidafu.kortex.flow.core.definition.*
 import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
 import dev.yidafu.kortex.flow.core.kernel.command.KernelConfig
 import dev.yidafu.kortex.flow.core.kernel.command.KernelDeps
 import dev.yidafu.kortex.flow.core.kernel.command.TransactionExecutor
-import dev.yidafu.kortex.flow.core.kernel.ports.AssignmentPort
-import dev.yidafu.kortex.flow.core.kernel.ports.ConditionEvaluatorPort
-import dev.yidafu.kortex.flow.core.kernel.ports.DefinitionSnapshotPort
-import dev.yidafu.kortex.flow.core.kernel.ports.FlowClock
-import dev.yidafu.kortex.flow.core.kernel.ports.RowIdSequence
-import dev.yidafu.kortex.flow.core.kernel.ports.SnapshotProjectionPort
+import dev.yidafu.kortex.flow.core.kernel.ports.*
 import dev.yidafu.kortex.flow.core.scheduler.FlowJobScheduler
 import dev.yidafu.kortex.flow.core.scheduler.FlowSchedulerConfig
 import dev.yidafu.kortex.flow.core.task.FlowTaskService
@@ -53,7 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate
  * V17 迁移链随 kortex-app migrations 目录自动纳入；V18 审批种子见 FlowApprovalSeed。
  */
 
-/** kortex.flow.* 配置键（§2.12 子集——调度器 + 内核重试纵深；低频配置重启生效） */
+/** kortex.flow.* 配置键（§2.12 子集——调度器 + 内核重试纵深 + 候选直取开关；低频配置重启生效） */
 @ConfigurationProperties("kortex.flow")
 data class FlowProperties(
     val scheduler: SchedulerProps = SchedulerProps(),
@@ -61,6 +51,8 @@ data class FlowProperties(
     val kernel: KernelProps = KernelProps(),
     /** 审批种子门控（dev 演示——缺省关；e2e/bootRun 开 `kortex.flow.approval-seed.enabled=true`） */
     val approvalSeed: SeedProps = SeedProps(),
+    /** 候选集解析三态开关（S1 候选直取接线——回落 FIXED_ONLY 即今日行为，零 DDL 止血） */
+    val assignment: AssignmentProps = AssignmentProps(),
 ) {
     data class SchedulerProps(
         val enabled: Boolean = true,
@@ -89,6 +81,25 @@ data class FlowProperties(
         /** 审批人固定候选（V13 dev 种子 onDuty 人员） */
         val approver: String = "demo-alice",
     )
+
+    data class AssignmentProps(
+        /** kortex.flow.assignment.mode：FIXED_ONLY（今日行为）/ RULES_FIRST（缺省——fixedUsers 优先）/ RULES_ONLY */
+        val mode: String = FlowProperties.MODE_RULES_FIRST,
+    ) {
+        // 拼错即启动失败（曾经静默落规则臂 = 忽略 fixedUsers 的隐性行为切换）
+        init {
+            require(mode in FlowProperties.ASSIGNMENT_MODES) {
+                "kortex.flow.assignment.mode 非法：$mode（可选 ${FlowProperties.ASSIGNMENT_MODES.joinToString("/")}）"
+            }
+        }
+    }
+
+    companion object {
+        const val MODE_FIXED_ONLY = "FIXED_ONLY"
+        const val MODE_RULES_FIRST = "RULES_FIRST"
+        const val MODE_RULES_ONLY = "RULES_ONLY"
+        val ASSIGNMENT_MODES: Set<String> = setOf(MODE_FIXED_ONLY, MODE_RULES_FIRST, MODE_RULES_ONLY)
+    }
 }
 
 @Configuration(proxyBeanMethods = false)
@@ -142,8 +153,13 @@ class FlowWiring {
     @Bean
     fun flowConditionEvaluator(evaluator: BoundScriptEvaluator): ConditionEvaluatorPort = FlowConditionEvaluatorAdapter(evaluator)
 
+    // 候选集解析真身 = DispatchAssignmentAdapter（@Component 扫描装配——fixedUsers 直带 ∥ candidateOnly 规则直取）
+
+    /** 节点分派绑定查询（dispatch_refs 运行期消费单点——S1 候选直取接线） */
     @Bean
-    fun flowAssignmentPort(): AssignmentPort = DefaultAssignmentPort()
+    fun flowDispatchBindingService(repository: FlowFormReleaseRepository): dev.yidafu.kortex.flow.api.FlowDispatchBindingPort =
+        dev.yidafu.kortex.flow.core.definition
+            .FlowDispatchBindingService(repository)
 
     // ------------------------------------------------------------ 内核 + 任务面
 

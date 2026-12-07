@@ -9,21 +9,10 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepositor
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
 import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
-import dev.yidafu.kortex.flow.api.FlowFormAssetReadPort
-import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
-import dev.yidafu.kortex.flow.api.FormDirectoryRef
-import dev.yidafu.kortex.flow.api.FormVersionStructure
-import dev.yidafu.kortex.flow.api.NodeExtensionSnapshot
-import dev.yidafu.kortex.flow.api.ProcessBlockModeRef
-import dev.yidafu.kortex.flow.api.ProcessDefRef
-import dev.yidafu.kortex.flow.api.ProcessNodeBindingRef
-import dev.yidafu.kortex.flow.api.ProcessNodeDispatchRef
-import dev.yidafu.kortex.flow.api.ProcessNodeRef
+import dev.yidafu.kortex.flow.api.*
 import dev.yidafu.kortex.flow.core.definition.DraftBindingPayload
 import dev.yidafu.kortex.flow.core.definition.ProcessDraftService
 import dev.yidafu.kortex.flow.core.definition.ProcessDraftXml
-import dev.yidafu.kortex.flow.core.definition.ir.IrNode
-import dev.yidafu.kortex.flow.core.kernel.ports.AssignmentPort
 import dev.yidafu.kortex.flow.core.kernel.ports.ConditionEvaluatorPort
 import dev.yidafu.kortex.flow.core.kernel.ports.RowIdSequence
 import dev.yidafu.kortex.flow.core.kernel.ports.SnapshotProjectionPort
@@ -34,15 +23,7 @@ import dev.yidafu.kortex.script.ScriptLimits
 import java.time.OffsetDateTime
 import javax.sql.DataSource
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.*
 import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.slf4j.LoggerFactory
 
@@ -50,6 +31,7 @@ import org.slf4j.LoggerFactory
  * 流程域装配桥接/适配器族（2026-12-06 行数预算拆分批自 FlowWiring.kt 出文件——装配 @Bean 群与
  * 防腐桥类分离；同包移动，FlowWiring 同包直呼零涟漪）。
  */
+
 /** 序号源（kx_flow_row_seq——执行态四表行 id 单源；Exposed 事务连接内取值，零额外连接占用） */
 class DbSequenceRowIdSequence(
     // DI 位保留（行 id 序列源与连接池同源——后续时钟/序列策略注入点）；本体走事务当前连接
@@ -206,7 +188,10 @@ class FlowFormAssetReadBridge(
         factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
         val doc = factory.newDocumentBuilder().parse(xml.byteInputStream())
         val tasks =
-            doc.getElementsByTagNameNS(ProcessDraftXml.NS_BPMN, "userTask").toList().filterIsInstance<org.w3c.dom.Element>()
+            doc
+                .getElementsByTagNameNS(ProcessDraftXml.NS_BPMN, "userTask")
+                .toList()
+                .filterIsInstance<org.w3c.dom.Element>()
         val bindings = mutableListOf<ProcessNodeBindingRef>()
         val dispatchSpecs = mutableListOf<ProcessNodeDispatchRef>()
         for (task in tasks) {
@@ -223,9 +208,15 @@ class FlowFormAssetReadBridge(
                         val blocksCsv = el.getAttributeNode("blocks")?.value.orEmpty()
                         val editCsv = el.getAttributeNode("editableBlocks")?.value.orEmpty()
                         val editSet = csvOf(editCsv).toSet()
-                        val blocks = csvOf(blocksCsv).map { ProcessBlockModeRef(it, if (it in editSet) "EDIT" else "VIEW") }
+                        val blocks =
+                            csvOf(blocksCsv).map { ProcessBlockModeRef(it, if (it in editSet) "EDIT" else "VIEW") }
                         bindings +=
-                            ProcessNodeBindingRef(nodeKey, formKey, el.getAttributeNode("formVersion")?.value?.toIntOrNull() ?: 0, blocks)
+                            ProcessNodeBindingRef(
+                                nodeKey,
+                                formKey,
+                                el.getAttributeNode("formVersion")?.value?.toIntOrNull() ?: 0,
+                                blocks,
+                            )
                     }
 
                     "dispatch" ->
@@ -272,7 +263,13 @@ class FlowConditionEvaluatorAdapter(
             // 得到的是字符串而非对象，form.xxx 恒 undefined → 条件恒假走默认边。唯一可信嵌套源 =
             // ctx.payload JSON 文本通道（BoundScriptEvaluator.PAYLOAD_KEY），此处 JSON.parse 还原。
             val program = "function $ENTRY(ctx){ const {form, task, env} = JSON.parse(ctx.payload); return ($source); }"
-            val result = evaluator.evaluate(program, entryFunction = ENTRY, variables = toPlain(projection), limits = ScriptLimits.DEFAULT)
+            val result =
+                evaluator.evaluate(
+                    program,
+                    entryFunction = ENTRY,
+                    variables = toPlain(projection),
+                    limits = ScriptLimits.DEFAULT,
+                )
             result == true
         } catch (ex: Exception) {
             log.warn("flow condition evaluate failed-as-false: source={} reason={}", source, ex.message)
@@ -300,22 +297,5 @@ class FlowConditionEvaluatorAdapter(
 
     companion object {
         const val ENTRY = "__k2FlowCond"
-    }
-}
-
-/**
- * 候选集解析缺省面（AssignmentPort 一期最小实现——fixedUsers 直带；ruleKey/role 分派域目录解析
- * 随切片 B TaskAssignmentPort 桥接换真；expression 一期不支持返回空集 40950 收口）。
- */
-class DefaultAssignmentPort : AssignmentPort {
-    override fun resolve(
-        node: IrNode,
-        projection: JsonObject,
-    ): List<String> {
-        val assignee = node.assignee ?: return emptyList()
-        val fixed = assignee.fixedUsers
-        if (fixed.isNotEmpty()) return fixed
-        // role/ruleKey/expression = 分派域解析面（§2.5.5 端口表——TaskAssignmentPort 适配随切片 B）
-        return emptyList()
     }
 }

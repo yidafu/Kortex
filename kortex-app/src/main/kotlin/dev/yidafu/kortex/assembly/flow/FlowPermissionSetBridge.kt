@@ -25,7 +25,8 @@ class FlowPermissionSetBridge(
 ) : PermissionSetProvider {
     override fun resolve(request: SubmitViewRequest): SubmitView {
         val businessKey = request.businessKey ?: return SubmitView()
-        val view = viewApi.resolve(TaskViewRef(businessKey = businessKey, assignee = request.actor)) ?: return SubmitView()
+        val view =
+            viewApi.resolve(TaskViewRef(businessKey = businessKey, assignee = request.actor)) ?: return SubmitView()
         val editable = view.editableFieldKeys.toSet()
         if (editable.isEmpty()) return SubmitView()
         return SubmitView(editablePaths = editable)

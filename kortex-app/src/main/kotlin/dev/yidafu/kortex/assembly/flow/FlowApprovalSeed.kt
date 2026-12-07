@@ -173,7 +173,11 @@ class FlowApprovalSeed(
 
     private fun formExists(): Boolean =
         requireNotNull(
-            jdbc.queryForObject("SELECT count(*) FROM kx_form_def WHERE form_key = ?", Int::class.java, "seed-approval-sheet"),
+            jdbc.queryForObject(
+                "SELECT count(*) FROM kx_form_def WHERE form_key = ?",
+                Int::class.java,
+                "seed-approval-sheet",
+            ),
         ) > 0
 
     // ------------------------------------------------------------ 标准审批流程（真实发布管线）
@@ -197,7 +201,12 @@ class FlowApprovalSeed(
                 ?.decodeToString()
                 ?: error("审批种子 BPMN 资产缺失：$resource")
         val result = definitionService.publish(defKey, bpmnXml, BpmnCompiler.COMPILER_VERSION, "sys:flow-seed")
-        log.info("flow approval template published: defKey={} version={} irHash={}", defKey, result.version, result.irHash)
+        log.info(
+            "flow approval template published: defKey={} version={} irHash={}",
+            defKey,
+            result.version,
+            result.irHash,
+        )
     }
 
     private fun processDefPublished(defKey: String): Boolean =

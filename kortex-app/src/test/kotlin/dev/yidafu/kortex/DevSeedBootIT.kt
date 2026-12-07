@@ -6,11 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
+import kotlinx.serialization.json.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -93,8 +89,9 @@ class DevSeedBootIT {
             // V25 SLA 8b 三表（kx_urge_record / kx_escalation_execution / kx_task_deadline）
             // + kx_wo_deadline.response_breached_at 入链——24 文件；
             // V26 远传表报警（小表 90600）流程表单演示种子入链——25 文件；
-            // V27 异常上报（10100 族代表码 101000）流程表单演示种子入链——26 文件）
-            assertEquals(26, count("kx_migration_history"))
+            // V27 异常上报（10100 族代表码 101000）流程表单演示种子入链——26 文件；
+            // V28 人员办理台账 kx_wo_handle_record（我经手历史 + 人员统计）入链——27 文件）
+            assertEquals(27, count("kx_migration_history"))
         }
     }
 

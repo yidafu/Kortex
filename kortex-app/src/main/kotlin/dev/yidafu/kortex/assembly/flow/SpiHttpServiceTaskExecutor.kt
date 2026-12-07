@@ -116,6 +116,7 @@ class SpiHttpServiceTaskExecutor(
                         .uri(URI.create(url))
                         .retrieve()
                         .body(String::class.java)
+
                 "PUT" ->
                     client
                         .put()
@@ -125,12 +126,14 @@ class SpiHttpServiceTaskExecutor(
                         .body(body ?: "{}")
                         .retrieve()
                         .body(String::class.java)
+
                 "DELETE" ->
                     client
                         .delete()
                         .uri(URI.create(url))
                         .retrieve()
                         .body(String::class.java)
+
                 else ->
                     client
                         .post()
@@ -157,7 +160,13 @@ class SpiHttpServiceTaskExecutor(
             runCatching { KJson.default.parseToJsonElement(raw) }
                 .getOrElse { throw IllegalStateException("requestMapping 非法 JSON（载荷键值载体）：${it.message}") }
         check(obj is JsonObject) { "requestMapping 须为 JSON 对象（载荷键值载体），实际 ${obj::class.simpleName}" }
-        return obj.entries.associate { (key, value) -> key to substitute((value as? JsonPrimitive)?.content ?: value.toString(), request) }
+        return obj.entries.associate { (key, value) ->
+            key to
+                substitute(
+                    (value as? JsonPrimitive)?.content ?: value.toString(),
+                    request,
+                )
+        }
     }
 
     /** 请求体：requestMapping 替换后的投影重建 JSON 对象（GET/DELETE 忽略） */

@@ -139,7 +139,12 @@ class FlowInstanceEventBridge(
         val rejected = snapshot.tasks.any { it.vote == Vote.REJECT }
         val actor = snapshot.tasks.lastOrNull { it.vote != null }?.assignee ?: initiatorOf(event)
         if (rejected) {
-            decisions.onRejected(approvalInstanceId, engineKey, actor, snapshot.tasks.firstOrNull { it.vote == Vote.REJECT }?.comment)
+            decisions.onRejected(
+                approvalInstanceId,
+                engineKey,
+                actor,
+                snapshot.tasks.firstOrNull { it.vote == Vote.REJECT }?.comment,
+            )
         } else {
             decisions.onApproved(approvalInstanceId, engineKey, actor)
         }
