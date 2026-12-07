@@ -219,13 +219,15 @@ class WoDeadlineRepository {
                 WoDeadlineTable.conclusion.columnType,
                 branches =
                     listOf(
-                        stringLiteral(SlaConclusions.NONE) to WoDeadlineTable.deadlineAt.isNull(),
+                        // TTR 越限标记 / 超期落标优先于「无绝对截止」：DURATION 口径只落 escalated_at、
+                        // deadline_at 恒 NULL——原顺序会把已越限单判成 NONE（SLA 域 §2.5.7 口径逆反）。
                         stringLiteral(SlaConclusions.OVERDUE) to
                             (
                                 WoDeadlineTable.escalatedAt.isNotNull() or
-                                    WoDeadlineTable.overdueAt.isNotNull() or
-                                    (WoDeadlineTable.deadlineAt less now)
+                                    WoDeadlineTable.overdueAt.isNotNull()
                             ),
+                        stringLiteral(SlaConclusions.NONE) to WoDeadlineTable.deadlineAt.isNull(),
+                        stringLiteral(SlaConclusions.OVERDUE) to (WoDeadlineTable.deadlineAt less now),
                     ),
                 default = stringLiteral(SlaConclusions.ON_TIME),
             )

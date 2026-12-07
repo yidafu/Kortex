@@ -33,6 +33,30 @@ class DeadlineService(
     private val clock: Clock,
     private val documentRead: ObjectProvider<SlaDocumentReadPort>,
 ) {
+    /**
+     * 按策略计算主表截止时刻（R4 上移／类型时限入口——60100 一级告警 18h、20100 报文截止等）：
+     * DURATION 沿业务日历自 startedAt 前推；AT 当日 HH:mm；ABSOLUTE 取策略绝对时点。
+     * 无策略/停用/不可计算 = null（不造值，调用方保持显式截止为空）。
+     */
+    @Transactional(readOnly = true)
+    fun deadlineFor(
+        slaKey: String,
+        startedAt: String,
+    ): String? {
+        val policy = policyService.resolveEnabled(slaKey) ?: return null
+        val ttr = policy.ttrConfig
+        val start = parseOffset(startedAt).toInstant()
+        return when (ttr.type) {
+            ClockType.DURATION -> calendar.advanceWorking(start, ttr.duration)?.let(::toOffset)?.toString()
+            ClockType.AT ->
+                ttr.at
+                    ?.let { calendar.atOnDate(it, start) }
+                    ?.let(::toOffset)
+                    ?.toString()
+            ClockType.ABSOLUTE -> ttr.at
+        }
+    }
+
     /** TTR 建行 / INVALID 复活 + bindSlaKey + DURATION 预滤上界落值（ABSOLUTE/无 SLA 恒 NULL） */
     @Transactional(rollbackFor = [Exception::class])
     fun createOrRevive(

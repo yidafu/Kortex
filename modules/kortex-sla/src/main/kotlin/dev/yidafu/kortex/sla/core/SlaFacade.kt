@@ -18,6 +18,12 @@ import org.springframework.transaction.annotation.Transactional
 class SlaFacade(
     private val deadlineService: DeadlineService,
 ) : SlaDocumentClockPort {
+    /** 按绑定策略计算主表截止（60100 18h / 20100 报文时限等——R4 权威上移入口） */
+    override fun deadlineFor(
+        slaKey: String?,
+        startedAt: String,
+    ): String? = slaKey?.let { deadlineService.deadlineFor(it, startedAt) }
+
     /** 创建步序「截止时间提取」后同事务直调（建投影行/复活 + bindSlaKey + DURATION 反解落值） */
     @Transactional(rollbackFor = [Exception::class])
     override fun onCreated(

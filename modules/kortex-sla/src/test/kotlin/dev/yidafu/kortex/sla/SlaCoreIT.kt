@@ -707,6 +707,25 @@ class SlaCoreIT {
     }
 
     @org.junit.jupiter.api.Test
+    fun `策略截止计算——DURATION 与 ABSOLUTE 与缺位`() {
+        durationPolicy("p-deadline-dur", "PT2H")
+        assertEquals("2026-11-13T11:00Z", facade.deadlineFor("p-deadline-dur", at(9, 0)))
+        policyService.create(
+            policyCmd(
+                "p-deadline-abs",
+                ttr = SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.ABSOLUTE, at = "2026-11-14T10:00:00Z"),
+            ),
+        )
+        assertEquals("2026-11-14T10:00:00Z", facade.deadlineFor("p-deadline-abs", at(10, 0)))
+        assertNull(facade.deadlineFor("p-deadline-missing", at(10, 0)))
+        assertNull(facade.deadlineFor(null, at(10, 0)))
+        // 清理（共享库策略计数断言在其它用例）
+        listOf("p-deadline-dur", "p-deadline-abs").forEach {
+            policyService.delete(it, policyService.get(it).versionNo)
+        }
+    }
+
+    @org.junit.jupiter.api.Test
     fun `结论三值判定——无截止 NONE、在途关闭 ON_TIME、取消恒 NONE`() {
         // 无截止空行 → NONE（不进统计分母）
         newDoc("cc1", deadlineAt = null)
@@ -722,6 +741,23 @@ class SlaCoreIT {
         newDoc("cc3", deadlineAt = inMinutes(120))
         facade.onClosed("cc3", "CANCELLED")
         assertEquals(SlaConclusion.NONE, inTx { deadlineRepo.requireByBusinessKey("cc3") }.conclusion)
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `DURATION 越限但无绝对截止——终态结论必须 OVERDUE 而非 NONE`() {
+        // DURATION 口径只落 escalated_at、deadline_at 恒 NULL；结论 CASE 若先判 deadline 空会把
+        // 已越限单误判 NONE（SLA 按时率分母被污染）。本测钉死分支优先级。
+        durationPolicy("p-dur-concl", "PT1H")
+        documentRead.dims = mapOf("dc1" to DocumentDimensions(startedAt = at(8, 0)))
+        newDoc("dc1", deadlineAt = null, startedAt = at(8, 0), slaKey = "p-dur-concl")
+        // 共享库累积 ACTIVE 行可能超过单页——扫到本行为止（幂等：escalated 只落一次）
+        repeat(10) {
+            if (inTx { deadlineRepo.requireByBusinessKey("dc1") }.escalatedAt == null) scheduler(batch = 1000).scanOnce()
+        }
+        assertNotNull(inTx { deadlineRepo.requireByBusinessKey("dc1") }.escalatedAt)
+        facade.onClosed("dc1", "CLOSED")
+        assertEquals(SlaConclusion.OVERDUE, inTx { deadlineRepo.requireByBusinessKey("dc1") }.conclusion)
+        policyService.delete("p-dur-concl", policyService.get("p-dur-concl").versionNo)
     }
 
     @org.junit.jupiter.api.Test
