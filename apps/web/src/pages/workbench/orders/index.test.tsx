@@ -102,7 +102,7 @@ describe("工单列表页", () => {
     expect(screen.getByText("DETAIL_STUB")).toBeTruthy();
   });
 
-  it("谓词页签参数下推：MINE→handlerActor / INITIATED→startedBy=mine / OVERDUE→deadlineFilter", async () => {
+  it("谓词页签参数下推：MINE→handlerActor / HANDLED→scope / INITIATED→startedBy=mine / OVERDUE→deadlineFilter", async () => {
     const { stub, router } = mountList({ detailStub: false });
     await waitFor(() => expect(screen.getByText("管网告警处置")).toBeTruthy());
     const listCalls = () => stub.calls.filter((call) => call.url.includes("/api/form-data?"));
@@ -113,6 +113,12 @@ describe("工单列表页", () => {
       expect(listCalls().some((call) => call.url.includes("handlerActor=dev-user"))).toBe(true);
     });
     expect(router.state.location.search).toMatchObject({ predicate: "MINE" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "我经手" }));
+    await waitFor(() => {
+      expect(listCalls().some((call) => call.url.includes("scope=HANDLED"))).toBe(true);
+    });
+    expect(router.state.location.search).toMatchObject({ predicate: "HANDLED" });
 
     fireEvent.click(screen.getByRole("tab", { name: "我发起" }));
     await waitFor(() => {

@@ -135,7 +135,7 @@ function of<T>(value: unknown): T {
 /* ---------- 单据列表 / 创建（WB3 速览 + 提交） ---------- */
 
 export interface OrderListQuery {
-  scope?: "MINE" | "POOL" | "DEPT";
+  scope?: "MINE" | "POOL" | "DEPT" | "HANDLED";
   formKey?: string;
   startedBy?: "mine";
   handlerActor?: string;

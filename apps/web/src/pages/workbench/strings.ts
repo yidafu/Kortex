@@ -21,6 +21,7 @@ const zhCN = {
     statusAll: "全部状态",
     tabAll: "全部",
     tabMine: "待我处理",
+    tabHandled: "我经手",
     tabInitiated: "我发起",
     tabOverdue: "超期",
     colBusinessKey: "业务号",

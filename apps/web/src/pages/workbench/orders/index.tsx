@@ -1,9 +1,9 @@
 // 工单列表页（路由布局方案 §4.1 / §5.1 模板 A / §6.1——W2 批整文件替换占位件）。
-// 谓词页签（全部/待我处理/我发起/超期）= 筛选谓词不是路由，进 URL（search.predicate）；
+// 谓词页签（全部/待我处理/我经手/我发起/超期）= 筛选谓词不是路由，进 URL（search.predicate）；
 // 关键词/类型/状态 FilterBar，页码/页大小进 URL（listSearch 已注册位）。
-// 参数下推对照 listFormData 契约：MINE → handlerActor=当前操作人；INITIATED → startedBy=mine；
-// OVERDUE → deadlineFilter=OVERDUE；类型筛选暂以 listSearch.tab 位承载（validateSearch 冻结，
-// 增设 typeCode 位随主会话接线——见 W2 批报告契约缺口节）。
+// 参数下推对照 listFormData 契约：MINE → handlerActor=当前操作人；HANDLED → scope=HANDLED（人员办理
+// 台账，含已转出/已办结）；INITIATED → startedBy=mine；OVERDUE → deadlineFilter=OVERDUE；类型筛选
+// 暂以 listSearch.tab 位承载（validateSearch 冻结，增设 typeCode 位随主会话接线——见 W2 批报告契约缺口节）。
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
@@ -33,7 +33,7 @@ import {
   statusWordOf,
 } from "./$businessKey/detail-model";
 
-type OrderPredicate = "ALL" | "MINE" | "INITIATED" | "OVERDUE";
+type OrderPredicate = "ALL" | "MINE" | "HANDLED" | "INITIATED" | "OVERDUE";
 
 const STATUSES: readonly WorkOrderStatus[] = [
   "PENDING_APPROVAL",
@@ -85,7 +85,9 @@ function statusParamOf(raw: string | undefined): WorkOrderStatus | undefined {
 }
 
 function predicateParamOf(raw: string | undefined): OrderPredicate {
-  return raw === "MINE" || raw === "INITIATED" || raw === "OVERDUE" ? raw : "ALL";
+  return raw === "MINE" || raw === "HANDLED" || raw === "INITIATED" || raw === "OVERDUE"
+    ? raw
+    : "ALL";
 }
 
 export function WorkbenchOrdersListPage() {
@@ -135,6 +137,7 @@ export function WorkbenchOrdersListPage() {
         ...(status ? { docStatus: status } : {}),
         ...(typeCode ? { woTypeCode: typeCode } : {}),
         ...(predicate === "MINE" ? { handlerActor: currentActorId() } : {}),
+        ...(predicate === "HANDLED" ? { scope: "HANDLED" as const } : {}),
         ...(predicate === "INITIATED" ? { startedBy: "mine" as const } : {}),
         ...(predicate === "OVERDUE" ? { deadlineFilter: "OVERDUE" as const } : {}),
       }),
@@ -285,6 +288,7 @@ export function WorkbenchOrdersListPage() {
               tabs={[
                 { key: "ALL", label: t("workbench.list.tabAll") },
                 { key: "MINE", label: t("workbench.list.tabMine") },
+                { key: "HANDLED", label: t("workbench.list.tabHandled") },
                 { key: "INITIATED", label: t("workbench.list.tabInitiated") },
                 { key: "OVERDUE", label: t("workbench.list.tabOverdue") },
               ]}
