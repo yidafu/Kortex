@@ -64,9 +64,9 @@ class GateService(
 
     // ------------------------------------------------------------ 声明面解析（发布快照 approvalGates）
 
-    /** 发布快照闸位声明（钉版快照读——声明解析/审批呈现按 docVersion 快照 §4.5；读失败 = 无声明直通） */
+    /** 只有可验证的发布快照才能决定是否需要审批。 */
     private fun gatesOf(order: WorkOrderRow): List<GateBindingView> =
-        runCatching { snapshotApi.snapshotOf(order.businessKey).publishConfig.approvalGates }.getOrElse { emptyList() }
+        snapshotApi.snapshotForWrite(order.businessKey).publishConfig.approvalGates
 
     /**
      * 命令闸位改道锚（CLOSE → COMPLETION / CANCEL → TERMINATION / TRANSFER → TRANSFER）：
@@ -191,7 +191,7 @@ class GateService(
         reason: String?,
         requestPayload: JsonObject?,
     ): WorkOrderCommandResult {
-        val order = orderRepo.requireByBusinessKey(businessKey)
+        val order = orderRepo.requireForGateUpdate(businessKey)
         if (WorkOrderStateMachine.isTerminal(WoState.valueOf(order.status))) {
             throw KortexException(ErrorCodes.STATE_CONFLICT, "终态单据不可申报报备")
         }

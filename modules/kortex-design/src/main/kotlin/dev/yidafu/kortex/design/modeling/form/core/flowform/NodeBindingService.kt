@@ -87,9 +87,10 @@ class NodeBindingService(
      * 绑定语义判据 = blocks 非空（readiness ⑤ boundKeys / Check18 同口径），空行不洗真。
      */
     @Transactional(readOnly = true)
-    fun list(formKey: String): List<NodeBindingView> {
-        val def = requireFlowForm(assets, formKey)
-        val defKey = def.publishConfig.approvalKey ?: return emptyList()
+    fun list(formKey: String): List<NodeBindingView> = listForProcess(requireFlowForm(assets, formKey).publishConfig.approvalKey)
+
+    internal fun listForProcess(processKey: String?): List<NodeBindingView> {
+        val defKey = processKey ?: return emptyList()
         val port = flowAssets ?: return emptyList()
         val tasks = port.listUserTasks(defKey)
         if (tasks.isEmpty()) return emptyList()
@@ -118,9 +119,11 @@ class NodeBindingService(
     }
 
     /** 流程草稿 userTask 序（④⑤⑥ readiness 与 #18 未绑臂判定锚；未绑流程 / 端口缺位 = 空集） */
-    fun userTaskRefs(formKey: String): List<ProcessNodeRef> {
-        val def = requireFlowForm(assets, formKey)
-        val defKey = def.publishConfig.approvalKey ?: return emptyList()
+    fun userTaskRefs(formKey: String): List<ProcessNodeRef> =
+        userTaskRefsForProcess(requireFlowForm(assets, formKey).publishConfig.approvalKey)
+
+    internal fun userTaskRefsForProcess(processKey: String?): List<ProcessNodeRef> {
+        val defKey = processKey ?: return emptyList()
         val port = flowAssets ?: return emptyList()
         return port.listUserTasks(defKey)
     }

@@ -278,7 +278,7 @@ class DocumentSubmitService(
         ) {
             throw KortexException(ErrorCodes.FORBIDDEN, "仅申请人、处理人或主管可改单")
         }
-        val snapshot = snapshotApi.snapshotOf(businessKey)
+        val snapshot = snapshotApi.snapshotForWrite(businessKey)
         val outcome = validate(snapshot, cmd, FormDataWriteTrigger.UPDATE)
 
         val now = OffsetDateTime.now()

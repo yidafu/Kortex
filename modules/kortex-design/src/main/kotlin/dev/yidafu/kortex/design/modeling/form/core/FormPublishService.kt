@@ -16,6 +16,7 @@ import dev.yidafu.kortex.design.modeling.form.core.publish.PublishIssueValue
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.BindingEntry
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotAssembler
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
+import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotPayload
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotTableGroupEntry
 import dev.yidafu.kortex.design.modeling.form.core.spec.FieldKeySpecs
 import dev.yidafu.kortex.design.modeling.form.core.state.FormEvent
@@ -77,8 +78,7 @@ class FormPublishService(
     )
 
     /**
-     * 发布（切片 D 增声明参数：publishConfig 非空 = 发布时声明锁定——先落 kx_form_def.publish_config
-     * 再跑校验链，Check14/Check15 读到的即本次声明值；缺省 null = 沿用库现值，零破坏）。
+     * 发布配置先作为候选值校验，缺省沿用定义头。校验通过后随版本快照冻结，并与定义头 CAS 同事务写入。
      * R15-4 WARN 放行修正（§8.1——ERROR 一票否决 / WARN 放行进结果，不再误拦）。
      */
     @Transactional(rollbackFor = [Exception::class])
@@ -88,20 +88,8 @@ class FormPublishService(
     ): PublishResultValue {
         val def =
             defRepo.findByKey(formKey) ?: throw KortexException(FormErrorCodes.FORM_DEF_NOT_FOUND, "表单不存在：$formKey")
-        FormStateMachine.assertCan(def.status, FormEvent.PUBLISH) { hasDraftChanges(def) }
-        val effectiveDef =
-            if (publishConfig == null) {
-                def
-            } else {
-                defRepo.updatePublishConfig(
-                    def.id,
-                    publishConfig,
-                    ActorContext.require().username,
-                    OffsetDateTime.now(ZoneOffset.UTC),
-                )
-                // 同事务行不消失（L77 已校验在场）——Java 内在非空断言，零 kover 合成分支
-                Objects.requireNonNull<FormDefRow>(defRepo.findByKey(formKey))
-            }
+        val effectiveDef = def.copy(publishConfig = publishConfig ?: def.publishConfig)
+        FormStateMachine.assertCan(def.status, FormEvent.PUBLISH) { hasDraftChanges(effectiveDef) }
 
         val issues = runChecks(effectiveDef)
         val blocking = issues.filter { it.level != PublishIssueValue.LEVEL_WARN }
@@ -131,14 +119,14 @@ class FormPublishService(
         versionRepo.insert(
             formKey,
             nextVersion,
-            SnapshotAssembler.serialize(snapshot, dictKeys, deprecatedKeys),
+            SnapshotAssembler.serialize(snapshot, dictKeys, deprecatedKeys, effectiveDef.publishConfig),
             dictKeys,
             deprecatedKeys,
             actor,
             now,
         )
         requireCas(
-            defRepo.casPublish(def.id, def.versionNo, nextVersion, actor, now),
+            defRepo.casPublish(def.id, def.versionNo, nextVersion, effectiveDef.publishConfig, actor, now),
             FormErrorCodes.FORM_VERSION_CONFLICT,
             "表单已被并发修改，请刷新后重试（version=${def.versionNo}）",
         )
@@ -187,9 +175,10 @@ class FormPublishService(
         val layoutTree = layoutRepo.findByKey(def.formKey)?.layoutTree
         val blocks = LayoutBlocks.parse(layoutTree) // #13 块归属 + 快照 blocks 成员同源（R13）
         // R15-3 节点扩展草稿集（#18/#19 消费——两服务读通道内部未绑流程 = 空集，独立表单零回归）
-        val nodeBindingViews = nodeBindings.list(def.formKey)
-        val nodeDispatchSpecs = nodeDispatchers.list(def.formKey)
-        val userTaskKeys = nodeBindings.userTaskRefs(def.formKey).map { it.nodeKey }
+        val processKey = def.publishConfig.approvalKey
+        val nodeBindingViews = nodeBindings.listForProcess(processKey)
+        val nodeDispatchSpecs = nodeDispatchers.listForProcess(processKey)
+        val userTaskKeys = nodeBindings.userTaskRefsForProcess(processKey).map { it.nodeKey }
 
         return orderedChecks.flatMap {
             it.check(
@@ -271,10 +260,12 @@ class FormPublishService(
         audit.record(AuditEntry(action, formKey, actor, buildJsonObject { put("to", target.name) }))
     }
 
-    /** 已发布无草稿变更 = 字段行规范化指纹（含 ext_json）排序多重集比较（U3 口径；快照缺失/解析失败保守放行） */
+    /** 声明变动也需发布；旧版缺配置可经重新校验后发布新版本，不改历史版本。 */
     private fun hasDraftChanges(def: FormDefRow): Boolean {
-        val previous = previousFieldsOf(def) ?: return true
-        val previousFingerprints = previous.map { FieldKeySpecs.fingerprintOf(it) }.sortedBy { it.fieldKey }
+        val previous = previousPayloadOf(def) ?: return true
+        if (previous.publishConfig != def.publishConfig) return true
+        val previousFields = decodedFields(previous) ?: return true
+        val previousFingerprints = previousFields.map { FieldKeySpecs.fingerprintOf(it) }.sortedBy { it.fieldKey }
         val currentFingerprints =
             fieldRepo
                 .listByFormKey(def.formKey, includeDeprecated = false)
@@ -284,14 +275,15 @@ class FormPublishService(
     }
 
     /** 上版快照扁平字段集（行缺失/解析失败降级 null——防呆放行发布，§2.7.4② 原仓口径） */
-    private fun previousFieldsOf(def: FormDefRow): List<SnapshotField>? {
-        if (def.currentVersion == 0) return null // guard 路径仅 PUBLISHED 可达（v≥1）——防御位
+    private fun previousFieldsOf(def: FormDefRow): List<SnapshotField>? = previousPayloadOf(def)?.let(::decodedFields)
+
+    private fun decodedFields(payload: SnapshotPayload): List<SnapshotField>? =
+        runCatching { SnapshotAssembler.fieldsOf(payload) }.getOrNull()
+
+    private fun previousPayloadOf(def: FormDefRow): SnapshotPayload? {
+        if (def.currentVersion == 0) return null
         val row = versionRepo.findByVersion(def.formKey, def.currentVersion) ?: return null
-        return try {
-            SnapshotAssembler.fieldsOf(SnapshotAssembler.parse(row.snapshot))
-        } catch (ignored: Exception) {
-            null
-        }
+        return runCatching { SnapshotAssembler.parse(row.snapshot) }.getOrNull()
     }
 
     /**

@@ -46,9 +46,10 @@ class NodeDispatchService(
 ) {
     /** 节点分派草稿投影（40439 = formKey 查无；未绑流程 / 端口缺位 / 无草稿 = 空数组诚实降级） */
     @Transactional(readOnly = true)
-    fun list(formKey: String): List<DispatchDslSpec> {
-        val def = requireFlowForm(assets, formKey)
-        val defKey = def.publishConfig.approvalKey ?: return emptyList()
+    fun list(formKey: String): List<DispatchDslSpec> = listForProcess(requireFlowForm(assets, formKey).publishConfig.approvalKey)
+
+    internal fun listForProcess(processKey: String?): List<DispatchDslSpec> {
+        val defKey = processKey ?: return emptyList()
         val port = flowAssets ?: return emptyList()
         val snapshot = port.listNodeExtensions(defKey) ?: return emptyList()
         return snapshot.dispatchSpecs.mapNotNull { ref ->

@@ -110,6 +110,9 @@ interface FormSnapshotApi {
     /** 单据钉版快照（rel 链接行锚定的创建时版本；businessKey 无单 → 40490 由实现侧抛出） */
     fun snapshotOf(businessKey: String): PublishedSnapshot
 
+    /** 单据写入专用，历史版本缺少可信发布配置时拒绝。 */
+    fun snapshotForWrite(businessKey: String): PublishedSnapshot = snapshotOf(businessKey)
+
     /**
      * 表名反查发布快照（WB4 数据查询列集权威源——工单工作台读面核心设计 §2-6-1「发布快照绑定清单 ∩
      * 字段现态」；表未登记 / 已归档 / 平台表未关联发布快照 = null，消费侧 resolveCtx 404 收口）。

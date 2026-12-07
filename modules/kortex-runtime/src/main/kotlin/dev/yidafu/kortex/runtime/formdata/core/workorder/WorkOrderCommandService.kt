@@ -136,7 +136,11 @@ class WorkOrderCommandService(
         val idem =
             idemSupport.begin(cmd.idemKey, cmd.actor.username, IdempotencyScope.DOCUMENT_UPDATE, WorkOrderCommandSupport.digestOf(cmd))
         idem.replay?.let { return Prepared(order = null, transition = null, eventId = "", idemRecordId = null, replay = it) }
-        val order = orderRepo.requireByBusinessKey(cmd.businessKey)
+        val order =
+            when (cmd.action) {
+                WoAction.CLOSE, WoAction.CANCEL, WoAction.TRANSFER -> orderRepo.requireForGateUpdate(cmd.businessKey)
+                else -> orderRepo.requireByBusinessKey(cmd.businessKey)
+            }
         // 幂等记录已过期（24h 清理）的同键重放：先按历史迁移行重算 event_id 反查——此时单据状态已
         // 推进到目标态，直接 resolve 会 40901；命中即回放且不重复写迁移（P1）。未命中才走迁移校验。
         if (idem.recordId != null) {

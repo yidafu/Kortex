@@ -15,6 +15,7 @@ import dev.yidafu.kortex.design.wotype.core.WoTypeQueryService
 import dev.yidafu.kortex.runtime.api.BindingView
 import dev.yidafu.kortex.runtime.api.DocumentRelApi
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
+import dev.yidafu.kortex.runtime.api.PublishConfigView
 import dev.yidafu.kortex.runtime.api.PublishedSnapshot
 import dev.yidafu.kortex.runtime.api.SnapshotBlockView
 import dev.yidafu.kortex.runtime.api.SnapshotFieldView
@@ -65,32 +66,40 @@ class FormSnapshotApiBridge(
         if (def.status != FormStatus.PUBLISHED || def.currentVersion == 0) {
             throw KortexException(FormErrorCodes.FORM_NOT_PUBLISHED, "表单未发布，拒绝发起：$formKey")
         }
-        return loadOrNull(def.formKey, def.currentVersion)
+        return loadOrNull(def.formKey, def.currentVersion, requirePublishConfig = true)
             ?: throw KortexException(FormErrorCodes.FORM_VERSION_NOT_FOUND, "表单版本不存在：$formKey#${def.currentVersion}")
     }
 
     /** 单据钉版快照（rel 链接锚定创建时版本；单据查无 = 40490——端口契约语义） */
     @Transactional(readOnly = true)
-    override fun snapshotOf(businessKey: String): PublishedSnapshot {
+    override fun snapshotOf(businessKey: String): PublishedSnapshot = snapshotOf(businessKey, requirePublishConfig = false)
+
+    @Transactional(readOnly = true)
+    override fun snapshotForWrite(businessKey: String): PublishedSnapshot = snapshotOf(businessKey, requirePublishConfig = true)
+
+    private fun snapshotOf(
+        businessKey: String,
+        requirePublishConfig: Boolean,
+    ): PublishedSnapshot {
         val rel = relApi?.relOf(businessKey) ?: throw KortexException(ErrorCodes.WO_NOT_FOUND, "单据不存在：$businessKey")
         val def = defRepo.findByKey(rel.formKey) ?: throw KortexException(FormErrorCodes.FORM_DEF_NOT_FOUND, "表单不存在：${rel.formKey}")
-        return loadOrNull(def.formKey, rel.formVersion)
+        return loadOrNull(def.formKey, rel.formVersion, requirePublishConfig)
             ?: throw KortexException(FormErrorCodes.FORM_VERSION_NOT_FOUND, "表单版本不存在：${rel.formKey}#${rel.formVersion}")
     }
 
-    /** 批量钉版快照（rel 批查 + formKey 去重装载——页内批装 ≤50 同形；缺键/解析失败不入 map） */
+    /** 批量按表单键和版本去重。查无或解析失败的键不入 map。 */
     @Transactional(readOnly = true)
     override fun snapshotsOf(businessKeys: Collection<String>): Map<String, PublishedSnapshot> {
         val rels = relApi?.relsOf(businessKeys) ?: return emptyMap()
         if (rels.isEmpty()) return emptyMap()
-        // 值可空缓存：null（版本行缺席/解析失败）同 formKey 批内去重，不重复付费同一坏行
-        val byFormKey = HashMap<String, PublishedSnapshot?>()
+        val byVersion = HashMap<Pair<String, Int>, PublishedSnapshot?>()
         val result = mutableMapOf<String, PublishedSnapshot>()
         for ((businessKey, rel) in rels) {
+            val versionKey = rel.formKey to rel.formVersion
             val snapshot =
                 when {
-                    byFormKey.containsKey(rel.formKey) -> byFormKey[rel.formKey]
-                    else -> loadOrNull(rel.formKey, rel.formVersion).also { byFormKey[rel.formKey] = it }
+                    byVersion.containsKey(versionKey) -> byVersion[versionKey]
+                    else -> loadOrNull(rel.formKey, rel.formVersion).also { byVersion[versionKey] = it }
                 } ?: continue
             result[businessKey] = snapshot
         }
@@ -112,18 +121,30 @@ class FormSnapshotApiBridge(
 
     // ------------------------------------------------------------ 内部装配
 
-    /** 版本行 → PublishedSnapshot（缺 version 入参 = 当前发布版；行缺席/解析失败 = null 降级） */
+    /**
+     * 版本行 → PublishedSnapshot（缺 version 入参 = 当前发布版；行缺席/解析失败 = null 降级）。
+     * 解码失败各层（行缺席 / 版本 0 / 载荷脏 / 定义缺席）均退化为 null 的卫语句链。
+     */
+    @Suppress("ReturnCount")
     private fun loadOrNull(
         formKey: String,
         version: Int,
+        requirePublishConfig: Boolean = false,
     ): PublishedSnapshot? {
         if (version == 0) return null
         val row = versionRepo.findByVersion(formKey, version) ?: return null
+        val payload = runCatching { SnapshotAssembler.parse(row.snapshot) }.getOrNull() ?: return null
         val snapshot =
             runCatching {
-                KJson.default.decodeFromJsonElement(FormSnapshot.serializer(), SnapshotAssembler.parse(row.snapshot).json)
+                KJson.default.decodeFromJsonElement(FormSnapshot.serializer(), payload.json)
             }.getOrNull() ?: return null
         val def = defRepo.findByKey(formKey) ?: return null
+        if (requirePublishConfig && payload.publishConfig == null) {
+            throw KortexException(
+                FormErrorCodes.FORM_VERSION_NOT_FOUND,
+                "表单版本缺少历史发布配置，请核验该版本的配置后处理：$formKey#$version",
+            )
+        }
         return PublishedSnapshot(
             formKey = snapshot.formKey,
             version = snapshot.version,
@@ -149,7 +170,7 @@ class FormSnapshotApiBridge(
             blocks = snapshot.blocks.map { SnapshotBlockView(it.blockKey, it.title, it.sortNo) },
             bindings = snapshot.bindings.map { BindingView(it.fieldKey, it.tableName, it.columnName) },
             tableVersions = snapshot.tableVersions,
-            publishConfig = def.publishConfig,
+            publishConfig = payload.publishConfig ?: PublishConfigView(),
         )
     }
 }

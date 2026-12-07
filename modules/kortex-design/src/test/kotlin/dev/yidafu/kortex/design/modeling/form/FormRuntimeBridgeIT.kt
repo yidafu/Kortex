@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.design.modeling.form
 
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.BindingEntry
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.FormSnapshot
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotAssembler
@@ -17,11 +18,13 @@ import dev.yidafu.kortex.design.wotype.core.WoTypeQueryService
 import dev.yidafu.kortex.design.wotype.domain.repository.WoTypeRepository
 import dev.yidafu.kortex.runtime.api.DocumentRelApi
 import dev.yidafu.kortex.runtime.api.DocumentRelRef
+import dev.yidafu.kortex.runtime.api.GateBindingView
 import dev.yidafu.kortex.runtime.api.PublishConfigView
 import dev.yidafu.kortex.runtime.api.WoTypeApi
 import java.time.OffsetDateTime
 import javax.sql.DataSource
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -176,6 +179,7 @@ class FormRuntimeBridgeIT {
         formKey: String,
         woTypeCode: String?,
         publishConfig: PublishConfigView,
+        legacy: Boolean = false,
     ) {
         inTx { defRepo.insert(formKey, "表单-$formKey", null, null, woTypeCode, "t", now) }
         val snapshot =
@@ -194,7 +198,7 @@ class FormRuntimeBridgeIT {
             versionRepo.insert(
                 formKey,
                 1,
-                SnapshotAssembler.serialize(snapshot, emptyList(), emptyList()),
+                SnapshotAssembler.serialize(snapshot, emptyList(), emptyList(), publishConfig.takeUnless { legacy }),
                 emptyList(),
                 emptyList(),
                 "t",
@@ -269,6 +273,47 @@ class FormRuntimeBridgeIT {
     }
 
     @Test
+    fun `历史快照没有可信发布配置时仍可查结构但禁止写入与发起`() {
+        val liveConfig = PublishConfigView(approvalKey = "not-necessarily-historical")
+        seedForm("wf-legacy", null, liveConfig, legacy = true)
+        relApi.rels = mapOf("BK-LEGACY" to DocumentRelRef("wf-legacy", 1))
+        val read = snapshotApi.snapshotOf("BK-LEGACY")
+        assertEquals("note", read.fields.single().fieldKey)
+        assertNull(read.publishConfig.approvalKey, "读面不可回退到定义头配置")
+        assertEquals(40426, assertFailsWith<KortexException> { snapshotApi.snapshotForWrite("BK-LEGACY") }.errorCode.code)
+        assertEquals(40426, assertFailsWith<KortexException> { snapshotApi.publishedSnapshot("wf-legacy") }.errorCode.code)
+    }
+
+    @Test
+    fun `同表单的多个发布版本各自读取原审批策略`() {
+        val oldConfig = PublishConfigView(approvalGates = listOf(GateBindingView("COMPLETION", "close-review")))
+        val emptyConfig = PublishConfigView()
+        seedForm("wf-history", null, oldConfig)
+        inTx {
+            val v1 = assertNotNull(versionRepo.findByVersion("wf-history", 1))
+            val structure = KJson.default.decodeFromJsonElement(FormSnapshot.serializer(), SnapshotAssembler.parse(v1.snapshot).json)
+            versionRepo.insert(
+                "wf-history",
+                2,
+                SnapshotAssembler.serialize(structure.copy(version = 2), emptyList(), emptyList(), emptyConfig),
+                emptyList(),
+                emptyList(),
+                "t",
+                now,
+            )
+            FormDefTable.update({ FormDefTable.formKey eq "wf-history" }) {
+                it[FormDefTable.currentVersion] = 2
+                it[FormDefTable.publishConfig] = emptyConfig
+            }
+        }
+        relApi.rels = mapOf("W1" to DocumentRelRef("wf-history", 1), "W2" to DocumentRelRef("wf-history", 2))
+        assertEquals(oldConfig, snapshotApi.snapshotForWrite("W1").publishConfig)
+        assertEquals(emptyConfig, snapshotApi.snapshotForWrite("W2").publishConfig)
+        val batch = snapshotApi.snapshotsOf(listOf("W1", "W2"))
+        assertEquals(mapOf("W1" to oldConfig, "W2" to emptyConfig), batch.mapValues { it.value.publishConfig })
+    }
+
+    @Test
     fun `snapshotsOf 批量富化——同 formKey 去重装载与缺键不入 map`() {
         seedForm("wf-b1", "010207", PublishConfigView(slaKey = "sla-1"))
         seedForm("wf-b2", "010208", PublishConfigView(slaKey = "sla-2"))
@@ -315,6 +360,24 @@ class FormRuntimeBridgeIT {
             org.junit.jupiter.api
                 .assertThrows<KortexException> { snapshotApi.snapshotOf("S-CORRUPT") }
         assertEquals(40426, corrupt.errorCode.code)
+
+        // 载荷可解析但结构不可解码（decode 降级臂）→ 40426
+        inTx {
+            versionRepo.insert(
+                "wf-sweep",
+                3,
+                buildJsonObject { put("json", buildJsonObject { put("bogus", 1) }) },
+                emptyList(),
+                emptyList(),
+                "t",
+                now,
+            )
+        }
+        relApi.rels = mapOf("S-UNDECODABLE" to DocumentRelRef("wf-sweep", 3))
+        val undecodable =
+            org.junit.jupiter.api
+                .assertThrows<KortexException> { snapshotApi.snapshotOf("S-UNDECODABLE") }
+        assertEquals(40426, undecodable.errorCode.code)
 
         // 软删表单：rel 批装路径 loadOrNull def 缺席臂 → 键不入 map
         relApi.rels =

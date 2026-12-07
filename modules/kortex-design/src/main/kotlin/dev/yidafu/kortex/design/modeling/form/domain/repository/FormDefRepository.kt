@@ -99,8 +99,7 @@ class FormDefRepository {
     }
 
     /**
-     * 发布配置声明落列（切片 D——publish 端点请求体随发布锁定的声明写入口：slaKey/escalationKey/approvalKey）。
-     * 非 CAS 不推进 version_no——publish 主流程随后 casPublish(def.versionNo) 仍成立（声明列非版本面）。
+     * 流程关联草稿的定义头配置。运行态发布配置由版本快照提供。
      */
     fun updatePublishConfig(
         id: Long,
@@ -191,11 +190,13 @@ class FormDefRepository {
             it.stampUpdated(FormDefTable, actor, now)
         } > 0
 
-    /** 发布登记（status→PUBLISHED + currentVersion 推进；DISABLED 拒） */
+    /** 发布登记（status→PUBLISHED + currentVersion 推进 + 快照固化配置；DISABLED 拒） */
+    @Suppress("LongParameterList") // CAS 条件 + 列集插入面：拆参数对象只增解包噪音（同仓仓储口径）
     fun casPublish(
         id: Long,
         expectedVersion: Long,
         newVersion: Int,
+        config: PublishConfigView,
         actor: String,
         now: OffsetDateTime,
     ): Boolean =
@@ -206,6 +207,7 @@ class FormDefRepository {
         }) {
             it[status] = FormStatus.PUBLISHED.name
             it[currentVersion] = newVersion
+            it[publishConfig] = config
             it[versionNo] = expectedVersion + 1
             it.stampUpdated(FormDefTable, actor, now)
         } > 0

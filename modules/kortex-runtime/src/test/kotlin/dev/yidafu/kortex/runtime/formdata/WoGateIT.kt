@@ -821,15 +821,18 @@ class WoGateIT {
     }
 
     @Test
-    fun `补臂——声明面解析降级：快照缺位 = 空声明直通（gatesOf runCatching 失败臂）+ openPreGate 声明缺位静默跳过`() {
-        // 快照解析失败（unregister）→ gatesOf 空 → CLOSE 无绑定直通（现行语义——存量类型零涟漪锚）
+    fun `快照缺位必须拒绝办结，合法空声明仍可跳过 PRE 闸`() {
         val bk = createProcessing()
         snapshots.snapshots.remove("gate-form")
-        commandService.execute(WorkOrderCommand(bk, WoAction.CLOSE, ActorInfo("bob"), closeReason = "RESOLVED"))
-        assertEquals("CLOSED", statusOf(bk))
-        assertTrue(gateService.listGates(bk).isEmpty())
-        // 上下文缓存跨测试共享——快照即撤即复（后续测试口径不变）
-        snapshots.register("gate-form", fullGates)
+        try {
+            assertThrows<IllegalStateException> {
+                commandService.execute(WorkOrderCommand(bk, WoAction.CLOSE, ActorInfo("bob"), closeReason = "RESOLVED"))
+            }
+            assertEquals("PROCESSING", statusOf(bk))
+            assertTrue(gateService.listGates(bk).isEmpty())
+        } finally {
+            snapshots.register("gate-form", fullGates)
+        }
         // openPreGate 声明缺位（approvalKey 空）= 静默跳过（双保险臂——空声明快照覆写，口径即撤即复）
         val bk2 = createProcessing()
         snapshots.snapshots["gate-form"] =

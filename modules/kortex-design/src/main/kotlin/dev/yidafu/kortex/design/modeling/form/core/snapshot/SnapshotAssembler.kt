@@ -3,6 +3,7 @@ package dev.yidafu.kortex.design.modeling.form.core.snapshot
 import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow
+import dev.yidafu.kortex.runtime.api.PublishConfigView
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -92,6 +93,8 @@ data class SnapshotPayload(
     val json: JsonObject,
     val dictKeys: List<String> = emptyList(),
     val deprecatedKeys: List<String> = emptyList(),
+    /** Absent in legacy versions. An explicit empty object is a validated configuration without declarations. */
+    val publishConfig: PublishConfigView? = null,
 )
 
 object SnapshotAssembler {
@@ -141,9 +144,10 @@ object SnapshotAssembler {
         snapshot: FormSnapshot,
         dictKeys: List<String>,
         deprecatedKeys: List<String>,
+        publishConfig: PublishConfigView? = null,
     ): JsonElement {
         val json = KJson.default.encodeToJsonElement(FormSnapshot.serializer(), snapshot)
-        val payload = SnapshotPayload(json as JsonObject, dictKeys, deprecatedKeys)
+        val payload = SnapshotPayload(json as JsonObject, dictKeys, deprecatedKeys, publishConfig)
         return KJson.default.encodeToJsonElement(payloadSerializer, payload)
     }
 

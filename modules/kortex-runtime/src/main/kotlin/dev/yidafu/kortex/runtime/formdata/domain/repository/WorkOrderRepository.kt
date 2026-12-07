@@ -124,6 +124,16 @@ class WorkOrderRepository {
     fun requireByBusinessKey(businessKey: String): WorkOrderRow =
         findByBusinessKey(businessKey) ?: throw KortexException(ErrorCodes.WO_NOT_FOUND, "单据不存在：$businessKey")
 
+    /** Serializes gate checks and competing changes on the owning order. */
+    fun requireForGateUpdate(businessKey: String): WorkOrderRow =
+        WorkOrderTable
+            .selectAll()
+            .where { WorkOrderTable.businessKey eq businessKey }
+            .forUpdate()
+            .singleOrNull()
+            ?.let(WorkOrderRow::of)
+            ?: throw KortexException(ErrorCodes.WO_NOT_FOUND, "单据不存在：$businessKey")
+
     /**
      * CAS 状态迁移单写者：WHERE business_key AND status AND version_no；status/version_no 强制
      * 覆写（目标态 / expected+1——防调用方漂移），动作族列写由可选段组装；0 行 → null。
