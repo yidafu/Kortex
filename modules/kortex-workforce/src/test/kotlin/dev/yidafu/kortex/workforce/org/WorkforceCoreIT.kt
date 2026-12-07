@@ -86,6 +86,7 @@ class WorkforceCoreIT {
         WorkforceProperties::class,
         WorkforceEventNotifier::class,
         dev.yidafu.kortex.workforce.core.WorkforceApiImpl::class,
+        dev.yidafu.kortex.workforce.core.OrgMembershipAdapter::class,
         dev.yidafu.kortex.workforce.core.RosterViewStub::class,
         dev.yidafu.kortex.workforce.core.ActorResolutionBridge::class,
         dev.yidafu.kortex.workforce.workload.core.WorkloadCounterService::class,
@@ -211,6 +212,9 @@ class WorkforceCoreIT {
     private lateinit var workloadRead: dev.yidafu.kortex.workforce.workload.core.WorkloadReadService
 
     @Autowired
+    private lateinit var membership: dev.yidafu.kortex.workforce.core.OrgMembershipAdapter
+
+    @Autowired
     private lateinit var tx: org.springframework.transaction.support.TransactionTemplate
 
     @Autowired
@@ -286,6 +290,153 @@ class WorkforceCoreIT {
     }
 
     private fun errorCode(ex: KortexException): Int = ex.errorCode.code
+
+    // ------------------------------------------------------------ W-ports：组织成员解析端口生产实现
+
+    @Test
+    fun `组织成员端口——池成员池键集部门子树在职上级归属六面落真表`() {
+        val g = newOrg("om-g", "集团", OrgType.GROUP)
+        val c = newOrg("om-c", "公司", OrgType.COMPANY, g)
+        val d = newOrg("om-d", "部门", OrgType.DEPT, c)
+        newOrg("om-d2", "子部门", OrgType.DEPT, d)
+        val uncle = newOrg("om-u", "无关部门", OrgType.DEPT, c)
+        val role = roleService.create(CreateRoleCommand("disp-role", "调度角色", null))
+
+        val boss = newPerson("om-boss", "主管")
+        val alice = newPerson("om-alice", "受理员")
+        val bob = newPerson("om-bob", "处置员")
+        val stranger = newPerson("om-stranger", "路人")
+        val gone = newPerson("om-gone", "离职者")
+        newPerson("om-nobody", "无组织")
+        attach(boss, d)
+        attach(alice, d)
+        attach(bob, d)
+        attach(stranger, uncle)
+        attach(gone, d)
+        personService.changeStatus(gone, PersonStatusChangeCommand(PersonStatus.RESIGNED, personRead(gone)!!.versionNo))
+        personService.replaceOrgRelations(alice, listOf(d to PersonOrgRelType.PRIMARY, c to PersonOrgRelType.CONCURRENT))
+        personService.replaceRoles(alice, listOf(role.id))
+        personService.replaceSkills(alice, listOf(PersonSkillView("om-electric", 3)))
+
+        // 部门 d 挂 boss 为负责人（子树资格来源）；bob 直属上级先 boss 后离职者
+        val current = orgRead(d)!!
+        orgService.update(
+            d,
+            UpdateOrgCommand(
+                name = current.name,
+                orgType = current.orgType,
+                parentId = current.parentId,
+                crewTreeKey = current.crewTreeKey,
+                crewParentId = current.crewParentId,
+                sortOrder = current.sortOrder,
+                dispatchCenterActor = current.dispatchCenterActor,
+                departureHandoverPolicy = current.departureHandoverPolicy,
+                leaderId = boss,
+                crewGroupRosterEnabled = current.crewGroupRosterEnabled,
+                version = current.versionNo,
+            ),
+        )
+        val bobRow = personRead(bob)!!
+        personService.update(
+            bob,
+            UpdatePersonCommand(
+                employeeNo = null,
+                name = bobRow.name,
+                superiorId = boss,
+                homeRegionKey = null,
+                serviceRegionKeys = emptyList(),
+                mobile = null,
+                email = null,
+                extJson = null,
+                version = bobRow.versionNo,
+            ),
+        )
+
+        // 在职 / 池成员（裸组织键 + 显式前缀 + 角色 / 技能回落）
+        assertTrue(membership.isActive("om-alice"))
+        assertFalse(membership.isActive("om-gone"))
+        assertFalse(membership.isActive("om-unknown"))
+        assertTrue(membership.isPoolMember("om-d", "om-alice"))
+        assertTrue(membership.isPoolMember("om-c", "om-alice"))
+        assertFalse(membership.isPoolMember("om-d", "om-stranger"))
+        assertFalse(membership.isPoolMember("om-d", "om-unknown"))
+        assertFalse(membership.isPoolMember("", "om-alice"))
+        assertTrue(membership.isPoolMember("ORG:om-d", "om-alice"))
+        assertFalse(membership.isPoolMember("ORG:om-missing", "om-alice"))
+        assertFalse(membership.isPoolMember("ORG:", "om-alice"))
+        assertTrue(membership.isPoolMember("ROLE:disp-role", "om-alice"))
+        assertTrue(membership.isPoolMember("disp-role", "om-alice"))
+        assertFalse(membership.isPoolMember("ROLE:missing", "om-alice"))
+        assertTrue(membership.isPoolMember("SKILL:om-electric", "om-alice"))
+        assertTrue(membership.isPoolMember("om-electric", "om-alice"))
+        assertFalse(membership.isPoolMember("SKILL:gas", "om-alice"))
+        assertFalse(membership.isPoolMember("UNKNOWN:x", "om-alice"))
+        assertFalse(membership.isPoolMember("nope", "om-alice"))
+
+        // 池键集 = 组织键（主属 ∪ 兼职）
+        assertEquals(setOf("om-d", "om-c"), membership.poolsOf("om-alice").toSet())
+        assertTrue(membership.poolsOf("om-nobody").isEmpty())
+        assertTrue(membership.poolsOf("om-unknown").isEmpty())
+
+        // 部门子树 = 本人负责组织子树；非主管空集
+        assertEquals(setOf("om-d", "om-d2"), membership.deptSubtreeOf("om-boss").toSet())
+        assertTrue(membership.deptSubtreeOf("om-alice").isEmpty())
+        assertTrue(membership.deptSubtreeOf("om-unknown").isEmpty())
+
+        // 上级解析 + 上级离职过滤
+        assertEquals("om-boss", membership.superiorOf("om-bob"))
+        assertNull(membership.superiorOf("om-alice"))
+        assertNull(membership.superiorOf("om-unknown"))
+        val bobAgain = personRead(bob)!!
+        personService.update(
+            bob,
+            UpdatePersonCommand(
+                employeeNo = null,
+                name = bobAgain.name,
+                superiorId = gone,
+                homeRegionKey = null,
+                serviceRegionKeys = emptyList(),
+                mobile = null,
+                email = null,
+                extJson = null,
+                version = bobAgain.versionNo,
+            ),
+        )
+        assertNull(membership.superiorOf("om-bob"))
+
+        // 归属部门（主属优先；无组织 = null）
+        assertEquals("om-d", membership.deptOf("om-alice")?.code)
+        assertEquals("部门", membership.deptOf("om-alice")?.name)
+        assertNull(membership.deptOf("om-nobody"))
+        assertNull(membership.deptOf("om-unknown"))
+
+        // 角色非成员 / 停用角色 / 停用组织 → false（白名单判别不留旁路）
+        assertFalse(membership.isPoolMember("ROLE:disp-role", "om-bob"))
+        assertFalse(membership.isPoolMember("disp-role", "om-bob"))
+        roleService.update(role.id, UpdateRoleCommand("调度角色", null, OrgStatus.DISABLED))
+        assertFalse(membership.isPoolMember("ROLE:disp-role", "om-alice"))
+        assertFalse(membership.isPoolMember("disp-role", "om-alice"))
+        val uncleRow = orgRead(uncle)!!
+        tx.execute { orgRepo.updateStatus(uncle, OrgStatus.DISABLED, uncleRow.versionNo, "test") }
+        assertFalse(membership.isPoolMember("om-u", "om-stranger"))
+        assertTrue(membership.poolsOf("om-stranger").isEmpty())
+        val dRow = orgRead(d)!!
+        tx.execute { orgRepo.updateStatus(d, OrgStatus.DISABLED, dRow.versionNo, "test") }
+        assertTrue(membership.deptSubtreeOf("om-boss").isEmpty())
+
+        // 悬空引用：上级 / 主属组织已不存在 → null（不抛错、不造值）
+        dataSource.connection.use { conn ->
+            conn.createStatement().use { it.execute("UPDATE kx_person SET superior_id = 999999 WHERE username = 'om-bob'") }
+            conn.createStatement().use {
+                it.execute(
+                    "UPDATE kx_person_org SET org_id = 999999 WHERE rel_type = 'PRIMARY' AND person_id = " +
+                        "(SELECT id FROM kx_person WHERE username = 'om-alice')",
+                )
+            }
+        }
+        assertNull(membership.superiorOf("om-bob"))
+        assertNull(membership.deptOf("om-alice"))
+    }
 
     // ------------------------------------------------------------ W1：组织树
 
