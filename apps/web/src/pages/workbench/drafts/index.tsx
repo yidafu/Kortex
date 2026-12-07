@@ -131,8 +131,12 @@ export function WorkbenchDraftsPage() {
   };
 
   const resume = (row: DraftRow) => {
-    // 恢复语义 = 进填报页（use-launch-session 按 formKey 反查单条草稿自动回填——P2-08）
-    void navigate({ to: "/workbench/orders/new/$formKey", params: { formKey: row.formKey } });
+    // 恢复语义 = 进填报页并直指该草稿（draftId 经 search 传递；缺省才回落 formKey 单条反查）
+    void navigate({
+      to: "/workbench/orders/new/$formKey",
+      params: { formKey: row.formKey },
+      search: { draftId: row.draftId },
+    });
   };
 
   const columns = [

@@ -21,6 +21,8 @@ export interface RowOperationFlags {
   primarySwitch?: boolean;
   /** 主记录切换目标行 id（仅提交包 rowOperations 携带；nodeContext 开关声明不携） */
   rowIds?: number[];
+  /** 相对基线被删除的既有行 id（提交管线 diff 产物——服务端 DELETE 行操作唯一来源） */
+  deletedRowIds?: number[];
 }
 
 /** 提交数据集（幂等键由 api-client 写操作中间件自动注入——宿主管网络传输） */

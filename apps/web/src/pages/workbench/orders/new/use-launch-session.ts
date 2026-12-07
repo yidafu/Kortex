@@ -52,11 +52,13 @@ export interface LaunchSessionOptions {
   formKey: string;
   typeCode?: string;
   typeName?: string;
+  /** 草稿页直达指定草稿（缺省 = 按 formKey 反查，仅恰一条时恢复） */
+  draftId?: string;
   navigate: (opts: { to: string; params: { businessKey: string } }) => void;
 }
 
 export function useLaunchSession(options: LaunchSessionOptions) {
-  const { formKey, typeCode, typeName, navigate } = options;
+  const { formKey, typeCode, typeName, draftId, navigate } = options;
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
@@ -102,9 +104,12 @@ export function useLaunchSession(options: LaunchSessionOptions) {
   });
   const [localSession, setLocalSession] = useState<DraftSession | null>(null);
   const restoredId =
-    localSession === null && drafts.data != null && drafts.data.items.length === 1
-      ? drafts.data.items[0]!.draftId
-      : null;
+    localSession !== null
+      ? null
+      : (draftId ??
+        (drafts.data != null && drafts.data.items.length === 1
+          ? drafts.data.items[0]!.draftId
+          : null));
   const draftDoc = useQuery({
     queryKey: ["order-drafts", restoredId ?? "none"],
     enabled: restoredId !== null,
@@ -348,6 +353,25 @@ function errText(err: unknown): string {
   return String(err);
 }
 
+type RowOperationFlags = NonNullable<SubmitPayload["rowOperations"]>[string];
+
+/** FE flags 形 → BE op 数组形（parseSubmitPayload 只消费 DELETE/PRIMARY_SWITCH 的行操作语义） */
+function rowOperationsWireOf(
+  flags: SubmitPayload["rowOperations"],
+): Array<{ subtableKey: string; op: string; rowIds: number[] }> {
+  if (flags === undefined) return [];
+  const ops: Array<{ subtableKey: string; op: string; rowIds: number[] }> = [];
+  for (const [subtableKey, flag] of Object.entries(flags) as Array<[string, RowOperationFlags]>) {
+    if (flag.deletedRowIds !== undefined && flag.deletedRowIds.length > 0) {
+      ops.push({ subtableKey, op: "DELETE", rowIds: flag.deletedRowIds });
+    }
+    if (flag.primarySwitch === true && flag.rowIds !== undefined && flag.rowIds.length > 0) {
+      ops.push({ subtableKey, op: "PRIMARY_SWITCH", rowIds: flag.rowIds });
+    }
+  }
+  return ops;
+}
+
 /** SubmitPayload → 后端 payload 线格式（FormDataController.parsePayload 同名同形） */
 function submitWireOf(payload: SubmitPayload): Record<string, unknown> {
   const wire: Record<string, unknown> = {
@@ -357,7 +381,10 @@ function submitWireOf(payload: SubmitPayload): Record<string, unknown> {
   if (payload.clearedKeys !== undefined && payload.clearedKeys.length > 0) {
     wire["clearedKeys"] = payload.clearedKeys;
   }
-  // rowOperations 挂账：FE flags 形 ↔ BE op 数组形线格式差异，随子表发起链批收口（发起面最小实现不携）
+  const rowOperations = rowOperationsWireOf(payload.rowOperations);
+  if (rowOperations.length > 0) {
+    wire["rowOperations"] = rowOperations;
+  }
   return wire;
 }
 

@@ -34,7 +34,26 @@ function errText(err: unknown): string {
   return err instanceof ApiError ? `${err.message}（${err.code}）` : String(err);
 }
 
-/** wire payload → 更新载荷（发起页 submitWireOf 同构——主表 + 子表行集 + clearedKeys 透传） */
+type RowOperationFlags = NonNullable<SubmitPayload["rowOperations"]>[string];
+
+/** FE flags 形 → BE op 数组形（parseSubmitPayload 同名同形——删除行/主记录切换是唯一消费语义） */
+function rowOperationsWireOf(
+  flags: SubmitPayload["rowOperations"],
+): Array<{ subtableKey: string; op: string; rowIds: number[] }> {
+  if (flags === undefined) return [];
+  const ops: Array<{ subtableKey: string; op: string; rowIds: number[] }> = [];
+  for (const [subtableKey, flag] of Object.entries(flags) as Array<[string, RowOperationFlags]>) {
+    if (flag.deletedRowIds !== undefined && flag.deletedRowIds.length > 0) {
+      ops.push({ subtableKey, op: "DELETE", rowIds: flag.deletedRowIds });
+    }
+    if (flag.primarySwitch === true && flag.rowIds !== undefined && flag.rowIds.length > 0) {
+      ops.push({ subtableKey, op: "PRIMARY_SWITCH", rowIds: flag.rowIds });
+    }
+  }
+  return ops;
+}
+
+/** wire payload → 更新载荷（发起页 submitWireOf 同构——主表 + 子表行集 + clearedKeys + 行操作透传） */
 function submitWireOf(payload: SubmitPayload): Record<string, unknown> {
   const wire: Record<string, unknown> = {
     main: payload.main,
@@ -42,6 +61,10 @@ function submitWireOf(payload: SubmitPayload): Record<string, unknown> {
   };
   if (payload.clearedKeys !== undefined && payload.clearedKeys.length > 0) {
     wire["clearedKeys"] = payload.clearedKeys;
+  }
+  const rowOperations = rowOperationsWireOf(payload.rowOperations);
+  if (rowOperations.length > 0) {
+    wire["rowOperations"] = rowOperations;
   }
   return wire;
 }

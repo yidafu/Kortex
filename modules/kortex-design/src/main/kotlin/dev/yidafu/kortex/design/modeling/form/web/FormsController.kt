@@ -107,8 +107,8 @@ class FormsController(
         formKey: String,
         formBindingUpdate: FormBindingUpdate,
     ): ResponseEntity<Unit> {
-        // 置空 = 解绑（生成器将 required+nullable 折为非空 String，空串承载解绑语义）
-        defService.changeBinding(formKey, formBindingUpdate.woTypeCode.takeIf { it.isNotBlank() })
+        // 置空 = 解绑（spec nullable 且非 required——wire null 与实现同义；空串兼容旧客户端）
+        defService.changeBinding(formKey, formBindingUpdate.woTypeCode?.takeIf { it.isNotBlank() })
         return ResponseEntity.ok(Unit)
     }
 

@@ -46,12 +46,17 @@ export function WorkbenchOrderNewFillPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { formKey } = useParams({ strict: false }) as { formKey: string };
-  const search = useSearch({ strict: false }) as { typeCode?: string; typeName?: string };
+  const search = useSearch({ strict: false }) as {
+    typeCode?: string;
+    typeName?: string;
+    draftId?: string;
+  };
   const session = useLaunchSession({
     formKey,
     // search 值防御性 String 化（TanStack Router 对数字形串做 JSON 解析——validateSearch 之外的兜底）
     typeCode: search.typeCode !== undefined ? String(search.typeCode) : undefined,
     typeName: search.typeName !== undefined ? String(search.typeName) : undefined,
+    draftId: search.draftId !== undefined ? String(search.draftId) : undefined,
     navigate,
   });
 

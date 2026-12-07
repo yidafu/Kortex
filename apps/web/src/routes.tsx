@@ -319,9 +319,12 @@ const workbenchOrdersNewRoute = createRoute({
 const workbenchOrdersNewFormRoute = createRoute({
   getParentRoute: () => execZoneRoute,
   path: "orders/new/$formKey",
-  validateSearch: (search: Record<string, unknown>): { typeCode?: string; typeName?: string } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { typeCode?: string; typeName?: string; draftId?: string } => ({
     typeCode: typeof search.typeCode === "string" ? search.typeCode : undefined,
     typeName: typeof search.typeName === "string" ? search.typeName : undefined,
+    draftId: typeof search.draftId === "string" ? search.draftId : undefined,
   }),
   staticData: {
     nav: "workbench.ordersNew",

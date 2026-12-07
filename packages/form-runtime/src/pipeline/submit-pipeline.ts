@@ -155,7 +155,7 @@ function projectSubmittableStep(draft: SubmitDraft): SubmitDraft {
   const maskPaths = maskPathsOf(pkg);
   // 行操作开关显式声明（直传 nodeContext.rowOperations 形态；主记录切换目标行就地补 rowIds）
   const rowOperations = pkg.nodeContext.rowOperations;
-  const declaredOps = rowOperations
+  let declaredOps: Record<string, Record<string, unknown>> | undefined = rowOperations
     ? Object.fromEntries(Object.entries(rowOperations).map(([k, v]) => [k, { ...v }]))
     : undefined;
   // 子表数据按键索引（字段循环外建 Map；同 key 重复保留首个——与 Array.find 同语义）
@@ -170,6 +170,23 @@ function projectSubmittableStep(draft: SubmitDraft): SubmitDraft {
     if (maskPaths.has(field.key)) continue;
     if (field.dataType === "subtable") {
       const rows = Array.isArray(values[field.key]) ? (values[field.key] as unknown[]) : [];
+      // 删除行 diff：基线行 id − 现存行 id（子表 deleteRow 只移除行，不单独记 id——服务端
+      // DELETE 行操作需要被删 rowIds，否则既有行会残留在动态表）
+      const originalIds = (subtablesByKey.get(field.key)?.rows ?? [])
+        .map((row) => numericRowIdOf(row as RowLike))
+        .filter((id): id is number => id !== undefined);
+      if (originalIds.length > 0) {
+        const currentIds = new Set(
+          rows
+            .map((row) => numericRowIdOf(row as RowLike))
+            .filter((id): id is number => id !== undefined),
+        );
+        const deletedIds = originalIds.filter((id) => !currentIds.has(id));
+        if (deletedIds.length > 0) {
+          declaredOps ??= {};
+          declaredOps[field.key] = { ...declaredOps[field.key], deletedRowIds: deletedIds };
+        }
+      }
       subtables.push({
         key: field.key,
         // 行内列级投影（与主表同口径）：只读/隐藏/锁定/计算列不进载荷——严格篡改保护下

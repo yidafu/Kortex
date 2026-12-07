@@ -1620,9 +1620,10 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description 绑定/换绑工单类型节点（绑定唯一入口；置空 = 解绑，仅草稿态） */
+        /** @description 绑定/换绑工单类型节点（绑定唯一入口；woTypeCode 缺省或 null = 解绑，仅草稿态） */
         FormBindingUpdate: {
-            woTypeCode: string | null;
+            /** @description 目标工单类型码；null / 空串 = 解绑（wire 与实现同义） */
+            woTypeCode?: string | null;
         };
         /** @description 字段↔列绑定条目（R6 换轨承 kx_field_mapping，裁 direction/transform_rule——全绑定恒双向） */
         FormFieldBinding: {
