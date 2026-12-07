@@ -1,6 +1,5 @@
 package dev.yidafu.kortex.flow.web
 
-import dev.yidafu.kortex.common.actor.ActorContext
 import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.design.api.model.CompleteResult
@@ -55,6 +54,7 @@ class FlowTaskController(
     private val jobOps: FlowJobOpsRepository,
     private val definitions: ProcessDefinitionRepository,
     private val tx: TransactionExecutor,
+    private val access: FlowOperationsAccess,
 ) : FlowApi {
     // ------------------------------------------------------------ 任务操作族
 
@@ -98,8 +98,10 @@ class FlowTaskController(
     ): ResponseEntity<CompleteResult> {
         val id = taskIdOf(taskId)
         val comment = flowTaskCompleteRequest.comment
+        val actor = requireHumanFlowActor()
         if (flowTaskCompleteRequest.rejectMode == FlowTaskCompleteRequest.RejectMode.TERMINATE) {
-            if (comment.isNullOrBlank()) {
+            access.requireAdministrator(actor)
+            if (flowTaskCompleteRequest.vote != FlowTaskCompleteRequest.Vote.REJECT || comment.isNullOrBlank()) {
                 throw KortexException(ErrorCodes.BAD_REQUEST, "驳回意见必填（8.2 强制项）")
             }
             val businessKey =
@@ -109,7 +111,7 @@ class FlowTaskController(
                 FlowCommand.ForceTerminate(
                     businessKey = businessKey,
                     comment = comment,
-                    actor = xActorId,
+                    actor = actor,
                     idemKey = idempotencyKey,
                 ),
             )
@@ -125,7 +127,7 @@ class FlowTaskController(
             tasks.complete(
                 TaskActionCommand(
                     taskId = id,
-                    actor = xActorId,
+                    actor = actor,
                     idemKey = idempotencyKey,
                     vote = flowTaskCompleteRequest.vote.name,
                     comment = flowTaskCompleteRequest.comment,
@@ -205,8 +207,10 @@ class FlowTaskController(
         flowInstanceOperationRequest: FlowInstanceOperationRequest,
         idempotencyKey: String?,
     ): ResponseEntity<InstanceState> {
-        // 运维族 actor：生成接口无 X-Actor-Id 形参——过滤器装配位取用（缺省机器主体，reason 已审计锚）
-        val actor = ActorContext.get()?.username ?: "sys:flow-ops"
+        val actor = requireHumanFlowActor()
+        if (flowInstanceOperationRequest.op != FlowInstanceOperationRequest.Op.RECALL) {
+            access.requireAdministrator(actor)
+        }
         when (flowInstanceOperationRequest.op) {
             FlowInstanceOperationRequest.Op.SKIP -> {
                 val target =
@@ -282,6 +286,7 @@ class FlowTaskController(
         jobId: String,
         jobOperationRequest: JobOperationRequest,
     ): ResponseEntity<JobState> {
+        access.requireAdministrator(requireHumanFlowActor())
         val id = jobIdOf(jobId)
         jobRowOf(id, "重放")
         jobOps.replayDead(id, OffsetDateTime.now(ZoneOffset.UTC))
@@ -292,6 +297,7 @@ class FlowTaskController(
         jobId: String,
         jobOperationRequest: JobOperationRequest,
     ): ResponseEntity<JobState> {
+        access.requireAdministrator(requireHumanFlowActor())
         val id = jobIdOf(jobId)
         jobRowOf(id, "丢弃")
         jobOps.discard(id)

@@ -1265,7 +1265,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 死信重放（DEAD → 重置 READY；reason 必填留痕；404 作业不存在） */
+        /** 死信重放（DEAD → 重置 READY；reason 必填留痕；仅流程管理员；404 作业不存在；40950 权限拒绝） */
         post: operations["replayFlowJob"];
         delete?: never;
         options?: never;
@@ -1284,7 +1284,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 死信丢弃（置 DONE + reason 注记——重试轨迹 kx_flow_hi_job 保留；404 作业不存在） */
+        /** 死信丢弃（置 DONE + reason 注记——重试轨迹 kx_flow_hi_job 保留；仅流程管理员；404 作业不存在；40950 权限拒绝） */
         post: operations["discardFlowJob"];
         delete?: never;
         options?: never;
@@ -5420,6 +5420,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
             500: components["responses"]["ServerError"];
         };
@@ -5450,6 +5451,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
             500: components["responses"]["ServerError"];
         };

@@ -2391,7 +2391,7 @@ paths:
       tags:
         - Flow
       operationId: replayFlowJob
-      summary: 死信重放（DEAD → 重置 READY；reason 必填留痕；404 作业不存在）
+      summary: 死信重放（DEAD → 重置 READY；reason 必填留痕；仅流程管理员；404 作业不存在；40950 权限拒绝）
       requestBody:
         required: true
         content:
@@ -2409,6 +2409,8 @@ paths:
           "$ref": "./common.yaml#/components/responses/Unauthorized"
         "404":
           "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
         "422":
           "$ref": "./common.yaml#/components/responses/ValidationError"
         "500":
@@ -2424,7 +2426,7 @@ paths:
       tags:
         - Flow
       operationId: discardFlowJob
-      summary: 死信丢弃（置 DONE + reason 注记——重试轨迹 kx_flow_hi_job 保留；404 作业不存在）
+      summary: 死信丢弃（置 DONE + reason 注记——重试轨迹 kx_flow_hi_job 保留；仅流程管理员；404 作业不存在；40950 权限拒绝）
       requestBody:
         required: true
         content:
@@ -2442,6 +2444,8 @@ paths:
           "$ref": "./common.yaml#/components/responses/Unauthorized"
         "404":
           "$ref": "./common.yaml#/components/responses/NotFound"
+        "409":
+          "$ref": "./common.yaml#/components/responses/Conflict"
         "422":
           "$ref": "./common.yaml#/components/responses/ValidationError"
         "500":
