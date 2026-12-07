@@ -21,7 +21,8 @@ import org.springframework.stereotype.Component
  *   变量越界〔引用集 = 表单快照字段键 + kx:* 白名单〕/ INTERSECT 首步 / 多人策略·兜底链封闭集 /
  *   config 须为 object（空对象合法——configSchema 全部键可选，免配置类即空对象）——全部经 NodeDispatchDsl.validateSpec
  *   单源（发布档口径：compile 注入 + allowedVars = ctx 字段键集；禁双源）；
- * ⑧ 兜底链全空 WARN（运行时落「未分配」队列，不阻断发布）——仅当候选来源可能为空（动态检索）时才告警；
+ * ⑧ 兜底链未声明 ERROR（S1 批——声明链已是运行期权威执行序，空声明 = 把本节点兜底意图交给内置
+ *   五级链，动态来源须显式表态）——仅当候选来源可能为空（动态检索）时才拦截；
  *   静态非空来源（person 指名非空）候选在分派器步恒通过存在性过滤，兜底链空属正常配置，静默
  *   （10100 族「审核人 = 指名具体人」不再每个节点背一条噪声 WARN）。形态判定收窄（2026-12-06 评审 F3）：
  *   数组含空白串 / null / 非字符串项 = 保守视为可耗尽照常告警；指名用户的后续离职 / 请假耗尽属存续期风险，
@@ -61,14 +62,15 @@ class Check19NodeDispatch(
                     }
                 }
             }
-            // ⑧ 兜底链全空 WARN（运行时落「未分配」队列，不阻断发布；静态非空来源静默）
+            // ⑧ 兜底链未声明 ERROR（S1 批：声明链已是运行期权威执行序——空声明 = 依赖内置五级链，
+            // 本节点兜底意图不可见；动态来源须显式表态。静态非空来源静默）
             if (spec.fallbackChain.isNullOrEmpty() && hasDepletableSource(spec)) {
                 issues +=
                     PublishIssueValue(
                         CHECK_ID,
-                        "WARN",
+                        "ERROR",
                         null,
-                        "兜底链全空（候选耗尽将落「未分配」队列，不阻断发布）：$node",
+                        "兜底链未声明（动态候选来源须显式声明级别序；空 = 依赖内置五级链，本节点兜底意图不可见）：$node",
                         step = STEP,
                         nodeKey = node,
                     )

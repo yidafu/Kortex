@@ -955,7 +955,7 @@ class FormModelingIT {
                     dev.yidafu.kortex.flow.api
                         .ProcessNodeDispatchRef(
                             "n1",
-                            """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}]}""",
+                            """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}],"fallbackChain":["SUPERIOR"]}""",
                         ),
                 ),
         )
@@ -1566,7 +1566,7 @@ class FormModelingIT {
                     dev.yidafu.kortex.flow.api
                         .ProcessNodeDispatchRef(
                             "n1",
-                            """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}]}""",
+                            """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}],"fallbackChain":["SUPERIOR"]}""",
                         ),
                 ),
         )
@@ -1623,7 +1623,7 @@ class FormModelingIT {
                     dev.yidafu.kortex.flow.api
                         .ProcessNodeDispatchRef(
                             "n1",
-                            """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}]}""",
+                            """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}],"fallbackChain":["SUPERIOR"]}""",
                         ),
                 ),
         )

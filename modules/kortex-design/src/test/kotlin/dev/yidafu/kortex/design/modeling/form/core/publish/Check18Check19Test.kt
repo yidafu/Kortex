@@ -257,26 +257,25 @@ class Check18Check19Test {
     }
 
     @Test
-    fun `#19 兜底链全空 WARN——不阻断发布`() {
+    fun `#19 兜底链全空 ERROR——动态来源空兜底拒绝发布（S1 接线收紧）`() {
         val noFallback = spec("n1", fallbackChain = null)
         val issues =
             Check19NodeDispatch(FakeScripts(), null).check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(noFallback)))
-        val warn = issues.filter { it.level == "WARN" }
-        assertEquals(1, warn.size)
-        assertEquals("n1", warn[0].nodeKey)
-        assertTrue(warn[0].message.contains("未分配"))
-        assertTrue(issues.none { it.level == "ERROR" }, "实际：$issues")
+        val error = issues.filter { it.level == "ERROR" }
+        assertEquals(1, error.size)
+        assertEquals("n1", error[0].nodeKey)
+        assertTrue(error[0].message.contains("兜底链"), "文案带修复指引：${error[0].message}")
         // 空链（非 null）同臂——isNullOrEmpty 空集形态
         val emptyChain = spec("n1", fallbackChain = emptyList())
         val emptyIssues =
             Check19NodeDispatch(FakeScripts(), null).check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(emptyChain)))
-        assertEquals(1, emptyIssues.count { it.level == "WARN" })
+        assertEquals(1, emptyIssues.count { it.level == "ERROR" })
     }
 
     @Test
-    fun `#19 兜底链全空——静态非空来源静默，动态来源仍告警`() {
+    fun `#19 兜底链全空——静态非空来源静默，动态来源仍拦截`() {
         val check = Check19NodeDispatch(FakeScripts(), null)
-        // 指名人员非空：候选由配置确定，兜底链空属正常 → 无 WARN
+        // 指名人员非空：候选由配置确定，兜底链空属正常 → 无 issue
         val staticPerson =
             spec(
                 "n1",
@@ -290,7 +289,7 @@ class Check18Check19Test {
                 fallbackChain = null,
             )
         val silent = check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(staticPerson)))
-        assertTrue(silent.none { it.level == "WARN" }, "静态非空来源不应告警：$silent")
+        assertTrue(silent.none { it.level == "ERROR" }, "静态非空来源不应拦截：$silent")
         // 多项全过 = all 循环回边（单项样本不触达——kover 分支位）
         val multiPass =
             spec(
@@ -314,17 +313,17 @@ class Check18Check19Test {
                 fallbackChain = null,
             )
         assertTrue(
-            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(multiPass))).none { it.level == "WARN" },
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(multiPass))).none { it.level == "ERROR" },
             "多项全非空白 = 静态",
         )
-        // 动态检索（org）：候选可能耗尽 → 仍 WARN
+        // 动态检索（org）：候选可能耗尽 → 仍拦截（ERROR）
         val dynamic =
             spec(
                 "n1",
                 steps = listOf(DispatchDslStep(dispatcher = "ORG", config = buildJsonObject { put("orgKey", "kx-ops") })),
                 fallbackChain = null,
             )
-        assertEquals(1, check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(dynamic))).count { it.level == "WARN" })
+        assertEquals(1, check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(dynamic))).count { it.level == "ERROR" })
         // 评审 F4 摘除 fieldKey 死键臂：分派器 configSchema 无此键消费方 → 保守按可耗尽告警（不再静默）
         val fieldRef =
             spec(
@@ -340,7 +339,7 @@ class Check18Check19Test {
                     fields = listOf(field("amount").copy(requiredFlag = true)),
                 ),
             )
-        assertEquals(1, fieldIssues.count { it.level == "WARN" }, "死键不再静默：$fieldIssues")
+        assertEquals(1, fieldIssues.count { it.level == "ERROR" }, "死键不再静默：$fieldIssues")
         // 评审 F3 收窄：数组含空白串项 = 形态垃圾，保守告警
         val blankItem =
             spec(
@@ -365,14 +364,14 @@ class Check18Check19Test {
             )
         assertEquals(
             1,
-            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(blankItem))).count { it.level == "WARN" },
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(blankItem))).count { it.level == "ERROR" },
             "空白串项保守告警",
         )
         // 评审 F3 探针收口（kover 分支位）：config 缺省 null → 可耗尽告警
         val nullConfig = spec("n1", steps = listOf(DispatchDslStep(dispatcher = "ORG")), fallbackChain = null)
         assertEquals(
             1,
-            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(nullConfig))).count { it.level == "WARN" },
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(nullConfig))).count { it.level == "ERROR" },
             "null config 可耗尽",
         )
         // target_username 字符串标量双臂：非空白 = 静态静默 / 空白 = 保守告警
@@ -383,7 +382,7 @@ class Check18Check19Test {
                 fallbackChain = null,
             )
         assertTrue(
-            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(scalarTarget))).none { it.level == "WARN" },
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(scalarTarget))).none { it.level == "ERROR" },
             "非空白标量指名 = 静态",
         )
         val blankTarget =
@@ -394,7 +393,7 @@ class Check18Check19Test {
             )
         assertEquals(
             1,
-            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(blankTarget))).count { it.level == "WARN" },
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(blankTarget))).count { it.level == "ERROR" },
             "空白标量保守告警",
         )
         // usernames 空数组 = isNotEmpty 臂 false → 可耗尽告警
@@ -409,7 +408,7 @@ class Check18Check19Test {
             )
         assertEquals(
             1,
-            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(emptyArray))).count { it.level == "WARN" },
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(emptyArray))).count { it.level == "ERROR" },
             "空数组可耗尽",
         )
         // 数组含非字符串元素（对象项——API 直写形态）→ 保守告警
@@ -427,7 +426,7 @@ class Check18Check19Test {
             )
         assertEquals(
             1,
-            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(objectItem))).count { it.level == "WARN" },
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(objectItem))).count { it.level == "ERROR" },
             "对象项保守告警",
         )
         // 数组含 JSON null 项（contentOrNull 空）→ 保守告警
@@ -451,7 +450,7 @@ class Check18Check19Test {
             )
         assertEquals(
             1,
-            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(nullItem))).count { it.level == "WARN" },
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(nullItem))).count { it.level == "ERROR" },
             "JSON null 项保守告警",
         )
         // JSON null 标量值（JsonNull 也是 JsonPrimitive——contentOrNull 空 = 保守告警）
@@ -466,7 +465,7 @@ class Check18Check19Test {
             )
         assertEquals(
             1,
-            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(nullScalar))).count { it.level == "WARN" },
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(nullScalar))).count { it.level == "ERROR" },
             "JSON null 标量保守告警",
         )
         // usernames 值为 JSON 对象（既非数组亦非标量——API 直写形态）→ 保守告警
@@ -484,7 +483,7 @@ class Check18Check19Test {
             )
         assertEquals(
             1,
-            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(objectValue))).count { it.level == "WARN" },
+            check.check(ctx(userTasks = listOf("n1"), dispatchSpecs = listOf(objectValue))).count { it.level == "ERROR" },
             "对象值保守告警",
         )
     }
