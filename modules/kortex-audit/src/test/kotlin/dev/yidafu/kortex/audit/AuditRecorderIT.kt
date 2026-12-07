@@ -1,5 +1,8 @@
 package dev.yidafu.kortex.audit
 
+import dev.yidafu.kortex.audit.api.AuditRolePort
+import dev.yidafu.kortex.audit.api.model.DataScope
+import dev.yidafu.kortex.audit.core.query.AuditQueryService
 import dev.yidafu.kortex.audit.core.record.AuditLogType
 import dev.yidafu.kortex.audit.core.record.AuditMaskingPipeline
 import dev.yidafu.kortex.audit.core.record.AuditRecordEntry
@@ -19,7 +22,9 @@ import dev.yidafu.kortex.audit.domain.table.OpDetailRow
 import dev.yidafu.kortex.audit.domain.table.OpDetailTable
 import dev.yidafu.kortex.audit.domain.table.OpLogRow
 import dev.yidafu.kortex.audit.domain.table.OpLogTable
+import dev.yidafu.kortex.audit.web.AuditController
 import dev.yidafu.kortex.common.actor.ActorSnapshot
+import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.db.table.FormDataChangeTable
 import dev.yidafu.kortex.message.outbox.domain.table.OutboxEventTable
@@ -77,6 +82,15 @@ class AuditRecorderIT {
 
     @Autowired
     private lateinit var harness: TxHarness
+
+    @Autowired
+    private lateinit var queryService: AuditQueryService
+
+    @Autowired
+    private lateinit var rolePort: TestAuditRole
+
+    @Autowired
+    private lateinit var controller: AuditController
 
     @Test
     fun `同事务回滚联动 - 业务异常三表零残留`() {
@@ -351,6 +365,157 @@ class AuditRecorderIT {
         assertEquals(row.createTime, row.updateTime)
     }
 
+    // ---------- A3 查询面 ----------
+
+    @Test
+    fun `A3 查询面 - 参与视角只读本人且越权详情 40400、审计员全量`() {
+        val tag = "A3-QUERY"
+        val own =
+            harness.record(
+                richEntry(
+                    opType = "IT_$tag",
+                    actor = ActorSnapshot(username = "zhangsan", personId = "p-1", name = "张三"),
+                    traceId = "trace-a3",
+                    businessKey = "BK-A3",
+                    details = listOf(OpDetail(fieldPath = "f", changeType = "UPDATE", valueType = "STRING", afterValue = "v")),
+                    dataChanges = listOf(changeOf("c_a3", afterValue = "v")),
+                ),
+                tag,
+            )
+        val other =
+            harness.record(
+                richEntry(
+                    opType = "IT_${tag}_OTHER",
+                    actor = ActorSnapshot(username = "lisi", personId = "p-2", name = "李四"),
+                    traceId = "trace-a3",
+                    businessKey = "BK-A3-OTHER",
+                ),
+                "$tag-OTHER",
+            )
+
+        rolePort.auditor = false
+        val participant =
+            queryService.page(
+                page = 1,
+                size = 20,
+                keyword = null,
+                businessKey = null,
+                actorId = null,
+                logType = null,
+                opType = null,
+                traceId = "trace-a3",
+                createdFrom = null,
+                createdTo = null,
+                actor = "zhangsan",
+            )
+        assertEquals(listOf(own.opLogId), participant.items.map { it.id })
+        assertEquals(DataScope.PARTICIPANT, participant.dataScope)
+        // 详情：本人可读（含明细/变更），他人同 40400（防枚举）
+        val detail = queryService.detail(own.opLogId, "zhangsan")
+        assertEquals(1, detail.details.size)
+        assertEquals(1, detail.dataChanges.size)
+        val notFound = assertThrows<KortexException> { queryService.detail(other.opLogId, "zhangsan") }
+        assertEquals(40400, notFound.errorCode.code)
+        val absent = assertThrows<KortexException> { queryService.detail(999_999L, "zhangsan") }
+        assertEquals(40400, absent.errorCode.code)
+        // trace：参与视角只回本人
+        assertEquals(listOf(own.opLogId), queryService.trace("trace-a3", "zhangsan").map { it.id })
+        // 控制器薄装配三读（覆盖生成接口实现面——不扩排除换绿）
+        val controllerPage =
+            controller
+                .listOperationLogs(
+                    "zhangsan",
+                    1,
+                    20,
+                    null,
+                    null,
+                    null,
+                    dev.yidafu.kortex.audit.api.model.AuditLogType.FORM_DATA,
+                    null,
+                    "trace-a3",
+                    null,
+                    null,
+                ).body!!
+        assertEquals(listOf(own.opLogId), controllerPage.items.map { it.id })
+        // logType 缺省分支（生成接口可选参数 null 透传）
+        controller.listOperationLogs("zhangsan", 1, 20, null, null, null, null, null, "trace-a3", null, null)
+        assertEquals(
+            own.opLogId,
+            controller
+                .getOperationLog("zhangsan", own.opLogId)
+                .body!!
+                .log.id,
+        )
+        assertEquals(listOf(own.opLogId), controller.listTraceLogs("zhangsan", "trace-a3").body!!.map { it.id })
+        assertTrue(queryService.trace("trace-none-9f3a", "zhangsan").isEmpty())
+
+        rolePort.auditor = true
+        val full = queryService.page(1, 20, null, null, null, null, null, "trace-a3", null, null, "zhangsan")
+        assertEquals(setOf(own.opLogId, other.opLogId), full.items.map { it.id }.toSet())
+        assertEquals(DataScope.AUDITOR_FULL, full.dataScope)
+        // 审计员视角：详情/链路不按 actor 收敛（participant 分支的另一侧）
+        assertEquals(own.opLogId, queryService.detail(own.opLogId, "auditor").log.id)
+        assertEquals(setOf(own.opLogId, other.opLogId), queryService.trace("trace-a3", "auditor").map { it.id }.toSet())
+    }
+
+    @Test
+    fun `A3 查询面 - 过滤族与分页钳制`() {
+        val tag = "A3-FILTER"
+        harness.record(richEntry(opType = "IT_$tag", traceId = "trace-f1", businessKey = "BK-F1"), tag)
+        harness.record(richEntry(opType = "IT_${tag}_2", traceId = "trace-f2", businessKey = "BK-F2"), "$tag-2")
+        rolePort.auditor = true
+
+        val byBusiness = queryService.page(1, 20, null, "BK-F1", null, null, null, null, null, null, "auditor")
+        assertEquals(1, byBusiness.items.size)
+        val byActor = queryService.page(1, 20, null, null, "zhangsan", null, null, null, null, null, "auditor")
+        assertTrue(byActor.items.all { it.actorKey == "zhangsan" })
+        val byLogType =
+            queryService.page(
+                1,
+                20,
+                null,
+                null,
+                null,
+                dev.yidafu.kortex.audit.api.model.AuditLogType.FORM_DATA.value,
+                null,
+                null,
+                null,
+                null,
+                "auditor",
+            )
+        assertTrue(byLogType.items.isNotEmpty())
+        val byOpType = queryService.page(1, 20, null, null, null, null, "IT_$tag", null, null, null, "auditor")
+        assertEquals(1, byOpType.items.size)
+        val byKeyword = queryService.page(1, 20, "BK-F2", null, null, null, null, null, null, null, "auditor")
+        assertEquals(1, byKeyword.items.size)
+        // 空结果：totalPages 收敛 0（不产生 1 页空表）
+        val empty = queryService.page(1, 20, "NO-SUCH-KEY-9f3a", null, null, null, null, null, null, null, "auditor")
+        assertEquals(0L, empty.total)
+        assertEquals(0, empty.totalPages)
+        // 时间窗过滤（全量覆盖 now-60s..now+60s）
+        val now = kotlinx.datetime.Instant.fromEpochMilliseconds(System.currentTimeMillis())
+        val byTime =
+            queryService.page(
+                1,
+                20,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                kotlinx.datetime.Instant.fromEpochMilliseconds(now.toEpochMilliseconds() - 60_000),
+                kotlinx.datetime.Instant.fromEpochMilliseconds(now.toEpochMilliseconds() + 60_000),
+                "auditor",
+            )
+        assertTrue(byTime.items.isNotEmpty())
+        // 分页钳制：size 0 → 1；page 0 → 1
+        val clamped = queryService.page(0, 0, null, null, null, null, null, "trace-f1", null, null, "auditor")
+        assertEquals(1, clamped.page)
+        assertEquals(1, clamped.propertySize)
+        assertEquals(1, clamped.totalPages)
+    }
+
     // ---------- 装配与工具 ----------
 
     @SpringBootConfiguration(proxyBeanMethods = false)
@@ -359,6 +524,8 @@ class AuditRecorderIT {
     @Import(
         AuditRecorderImpl::class,
         AuditMaskingPipeline::class,
+        AuditQueryService::class,
+        AuditController::class,
         OpLogRepository::class,
         OpDetailRepository::class,
         FormDataChangeRepository::class,
@@ -376,7 +543,17 @@ class AuditRecorderIT {
         fun txHarness(impl: AuditRecorderImpl): TxHarness = TxHarness(impl)
 
         @Bean
+        fun auditRole(): TestAuditRole = TestAuditRole()
+
+        @Bean
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { boot() }
+    }
+
+    /** 可切换审计员视角（数据视角双档断言锚） */
+    class TestAuditRole : AuditRolePort {
+        var auditor: Boolean = false
+
+        override fun isAuditor(): Boolean = auditor
     }
 
     /** 建表 = V3（平台三表，kx_form_data_change 在内）+ V8（审计双表 + REVOKE/GRANT）迁移真身——零双源 */

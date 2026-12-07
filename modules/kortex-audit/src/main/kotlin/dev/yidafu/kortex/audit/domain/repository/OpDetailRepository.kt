@@ -1,8 +1,11 @@
 package dev.yidafu.kortex.audit.domain.repository
 
+import dev.yidafu.kortex.audit.domain.table.OpDetailRow
 import dev.yidafu.kortex.audit.domain.table.OpDetailTable
 import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.batchInsert
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Component
 
 /*
@@ -43,6 +46,15 @@ class OpDetailRepository {
             }
         }
     }
+
+    /** 主日志明细读（详情页——只追加表，按 id 正序） */
+    fun listByLogId(opLogId: Long): List<OpDetailRow> =
+        OpDetailTable
+            .selectAll()
+            .where { OpDetailTable.opLogId eq opLogId }
+            .orderBy(
+                OpDetailTable.id to org.jetbrains.exposed.v1.core.SortOrder.ASC,
+            ).map(OpDetailRow::of)
 
     companion object {
         /** 批量插入分片大小（§2-1-3 P99 手段；与 FormDataChangeRepository 同值钉） */

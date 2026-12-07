@@ -1,9 +1,19 @@
 package dev.yidafu.kortex.audit.domain.repository
 
+import dev.yidafu.kortex.audit.domain.table.OpLogRow
 import dev.yidafu.kortex.audit.domain.table.OpLogTable
 import dev.yidafu.kortex.common.db.stampCreated
 import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.Op
+import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.like
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Component
 
 /*
@@ -64,4 +74,73 @@ class OpLogRepository {
             }
         return statement[OpLogTable.id].value
     }
+}
+
+/** 操作日志查询过滤（A1 三读端点 §2-8——九承接项；participantActor 非空 = 参与视角收敛 actor_key） */
+data class OpLogQueryFilter(
+    val keyword: String? = null,
+    val businessKey: String? = null,
+    val actorId: String? = null,
+    val logType: String? = null,
+    val opType: String? = null,
+    val traceId: String? = null,
+    val createdFrom: OffsetDateTime? = null,
+    val createdTo: OffsetDateTime? = null,
+    val participantActor: String? = null,
+)
+
+/** 查询面（读侧只追加表；排序 DESC(create_time, id) 与契约一致） */
+fun OpLogRepository.page(
+    filter: OpLogQueryFilter,
+    page: Int,
+    size: Int,
+): Pair<List<OpLogRow>, Long> {
+    val predicate = predicateOf(filter)
+    val total = OpLogTable.selectAll().where { predicate }.count()
+    val rows =
+        OpLogTable
+            .selectAll()
+            .where { predicate }
+            .orderBy(OpLogTable.createTime to SortOrder.DESC, OpLogTable.id to SortOrder.DESC)
+            .limit(size)
+            .offset(((page - 1).coerceAtLeast(0) * size).toLong())
+            .map(OpLogRow::of)
+    return rows to total
+}
+
+fun OpLogRepository.findById(id: Long): OpLogRow? =
+    OpLogTable
+        .selectAll()
+        .where { OpLogTable.id eq id }
+        .singleOrNull()
+        ?.let(OpLogRow::of)
+
+fun OpLogRepository.listByTrace(
+    traceId: String,
+    participantActor: String?,
+): List<OpLogRow> {
+    val predicate =
+        (OpLogTable.traceId eq traceId) and
+            (participantActor?.let { OpLogTable.actorKey eq it } ?: Op.TRUE)
+    return OpLogTable
+        .selectAll()
+        .where { predicate }
+        .orderBy(OpLogTable.createTime to SortOrder.ASC, OpLogTable.id to SortOrder.ASC)
+        .map(OpLogRow::of)
+}
+
+private fun predicateOf(filter: OpLogQueryFilter): Op<Boolean> {
+    var predicate: Op<Boolean> = Op.TRUE
+    filter.keyword
+        ?.takeIf { it.isNotBlank() }
+        ?.let { kw -> predicate = predicate and ((OpLogTable.businessKey like "%$kw%") or (OpLogTable.traceId like "%$kw%")) }
+    filter.businessKey?.let { predicate = predicate and (OpLogTable.businessKey eq it) }
+    filter.actorId?.let { predicate = predicate and (OpLogTable.actorKey eq it) }
+    filter.logType?.let { predicate = predicate and (OpLogTable.logType eq it) }
+    filter.opType?.let { predicate = predicate and (OpLogTable.opType eq it) }
+    filter.traceId?.let { predicate = predicate and (OpLogTable.traceId eq it) }
+    filter.createdFrom?.let { predicate = predicate and (OpLogTable.createTime greaterEq it) }
+    filter.createdTo?.let { predicate = predicate and (OpLogTable.createTime lessEq it) }
+    filter.participantActor?.let { predicate = predicate and (OpLogTable.actorKey eq it) }
+    return predicate
 }

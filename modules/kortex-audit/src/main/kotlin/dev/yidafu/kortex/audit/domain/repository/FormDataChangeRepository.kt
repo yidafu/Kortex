@@ -1,8 +1,11 @@
 package dev.yidafu.kortex.audit.domain.repository
 
+import dev.yidafu.kortex.audit.domain.table.FormDataChangeRow
 import dev.yidafu.kortex.common.db.table.FormDataChangeTable
 import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.batchInsert
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Component
 
 /*
@@ -31,6 +34,14 @@ data class FormDataChangeInsert(
 
 @Component
 class FormDataChangeRepository {
+    /** 主日志表单数据变更读（详情页；按 id 正序） */
+    fun listByLogId(opLogId: Long): List<FormDataChangeRow> =
+        FormDataChangeTable
+            .selectAll()
+            .where { FormDataChangeTable.opLogId eq opLogId }
+            .orderBy(FormDataChangeTable.id to org.jetbrains.exposed.v1.core.SortOrder.ASC)
+            .map(FormDataChangeRow::of)
+
     /** 批量 INSERT（batch 50 分片，[OpDetailRepository.BATCH_SIZE] 同值单源） */
     fun insertBatch(rows: List<FormDataChangeInsert>) {
         rows.chunked(OpDetailRepository.BATCH_SIZE).forEach { chunk ->
