@@ -102,7 +102,7 @@ object RecallHandler : CommandHandler {
     }
 }
 
-/** SUSPEND 挂起（M4①）：作用域执行级联挂起 + READY 作业挂起位；已挂起再挂 = 幂等返回 */
+/** SUSPEND 挂起（M4①）：作用域执行级联挂起 + READY/LOCKED 作业暂停并吊销租约；已挂起再挂 = 幂等返回 */
 object SuspendHandler : CommandHandler {
     override fun apply(ctx: CommandContext): CommandReceipt {
         val root = ctx.aggregate.root()
@@ -119,9 +119,10 @@ object SuspendHandler : CommandHandler {
                 ctx.aggregate.markDirty(it)
             }
         ctx.aggregate.jobs.values
-            .filter { it.state == JobState.READY }
+            .filter { it.state == JobState.READY || it.state == JobState.LOCKED }
             .forEach {
                 it.state = JobState.SUSPENDED
+                it.lockOwner = null
                 ctx.aggregate.markDirty(it)
             }
         ctx.events.transitionLog(ctx.aggregate, Trigger.SUSPEND)

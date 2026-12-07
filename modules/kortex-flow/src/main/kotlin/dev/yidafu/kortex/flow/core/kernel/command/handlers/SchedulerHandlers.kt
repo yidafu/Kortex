@@ -15,6 +15,7 @@ import dev.yidafu.kortex.flow.core.kernel.engine.AdvanceEngine
 import dev.yidafu.kortex.flow.core.kernel.engine.CancelSet
 import dev.yidafu.kortex.flow.core.kernel.engine.EngineOps
 import dev.yidafu.kortex.flow.core.kernel.engine.ExecutionRow
+import dev.yidafu.kortex.flow.core.kernel.engine.JobRow
 import dev.yidafu.kortex.flow.core.kernel.engine.MiRole
 import dev.yidafu.kortex.flow.core.kernel.engine.ScopeResolver
 import kotlinx.serialization.json.buildJsonObject
@@ -25,6 +26,8 @@ import kotlinx.serialization.json.put
  * （含 MI 全部实例）+ 走边界出边；非中断 = 派生并行子执行（§2.5.8④）。与 TASK_COMPLETE 同串行化点。
  */
 object BoundaryTimerFireHandler : CommandHandler {
+    // 卫语句早退链（作业消亡 / 已 DONE / 租约失效 / 宿主先决各有幂等出口）——折叠为辅助函数只会打碎判型
+    @Suppress("ReturnCount")
     override fun apply(ctx: CommandContext): CommandReceipt {
         val cmd = ctx.command as FlowCommand.BoundaryTimerFire
         val job =
@@ -33,9 +36,7 @@ object BoundaryTimerFireHandler : CommandHandler {
         if (job.state == JobState.DONE) {
             return doneReceipt(cmd.jobId)
         }
-        if (job.state != JobState.LOCKED) {
-            throw KortexException(FlowErrorCodes.OPERATION_NOT_ALLOWED, "作业未认领（调度器协议违反：须先 LOCKED）", denyIssues(DenyReason.INSTANCE))
-        }
+        verifyLease(job, cmd.leaseOwner)?.let { return it }
         val hostInsts = ctx.aggregate.instsOfNode(job.attachedToKey).filter { !it.state.isFinal }
         if (hostInsts.isEmpty()) {
             // 矩阵「超时 vs 人工」：宿主已完（任务先决）→ 作业重载后 SKIPPED
@@ -128,6 +129,8 @@ object BoundaryTimerFireHandler : CommandHandler {
  * AUTO_APPROVE = SYSTEM 通道 complete（M-6：待签收 / 已签收均可）；AUTO_REJECT = 打回终止。
  */
 object TimeoutActionHandler : CommandHandler {
+    // 卫语句早退链（作业消亡 / 已 DONE / 租约失效 / 任务先决各有幂等出口）——同 BoundaryTimerFire 口径
+    @Suppress("ReturnCount")
     override fun apply(ctx: CommandContext): CommandReceipt {
         val cmd = ctx.command as FlowCommand.TimeoutAction
         val job =
@@ -136,9 +139,7 @@ object TimeoutActionHandler : CommandHandler {
         if (job.state == JobState.DONE) {
             return doneReceipt(cmd.jobId)
         }
-        if (job.state != JobState.LOCKED) {
-            throw KortexException(FlowErrorCodes.OPERATION_NOT_ALLOWED, "作业未认领（调度器协议违反：须先 LOCKED）", denyIssues(DenyReason.INSTANCE))
-        }
+        verifyLease(job, cmd.leaseOwner)?.let { return it }
         val payload = job.payload
         if (payload == null) {
             throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "超时动作作业缺 payload：${job.id}")
@@ -184,6 +185,17 @@ object TimeoutActionHandler : CommandHandler {
         )
     }
 }
+
+/** 作业写入还会校验同一 rev，防止校验后到提交前租约被回收。 */
+private fun verifyLease(
+    job: JobRow,
+    owner: String?,
+): CommandReceipt? =
+    when {
+        job.state == JobState.LOCKED && job.lockOwner == owner -> null
+        owner != null -> goneReceipt(job.id, "STALE_LEASE")
+        else -> throw KortexException(FlowErrorCodes.OPERATION_NOT_ALLOWED, "作业未持有当前租约", denyIssues(DenyReason.INSTANCE))
+    }
 
 /** 作业已消亡（崩溃窗口：锁过期回收重派前被终结 / 任务先决）——job DONE 单次语义的幂等出口 */
 internal fun goneReceipt(

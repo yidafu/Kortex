@@ -131,7 +131,10 @@ class FlowWiring {
     fun exposedExecutionStore(): ExposedExecutionStore = ExposedExecutionStore()
 
     @Bean
-    fun flowDefinitionSnapshotPort(repo: ProcessDefinitionRepository): DefinitionSnapshotPort = FlowDefinitionSnapshotPort(repo)
+    fun flowDefinitionSnapshotPort(
+        repo: ProcessDefinitionRepository,
+        releases: FlowFormReleaseRepository,
+    ): DefinitionSnapshotPort = FlowDefinitionSnapshotPort(repo, releases)
 
     @Bean
     fun flowFormDirectoryBridge(

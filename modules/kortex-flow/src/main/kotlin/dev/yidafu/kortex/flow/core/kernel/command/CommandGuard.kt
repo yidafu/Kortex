@@ -101,10 +101,12 @@ object CommandGuard {
         ctx: CommandContext,
     ) {
         // 定义缺失（40412）/ 挂起（40951）/ 重复发起（40961）三守卫——直连守卫面（差分驱动器同走）
-        val def =
-            ctx.definitions.latestPublished(command.defKey)
-                ?: throw KortexException(FlowErrorCodes.DEF_NOT_FOUND, "定义无已发布版本：${command.defKey}")
-        if (def.suspended) throw KortexException(FlowErrorCodes.PROC_DEF_SUSPENDED, "定义挂起拒新发起（M4①）：${command.defKey}")
+        val suspended =
+            ctx.startDefinitionSuspended ?: (
+                ctx.definitions.latestPublished(command.defKey)?.suspended
+                    ?: throw KortexException(FlowErrorCodes.DEF_NOT_FOUND, "定义无已发布版本：${command.defKey}")
+            )
+        if (suspended) throw KortexException(FlowErrorCodes.PROC_DEF_SUSPENDED, "定义挂起拒新发起（M4①）：${command.defKey}")
         if (ctx.aggregate.rootOrNull() != null) {
             throw KortexException(FlowErrorCodes.INSTANCE_ALREADY_EXISTS, "同 businessKey 已存在实例（一单据一实例 §2.5.4a）：${command.businessKey}")
         }

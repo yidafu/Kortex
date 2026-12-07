@@ -24,6 +24,7 @@ import dev.yidafu.kortex.flow.core.scheduler.FlowJobScheduler
 import dev.yidafu.kortex.flow.core.scheduler.FlowSchedulerConfig
 import dev.yidafu.kortex.flow.core.task.FlowTaskService
 import dev.yidafu.kortex.flow.core.task.TaskActionCommand
+import dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository
 import dev.yidafu.kortex.flow.domain.repository.FlowJobOpsRepository
 import dev.yidafu.kortex.flow.domain.repository.FlowTaskQueryRepository
 import dev.yidafu.kortex.flow.domain.repository.ProcessDefinitionRepository
@@ -84,7 +85,7 @@ class FlowGateArmsIT {
     fun `定义快照端口——未知 defKey 与未发布定义双臂 null`() {
         val svc = definitionService()
         inTx { svc.createDefinition("proc-snap", "快照端口", null, "CUSTOM", "tester") }
-        val port = FlowDefinitionSnapshotPort(defRepo)
+        val port = FlowDefinitionSnapshotPort(defRepo, FlowFormReleaseRepository())
         assertNull(inTx { port.latestPublished("proc-snap") }, "定义在场但零版本行 = null")
         assertNull(inTx { port.latestPublished("proc-missing") }, "定义缺席 = null")
     }

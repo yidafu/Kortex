@@ -9,18 +9,23 @@ import dev.yidafu.kortex.flow.core.FakeIdempotency
 import dev.yidafu.kortex.flow.core.RecordingPublisher
 import dev.yidafu.kortex.flow.core.TEST_SNAPSHOT_PORT
 import dev.yidafu.kortex.flow.core.VOTE_EVALUATOR
+import dev.yidafu.kortex.flow.core.definition.FlowDefinitionSnapshotPort
 import dev.yidafu.kortex.flow.core.definition.ir.ProcessIr
 import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
 import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
 import dev.yidafu.kortex.flow.core.kernel.command.KernelDeps
+import dev.yidafu.kortex.flow.core.kernel.ports.DefinitionSnapshotPort
+import dev.yidafu.kortex.flow.core.kernel.ports.PublishedDefinition
 import dev.yidafu.kortex.flow.core.task.FlowViewResolutionService
 import dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository
 import dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRow
+import dev.yidafu.kortex.flow.domain.repository.ProcessDefinitionRepository
 import java.time.OffsetDateTime
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonArray
@@ -60,11 +65,20 @@ class FlowViewPinIT {
         rawUpdate("DELETE FROM kx_node_binding WHERE form_key = '$PIN_FORM'")
     }
 
-    private fun dispatcherOf(ir: ProcessIr): CommandDispatcher =
+    private fun dispatcherOf(
+        ir: ProcessIr,
+        definitions: DefinitionSnapshotPort =
+            object : DefinitionSnapshotPort by FakeDefinitions(PIN_PROC, ir) {
+                override fun publishedForRelease(
+                    defKey: String,
+                    releaseId: String,
+                ): PublishedDefinition? = latestPublished(defKey)
+            },
+    ): CommandDispatcher =
         CommandDispatcher(
             KernelDeps(
                 store = store,
-                definitions = FakeDefinitions(PIN_PROC, ir),
+                definitions = definitions,
                 clock = FIXED_CLOCK,
                 evaluator = VOTE_EVALUATOR,
                 assignment = FakeAssignment(),
@@ -154,7 +168,75 @@ class FlowViewPinIT {
         assertNull(inTx { store.loadInstance("BK-PIN-B") }!!.releaseId)
     }
 
+    @Test
+    fun `纯流程单发新版后联合发起仍执行 release 引用的版本`() {
+        val repo = ProcessDefinitionRepository()
+        val v1 = approvalChainIr()
+        val v2 = v1.copy(nodes = v1.nodes.map { if (it.key == "t1") it.copy(name = "第二版任务") else it })
+        inTx {
+            repo.insertDef(PIN_PROC, PIN_PROC, null, "CUSTOM", "it-actor", PIN_NOW)
+            repo.insertVersion(PIN_PROC, 1, "xml-v1", v1, "ir-hash", "it", PIN_NOW, "it-actor")
+            rels.insertRelease(releaseRow())
+            repo.insertVersion(PIN_PROC, 2, "xml-v2", v2, "ir-hash-2", "it", PIN_NOW, "it-actor")
+        }
+        val dispatcher = dispatcherOf(v1, FlowDefinitionSnapshotPort(repo, rels))
+        dispatcher.dispatch(FlowCommand.Start("BK-PIN-JOINT", PIN_PROC, "alice", releaseId = "rel-pin-1"))
+        dispatcher.dispatch(FlowCommand.Start("BK-PIN-PLAIN", PIN_PROC, "alice"))
+        val joint = requireNotNull(inTx { store.loadInstance("BK-PIN-JOINT") })
+        val plain = requireNotNull(inTx { store.loadInstance("BK-PIN-PLAIN") })
+        assertEquals(1, joint.version)
+        assertEquals(v1.node("t1")?.name, joint.ir.node("t1")?.name)
+        assertEquals(2, plain.version)
+        assertEquals("第二版任务", plain.ir.node("t1")?.name)
+    }
+
     // ------------------------------------------------------------ §10.2 降级链首臂：release manifest
+
+    @Test
+    fun `精确选版端口——未知台账、异定义、缺版本、哈希不符与未发布均为空`() {
+        val repo = ProcessDefinitionRepository()
+        val ir = approvalChainIr()
+        inTx {
+            repo.insertDef(PIN_PROC, PIN_PROC, null, "CUSTOM", "it-actor", PIN_NOW)
+            repo.insertVersion(PIN_PROC, 1, "xml-v1", ir, "ir-hash", "it", PIN_NOW, "it-actor")
+            rels.insertRelease(releaseRow())
+            rels.insertRelease(releaseRow(releaseId = "rel-missing-version").copy(releaseVersion = 2, processVersion = 9))
+            rels.insertRelease(releaseRow(releaseId = "rel-hash-mismatch").copy(releaseVersion = 3, irHash = "another-hash"))
+            rels.insertRelease(releaseRow(releaseId = "rel-missing-def").copy(releaseVersion = 4, processDefKey = "missing-proc"))
+        }
+        val port = FlowDefinitionSnapshotPort(repo, rels)
+        assertNull(inTx { port.publishedForRelease(PIN_PROC, "no-such-release") })
+        assertNull(inTx { port.publishedForRelease("other-proc", "rel-pin-1") })
+        assertNull(inTx { port.publishedForRelease(PIN_PROC, "rel-missing-version") })
+        assertNull(inTx { port.publishedForRelease(PIN_PROC, "rel-hash-mismatch") })
+        assertNull(inTx { port.publishedForRelease("missing-proc", "rel-missing-def") })
+        rawUpdate("UPDATE kx_process_version SET published_at = NULL WHERE process_def_key = '$PIN_PROC' AND version = 1")
+        assertNull(inTx { port.publishedForRelease(PIN_PROC, "rel-pin-1") })
+        assertNotNull(inTx { port.latestPublished(PIN_PROC) }, "最新版口径与此无关")
+    }
+
+    @Test
+    fun `release manifest 脏元素与缺块段安全跳过并回落下一臂`() {
+        inTx {
+            rels.insertRelease(
+                releaseRow(
+                    releaseId = "rel-dirty",
+                    nodeBindings =
+                        buildJsonArray {
+                            add(kotlinx.serialization.json.JsonPrimitive("junk"))
+                            add(buildJsonObject { put("nodeKey", "t1") }) // 缺 blocks 段
+                            add(buildJsonObject {}) // 缺 nodeKey 段
+                        },
+                ),
+            )
+        }
+        dispatcherOf(approvalChainIr()).dispatch(FlowCommand.Start("BK-VP-DIRTY", PIN_PROC, "alice", releaseId = "rel-dirty"))
+        val directory = directoryOf(version = 1)
+        val service = FlowViewResolutionService(store, relStub("BK-VP-DIRTY"), directory, rels)
+        val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-DIRTY", nodeKey = "t1", assignee = "alice")) }!!
+        // release 臂无块 → 回落第二/三臂（节点绑定行 / IR 内嵌）或整表单退化，不抛
+        assertTrue(view.displayBlocks.isNotEmpty())
+    }
 
     @Test
     fun `视图解析 release 臂——manifest 块集裁剪 + 结构版本随 release formVersion`() {

@@ -213,33 +213,26 @@ class FlowFormReleaseService(
         processDefKey: String,
         actor: String,
     ): ProcessSegment {
-        // 脏稿判定 = draft 列原文（draftXmlOf 含已发布回落——首发后恒非空会误判恒脏稿）
-        val rawDraft = draftService.draftXmlRaw(processDefKey)
-        val draftVersion = draftService.draftVersionNo(processDefKey)
-        val dirtyDraft = !rawDraft.isNullOrBlank()
-        val draftXml = draftService.draftXmlOf(processDefKey)
-        val latestPublished = draftService.defRef(processDefKey)
-        return if (dirtyDraft) {
-            // 脏稿臂 draftXml/draftVersion 恒非空（脏稿判定即行在场）——JDK 内在断言零 kover 合成分支
-            // （kortex-design FormPublishService L102 同款口径）
-            val result = definitionService.publishInTx(processDefKey, Objects.requireNonNull<String>(draftXml), "", actor)
-            // 草稿置发布基线（CAS 防并发 PUT draft 丢稿——0 行 = 并发新草稿在场，保留不动）
-            defRepo.clearDraft(processDefKey, Objects.requireNonNull<Long>(draftVersion), actor, nowOffset())
+        val def = defRepo.findDef(processDefKey)
+        val rawDraft = def?.draftXml
+        return if (!rawDraft.isNullOrBlank()) {
+            val result = definitionService.publishInTx(processDefKey, rawDraft, "", actor)
+            // XML 与 CAS 版本来自同一次读取；并发新稿不应被这次发布清除。
+            defRepo.clearDraft(processDefKey, Objects.requireNonNull(def).draftVersionNo, actor, nowOffset())
             ProcessSegment(
                 result.version,
                 Objects.requireNonNull<String>(result.irHash),
                 result.warnings,
-                Objects.requireNonNull<String>(draftXml),
+                rawDraft,
             )
         } else {
             val latest =
-                latestPublished?.latestVersion
+                defRepo.latestPublishedVersion(processDefKey)
                     ?: throw KortexException(
                         FlowApiErrorCodes.PROCESS_DEF_NOT_FOUND,
                         "流程无已发布版本且无草稿——发布基座缺失：$processDefKey",
                     )
-            // 复用臂 draftXml 恒非空（回落已发布 bpmn_xml——基座缺失已在上段拦）——JDK 内在断言零合成分支
-            ProcessSegment(latest, "", emptyList(), Objects.requireNonNull<String>(draftXml))
+            ProcessSegment(latest.version, latest.irHash, emptyList(), latest.bpmnXml)
         }
     }
 

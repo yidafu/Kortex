@@ -272,9 +272,9 @@ class FlowTopUpIT {
         val jobOps = FlowJobOpsRepository(FlowPgInfra.dataSource)
         val now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC)
         jobOps.claimDue("it-race", now, now.plusSeconds(60), 20)
-        val job = inTx { store.loadInstance("BK-VST") }!!.jobs.first { it.state == dev.yidafu.kortex.flow.core.kernel.JobState.LOCKED }
+        val job = inTx { store.loadInstance("BK-VST") }!!.jobs.first { it.isTimer }
         // 先触边界（中断取消任务），再完成任务——后到者重载见终态幂等出口
-        val fired = dispatcher.dispatch(FlowCommand.BoundaryTimerFire(job.id))
+        val fired = dispatcher.dispatch(FlowCommand.BoundaryTimerFire(job.id, leaseOwner = "it-race"))
         assertEquals("BOUNDARY_FIRE", fired.trigger)
         val task = inTx { store.loadInstance("BK-VST") }!!.tasks.single()
         val ex = assertFailsWith<KortexException> { dispatcher.dispatch(FlowCommand.TaskComplete(task.id, Vote.APPROVE, null, "alice")) }

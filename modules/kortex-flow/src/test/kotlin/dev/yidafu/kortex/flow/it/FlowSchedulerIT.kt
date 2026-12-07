@@ -8,6 +8,7 @@ import dev.yidafu.kortex.flow.core.VOTE_EVALUATOR
 import dev.yidafu.kortex.flow.core.boundaryIr
 import dev.yidafu.kortex.flow.core.kernel.JobState
 import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
+import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
 import dev.yidafu.kortex.flow.core.kernel.command.KernelDeps
 import dev.yidafu.kortex.flow.core.scheduler.FlowJobScheduler
 import dev.yidafu.kortex.flow.core.scheduler.FlowSchedulerConfig
@@ -22,6 +23,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /*
@@ -58,6 +60,24 @@ class FlowSchedulerIT {
                     dev.yidafu.kortex.flow.core
                         .FakeDefinitions("proc-boundary", boundaryIr()),
                 clock = FIXED_CLOCK,
+                evaluator = VOTE_EVALUATOR,
+                assignment = FakeAssignment(),
+                snapshotPort = dev.yidafu.kortex.flow.core.TEST_SNAPSHOT_PORT,
+                publisher = RecordingPublisher(),
+                ids = SeqRowIds,
+                idempotency = FakeIdempotency(),
+                tx = ExposedTx,
+            ),
+        )
+
+    private fun dispatcherWith(clock: dev.yidafu.kortex.flow.core.kernel.ports.FlowClock): CommandDispatcher =
+        CommandDispatcher(
+            KernelDeps(
+                store = store,
+                definitions =
+                    dev.yidafu.kortex.flow.core
+                        .FakeDefinitions("proc-boundary", boundaryIr()),
+                clock = clock,
                 evaluator = VOTE_EVALUATOR,
                 assignment = FakeAssignment(),
                 snapshotPort = dev.yidafu.kortex.flow.core.TEST_SNAPSHOT_PORT,
@@ -140,6 +160,81 @@ class FlowSchedulerIT {
         assertEquals(2, claimed.size)
         assertEquals(2, inTx { repo.reclaimExpired(now.plusSeconds(120)) })
         assertEquals(JobState.READY, jobStateOf(claimed.first()))
+    }
+
+    @Test
+    fun `挂起同事务吊销已认领租约，暂停不消耗重试`() {
+        PgHarness(boundaryIr(), store = store).start("BK-SUSPEND")
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        val jobId = inTx { repo.claimDue("owner-a", now, now.plusSeconds(60), 20) }.first()
+        inTx { dispatcherOf().dispatch(FlowCommand.Suspend("BK-SUSPEND", "admin")) }
+        val job = inTx { repo.findJob(jobId) }!!
+        assertEquals("SUSPENDED", job.state)
+        assertEquals(null, job.lockOwner)
+        assertEquals(0, job.retryCount)
+    }
+
+    @Test
+    fun `派发期非业务异常按可重试处理，不丢作业`() {
+        PgHarness(boundaryIr(), store = store).start("BK-GENERIC")
+        val sched =
+            FlowJobScheduler(
+                repo,
+                dispatcherWith(
+                    dev.yidafu.kortex.flow.core.kernel.ports
+                        .FlowClock { error("clock failure") },
+                ),
+                ExposedTx,
+                FlowSchedulerConfig(enabled = true, retryMax = 5, retryBaseDelayMs = 1),
+            )
+        val outcome = sched.pollOnce()
+        assertEquals(2, outcome.claimed)
+        assertEquals(2, outcome.retried)
+        assertEquals(0, outcome.dead)
+    }
+
+    @Test
+    fun `租约不符的触发命令幂等出口，不执行宿主取消`() {
+        PgHarness(boundaryIr(), store = store).start("BK-STALE")
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        val jobId = inTx { repo.claimDue("owner-a", now, now.plusSeconds(60), 20) }.first()
+        val receipt =
+            inTx {
+                dispatcherOf().dispatch(FlowCommand.BoundaryTimerFire(jobId = jobId, leaseOwner = "owner-b"))
+            }
+        assertEquals("STALE_LEASE", receipt.summary["outcome"])
+        val snapshot = inTx { store.loadInstance("BK-STALE") }!!
+        assertTrue(snapshot.tasks.none { it.state == dev.yidafu.kortex.flow.core.kernel.TaskState.CANCELLED_BY_TIMEOUT })
+        val jobType = inTx { repo.findJob(jobId) }!!
+        assertEquals("LOCKED", jobType.state)
+    }
+
+    @Test
+    fun `未声明租约的触发命令被守卫拒绝`() {
+        PgHarness(boundaryIr(), store = store).start("BK-NOLEASE")
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        val jobId = inTx { repo.claimDue("owner-a", now, now.plusSeconds(60), 20) }.first()
+        assertFailsWith<dev.yidafu.kortex.common.api.KortexException> {
+            inTx { dispatcherOf().dispatch(FlowCommand.BoundaryTimerFire(jobId = jobId)) }
+        }
+    }
+
+    @Test
+    fun `旧租约迟到的失败写不能覆盖新租约或终态`() {
+        PgHarness(boundaryIr(), store = store).start("BK-LEASE")
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        val expiredAt = now.plusSeconds(1)
+        val later = now.plusSeconds(2)
+        val ids = inTx { repo.claimDue("old-lease", now, expiredAt, 20) }
+        assertEquals(2, ids.size)
+        assertEquals(2, inTx { repo.reclaimExpired(later) })
+        assertEquals(ids.toSet(), inTx { repo.claimDue("new-lease", later, later.plusSeconds(60), 20) }.toSet())
+        val jobId = ids.first()
+        assertEquals(false, inTx { repo.markRetry(jobId, "old-lease", 1, later) })
+        assertEquals(true, inTx { repo.markDead(jobId, "new-lease") })
+        assertEquals(true, inTx { repo.discard(jobId) })
+        assertEquals(false, inTx { repo.markRetry(jobId, "old-lease", 1, later) })
+        assertEquals(JobState.DONE, jobStateOf(jobId))
     }
 
     @Test

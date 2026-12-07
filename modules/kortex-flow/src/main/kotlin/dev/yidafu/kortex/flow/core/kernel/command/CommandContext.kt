@@ -37,6 +37,7 @@ class CommandContext(
     val defVersion: Int,
     val aggregate: ExecutionAggregate,
     private val deps: KernelDeps,
+    val startDefinitionSuspended: Boolean? = null,
 ) {
     val evaluator: ConditionEvaluatorPort get() = deps.evaluator
 

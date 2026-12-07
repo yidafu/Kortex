@@ -4,7 +4,9 @@ import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.flow.compiler.BpmnCompiler
 import dev.yidafu.kortex.flow.core.definition.FlowDefinitionService
 import dev.yidafu.kortex.flow.core.definition.FlowDefinitionSnapshotPort
+import dev.yidafu.kortex.flow.core.definition.ProcessDraftService
 import dev.yidafu.kortex.flow.core.definition.PublishBindingValidator
+import dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository
 import dev.yidafu.kortex.flow.domain.repository.ProcessDefinitionRepository
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -93,6 +95,47 @@ class FlowPublishIT {
     }
 
     @Test
+    fun `发布档编译校验只读——成功与 PARSE 失败都不落行`() {
+        service.createDefinition("vc-def", "x", actor = "sys:it")
+        val ok = inTx { service.validateCompile("vc-def", bpmnOf(defKey = "vc-def")) }
+        assertTrue(ok.none { it.severity == "ERROR" }, ok.toString())
+        assertEquals(0, countOf("kx_process_version", "process_def_key", "vc-def"))
+        val parseFailed =
+            inTx { service.validateCompile("vc-def", """<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"/>""") }
+        assertTrue(parseFailed.any { it.checkId.startsWith("PARSE") }, parseFailed.toString())
+        assertEquals(0, countOf("kx_process_publish_snapshot", "process_def_key", "vc-def"))
+    }
+
+    @Test
+    fun `草稿原文列不回落已发布版本，定义缺席为空`() {
+        val drafts = ProcessDraftService(repo, BpmnCompiler, ExposedTx)
+        service.createDefinition("draft-def", "x", actor = "sys:it")
+        assertNull(drafts.draftXmlRaw("draft-def"))
+        drafts.saveDraft("draft-def", bpmnOf(defKey = "draft-def"), 0, "sys:it")
+        assertNotNull(drafts.draftXmlRaw("draft-def"))
+        assertNull(drafts.draftXmlRaw("ghost-def"))
+    }
+
+    @Test
+    fun `FIXED 版策略按声明版本回填且不取最新`() {
+        service.createDefinition("fixed-def", "x", actor = "sys:it")
+        service.publish(
+            "fixed-def",
+            bpmnOf(defKey = "fixed-def").replace("versionPolicy=\"FOLLOW_LATEST\"", "versionPolicy=\"FIXED\" fixedVersion=\"1\""),
+            BpmnCompiler.COMPILER_VERSION,
+            "sys:it",
+        )
+        val versionRow = assertNotNull(inTx { repo.latestPublishedVersion("fixed-def") })
+        assertEquals(
+            1,
+            versionRow.ir.nodes
+                .first { it.key == "approve" }
+                .formBinding
+                ?.formVersion,
+        )
+    }
+
+    @Test
     fun `定义键冲突——createDefinition 已存在键 40901`() {
         service.createDefinition("dup-def", "x", actor = "sys:it")
         val ex =
@@ -157,7 +200,7 @@ class FlowPublishIT {
     fun `定义挂起与激活——M4① 仅阻新发起面（快照端口 suspended 透出）`() {
         service.createDefinition("m4-def", "x", actor = "sys:it")
         service.publish("m4-def", bpmnOf(defKey = "m4-def"), BpmnCompiler.COMPILER_VERSION, "sys:it")
-        val port = FlowDefinitionSnapshotPort(repo)
+        val port = FlowDefinitionSnapshotPort(repo, FlowFormReleaseRepository())
         assertEquals(false, assertNotNull(inTx { port.latestPublished("m4-def") }).suspended)
         service.changeStatus("m4-def", "SUSPENDED", "sys:it")
         assertEquals(true, assertNotNull(inTx { port.latestPublished("m4-def") }).suspended)

@@ -2,6 +2,7 @@ package dev.yidafu.kortex.flow.infra
 
 import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.flow.core.definition.ir.ProcessIr
+import dev.yidafu.kortex.flow.core.kernel.JobState
 import dev.yidafu.kortex.flow.core.kernel.TimeoutJobPayload
 import dev.yidafu.kortex.flow.core.kernel.Vote
 import dev.yidafu.kortex.flow.core.kernel.engine.ActivityInstRow
@@ -342,7 +343,10 @@ class ExposedExecutionStore : ExecutionStore {
         val updated =
             FlowJobTable.update({ (FlowJobTable.id eq row.id) and (FlowJobTable.rev eq row.expectedRev) }) {
                 it[state] = row.state.name
-                it[lockOwner] = row.lockOwner
+                if (row.state != JobState.LOCKED) {
+                    it[lockOwner] = null
+                    it[lockExpiresAt] = null
+                }
                 it[rev] = row.expectedRev + 1
             }
         if (updated == 0) throw OptimisticConflictException("job CAS 失配：${row.id}")

@@ -6,13 +6,14 @@ import javax.sql.DataSource
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.jdbc.core.JdbcTemplate
 
 /*
  * 作业调度仓（FL4 认领/回收/重试/死信——调度器专用直写面，不经内核聚合：内核命令侧 job DONE
- * 走聚合 CAS，本仓不触碰 rev）：
+ * 走聚合 CAS；认领、回收和失败写回也推进同一 rev，使过期命令的 CAS 失效）：
  * - 认领 = SKIP LOCKED 条件置 LOCKED（§2.7 认领 SQL 形态）——Exposed DSL 超表达面，JdbcTemplate
  *   参数绑定 raw SQL（DynamicTableGateway 同款先例；调度 tx = TransactionExecutor 短事务内执行）；
  * - 锁过期回收 = 非失败不计数（retry_count 不动）；退避重试 / 死信 = retry_count + due_at 推进。
@@ -34,10 +35,11 @@ class FlowJobOpsRepository(
         batch: Int,
     ): List<Long> =
         jdbc.query(
-            "UPDATE kx_flow_job SET state = 'LOCKED', lock_owner = ?, lock_expires_at = ? " +
+            "UPDATE kx_flow_job SET state = 'LOCKED', lock_owner = ?, lock_expires_at = ?, rev = rev + 1 " +
                 "WHERE id IN (" +
-                "SELECT id FROM kx_flow_job WHERE state = 'READY' AND due_at <= ? " +
-                "ORDER BY due_at LIMIT ? FOR UPDATE SKIP LOCKED) RETURNING id",
+                "SELECT j.id FROM kx_flow_job j WHERE j.state = 'READY' AND j.due_at <= ? " +
+                "AND NOT EXISTS (SELECT 1 FROM kx_flow_execution e WHERE e.business_key = j.business_key AND e.state = 'SUSPENDED') " +
+                "ORDER BY j.due_at, j.id LIMIT ? FOR UPDATE SKIP LOCKED) RETURNING id",
             { ps ->
                 ps.setString(1, owner)
                 ps.setObject(2, lockExpiresAt)
@@ -54,8 +56,10 @@ class FlowJobOpsRepository(
             it[FlowJobTable.state] = "READY"
             it[FlowJobTable.lockOwner] = null
             it[FlowJobTable.lockExpiresAt] = null
+            it[FlowJobTable.rev] = FlowJobTable.rev + 1L
         }
 
+    /** A fresh read is metadata only: it must not transfer a newer worker's lease to this worker. */
     fun loadJob(jobId: Long): ClaimedJob? =
         FlowJobTable
             .selectAll()
@@ -72,29 +76,38 @@ class FlowJobOpsRepository(
                 )
             }
 
-    /** 重试推进（retry_count + 1、due_at = next、锁面清空——FL4 退避重试；超 retry-max 由调度器判 DEAD） */
+    /** 仅当前认领者可安排重试；已回收、挂起或终局的作业保持原状。 */
     fun markRetry(
         jobId: Long,
+        owner: String,
         retryCount: Int,
         nextDueAt: OffsetDateTime,
-    ) {
-        FlowJobTable.update({ FlowJobTable.id eq jobId }) {
+    ): Boolean =
+        FlowJobTable.update({ leaseOf(jobId, owner) }) {
             it[FlowJobTable.state] = "READY"
             it[FlowJobTable.retryCount] = retryCount
             it[FlowJobTable.lockOwner] = null
             it[FlowJobTable.lockExpiresAt] = null
             it[FlowJobTable.dueAt] = nextDueAt
-        }
-    }
+            it[FlowJobTable.rev] = FlowJobTable.rev + 1L
+        } > 0
 
-    /** 死信（超 retry-max——管理面重放/丢弃 = 下方 replayDead / discard） */
-    fun markDead(jobId: Long) {
-        FlowJobTable.update({ FlowJobTable.id eq jobId }) {
+    /** 仅当前认领者可写死信；管理面重放/丢弃见 replayDead / discard。 */
+    fun markDead(
+        jobId: Long,
+        owner: String,
+    ): Boolean =
+        FlowJobTable.update({ leaseOf(jobId, owner) }) {
             it[FlowJobTable.state] = "DEAD"
             it[FlowJobTable.lockOwner] = null
             it[FlowJobTable.lockExpiresAt] = null
-        }
-    }
+            it[FlowJobTable.rev] = FlowJobTable.rev + 1L
+        } > 0
+
+    private fun leaseOf(
+        jobId: Long,
+        owner: String,
+    ) = (FlowJobTable.id eq jobId) and (FlowJobTable.state eq "LOCKED") and (FlowJobTable.lockOwner eq owner)
 
     /** 死信重放（管理面 F5 契约——DEAD → READY 立即入队，锁面清空；@return false = 非 DEAD 态守卫拒绝） */
     fun replayDead(
@@ -106,6 +119,7 @@ class FlowJobOpsRepository(
             it[FlowJobTable.lockOwner] = null
             it[FlowJobTable.lockExpiresAt] = null
             it[FlowJobTable.dueAt] = now
+            it[FlowJobTable.rev] = FlowJobTable.rev + 1L
         } > 0
 
     /** 死信丢弃（管理面 F5 契约——DEAD → DONE 终结不执行；@return false = 非 DEAD 态守卫拒绝） */
@@ -114,6 +128,7 @@ class FlowJobOpsRepository(
             it[FlowJobTable.state] = "DONE"
             it[FlowJobTable.lockOwner] = null
             it[FlowJobTable.lockExpiresAt] = null
+            it[FlowJobTable.rev] = FlowJobTable.rev + 1L
         } > 0
 
     /** 作业行视图（管理面 wire 载体——含状态/期限/锁面全列） */

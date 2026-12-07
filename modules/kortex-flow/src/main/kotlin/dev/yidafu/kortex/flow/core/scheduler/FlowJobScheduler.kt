@@ -1,8 +1,11 @@
 package dev.yidafu.kortex.flow.core.scheduler
 
+import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
 import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
 import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
 import dev.yidafu.kortex.flow.domain.repository.FlowJobOpsRepository
+import dev.yidafu.kortex.flow.domain.repository.FlowJobOpsRepository.ClaimedJob
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
@@ -42,7 +45,6 @@ class FlowJobScheduler(
     private val config: FlowSchedulerConfig = FlowSchedulerConfig(),
 ) {
     private val log = LoggerFactory.getLogger(FlowJobScheduler::class.java)
-    private val ownerId: String = "flow-scheduler-" + UUID.randomUUID().toString().take(8)
 
     /**
      * 单轮：锁过期回收 → 到期认领 → 逐条命令派发（认领短事务 → 命令新事务——§2.5.6 接续协议）。
@@ -54,45 +56,22 @@ class FlowJobScheduler(
         var succeeded = 0
         val reclaimed = tx.inTransaction { repo.reclaimExpired(now()) }
         if (reclaimed > 0) log.info("flow scheduler reclaimed {} expired locks", reclaimed)
+        // Same worker can reclaim the same job. Fence by a fresh batch token + job ID, not worker identity.
+        val owner = UUID.randomUUID().toString()
         val claimed =
             tx.inTransaction {
-                repo.claimDue(ownerId, now(), nowPlus(config.lockTtlMs), config.claimBatch)
+                repo.claimDue(owner, now(), nowPlus(config.lockTtlMs), config.claimBatch)
             }
         for (jobId in claimed) {
-            val job =
-                tx.inTransaction { repo.loadJob(jobId) }
-            if (job == null) {
-                // 认领与派发间隙作业消亡——job DONE 单次语义幂等出口
-                succeeded++
+            val job = tx.inTransaction { repo.loadJob(jobId) }
+            if (job == null || job.lockOwner != owner) {
+                succeeded++ // 已完成、被暂停或租约失效：无需重试。
                 continue
             }
-            if (job.type !in KNOWN_JOB_TYPES) {
-                // 词表外作业类型（T1 ASYNC 预留位误入队）——直接死信管理面可见，不重试
-                tx.inTransaction { repo.markDead(jobId) }
-                dead++
-                log.warn("flow job unknown type dead-lettered: jobId={} type={}", jobId, job.type)
-                continue
-            }
-            val outcome = runCatching { dispatchJob(job) }
-            outcome.exceptionOrNull()?.let {
-                log.warn("flow job dispatch failed: jobId={} type={} err={}", job.id, job.type, it.message)
-            }
-            when {
-                outcome.isSuccess -> {
-                    succeeded++
-                }
-
-                else -> {
-                    if (job.retryCount >= config.retryMax) {
-                        tx.inTransaction { repo.markDead(jobId) }
-                        dead++
-                        log.warn("flow job dead-lettered: jobId={} retries={}", jobId, job.retryCount)
-                    } else {
-                        val count = job.retryCount + 1
-                        tx.inTransaction { repo.markRetry(jobId, count, backoffDue(count)) }
-                        retried++
-                    }
-                }
+            when (processClaim(job, owner)) {
+                ClaimOutcome.DONE -> succeeded++
+                ClaimOutcome.RETRIED -> retried++
+                ClaimOutcome.DEAD -> dead++
             }
         }
         return PollOutcome(claimed.size, succeeded, retried, dead)
@@ -144,14 +123,41 @@ class FlowJobScheduler(
 
     // ------------------------------------------------------------ 内部装配
 
-    private fun dispatchJob(job: dev.yidafu.kortex.flow.domain.repository.FlowJobOpsRepository.ClaimedJob) {
+    private enum class ClaimOutcome { DONE, RETRIED, DEAD }
+
+    private fun processClaim(
+        job: ClaimedJob,
+        owner: String,
+    ): ClaimOutcome {
         val command =
             when (job.type) {
-                "TIMER" -> FlowCommand.BoundaryTimerFire(jobId = job.id)
-                "TIMEOUT_ACTION" -> FlowCommand.TimeoutAction(jobId = job.id)
-                else -> error("unreachable（词表外类型已在派发前拦面）: ${job.type}")
+                "TIMER" -> FlowCommand.BoundaryTimerFire(jobId = job.id, leaseOwner = owner)
+                "TIMEOUT_ACTION" -> FlowCommand.TimeoutAction(jobId = job.id, leaseOwner = owner)
+                else -> return deadLetter(job, owner)
             }
-        dispatcher.dispatch(command)
+        try {
+            dispatcher.dispatch(command)
+            return ClaimOutcome.DONE
+        } catch (ex: KortexException) {
+            // 挂起与作业派发竞争：挂起事务已吊销租约，不应消耗失败次数或打错误日志。
+            if (ex.errorCode == FlowErrorCodes.INSTANCE_SUSPENDED) return ClaimOutcome.DONE
+            log.warn("flow job dispatch failed: jobId={} type={} err={}", job.id, job.type, ex.message)
+        } catch (ex: Exception) {
+            log.warn("flow job dispatch failed: jobId={} type={} err={}", job.id, job.type, ex.message)
+        }
+        if (job.retryCount >= config.retryMax) return deadLetter(job, owner)
+        val count = job.retryCount + 1
+        val updated = tx.inTransaction { repo.markRetry(job.id, owner, count, backoffDue(count)) }
+        return if (updated) ClaimOutcome.RETRIED else ClaimOutcome.DONE
+    }
+
+    private fun deadLetter(
+        job: ClaimedJob,
+        owner: String,
+    ): ClaimOutcome {
+        if (!tx.inTransaction { repo.markDead(job.id, owner) }) return ClaimOutcome.DONE
+        log.warn("flow job dead-lettered: jobId={} type={} retries={}", job.id, job.type, job.retryCount)
+        return ClaimOutcome.DEAD
     }
 
     /** 退避基值 2^n 封顶 30min（消息域同型口径，§2.7） */
@@ -170,8 +176,5 @@ class FlowJobScheduler(
 
         /** start 重启路径等待旧轮询线程退出的有界上限 */
         const val JOIN_TIMEOUT_MS = 1000L
-
-        /** 一期作业词表（TIMER + 超时动作；ASYNC 随 T1 服务任务异步延续登记） */
-        val KNOWN_JOB_TYPES = setOf("TIMER", "TIMEOUT_ACTION")
     }
 }

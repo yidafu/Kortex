@@ -215,9 +215,12 @@ class CommandDispatcher(
         val snapshot = deps.store.loadInstance(businessKey)
         if (command is FlowCommand.Start) {
             val def =
-                deps.definitions.latestPublished(command.defKey)
-                    ?: throw KortexException(FlowErrorCodes.DEF_NOT_FOUND, "定义无已发布版本：${command.defKey}")
-            return CommandContext(command, def.ir, def.version, ExecutionAggregate(snapshot, deps.ids), deps)
+                if (command.releaseId == null) {
+                    deps.definitions.latestPublished(command.defKey)
+                } else {
+                    deps.definitions.publishedForRelease(command.defKey, command.releaseId)
+                } ?: throw KortexException(FlowErrorCodes.DEF_NOT_FOUND, "无可用的已发布流程版本：${command.defKey}")
+            return CommandContext(command, def.ir, def.version, ExecutionAggregate(snapshot, deps.ids), deps, def.suspended)
         }
         val loaded =
             snapshot

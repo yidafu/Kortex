@@ -65,6 +65,12 @@ fun interface EventPublisherPort {
 interface DefinitionSnapshotPort {
     /** defKey → 最新发布版定义（不存在 / 无发布版 = null → 40412） */
     fun latestPublished(defKey: String): PublishedDefinition?
+
+    /** Exact definition referenced by a joint release. A missing binding must never select latest. */
+    fun publishedForRelease(
+        defKey: String,
+        releaseId: String,
+    ): PublishedDefinition? = null
 }
 
 /** 发布定义（快照三元成员之一：流程版本 + IR；表单 / 表结构版本集随发布快照走，内核只读 IR） */

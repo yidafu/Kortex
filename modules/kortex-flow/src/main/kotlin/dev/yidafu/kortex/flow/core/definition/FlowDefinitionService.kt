@@ -19,6 +19,7 @@ import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
 import dev.yidafu.kortex.flow.core.kernel.ports.DefinitionSnapshotPort
 import dev.yidafu.kortex.flow.core.kernel.ports.FlowClock
 import dev.yidafu.kortex.flow.core.kernel.ports.PublishedDefinition
+import dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository
 import dev.yidafu.kortex.flow.domain.repository.ProcessDefRow
 import dev.yidafu.kortex.flow.domain.repository.ProcessDefinitionRepository
 import java.time.OffsetDateTime
@@ -352,7 +353,19 @@ class FlowDefinitionService(
  */
 class FlowDefinitionSnapshotPort(
     private val repo: ProcessDefinitionRepository,
+    private val releases: FlowFormReleaseRepository,
 ) : DefinitionSnapshotPort {
+    override fun publishedForRelease(
+        defKey: String,
+        releaseId: String,
+    ): PublishedDefinition? {
+        val release = releases.findByReleaseId(releaseId)?.takeIf { it.processDefKey == defKey } ?: return null
+        val def = repo.findDef(defKey) ?: return null
+        val version = repo.findVersion(defKey, release.processVersion) ?: return null
+        return PublishedDefinition(version.version, version.ir, def.suspended)
+            .takeIf { version.publishedAt != null && version.irHash == release.irHash }
+    }
+
     override fun latestPublished(defKey: String): PublishedDefinition? {
         val def = repo.findDef(defKey) ?: return null
         val versionRow = repo.latestPublishedVersion(defKey) ?: return null

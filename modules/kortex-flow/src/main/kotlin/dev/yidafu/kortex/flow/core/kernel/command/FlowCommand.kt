@@ -61,6 +61,7 @@ sealed interface FlowCommand {
         val jobId: Long,
         override val actor: String = SYSTEM_ACTOR,
         override val idemKey: String? = null,
+        val leaseOwner: String? = null,
     ) : FlowCommand
 
     /** TIMEOUT_ACTION 超时动作（M4③；调度器命令） */
@@ -68,6 +69,7 @@ sealed interface FlowCommand {
         val jobId: Long,
         override val actor: String = SYSTEM_ACTOR,
         override val idemKey: String? = null,
+        val leaseOwner: String? = null,
     ) : FlowCommand
 
     /** SKIP 跳步（web 管理员；reason 必填——人工干预审计三问） */
