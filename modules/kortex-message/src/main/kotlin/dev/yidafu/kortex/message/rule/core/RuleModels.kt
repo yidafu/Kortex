@@ -20,7 +20,7 @@ data class MessageRoutingEvent(
     /** 操作人快照（username——INITIATOR 兜底取值源，RuleMatcherService.kt:675-689 锚） */
     val actorUsername: String?,
     val traceId: String?,
-    /** 溯源主键（payload 键引用不冗余表单数据——FormDataPort 惰性装载随 P6.4 面） */
+    /** 溯源主键（payload 键引用不冗余表单数据——表单数据惰性装载随 P6.4 面） */
     val businessKey: String?,
     /** 规则 scope_form_key 匹配轴取值源 */
     val formKey: String?,
