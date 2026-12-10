@@ -1,5 +1,8 @@
 import { createKortexClient } from "@kortex/api-client";
+import type { TableCreateInput, TableDesignerApi } from "@kortex/table-designer";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 
 // 数据表建模器 API 层（Query 键表口径；
 // mutation 不入表，onSuccess 定向 invalidate）。幂等头随写操作手动携带（client 自动注入挂账）。
@@ -7,8 +10,19 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 // "/api" = 平台包谓词前缀（vite 代理同源）；fetch 走运行时 globalThis 求值（测试桩兼容，client.ts 注）
 const client = createKortexClient("/api");
 
+/** 表名占用预检的全量档上限——清单满页则可能被截断，占用预检不可信即跳过 */
+const TABLES_PAGE_SIZE = 200;
+
 const idemKey = (): string =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}`;
+
+/** 表 / 方案 / 台账读面失效（写操作族共用） */
+function invalidateTableSurface(qc: QueryClient): void {
+  void qc.invalidateQueries({ queryKey: ["tables"] });
+  void qc.invalidateQueries({ queryKey: ["table"] });
+  void qc.invalidateQueries({ queryKey: ["schema-plans"] });
+  void qc.invalidateQueries({ queryKey: ["ddl-logs"] });
+}
 
 export type TableEntry = import("@kortex/api-client").components["schemas"]["TableEntry"];
 export type TableEntryPage = import("@kortex/api-client").components["schemas"]["TableEntryPage"];
@@ -129,21 +143,8 @@ export function useDdlLogs(tableName: string, page: number, pageSize: number) {
 export function useTableMutations() {
   const qc = useQueryClient();
   const invalidateAll = () => {
-    void qc.invalidateQueries({ queryKey: ["tables"] });
-    void qc.invalidateQueries({ queryKey: ["table"] });
-    void qc.invalidateQueries({ queryKey: ["schema-plans"] });
-    void qc.invalidateQueries({ queryKey: ["ddl-logs"] });
+    invalidateTableSurface(qc);
   };
-  const create = useMutation({
-    mutationFn: async (body: TableCreate) => {
-      const { data } = await client.POST("/tables", {
-        body,
-        params: { header: { "Idempotency-Key": idemKey() } },
-      });
-      return data!;
-    },
-    onSuccess: invalidateAll,
-  });
   const update = useMutation({
     mutationFn: async (args: { tableName: string; body: TableDefUpdate }) => {
       const { data } = await client.PUT("/tables/{tableName}", {
@@ -169,7 +170,47 @@ export function useTableMutations() {
     },
     onSuccess: invalidateAll,
   });
-  return { create, update, remove, driftCheck };
+  return { update, remove, driftCheck };
+}
+
+/**
+ * 建表组件适配器（@kortex/table-designer 的传输层落点）：
+ * 组件只认 TableDesignerApi 端口，端点路径 / 幂等头 / 查询缓存失效全部收在这一层。
+ * 端口对象身份稳定（依赖 qc）——组件按 api 身份重取占用清单，不得每次渲染换新对象。
+ */
+export function useTableDesignerApi(): TableDesignerApi {
+  const qc = useQueryClient();
+  return useMemo<TableDesignerApi>(
+    () => ({
+      async listTableNames() {
+        const page = await qc.fetchQuery({
+          queryKey: ["tables", "catalog"],
+          queryFn: async (): Promise<TableEntryPage> => {
+            const { data } = await client.GET("/tables", {
+              params: { query: { page: 1, size: TABLES_PAGE_SIZE } },
+            });
+            return data ?? { items: [], page: 1, size: TABLES_PAGE_SIZE, total: 0, totalPages: 0 };
+          },
+        });
+        const items = page.items;
+        return {
+          names: items.map((entry) => entry.tableName),
+          // 满页即有下一页可能——占用预检不可信，交组件降级为「不预检」
+          complete: items.length < TABLES_PAGE_SIZE,
+        };
+      },
+      async createTable(input: TableCreateInput) {
+        // 载荷类型钉版：组件契约与 POST /tables 的 TableCreate 不符即宿主 typecheck 红
+        const body: TableCreate = input;
+        await client.POST("/tables", {
+          body,
+          params: { header: { "Idempotency-Key": idemKey() } },
+        });
+        invalidateTableSurface(qc);
+      },
+    }),
+    [qc],
+  );
 }
 
 export function usePlanMutations() {

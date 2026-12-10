@@ -194,6 +194,9 @@ const PACKAGE_DEPENDS_ON: Record<string, readonly string[]> = {
   bpmn: ["i18n", "test-utils"],
   // flow-canvas：流程画布面板 + 属性轨（bpmn 之上、ui 基线下；后端经宿主注入端口，不依赖 api-client/查询缓存）
   "flow-canvas": ["bpmn", "i18n", "ui", "test-utils"],
+  // table-designer：建表草稿表单 + DDL 预览（ui/i18n 基线下；宿主注入 TableDesignerApi 端口，
+  // 不依赖 api-client / 查询缓存 / 路由）。form-designer 仅 *.test.ts 的保留字锚定，生产不得引用。
+  "table-designer": ["form-designer", "i18n", "ui", "test-utils"],
 };
 
 function workspacePkgOf(path: string): string | undefined {

@@ -1,12 +1,11 @@
-// 新建表草稿表单（/design/tables/new 主体——模板 C：P4 + L1，M=960）：
-// 基本信息 / 列定义 / 索引 / DDL 预览四卡 + sticky 底部操作条。校验与渲染的纯逻辑在 table-draft.ts，
-// 本件只做状态编排（TanStack Form——表单状态机唯一选型）与呈现。
+// 建表草稿表单（@kortex/table-designer 主面）：基本信息 / 列定义 / 索引 / DDL 预览四卡 +
+// sticky 底部操作条。校验与渲染的纯逻辑在 table-draft.ts，本件只做状态编排
+// （TanStack Form——表单状态机唯一选型）与呈现。后端经 TableDesignerApi 端口注入：
+// 传输 / 查询缓存 / 未保存离开拦截留在宿主，组件不感知路由与 api-client。
 // 不包裹原生 <form>：文本框内 Enter 不触发隐式提交（注释框 Enter = 续行）。
-import { ApiError } from "@kortex/api-client";
 import {
   Button,
   Checkbox,
-  Dialog,
   FieldHint,
   IconButton,
   Input,
@@ -16,11 +15,12 @@ import {
   toast,
 } from "@kortex/ui";
 import { useForm, useStore } from "@tanstack/react-form";
-import { useBlocker, useNavigate } from "@tanstack/react-router";
 import * as stylex from "@stylexjs/stylex";
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useTableMutations, useTables } from "./api";
+import { tableErrorCode, tableErrorMessage, tableErrorIssues, type TableDesignerApi } from "./api";
+import type { TableRole } from "./contract";
+import { ensureTableDesignerStrings } from "./strings";
 import {
   COLUMN_TEMPLATES,
   COLUMN_TYPES,
@@ -49,17 +49,12 @@ import {
   type Issue,
   type RowIssues,
 } from "./table-draft";
-import type { TableRole } from "./wire-types";
-
 type TFn = (key: string, options?: Record<string, unknown>) => string;
 
-const I18N = "design.tables.create.";
+const I18N = "tableDesigner.";
 
 /** 后端 TableErrorCodes.TABLE_NAME_EXISTS——表名重名定位到表名字段 */
 const TABLE_NAME_EXISTS = 40926;
-
-/** useTables 全量档上限（api.ts size 同值）——清单满页则可能被截断，占用预检不可信即跳过 */
-const TABLES_PAGE_SIZE = 200;
 
 const ROLE_LABEL_KEY: Record<TableRole, string> = {
   MAIN: "roleMain",
@@ -319,16 +314,16 @@ interface ServerErrorView {
 }
 
 function describeServerError(err: unknown, t: TFn): ServerErrorView {
-  const detail = err instanceof ApiError ? `${err.message}（${err.code}）` : String(err);
   const view: ServerErrorView = {
-    banner: t(`${I18N}failed`, { message: detail }),
+    banner: t(`${I18N}failed`, { message: tableErrorMessage(err) }),
     tableName: null,
     columns: [],
     indexes: [],
   };
-  if (!(err instanceof ApiError)) return view;
-  if (err.code === TABLE_NAME_EXISTS) view.tableName = err.message;
-  for (const issue of err.issues) {
+  if (tableErrorCode(err) === TABLE_NAME_EXISTS && err instanceof Error) {
+    view.tableName = err.message;
+  }
+  for (const issue of tableErrorIssues(err)) {
     if (issue.field === "tableName") view.tableName = issue.message;
     else if (issue.field === "indexes") view.indexes.push(issue.message);
     else view.columns.push(issue.message);
@@ -618,11 +613,17 @@ function IndexRow({
   );
 }
 
-export function CreateTableForm({ onCreated }: { onCreated: (tableName: string) => void }) {
+export interface CreateTableFormProps {
+  api: TableDesignerApi;
+  onCreated: (tableName: string) => void;
+  onCancel: () => void;
+  /** 草稿脏态上抛（宿主未保存离开拦截）；缺省不回调 */
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+export function CreateTableForm({ api, onCreated, onCancel, onDirtyChange }: CreateTableFormProps) {
+  ensureTableDesignerStrings();
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const { create } = useTableMutations();
-  const tablesQuery = useTables();
   // defaultValues 须引用稳定：form-core update() 在 defaultValues 深比较变化且表单未触碰时会重置值
   const [initialDraft] = useState(defaultDraft);
   /** 失焦触碰过的定位键（「必填」类问题的呈现闸） */
@@ -630,34 +631,50 @@ export function CreateTableForm({ onCreated }: { onCreated: (tableName: string) 
   /** 提交尝试后置位：全部问题呈现 */
   const [showAll, setShowAll] = useState(false);
   const [serverError, setServerError] = useState<ServerErrorView | null>(null);
-  const [leavePrompt, setLeavePrompt] = useState<{ leave: () => void; stay: () => void } | null>(
-    null,
-  );
-  const createdRef = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  /** 表名占用预检清单（null = 未取到或可能被截断——跳过预检，不阻断编辑） */
+  const [existingNames, setExistingNames] = useState<ReadonlySet<string> | null>(null);
+
+  // 表名占用预检：端口清单完整才可信；取数失败静默降级为「不预检」
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .listTableNames()
+      .then((catalog) => {
+        if (!cancelled) setExistingNames(catalog.complete ? new Set(catalog.names) : null);
+      })
+      .catch(() => {
+        if (!cancelled) setExistingNames(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
 
   const form = useForm({
     defaultValues: initialDraft,
     onSubmit: async ({ value }) => {
       const payload = toCreatePayload(value);
+      setSubmitting(true);
       try {
-        await create.mutateAsync(payload);
-        createdRef.current = true;
+        await api.createTable(payload);
         toast(t(`${I18N}success`), "success");
         onCreated(payload.tableName);
       } catch (err) {
         setServerError(describeServerError(err, t));
+      } finally {
+        setSubmitting(false);
       }
     },
   });
   const values = useStore(form.store, (state) => state.values);
 
   const dirty = !isPristine(values);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
   const tableName = values.tableName.trim();
-  // 表名占用预检：清单取到且未满页才可信
-  const existingNames =
-    tablesQuery.data !== undefined && tablesQuery.data.length < TABLES_PAGE_SIZE
-      ? new Set(tablesQuery.data.map((entry) => entry.tableName))
-      : null;
   const issues = validateTableDraft(values, { existingNames });
   const visible = visibleIssuesOf(issues, values, touched, showAll);
   const visibleKeys = new Set(visible.map((at) => at.key));
@@ -682,26 +699,6 @@ export function CreateTableForm({ onCreated }: { onCreated: (tableName: string) 
       document.getElementById(cellId(rowId, cell))?.focus();
     }, 0);
   };
-
-  // 未保存离开拦截（模板 C 双通道）：站内导航经 useBlocker 弹确认，关 / 刷新走 beforeunload
-  useBlocker({
-    shouldBlockFn: () => {
-      if (createdRef.current || !dirty) return false;
-      return new Promise<boolean>((resolve) => {
-        setLeavePrompt({
-          leave: () => {
-            setLeavePrompt(null);
-            resolve(false);
-          },
-          stay: () => {
-            setLeavePrompt(null);
-            resolve(true);
-          },
-        });
-      });
-    },
-    enableBeforeUnload: () => dirty && !createdRef.current,
-  });
 
   const submit = (): void => {
     setServerError(null);
@@ -1059,39 +1056,14 @@ export function CreateTableForm({ onCreated }: { onCreated: (tableName: string) 
           )}
         </span>
         <div {...stylex.props(styles.actions)}>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              void navigate({ to: "/design/tables" });
-            }}
-          >
+          <Button variant="secondary" onClick={onCancel}>
             {t(`${I18N}cancel`)}
           </Button>
-          <Button variant="primary" disabled={create.isPending} onClick={submit}>
-            {create.isPending ? t(`${I18N}submitting`) : t(`${I18N}submit`)}
+          <Button variant="primary" disabled={submitting} onClick={submit}>
+            {submitting ? t(`${I18N}submitting`) : t(`${I18N}submit`)}
           </Button>
         </div>
       </div>
-
-      <Dialog
-        open={leavePrompt !== null}
-        onOpenChange={(open) => {
-          if (!open) leavePrompt?.stay();
-        }}
-        title={t(`${I18N}leaveTitle`)}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => leavePrompt?.stay()}>
-              {t(`${I18N}leaveStay`)}
-            </Button>
-            <Button variant="danger" onClick={() => leavePrompt?.leave()}>
-              {t(`${I18N}leaveConfirm`)}
-            </Button>
-          </>
-        }
-      >
-        {t(`${I18N}leaveBody`)}
-      </Dialog>
     </div>
   );
 }

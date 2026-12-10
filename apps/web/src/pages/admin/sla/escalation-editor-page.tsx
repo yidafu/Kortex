@@ -22,7 +22,7 @@ import type {
 
 // 升级链编辑器页（/admin/sla/escalations/$escalationKey——≤20 档：档位行增删/排序/字段编辑
 // + 档数上限前端拦截〔20 档即拦，后端 42278 兜底〕+ 保存 CAS〔PUT version——冲突 40955 回显〕）。
-// TanStack Form tiers 数组行编辑（pushValue/removeValue/setValue——create-table-form columns 先例）。
+// TanStack Form tiers 数组行编辑（pushValue/removeValue/setValue——@kortex/table-designer 建表表单 columns 先例）。
 
 const client = createKortexClient<SlaPaths>("/api");
 

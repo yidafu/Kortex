@@ -16,6 +16,7 @@
     "@kortex/form-designer": "workspace:*",
     "@kortex/form-runtime": "workspace:*",
     "@kortex/i18n": "workspace:*",
+    "@kortex/table-designer": "workspace:*",
     "@kortex/ui": "workspace:*",
     "@stylexjs/stylex": "^0.19.1",
     "@tanstack/react-form": "^1.23.0",

@@ -1,5 +1,5 @@
 // 新建表草稿纯逻辑单测（table-draft.ts——校验 / 载荷 / DDL 预览 / 插入辅助）：
-// 纯函数直测不渲染；组件交互面见 tables.test.tsx「新建表页」。
+// 纯函数直测不渲染；组件交互面见 create-table-form.test.tsx。
 import { SQL_KEYWORDS } from "@kortex/form-designer";
 import { describe, expect, it } from "vitest";
 import {

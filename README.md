@@ -69,7 +69,7 @@ Kortex2 是 [Kortex](../Kortex)（只读参考仓，已废弃冻结）中**表�
 flowchart TB
     subgraph Client["前端"]
         Web["apps/web<br/>React 19 · Vite 8 · TanStack"]
-        Packages["packages/*<br/>ui · form-runtime · form-designer · bpmn · flow-canvas"]
+        Packages["packages/*<br/>ui · form-runtime · form-designer · bpmn · flow-canvas · table-designer"]
     end
 
     API["/api<br/>Spring Boot 4.1 · REST + 统一信封"]
@@ -137,7 +137,7 @@ modules/                后端域模块（14）
   kortex-script         QuickJS 沙箱与宿主函数 SPI
 openapi/                spec-first 契约（8 域 + common）
 apps/web/               Vite 8 + React 19 + TS7 + StyleX + TanStack 前端
-packages/               api-client / bpmn / flow-canvas / form-designer / form-runtime / i18n / test-utils / ui
+packages/               api-client / bpmn / flow-canvas / form-designer / form-runtime / i18n / table-designer / test-utils / ui
 e2e/                    Playwright：主链路 / 全链 / 节点渲染 / 路由重定向
 tools/                  契约生成、oasdiff、kover 棘轮、产物冒烟、打包、codopsy
 testcases/              QA 用例文档（提案态，非证据）

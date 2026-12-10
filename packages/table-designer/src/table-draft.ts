@@ -1,9 +1,7 @@
 // 新建表草稿纯逻辑层（无 React / 无 DOM）：表单值形态、即时校验、提交载荷、DDL 预览、平台列与列模板。
 // 校验规则镜像后端 modeling.table TableValidator（42248 为权威闸，前端同形预检避免必败请求）；
 // 校验产物 = 消息键 + 插值参数（文案归组件侧 i18n），组件消费面 = create-table-form.tsx。
-import type { PgColumnType, TableRole } from "./wire-types";
-
-type TableCreate = import("@kortex/api-client").components["schemas"]["TableCreate"];
+import type { PgColumnType, TableCreateInput, TableRole } from "./contract";
 
 /** 标识符形态：小写字母开头，小写字母 / 数字 / 下划线，≤63 字符（后端 IDENTIFIER_PATTERN 同值） */
 export const IDENTIFIER_PATTERN = /^[a-z][a-z0-9_]{0,62}$/;
@@ -246,7 +244,7 @@ export function isPristine(value: TableDraftValue): boolean {
 
 // ---------------------------------------------------------------- 校验
 
-/** 校验问题 = 消息键（design.tables.create.issue.*）+ 插值参数；文案归组件侧 */
+/** 校验问题 = 消息键（tableDesigner.issue.*）+ 插值参数；文案归组件侧 */
 export interface Issue {
   key: string;
   params?: Record<string, string | number>;
@@ -498,8 +496,8 @@ export function effectiveIndexName(idx: IndexFormValue, tableName: string): stri
   return suggestIndexName(tableName, parseIndexColumns(idx.columnsText), idx.unique);
 }
 
-/** 提交载荷（TableCreate）：参数化类型保留数值位，其余类型参数位归 null；空串 → null */
-export function toCreatePayload(value: TableDraftValue): TableCreate {
+/** 提交载荷（TableCreateInput）：参数化类型保留数值位，其余类型参数位归 null；空串 → null */
+export function toCreatePayload(value: TableDraftValue): TableCreateInput {
   const tableName = value.tableName.trim();
   const displayName = value.displayName.trim();
   return {
