@@ -5,6 +5,7 @@
     "paths": {
       "@kortex/api-client": ["packages/api-client/src/index.ts"],
       "@kortex/bpmn": ["packages/bpmn/src/index.ts"],
+      "@kortex/flow-canvas": ["packages/flow-canvas/src/index.ts"],
       "@kortex/form-designer": ["packages/form-designer/src/index.ts"],
       "@kortex/form-runtime": ["packages/form-runtime/src/index.ts"],
       "@kortex/i18n": ["packages/i18n/src/index.ts"],

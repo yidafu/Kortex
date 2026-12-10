@@ -1,7 +1,7 @@
-// 流程画布面板（packages/bpmn mount 边界的应用装配——惰性 chunk）：
-// @kortex/bpmn（bpmn-js 数百 KB）仅经 React.lazy(() => import("./flow-canvas")) 拉取，
-// 本模块不得进首包；外部 XML 进（draftXml → importXML）、变更回调出（commandStack.changed → dirty）、
-// 保存/发布走流程定义端点（PUT /process-definitions/{defKey}/draft + POST …/publish）。
+// 流程画布面板（@kortex/flow-canvas 唯一 UI 面——宿主经 React.lazy 惰性拉取，
+// 与 bpmn-js 数百 KB 同 chunk，不得进首包）。数据链收口：外部 XML 进（draftXml → importXML）、
+// 变更回调出（commandStack.changed → dirty）、保存/发布走注入的 FlowCanvasApi 端口——
+// 本包不感知端点路径、幂等头与查询缓存（宿主侧适配器 = apps/web/src/lib/flow-canvas-api.ts）。
 // 属性面板（FlowPropertiesPanel——选中节点 kortex 扩展三卡）双宿主形态：缺省内置右轨（建模会话页签）；
 // externalProperties = 宿主自渲染（流程表单工作台步④ 左右布局——属性归右栏侧栏）：内置轨不渲染，
 // 会话态经 onSessionChange 上抛，宿主以 FlowNodeProperties 渲染。两形态同 chunk 同载。
@@ -12,16 +12,12 @@ import {
   resolveFlowTarget,
   type Modeler,
 } from "@kortex/bpmn";
-import { ApiError, createKortexClient } from "@kortex/api-client";
 import { Button, Tag, toast } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQueryClient } from "@tanstack/react-query";
+import { flowErrorCode, type FlowCanvasApi, type FlowPublishResult } from "./api";
 import { FlowPropertiesPanel, type SelectedShape } from "./flow-canvas-properties";
-
-// fetch 走运行时 globalThis 求值（测试桩兼容，client.ts 注）；"/api" = 平台包谓词前缀
-const client = createKortexClient("/api");
 
 const idemKey = (): string =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}`;
@@ -75,7 +71,9 @@ const styles = stylex.create({
 });
 
 function messageOf(err: unknown): string {
-  return err instanceof ApiError ? `${err.message}（${err.code}）` : String(err);
+  const message = err instanceof Error ? err.message : String(err);
+  const code = flowErrorCode(err);
+  return code === null ? message : `${message}（${code}）`;
 }
 
 /** 画布会话（externalProperties 宿主的属性面板数据源；卸载复位 = 全空） */
@@ -87,6 +85,8 @@ export interface FlowCanvasSession {
 export type { SelectedShape } from "./flow-canvas-properties";
 
 export interface FlowCanvasProps {
+  /** 后端契约端口（保存草稿 / 发布 / 可选条件校验——宿主注入，组件不感知传输层） */
+  api: FlowCanvasApi;
   /** 初始隐藏 bpmn 组件面板（工作台窄画布——避免浮层遮住开始节点；工具条提供切换） */
   defaultPaletteHidden?: boolean;
   /** 宿主自渲染属性位（左右布局宿主——右栏侧栏承载）：不渲染内置属性轨，
@@ -96,30 +96,34 @@ export interface FlowCanvasProps {
   onSessionChange?: (session: FlowCanvasSession) => void;
   /** 卡片取景（surface 底 + 边框圆角 10，动作条升卡头）——工作台中区宿主；缺省裸排 */
   framed?: boolean;
-  /** 查询失效锚（flow-form 聚合键族） */
+  /** 发起表单键（空白引导模板预绑发起节点 formBinding；宿主以 formKey+defKey 组重挂 key） */
   formKey: string;
-  /** 流程定义键（draft/publish 端点路径段；画布空白引导模板 process id 同源对齐） */
+  /** 流程定义键（保存/发布入参路径段；画布空白引导模板 process id 同源对齐） */
   defKey: string;
-  /** 草稿 XML（GET /flow-forms/{formKey} 投影 processDraft；null = 无草稿 → 引导空白模板） */
+  /** 草稿 XML（宿主读面投影；null = 无草稿 → 引导空白模板） */
   draftXml: string | null;
-  /** 草稿乐观锁游标初值（PUT draft CAS 期望值；本会话游标保存成功后自链——40980 兜底他端并发） */
+  /** 草稿乐观锁游标初值（保存入参 CAS 期望值；本会话游标保存成功后自链——40980 兜底他端并发） */
   draftVersionNo: number | null;
   /** 保存成功回传新游标（宿主刷新锚——单向数据流，画布侧零 effect 同步） */
   onDraftSaved?: (nextVersionNo: number) => void;
+  /** 发布成功回传结果（宿主失效缓存 / 刷新就绪态；校验阻断不触发） */
+  onPublished?: (result: FlowPublishResult) => void;
   /** 建模器就绪上抛（属性面板/测试通道——BpmnModeler onCreated 透传） */
   onModelerReady?: (modeler: Modeler) => void;
 }
 
 /**
  * 流程画布（草稿编辑 + 发布）：mount/dispose 生命周期、XML 进、变更出全部收口在
- * @kortex/bpmn BpmnModeler；本面板只做数据链（draftXml ↔ bpmnXml ↔ 端点体）与动作条。
+ * @kortex/bpmn BpmnModeler；本面板只做数据链（draftXml ↔ bpmnXml ↔ 端口入参）与动作条。
  */
 export function FlowCanvas({
+  api,
   formKey,
   defKey,
   draftXml,
   draftVersionNo,
   onDraftSaved,
+  onPublished,
   onModelerReady,
   onSessionChange,
   externalProperties = false,
@@ -127,7 +131,6 @@ export function FlowCanvas({
   defaultPaletteHidden = false,
 }: FlowCanvasProps) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const modelerRef = useRef<Modeler | null>(null);
   // 建模器实例 state（属性轨渲染数据源——渲染期禁读 ref，事件源置 state；ref 留给保存/发布事件处理器）
   const [modeler, setModeler] = useState<Modeler | null>(null);
@@ -165,25 +168,19 @@ export function FlowCanvas({
     if (modeler === null || saving) return;
     setSaving(true);
     void exportXml(modeler)
-      .then((bpmnXml) =>
-        client.PUT("/process-definitions/{defKey}/draft", {
-          params: { path: { defKey } },
-          body: { bpmnXml, draftVersionNo: effectiveVersion },
-        }),
-      )
-      .then(({ data }) => {
-        const next = data?.draftVersionNo;
+      .then((bpmnXml) => api.saveDraft({ defKey, bpmnXml, draftVersionNo: effectiveVersion }))
+      .then((saved) => {
+        const next = saved.draftVersionNo;
         setDirty(false);
-        if (typeof next === "number") {
+        if (next !== null) {
           setLocalVersion(next);
           onDraftSaved?.(next);
         }
         toast(t("flowForms.s4Saved", { version: next ?? 0 }), "success");
-        void qc.invalidateQueries({ queryKey: ["flow-form", formKey] });
       })
       .catch((err: unknown) => {
         toast(
-          err instanceof ApiError && err.code === 40980
+          flowErrorCode(err) === 40980
             ? t("flowForms.s4CasConflict")
             : t("flowForms.s4SaveFailed", { message: messageOf(err) }),
           "danger",
@@ -197,18 +194,13 @@ export function FlowCanvas({
     if (modeler === null || publishing) return;
     setPublishing(true);
     void exportXml(modeler)
-      .then((bpmnXml) =>
-        client.POST("/process-definitions/{defKey}/publish", {
-          params: { path: { defKey }, header: { "Idempotency-Key": idemKey() } },
-          body: { bpmnXml },
-        }),
-      )
-      .then(({ data }) => {
-        if (data?.published === true) {
-          toast(t("flowForms.s4PublishOk", { version: data.version ?? 0 }), "success");
-          void qc.invalidateQueries({ queryKey: ["flow-form", formKey] });
+      .then((bpmnXml) => api.publish({ defKey, bpmnXml, idempotencyKey: idemKey() }))
+      .then((result) => {
+        if (result.published) {
+          toast(t("flowForms.s4PublishOk", { version: result.version ?? 0 }), "success");
+          onPublished?.(result);
         } else {
-          const firstError = data?.issues.find((issue) => issue.level === "ERROR");
+          const firstError = result.issues.find((issue) => issue.level === "ERROR");
           toast(
             firstError === undefined
               ? t("flowForms.s4PublishFailed", { message: "unknown" })
@@ -290,6 +282,7 @@ export function FlowCanvas({
                 modeler={modeler}
                 element={selected}
                 defKey={defKey}
+                api={api}
               />
             ) : (
               <span {...stylex.props(styles.muted)}>{t("flowForms.panelEmptyHint")}</span>
@@ -303,20 +296,30 @@ export function FlowCanvas({
 
 /**
  * 画布属性面板外置形态（externalProperties 宿主的右栏渲染位——会话取自 onSessionChange）。
- * 与 FlowCanvas 同 chunk：宿主惰性引本模块即得，@kortex/bpmn 运行时不进宿主首包。
+ * 与 FlowCanvas 同一 lazy chunk：宿主惰性引本包即得，@kortex/bpmn 运行时不进宿主首包。
  * key = 选中元素 id（宿主侧滚动容器随选中复位）由调用方承载。
  */
 export function FlowNodeProperties({
   modeler,
   element,
   defKey,
+  api,
 }: {
   modeler: Modeler;
   element: SelectedShape;
   /** 定义键（连线卡服务端 V4 dry-run 用；宿主传绑定态，未绑定 = null → 只留本地校验） */
   defKey?: string | null;
+  /** 条件校验端口（缺省 = 只留本地 `${…}` 形态校验） */
+  api?: FlowCanvasApi;
 }) {
-  return <FlowPropertiesPanel modeler={modeler} element={element} defKey={defKey ?? undefined} />;
+  return (
+    <FlowPropertiesPanel
+      modeler={modeler}
+      element={element}
+      defKey={defKey ?? undefined}
+      api={api}
+    />
+  );
 }
 
 export default FlowCanvas;

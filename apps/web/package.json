@@ -12,6 +12,7 @@
   "dependencies": {
     "@kortex/api-client": "workspace:*",
     "@kortex/bpmn": "workspace:*",
+    "@kortex/flow-canvas": "workspace:*",
     "@kortex/form-designer": "workspace:*",
     "@kortex/form-runtime": "workspace:*",
     "@kortex/i18n": "workspace:*",

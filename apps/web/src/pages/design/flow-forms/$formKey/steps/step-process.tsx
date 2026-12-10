@@ -7,10 +7,12 @@
 // 已绑定态：绑定/创建表单收起（1:1 守卫下必然 42201）只留解绑出口（DELETE 端点，已发布 40927 拒——2026-11-26）。
 import { ApiError } from "@kortex/api-client";
 import { Button, Input, KeyCap, ListRow, Panel, Segmented, Select, Tag, toast } from "@kortex/ui";
-import type { FlowCanvasSession } from "@/components/flow-canvas";
+import type { FlowCanvasSession } from "@kortex/flow-canvas";
 import * as stylex from "@stylexjs/stylex";
+import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { flowCanvasApi } from "@/lib/flow-canvas-api";
 import {
   isNotImplementedError,
   useProcessLinkMutation,
@@ -22,10 +24,10 @@ import { useProcessDefinitions } from "../../../processes/api";
 import { ReadinessCard, RailEmpty, StepIntro } from "./step-chrome";
 import { StepScaffold } from "./step-scaffold";
 
-// 画布 + 外置属性面板惰性 chunk（同模块两出口——React.lazy 边界 + rolldown 自动分包）
-const FlowCanvas = lazy(() => import("@/components/flow-canvas"));
+// 画布 + 外置属性面板惰性 chunk（@kortex/flow-canvas 两出口——React.lazy 边界 + rolldown 自动分包）
+const FlowCanvas = lazy(() => import("@kortex/flow-canvas"));
 const FlowNodeProperties = lazy(() =>
-  import("@/components/flow-canvas").then((module) => ({ default: module.FlowNodeProperties })),
+  import("@kortex/flow-canvas").then((module) => ({ default: module.FlowNodeProperties })),
 );
 
 /** 定义键 kebab-case（后端 ProcessDraftService.PROCESS_DEF_KEY_PATTERN 同门——下拉过滤坏键 +
@@ -174,6 +176,7 @@ export function StepProcess({
   onNext?: () => void;
 }) {
   const { t } = useTranslation();
+  const qc = useQueryClient();
   const link = useProcessLinkMutation(formKey);
   const unlink = useProcessUnlinkMutation(formKey);
   const [mode, setMode] = useState<LinkMode>("bind");
@@ -187,6 +190,10 @@ export function StepProcess({
   const propsPanelRef = useRef<HTMLDivElement | null>(null);
   const readiness = readinessMap(detail.readiness);
   const step4 = readiness["4"];
+  /** 画布保存/发布后刷新 flow-form 聚合（就绪态与草稿投影随之更新——失效归宿主，画布不感知查询缓存） */
+  const refreshFlowForm = () => {
+    void qc.invalidateQueries({ queryKey: ["flow-form", formKey] });
+  };
   const nodes = detail.nodeBindings;
   const boundDefKey = detail.summary.processDefKey;
   // 绑定下拉数据源（首页 200 条覆盖一期量级；DELETED 与坏键定义排除——坏键绑定即画布死局）
@@ -368,6 +375,7 @@ export function StepProcess({
               >
                 <FlowCanvas
                   key={`${formKey}:${boundDefKey}`}
+                  api={flowCanvasApi}
                   formKey={formKey}
                   defKey={boundDefKey}
                   draftXml={detail.processDraft ?? null}
@@ -375,6 +383,8 @@ export function StepProcess({
                   defaultPaletteHidden
                   framed
                   externalProperties
+                  onDraftSaved={refreshFlowForm}
+                  onPublished={refreshFlowForm}
                   onSessionChange={setSession}
                 />
               </Suspense>
@@ -410,6 +420,7 @@ export function StepProcess({
                           modeler={session.modeler}
                           element={selected}
                           defKey={boundDefKey}
+                          api={flowCanvasApi}
                         />
                       </Suspense>
                     ) : (

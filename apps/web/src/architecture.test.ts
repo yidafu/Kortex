@@ -192,6 +192,8 @@ const PACKAGE_DEPENDS_ON: Record<string, readonly string[]> = {
   "form-designer": ["api-client", "form-runtime", "i18n", "ui", "test-utils"],
   // bpmn：流程画布（bpmn-js 只在此包；apps/web 经惰性 chunk 消费，不进首包）
   bpmn: ["i18n", "test-utils"],
+  // flow-canvas：流程画布面板 + 属性轨（bpmn 之上、ui 基线下；后端经宿主注入端口，不依赖 api-client/查询缓存）
+  "flow-canvas": ["bpmn", "i18n", "ui", "test-utils"],
 };
 
 function workspacePkgOf(path: string): string | undefined {

@@ -7,7 +7,7 @@
 //    exclusiveGateway@default），写通道 = @kortex/bpmn flow-conditions（updateProperties
 //    命令栈）——不是 kortex 扩展族，故不走 writeKortexExtension；
 // 2. **表达式单栈**（D2 裁定：条件求值只在服务端 QuickJS）：浏览器不实现第二套 UEL 语法、不求值真假，本地只卡
-//    `${...}` 包裹形态；完整语法在服务端 V4——defKey 在场时条件提交后过一次 validate 端点，
+//    `${...}` 包裹形态；完整语法在服务端 V4——defKey 与 validate 端口在场时条件提交后过一次服务端 dry-run，
 //    只取本连线的 V4 issue 内联显示（发布档始终是权威终闸）；
 // 3. 默认流**写面唯一**在本卡（切「默认分支」= 设 default + 摘条件）：同一属性两处写面必分叉，
 //    故排他网关卡只给只读出线概览 + 定位。
@@ -33,7 +33,7 @@ import { Button, FieldHint, Input, Segmented, Tag, Textarea } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { validateProcessDefinition } from "@/pages/design/processes/api";
+import type { FlowCanvasApi } from "./api";
 
 /** 事件总线最小面（命令栈修订订阅） */
 interface EventBusPort {
@@ -117,11 +117,14 @@ export function SequenceFlowCard({
   modeler,
   element,
   defKey,
+  api,
 }: {
   modeler: Modeler;
   element: FlowElementLike;
   /** 定义键在场 = 条件提交后过一次服务端 V4 dry-run；缺省只留本地形态校验 */
   defKey?: string;
+  /** 条件校验端口（缺省只留本地形态校验） */
+  api?: FlowCanvasApi;
 }) {
   const revision = useCommandStackRevision(modeler);
   const [serverIssue, setServerIssue] = useState<ServerIssue | null>(null);
@@ -129,18 +132,19 @@ export function SequenceFlowCard({
   const checkSeq = useRef(0);
 
   /**
-   * 服务端 V4 dry-run：过 validate 端点只取本连线的 V4 issue（V4_LANGUAGE / V4_CONDITION_SYNTAX，
-   * fieldKey = 连线 id）。端点不可达 / 草稿整体解析失败（423/42304）静默降级——画布是编辑权威，
+   * 服务端 V4 dry-run：过 validate 端口只取本连线的 V4 issue（V4_LANGUAGE / V4_CONDITION_SYNTAX，
+   * fieldKey = 连线 id）。端口缺省 / 未送达 / 草稿整体解析失败（423/42304）静默降级——画布是编辑权威，
    * 编辑不被远端可用性打断；发布档仍逐条拦（语法权威在服务端单栈求值面，浏览器不另立一套）。
    */
   const checkSyntax = async (flowId: string, body: string) => {
     const seq = ++checkSeq.current;
-    if (defKey === undefined || body === "") {
+    const validate = api?.validate;
+    if (defKey === undefined || body === "" || validate === undefined) {
       setServerIssue(null);
       return;
     }
     try {
-      const report = await validateProcessDefinition(defKey, await exportXml(modeler));
+      const report = await validate({ defKey, bpmnXml: await exportXml(modeler) });
       if (seq !== checkSeq.current) return;
       const issue = report.issues.find(
         (item) => item.checkId.startsWith("V4") && item.fieldKey === flowId,

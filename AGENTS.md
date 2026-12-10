@@ -258,7 +258,7 @@ openapi/               # Kortex：design / dispatch / runtime / audit / intake /
                        # UWOC：uwoc-grid.yaml / uwoc-config.yaml（按业务域拆，spec-first；d.ts 入库走 diff 门禁）
 apps/web/              # Kortex 平台 React SPA：routes.tsx 单点路由 + workbench / design / admin / messages 四区
                        # （不是 UWOC 产品前端；uwoc 网格 / 站点 / 审核人配置页面尚未落）
-packages/              # api-client / ui / form-designer / form-runtime / bpmn / i18n / test-utils
+packages/              # api-client / ui / form-designer / form-runtime / bpmn / flow-canvas / i18n / test-utils
 tools/                 # contract-gen（gen / check-breaking / extract）/ verify-web-build / kover-ratchet / codopsy
 e2e/                   # Playwright specs + helpers + README
 specs/                 # 技术复审与提案（architecture-review）

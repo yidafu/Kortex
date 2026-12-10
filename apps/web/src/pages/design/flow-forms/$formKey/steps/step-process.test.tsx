@@ -1,6 +1,6 @@
 // 步④ 流程图组件测试（左右双栏——画布 chunk 以 vi.mock 桩替代：只验宿主侧契约：
 // 会话上抛消费〔右栏属性面板 + 大纲高亮〕/ 点大纲行 = 画布定位选中 / 侧栏卡次序 / 未绑·坏键态降级）。
-// 画布本体（真 bpmn-js）契约见 components/flow-canvas.test.tsx；绑定/创建表单链见 workbench.test.tsx。
+// 画布本体（真 bpmn-js）契约见 @kortex/flow-canvas 包内测试；绑定/创建表单链见 workbench.test.tsx。
 import { initLocale } from "@kortex/i18n";
 import { stubFetch, type StubFetchHandle } from "@kortex/test-utils/stub-fetch";
 import { ToastHost } from "@kortex/ui";
@@ -16,7 +16,7 @@ const canvasHub = vi.hoisted(() => ({
   modeler: null as unknown,
 }));
 
-vi.mock("@/components/flow-canvas", async () => {
+vi.mock("@kortex/flow-canvas", async () => {
   const { createElement, useEffect } = await import("react");
   return {
     // 画布桩：挂载 = 建模器就绪上抛；卸载 = 会话复位（与真 FlowCanvas externalProperties 契约一致）

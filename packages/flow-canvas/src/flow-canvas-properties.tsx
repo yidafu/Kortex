@@ -17,6 +17,7 @@ import { Input, Segmented, Switch } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { FlowCanvasApi } from "./api";
 import { GatewayOutgoingCard, SequenceFlowCard } from "./flow-canvas-flow-properties";
 
 /**
@@ -68,11 +69,14 @@ export function FlowPropertiesPanel({
   modeler,
   element,
   defKey,
+  api,
 }: {
   modeler: Modeler;
   element: SelectedShape;
   /** 定义键（连线卡服务端 V4 dry-run 用；缺省只留本地形态校验） */
   defKey?: string;
+  /** 条件校验端口（缺省只留本地形态校验） */
+  api?: FlowCanvasApi;
 }) {
   const { t } = useTranslation();
   // 点连线名选中的是外部标签图元（与连线共享 businessObject，但写属性只标脏标签）→ 先归一
@@ -97,6 +101,7 @@ export function FlowPropertiesPanel({
           modeler={modeler}
           element={target}
           defKey={defKey}
+          api={api}
         />
       )}
       {isGateway && (
