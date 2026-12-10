@@ -250,7 +250,9 @@ class FlowDefinitionService(
         defKey: String,
         bpmnXml: String,
     ): List<CompileIssue> {
-        requireDef(defKey)
+        // 定义存在性是一条读库判定：本方法既被同事务的联合发布链调用，也被 HTTP 校验端点直接调用，
+        // 后者没有既成事务——在方法内开只读事务（嵌套调用随外层传播，不改变发布链的单事务语义）。
+        tx.inTransaction { requireDef(defKey) }
         val outcome = compiler.compile(bpmnXml, CompilerOptions(expectedProcessKey = defKey))
         return outcome.issues + bindingValidator.validate(outcome.ir ?: irStub(defKey))
     }
