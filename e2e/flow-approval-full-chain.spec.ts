@@ -209,7 +209,7 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
       }
     }
 
-    // 闸表单（API 直建——草稿三写 + 类型绑定 + 发布声明 approvalGates；残留收养 = 幂等跳过）
+    // 闸表单（API 直建——草稿单事务保存 + 类型绑定 + 发布声明 approvalGates；残留收养 = 幂等跳过）
     if ((await tryGet(request, `/forms/${gateFormKey}`)) === null) {
       await apiCall(request, "POST", "/forms", {
         data: { formKey: gateFormKey, name: "E2E 闸支路表单", category: "e2e" },
@@ -266,7 +266,10 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
     }
   });
 
-  test("① 设计器搭审批表单：双块 + 三字段 + storage 绑定 + 保存三写", async ({ page, request }) => {
+  test("① 设计器搭审批表单：双块 + 三字段 + storage 绑定 + 单事务保存", async ({
+    page,
+    request,
+  }) => {
     // 同窗幂等收养（主链路幂等收养不免检）：残留表单不重建，改走读回断言
     const existing = await tryGet<{
       status: string;
@@ -351,7 +354,7 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
       await page.getByLabel("列绑定 approval_comment").selectOption("approval_comment");
     });
 
-    await test.step("保存（fields → layout → bindings 顺序三写）+ 就绪标断言", async () => {
+    await test.step("保存（单次 PUT /forms/{formKey}/draft：fields + layout + bindings）+ 就绪标断言", async () => {
       await page.getByRole("button", { name: "保存" }).click();
       await expect(page.getByText("有未保存修改")).toBeHidden();
       await expect(page.getByText("保存失败")).toBeHidden();
