@@ -20,7 +20,7 @@ import io.kotest.matchers.shouldBe
  * 只有反向引用这一条路，且不可逆：内核从此不能脱离 REST 面复用，编程 API 与跨域消费（业务层工单域
  * 是第一个真实消费方）都无从谈起。倒置方向今天为 0，所以这条规则可以做成**全量无例外**并立即生效。
  *
- * **四条规则，全量无例外**（不写 baseline、不冻结违规数）：
+ * **五条规则，全量无例外**（不写 baseline、不冻结违规数）：
  * 1. `core` / `domain` / `infra` ↛ `flow.web`（反向倒置，切片落地当天即为 0，最先钉）。
  * 2. `flow.web` ↛ `flow.domain..`（协议层直调仓 / 直读行对象）。批 4 把最后一个越界文件
  *    （`FlowDefinitionController` 的 `ProcessDefinitionRepository` / `ProcessDefRow` / `ProcessVersionRow`）
@@ -30,6 +30,10 @@ import io.kotest.matchers.shouldBe
  *    「web 自己 `.dispatch(`」这条越界被本规则一并覆盖，不需要单独的自检规则）。批 4 清零，批 5 起效。
  * 4. `flow.web` 不得自标 `@Transactional`：事务边界属编排责任，归 core 门面（读面一次请求一条事务、
  *    写面单事务多表写），协议层自开事务就是绕过门面的第二条路。
+ * 5. `flow.web` ↛ `flow.core..` 下任何 `*Service`（批 6 起）：协议层只允许依赖单一门面 `FlowFacade`
+ *    与领域数据载体，不得直取定义写 / 定义读 / 草稿 / 任务写 / 任务读 / 实例读 / 死信运维任何一个
+ *    编排服务。规则 2 / 3 管住所分层，规则 5 管同层越界——「web 调多个 core 服务」正是门面要消掉的
+ *    形态，不钉住就会随下一个端点重新长回来。实现类 `FlowFacadeService` 同被本规则拦下（web 认接口）。
  *
  * 规则 2 / 3 之所以等到批 5 才开：分批实施序是把「端点直调仓与内核」逐面搬进门面，中途任何时刻开都是
  * 红的；开了又加豁免等于把红线做成 baseline。**规则 4 是预防性的**（今天为 0 且规则 3 已挡住内核事务
@@ -66,12 +70,18 @@ class FlowLayeringDependencyTest : FunSpec() {
                 .check(productionClasses())
         }
 
+        /** 规则 5：协议层只认单一门面 `FlowFacade`，不得直取 core 下任何编排服务（实现类也不算） */
+        test("流程 web 面不得直取 core 编排服务") {
+            webMustNotDependOnCoreServiceRule("协议层直取任一 core 编排服务 = 绕过 FlowFacade，单一对外接口退化成别名").check(productionClasses())
+        }
+
         /**
          * vacuity 闸（同 `CompanyDependencyBoundaryTest` 口径）：包名漂移、flow 模块被摘出装配根类路径、
-         * 或扫描根写错时，上面的 `noClasses` 规则会「零违规」地空转。故主动证明四件事：
-         * 被保护侧有类、被禁侧有类、**被禁的两个目标包里确实有类**（不然规则 2 / 3 禁的是空包）、
-         * 以及一条**今天确实存在**的 web → core 边必须让同形探针规则**报红**——探针红得起来，
-         * 才说明「web 不依赖 domain / kernel」是扫描器真看见的零，而不是看不见。
+         * 或扫描根写错时，上面的 `noClasses` 规则会「零违规」地空转。故主动证明五件事：
+         * 被保护侧有类、被禁侧有类、**被禁的目标包里确实有类**（不然规则 2 / 3 / 5 禁的是空包）、
+         * 每个 web 控制器都真的依赖单一门面 `FlowFacade`（规则 5 的正向面），
+         * 以及两条**今天确实存在**的 web → core 边必须让同形探针规则**报红**——包谓词与按名谓词
+         * 各一条，探针红得起来，才说明「web 不直取服务」是扫描器真看见的零，而不是看不见。
          */
         test("两侧都有类且跨边依赖被解析 门禁不是空转") {
             val classes = productionClasses()
@@ -85,6 +95,24 @@ class FlowLayeringDependencyTest : FunSpec() {
             classes
                 .any { it.packageName.startsWith(FLOW_KERNEL_PREFIX) }
                 .shouldBe(true, "类路径上看不到 $FLOW_KERNEL_PREFIX* 的类——规则 3 禁的是空包（门禁空转）")
+            listOf(FLOW_TASK_PREFIX, FLOW_DEFINITION_PREFIX, FLOW_SCHEDULER_PREFIX).forEach { prefix ->
+                classes
+                    .any { it.packageName.startsWith(prefix) }
+                    .shouldBe(true, "类路径上看不到 $prefix* 的类——规则 5 的禁面已漂移（门禁空转）")
+            }
+            classes
+                .any { it.packageName.startsWith(FLOW_INNER_PREFIX) && it.simpleName.endsWith("Service") }
+                .shouldBe(true, "类路径上看不到 core 编排服务——规则 5 禁的是空集（门禁空转）")
+            // 正向面：每个 web 控制器都只经单一门面触达 core（规则 5 的补集断言——零直取不等于「一个都没接」）
+            val controllers = web.filter { it.simpleName.endsWith("Controller") }
+            controllers.isNotEmpty().shouldBe(true, "web 面没有控制器类——门面接线未被检验（门禁空转）")
+            val unfacaded =
+                controllers
+                    .filterNot { clazz -> clazz.directDependenciesFromSelf.any { it.targetClass.name == FLOW_FACADE_CLASS } }
+                    .map { it.name }
+            unfacaded
+                .isNotEmpty()
+                .shouldBe(false, "web 控制器未依赖单一门面 $FLOW_FACADE_CLASS：$unfacaded——接口退化或接线漏了")
             val webToInner =
                 web
                     .filter { clazz ->
@@ -94,11 +122,24 @@ class FlowLayeringDependencyTest : FunSpec() {
                 true,
                 "flow.web 内无任何类依赖内层包——扫描面或包名已漂移，上面的规则正在空转",
             )
-            // 探针：禁一条今天必然存在的边（web 端点调 core 服务），同形规则必须报红
-            val probeViolated =
-                runCatching { webMustNotDependOnRule(FLOW_CORE_PACKAGE, "探针规则——web 调 core 服务今天本就存在").check(classes) }
+            // 探针一（包谓词）：禁一条今天必然存在的边（web 端点调 core 门面），同形规则必须报红
+            val packageProbeViolated =
+                runCatching { webMustNotDependOnRule(FLOW_CORE_PACKAGE, "探针规则——web 调 core 门面今天本就存在").check(classes) }
                     .isFailure
-            probeViolated.shouldBe(true, "探针规则不红 = 扫描器看不见 web → core 的依赖边，规则 2 / 3 的「零违规」不算结论")
+            packageProbeViolated.shouldBe(true, "探针规则不红 = 扫描器看不见 web → core 的依赖边，规则 2 / 3 的「零违规」不算结论")
+            // 探针二（按名谓词）：规则 5 用的是类名匹配，须单独证明该谓词看得见 edge（web 依赖门面接口）
+            val nameProbeViolated =
+                runCatching {
+                    noClasses()
+                        .that()
+                        .resideInAPackage(FLOW_WEB_PACKAGE)
+                        .should()
+                        .dependOnClassesThat()
+                        .haveNameMatching(FLOW_FACADE_PATTERN)
+                        .because("探针规则——web 依赖门面接口今天本就存在")
+                        .check(classes)
+                }.isFailure
+            nameProbeViolated.shouldBe(true, "按名匹配的依赖谓词不红 = 规则 5 的「零直取」不算结论")
         }
     }
 
@@ -122,6 +163,20 @@ class FlowLayeringDependencyTest : FunSpec() {
             .should()
             .dependOnClassesThat()
             .resideInAPackage(forbiddenPackage)
+            .because(reason)
+
+    /**
+     * 规则 5：按**类名**而不是包禁——core 下的数据载体（`*View` / `*Command` / 领域词表）是门面签名的一部分，
+     * 协议层必须能 import 它们；越界的是「直取编排服务」。判据 = `core..` 下以 `Service` 结尾的类，
+     * 实现类 `FlowFacadeService` 同被拦下（web 认接口，不认实现）。
+     */
+    private fun webMustNotDependOnCoreServiceRule(reason: String): ArchRule =
+        noClasses()
+            .that()
+            .resideInAPackage(FLOW_WEB_PACKAGE)
+            .should()
+            .dependOnClassesThat()
+            .haveNameMatching(FLOW_CORE_SERVICE_PATTERN)
             .because(reason)
 
     private fun productionClasses(): JavaClasses = ClassFileImporter(importOptions()).importPackages(FLOW_ROOT)
@@ -150,6 +205,16 @@ class FlowLayeringDependencyTest : FunSpec() {
         private const val FLOW_WEB_PREFIX = "dev.yidafu.kortex.flow.web"
         private const val FLOW_DOMAIN_PREFIX = "dev.yidafu.kortex.flow.domain"
         private const val FLOW_KERNEL_PREFIX = "dev.yidafu.kortex.flow.core.kernel"
+        private const val FLOW_TASK_PREFIX = "dev.yidafu.kortex.flow.core.task"
+        private const val FLOW_DEFINITION_PREFIX = "dev.yidafu.kortex.flow.core.definition"
+        private const val FLOW_SCHEDULER_PREFIX = "dev.yidafu.kortex.flow.core.scheduler"
+
+        /** 规则 5 的按名判据：`core..` 下以 `Service` 结尾的类（含门面实现类） */
+        private const val FLOW_CORE_SERVICE_PATTERN = "dev\\.yidafu\\.kortex\\.flow\\.core\\..*Service"
+
+        /** 单一门面的类型名与探针形态（web 依赖门面接口是规则 5 允许且要求的唯一 core 边） */
+        private const val FLOW_FACADE_CLASS = "dev.yidafu.kortex.flow.core.facade.FlowFacade"
+        private const val FLOW_FACADE_PATTERN = "dev\\.yidafu\\.kortex\\.flow\\.core\\.facade\\..*FlowFacade"
 
         /** 按名匹配，不引 Spring 事务类进本测试的编译面 */
         private const val SPRING_TRANSACTIONAL = "org.springframework.transaction.annotation.Transactional"

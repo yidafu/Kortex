@@ -158,3 +158,61 @@ domain/          不变（只有 core 触达）
 批 5 相对 §3 目标形态的三处落地差异（不是漏做，逐条给理由）：① `mapper/` 落**三文件**（`FlowWireSupport` / `FlowTaskWireMappers` / `FlowDefinitionWireMappers`）而非 §3 草图里的单个 `FlowWireMappers`——定义面与任务面投影各自跟各自端点族演进，合一个文件只是把行数预算压力从两处挪到一处；② §3 列的 `core/task/FlowJobQueryService`（作业读面）**未新开**——死信读形状今天由 `core/scheduler/FlowDeadJobService` 的 `DeadJobView` 供给（批 2 收编命令面时落的），再开一个同名门面 = 同一读面两个入口，端点仍是「调门面 → 投影」；③ §3 的「每端点 ≤ 3 行」按**语句数**核：八个定义端点里六个为单表达式，`validateProcessDefinition` 两条语句（取 issue 集 + 组报告，`valid` 由 ERROR 臂判定不能塞进投影），`changeProcessDefinitionStatus` 三条语句（取身份 / 意图派发 / 回读投影）——派发映射本身就是 `when` 两臂，再拆只会把「动作后回读同一行、不拿请求值冒充当前态」这条口径拆散。④ **构造依赖只达标一半，如实记**：定义控制器 6 → 3（达 §3 目标），任务控制器现 **4** 个（`FlowTaskService` 写面 + 任务清单读面 + 实例读面 + 死信运维面）——§3 写的「≤ 3」比 §9-Q3 的裁定更激进：读面按聚合拆三面正是本 spec 自己定的形状，合并到三面以内 = 把裁定否掉的「一个大门面装所有读面」请回来。取裁定不取草图数字。
 
 §7 验收逐条对账：① 契约零变更 = `pnpm contract:check` 零 diff ✅（`openapi/` 全五批未动）；② 行为等价 = `:kortex-flow:test` 445 用例（含 19 个 IT 源文件真库跑）+ `:kortex-app:test` 56 用例全绿 ✅，**E2E 四 spec 未跑**（宿主需本地 PG + chromium，五批均未起该链）——对外可见的变化只有批 4 §10 记的四条，E2E 复跑属后续独立事项，不得冒称已验；③ 红线零删用例 / 零 skip / 零断言放宽 ✅（逐文件 `test(` 条数机器核对：`FlowPublishIT` 11→11、`FlowDefinitionQueryIT` 7→7、`FlowDefinitionQueryServiceTest` 6→6，只增断言与新增守卫用例）；④ ArchUnit 两条硬规则 + vacuity 闸 ✅（并多两条，见守卫账）；⑤ 静态自检 ✅ 以字节码规则替代 grep。
+
+## 11 批 6：对外单一门面 `FlowFacade`（2026-12-10 已落）
+
+**动机**：批 1–5 把行为从 `web/` 收进了 core 的**按聚合拆分**的编排服务（§9-Q3 的裁定），但对外没有
+单一入口——两个控制器分别注入 3 / 4 个具体服务，装配根的 `FlowApprovalSeed` 也直取
+`FlowDefinitionService`。于是「流程域的编程 API」实际上等于「七个 core 服务的并集」：新增一个消费面
+就要挑一遍该注入哪几个，挑错不会编译失败（都能用），只会绕过门面自持的用例语义（动作后回读 /
+管理闸前置 / 载荷缺项分码）。批 6 用 Facade 模式把这条面收成一个接口，**内部拆分不变**。
+
+**落码**（`modules/kortex-flow/.../core/facade/`）：
+
+- `FlowFacade`（接口，22 个用例方法）：定义资产写（创建 / 发布 / 校验 / 挂起 / 启用 / 草稿保存）、
+  定义资产读（清单 / 详情 / 版本清单 / 版本明细）、运行面写（发起 / 签收 / 转派 / 加签 / 办理 /
+  实例运维）、运行面读（待办 / 已办 / 实例 / 轨迹）、死信运维（重放 / 丢弃）。
+- `FlowFacadeService`（唯一实现）：只做「用例 → 编排服务」翻译，零状态 / 零事务 / 零仓访问——
+  事务边界仍在各写面服务的命令 / 发布事务里，门面若再包一层事务会把「写命令 + 回读」合成一个长事务，
+  改变现有并发可见性语义。
+- `TaskCompletion`：办理结论 + 办理后实例视图。`CompleteResult` 的两件事实由门面一次给出，
+  协议层不再「先 complete 再 view」两步拼装。
+- 用例语义进门面（原来在 web 或散在服务）：加签目标取 `assignees` 首元素、空集合分码 400；
+  发起 / 运维 / 状态变更 / 死信处置的动作后回读；强终变体的结论 + 实例视图同一次返回。
+
+**协议层收口**：`FlowTaskController` 4 → **1** 个构造依赖，`FlowDefinitionController` 3 → **1**；
+两者都只注入 `FlowFacade`，`web/` 下不再出现任何 `core` 编排服务 import。装配根新增
+`flowFacade` `@Bean`（七个服务按类型注入）；`FlowApprovalSeed` 改为消费门面（创建 + 发布同一条入口，
+并顺带去掉手工传 `BpmnCompiler.COMPILER_VERSION` 的兼容位）。
+
+**第五道 ArchUnit 规则**（`FlowLayeringDependencyTest`，用例 5 → 6）：`flow.web` 不得依赖
+`flow.core..` 下任何 `*Service`（按**类名**判，不按包——core 的数据载体是门面签名的一部分，协议层
+必须能 import；实现类 `FlowFacadeService` 同被拦下）。防空转闸同批补两项：core 三个子包
+（task / definition / scheduler）非空断言 + **按名谓词探针**（禁一条今天必然存在的 web → `FlowFacade`
+边，规则必须报红）；并加正向断言「每个 web 控制器都真的依赖 `FlowFacade`」——零直取不等于一个都没接。
+
+**同期修掉一个真缺陷**：`FlowDefinitionService.validate` 原先直接 `requireDef(defKey)`，依赖调用方
+已持 Exposed 事务；联合发布链（同事务）调用时无事，但 HTTP 校验端点没有既成事务 ⇒ `No transaction
+in context`（500）。现方法内开只读事务（嵌套随外层传播，发布链单事务语义不变）。这是批 6 的
+`FlowFacadeIT` 在真库上撞出来的，不是重构引入的回归。
+
+**门禁实录**（podman + Testcontainers 真跑，`--offline`）：
+
+- `:kortex-flow:cleanTest test koverXmlReport koverVerify`：**458 用例 0 失败 0 错误 0 skip**
+  （新增 `FlowFacadeIT` 7 例 + `FlowFacadeTest` 3 例）；kover **指令 99.112 / 分支 97.175**
+  （批 5 终值 99.087 / 97.170；`core.facade` 包指令 100%、分支 100%、类 2/2、方法 26/26）。
+- `:kortex-app:cleanTest test`：**59 用例 0 失败**（1 skip 为存量）；`:kortex-app:ktlintCheck` /
+  `detektMain` / `detektTest` / `:kortex-flow:ktlintCheck` / `detektMain` / `detektTest` / `:fqnCheck`
+  全绿（772 文件，FQN 例外 1 条）。
+- 契约零变更：`openapi/` 未动（门面是内部编程 API，不新增 REST 端点）。
+
+**边界（不做什么，逐条给理由）**：
+
+1. **不把门面塞进 `kortex-api`**：`flow.api` 是跨域契约（design / runtime / dispatch 经端口消费），
+   本接口是本模块的编程 API（装配根 + 协议层消费）。§6.4 的「等首个真实跨域消费场景再定端口边界」
+   仍然有效——现在把它搬进 `kortex-api` 等于照模块内部形状预造一个没人用的大端口。
+2. **不合并 §9-Q3 的聚合拆分**：门面是**组合**不是**归并**；任务读 / 实例读 / 定义读各自的谓词与
+   事务边界仍分开，合并只会把 500 行预算压力从三处挪到一处，并把「按聚合拆分」的裁定悄悄作废。
+3. **draft / release / 视图解析的端口实现仍直连服务**：它们是 `kortex-api` 端口的**适配器**
+   （装配根的组合职责），不是门面的用例调用方。门面只收「外部调用方要用的用例」；
+   把端口实现也绕进门面会让接口同时承载协议适配与用例编排两种职责。

@@ -86,7 +86,7 @@
 
 **复审整改已提交**：2026-12-07 架构复审 TD-01–TD-09（TD-10 差分 oracle 仍挂账）；证据与关闭条件见 `specs/architecture/architecture-review.md`。
 
-**流程域分层重构已并入 main（2026-12-10，批 1–5）**：口径 = 先封装核心编程 API，再暴露 REST 面——`flow/web` 只剩身份提取与 wire 投影，翻页钳制 / 事务边界 / 错误码判定 / 词表映射全在 `core` 门面，分层方向由 `kortex-app` 的 `FlowLayeringDependencyTest` 四条 ArchUnit 规则机器钉住（内核 ↛ web、web ↛ domain、web ↛ 内核、web 不自标 `@Transactional`）。分批实施序、逐批门禁数据、**有意可见差异**与两处挂账读面退化口径（清单族 N+1 / 内存分页）见 `specs/architecture/flow-layering-refactor.md`。
+**流程域分层重构已并入 main（2026-12-10，批 1–6）**：口径 = 先封装核心编程 API，再暴露 REST 面——`flow/web` 只剩身份提取与 wire 投影，翻页钳制 / 事务边界 / 错误码判定 / 词表映射全在 `core` 门面，分层方向由 `kortex-app` 的 `FlowLayeringDependencyTest` 五条 ArchUnit 规则机器钉住（内核 ↛ web、web ↛ domain、web ↛ 内核、web 不自标 `@Transactional`、web ↛ core 任何 `*Service`）。批 6 起对外单一编程接口 = `core/facade/FlowFacade`（Facade 模式，22 个用例方法；内部仍按聚合拆分，门面只组合不归并）——两个控制器各只注入它，装配根的 `FlowApprovalSeed` 也改走它。分批实施序、逐批门禁数据、**有意可见差异**与两处挂账读面退化口径（清单族 N+1 / 内存分页）见 `specs/architecture/flow-layering-refactor.md`。
 
 **内网接入面批已提交（2026-12-08 拆分提交）**：原先堆在一个 `wip:` 大提交里的四批工作按范围拆成九个
 （`build(env)` 编码/忽略 → `feat(common,api)` 端口下沉 → `build(deps)` Nexus+改名 → `feat(uwoc-intranet)`
