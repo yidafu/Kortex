@@ -1,6 +1,6 @@
 # AGENTS.md — Kortex 核心（表单域全栈重实现，含上游 UWOC 扩展口径）
 
-> **当前检出说明**：本仓为 Kortex 核心侧，`modules/uwoc-*` / `com.hzwaterit.uwoc.*` / `openapi/uwoc-*.yaml` 与 UWOC 迁移段**不在本检出**（2026-12-10 同步包已整体剔除，见 `00-excluded-uwoc-files.txt`）。下文 UWOC 相关章节保留为上游扩展口径与未来批次参考；落地 UWOC 模块前，其中列出的模块 / 命令 / 覆盖率登记尚不存在，不得按「已落」理解。
+> **当前检出说明**：本仓为 Kortex 核心侧，`modules/uwoc-*` / `com.hzwaterit.uwoc.*` / `openapi/uwoc-*.yaml` 与 UWOC 迁移段**不在本检出**（2026-12-10 上游同步包已整体剔除）。下文 UWOC 相关章节保留为上游扩展口径与未来批次参考；落地 UWOC 模块前，其中列出的模块 / 命令 / 覆盖率登记尚不存在，不得按「已落」理解。
 >
 > 本文件只保留**长期有效**的工程事实、裁定与当前状态指针。批次流水与过程记录归档在 `docs/design/archive/AGENTS-批次历史.md`（本地归档，沿用该目录不入库的现状；原文亦可从旧版 `AGENTS.md` 的 git 历史取得）；新增批次写归档，不在本文件堆叠。
 
