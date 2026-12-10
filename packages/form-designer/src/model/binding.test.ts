@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from "vitest";
 import type { FormFieldDef } from "@kortex/form-runtime";
-import { bindingCompleteness, leafFields, tableOccupiedByOther } from "./binding";
+import { bindingCompleteness, leafFields, pruneBindings, tableOccupiedByOther } from "./binding";
 import type { FieldBinding } from "./binding";
 
 const tree: FormFieldDef[] = [
@@ -79,5 +79,35 @@ describe("tableOccupiedByOther（共表守门呈现谓词——R6 子裁定③�
   test("他族占用禁选 + 本族续用放行", () => {
     expect(tableOccupiedByOther("other_form", "repair")).toBe(true);
     expect(tableOccupiedByOther("repair", "repair")).toBe(false);
+  });
+});
+
+describe("pruneBindings（保存前悬空行裁剪）", () => {
+  test("保留主表声明行与存活字段绑定，删除已删字段的悬空行", () => {
+    const bindings: FieldBinding[] = [
+      { fieldKey: "", tableName: "wo_main", columnName: "" },
+      { fieldKey: "devices", tableName: "wo_sub", columnName: "" },
+      { fieldKey: "title", tableName: "wo_main", columnName: "title" },
+      { fieldKey: "device_no", tableName: "wo_sub", columnName: "device_no" },
+      { fieldKey: "removed", tableName: "wo_main", columnName: "old_col" },
+    ];
+    expect(pruneBindings(tree, bindings).map((binding) => binding.fieldKey)).toEqual([
+      "",
+      "devices",
+      "title",
+      "device_no",
+    ]);
+  });
+
+  test("子表容器被删 → 其容器声明与子列绑定一起裁剪", () => {
+    const withoutDevices = tree.filter((field) => field.key !== "devices");
+    const bindings: FieldBinding[] = [
+      { fieldKey: "", tableName: "wo_main", columnName: "" },
+      { fieldKey: "devices", tableName: "wo_sub", columnName: "" },
+      { fieldKey: "device_no", tableName: "wo_sub", columnName: "device_no" },
+    ];
+    expect(pruneBindings(withoutDevices, bindings)).toEqual([
+      { fieldKey: "", tableName: "wo_main", columnName: "" },
+    ]);
   });
 });

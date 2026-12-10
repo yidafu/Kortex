@@ -119,4 +119,55 @@ describe("表单清单页（/design/forms）", () => {
     expect(screen.queryByText("e2e-main-1")).toBeNull();
     expect(screen.getByText("共 2 个表单")).toBeTruthy();
   });
+
+  it("PUBLISHED 行「更多」可停用：POST disable 后关闭弹框", async () => {
+    await initLocale();
+    stub = stubFetch();
+    stub.on("GET", /\/api\/forms/, () =>
+      envelope({ items: [formRow("device-change", "设备异动", "PUBLISHED")], total: 1 }),
+    );
+    stub.on("POST", /\/api\/forms\/device-change\/disable$/, () => envelope(null));
+    renderWithRouter({
+      initialPath: "/design/forms",
+      mounts: { "/design/forms": <FormsListPage /> },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("device-change")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "更多" }));
+    fireEvent.click(screen.getByRole("button", { name: "停用" }));
+    await waitFor(() => {
+      expect(
+        stub.calls.some(
+          (call) => call.method === "POST" && call.url.includes("/api/forms/device-change/disable"),
+        ),
+      ).toBe(true);
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("DISABLED 行「更多」可启用：POST enable", async () => {
+    await initLocale();
+    stub = stubFetch();
+    stub.on("GET", /\/api\/forms/, () =>
+      envelope({ items: [formRow("device-change", "设备异动", "DISABLED")], total: 1 }),
+    );
+    stub.on("POST", /\/api\/forms\/device-change\/enable$/, () => envelope(null));
+    renderWithRouter({
+      initialPath: "/design/forms",
+      mounts: { "/design/forms": <FormsListPage /> },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("device-change")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "更多" }));
+    fireEvent.click(screen.getByRole("button", { name: "启用" }));
+    await waitFor(() => {
+      expect(
+        stub.calls.some(
+          (call) => call.method === "POST" && call.url.includes("/api/forms/device-change/enable"),
+        ),
+      ).toBe(true);
+    });
+  });
 });

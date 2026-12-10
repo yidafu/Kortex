@@ -89,7 +89,7 @@ describe("toDesignerFields（读侧废弃行过滤）", () => {
     }
   });
 
-  test("保存块目录时保留 layout 其他段（整树替换不清空布局）", async () => {
+  test("保存 = 单次 PUT /draft：fields 整批 + 合并后的 layout（保留其它段）", async () => {
     const stub = stubFetch();
     try {
       stub.on("GET", /\/api\/forms\/f1\/fields$/, () => envelope([row("title")]));
@@ -98,8 +98,7 @@ describe("toDesignerFields（读侧废弃行过滤）", () => {
       stub.on("GET", /\/api\/forms\/f1$/, () =>
         envelope({ formKey: "f1", name: "表单", status: "DRAFT", currentVersion: 0 }),
       );
-      stub.on("PUT", /\/api\/forms\/f1\/fields$/, () => envelope(null));
-      stub.on("PUT", /\/api\/forms\/f1\/layout$/, () => envelope(null));
+      stub.on("PUT", /\/api\/forms\/f1\/draft$/, () => envelope(null));
 
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       const wrapper = ({ children }: { children: ReactNode }) => (
@@ -107,7 +106,8 @@ describe("toDesignerFields（读侧废弃行过滤）", () => {
       );
       const { result } = renderHook(() => useFormDesigner("f1"), { wrapper });
       await waitFor(() => {
-        expect(result.current.schema).not.toBeNull();
+        // 空字段初值也会先落 schema——必须等到服务端字段到达再改，避免把空树写回去
+        expect(result.current.schema?.fields.map((field) => field.key)).toEqual(["title"]);
       });
       act(() => {
         result.current.change({
@@ -119,18 +119,68 @@ describe("toDesignerFields（读侧废弃行过滤）", () => {
         result.current.save();
       });
       await waitFor(() => {
-        expect(
-          stub.calls.some(
-            (call) => call.method === "PUT" && call.url.includes("/api/forms/f1/layout"),
-          ),
-        ).toBe(true);
+        expect(stub.calls.some((call) => call.method === "PUT")).toBe(true);
       });
-      const layoutPut = stub.calls.find(
-        (call) => call.method === "PUT" && call.url.includes("/api/forms/f1/layout"),
+      const puts = stub.calls.filter((call) => call.method === "PUT");
+      expect(puts).toHaveLength(1); // 三写收敛为单次调用
+      expect(puts[0]?.url).toContain("/api/forms/f1/draft");
+      expect(puts[0]?.body).toMatchObject({
+        fields: [{ fieldKey: "title" }],
+        layout: { columns: 2, blocks: [{ blockKey: "b1", title: "基本信息" }] },
+        bindings: [],
+      });
+    } finally {
+      stub.restore();
+    }
+  });
+
+  test("删字段后保存裁剪悬空绑定，声明行始终保留", async () => {
+    const stub = stubFetch();
+    try {
+      stub.on("GET", /\/api\/forms\/f1\/fields$/, () => envelope([row("title")]));
+      stub.on("GET", /\/api\/forms\/f1\/bindings$/, () =>
+        envelope([
+          { fieldKey: "", tableName: "wo_main", columnName: "" },
+          { fieldKey: "removed", tableName: "wo_main", columnName: "old_col" },
+          { fieldKey: "title", tableName: "wo_main", columnName: "title" },
+        ]),
       );
-      expect(layoutPut?.body).toMatchObject({
-        columns: 2,
-        blocks: [{ blockKey: "b1", title: "基本信息" }],
+      stub.on("GET", /\/api\/forms\/f1\/layout$/, () => envelope({ blocks: [] }));
+      stub.on("GET", /\/api\/forms\/f1$/, () =>
+        envelope({ formKey: "f1", name: "表单", status: "DRAFT", currentVersion: 0 }),
+      );
+      stub.on("PUT", /\/api\/forms\/f1\/draft$/, () => envelope(null));
+
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      );
+      const { result } = renderHook(() => useFormDesigner("f1"), { wrapper });
+      await waitFor(() => {
+        // 读侧即裁剪：字段树里已无 removed，悬空绑定不进草稿
+        expect(result.current.bindingsDraft.map((binding) => binding.fieldKey)).toEqual([
+          "",
+          "title",
+        ]);
+      });
+      act(() => {
+        result.current.change({
+          fields: result.current.schema?.fields ?? [],
+          blocks: [],
+        });
+      });
+      act(() => {
+        result.current.save();
+      });
+      await waitFor(() => {
+        expect(stub.calls.some((call) => call.method === "PUT")).toBe(true);
+      });
+      const put = stub.calls.find((call) => call.method === "PUT");
+      expect(put?.body).toMatchObject({
+        bindings: [
+          { fieldKey: "", tableName: "wo_main", columnName: "" },
+          { fieldKey: "title", tableName: "wo_main", columnName: "title" },
+        ],
       });
     } finally {
       stub.restore();

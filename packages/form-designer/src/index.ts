@@ -81,7 +81,12 @@ export type {
 } from "./model/linkage";
 
 /* ---------- model/binding：绑定完备性 + 共表守门 ---------- */
-export { bindingCompleteness, leafFields, tableOccupiedByOther } from "./model/binding";
+export {
+  bindingCompleteness,
+  leafFields,
+  pruneBindings,
+  tableOccupiedByOther,
+} from "./model/binding";
 export type { FieldBinding } from "./model/binding";
 
 /* ---------- shared ---------- */

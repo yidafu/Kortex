@@ -265,6 +265,8 @@ const zhCN = {
       colUpdated: "更新时间",
       btnCreate: "新建表单",
       actionDesign: "设计",
+      actionDisable: "停用",
+      actionEnable: "启用",
       statusDraft: "草稿",
       statusPublished: "已发布",
       statusDisabled: "已停用",

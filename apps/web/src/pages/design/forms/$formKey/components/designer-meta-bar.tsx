@@ -4,6 +4,7 @@
 // 入口在表单侧，kx_form_def.wo_type_code；绑定节点限二级/三级且启用，后端守卫同口径）。
 import { Button, IconButton, KeyCap, Select, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
+import { designerActionMatrix } from "../action-matrix";
 
 const styles = stylex.create({
   bar: {
@@ -40,6 +41,10 @@ export interface DesignerMetaBarProps {
   onSaveAs: () => void;
   onPublish: () => void;
   onFinalize: () => void;
+  /** 停用（PUBLISHED 态呈现；DISABLED 只读态不呈现） */
+  onDisable?: () => void;
+  /** 启用（DISABLED 态唯一写动作） */
+  onEnable?: () => void;
   /** 工单类型绑定现值（null = 未绑定；随宿主 form 读面刷新） */
   woTypeCode?: string | null;
   /** 绑定候选（level≥2 且启用——宿主过滤；缺省不渲染绑定位——建模会话 mount 未接时） */
@@ -68,12 +73,15 @@ export function DesignerMetaBar({
   onSaveAs,
   onPublish,
   onFinalize,
+  onDisable,
+  onEnable,
   woTypeCode,
   woTypeOptions,
   onWoTypeChange,
   widgetPanelCollapsed = false,
   onToggleWidgetPanel,
 }: DesignerMetaBarProps) {
+  const actions = designerActionMatrix(status, fieldsFinalized);
   return (
     <div {...stylex.props(styles.bar)}>
       {onToggleWidgetPanel !== undefined && (
@@ -123,6 +131,7 @@ export function DesignerMetaBar({
               width={260}
               ariaLabel="绑定工单类型"
               placeholder="未绑定"
+              disabled={actions.readOnly}
               options={woTypeOptions}
             />
           </div>
@@ -130,27 +139,37 @@ export function DesignerMetaBar({
       </div>
       <span {...stylex.props(styles.spacer)} />
       <div {...stylex.props(styles.actions)}>
-        <Button size="sm" variant="primary" disabled={saving} onClick={onSave}>
+        <Button size="sm" variant="primary" disabled={saving || !actions.canSave} onClick={onSave}>
           保存
         </Button>
-        <Button size="sm" onClick={onPreview}>
+        <Button size="sm" disabled={!actions.canPreview} onClick={onPreview}>
           预览
         </Button>
-        <Button size="sm" onClick={onSchemaIo}>
+        <Button size="sm" disabled={!actions.canSchemaIo} onClick={onSchemaIo}>
           导入导出
         </Button>
-        <Button size="sm" onClick={onVersions}>
+        <Button size="sm" disabled={!actions.canVersions} onClick={onVersions}>
           版本
         </Button>
-        <Button size="sm" onClick={onSaveAs}>
+        <Button size="sm" disabled={!actions.canSaveAs} onClick={onSaveAs}>
           另存
         </Button>
-        <Button size="sm" onClick={onFinalize}>
+        <Button size="sm" disabled={!actions.canFinalize} onClick={onFinalize}>
           定稿
         </Button>
-        <Button size="sm" variant="primary" onClick={onPublish}>
+        <Button size="sm" variant="primary" disabled={!actions.canPublish} onClick={onPublish}>
           发布
         </Button>
+        {actions.canDisable && onDisable !== undefined && (
+          <Button size="sm" variant="danger" onClick={onDisable}>
+            停用
+          </Button>
+        )}
+        {actions.canEnable && onEnable !== undefined && (
+          <Button size="sm" variant="primary" onClick={onEnable}>
+            启用
+          </Button>
+        )}
       </div>
     </div>
   );

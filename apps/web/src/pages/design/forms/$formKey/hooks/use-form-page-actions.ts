@@ -7,6 +7,7 @@ import { useCallback } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { createKortexClient } from "@kortex/api-client";
 import { toast } from "@kortex/ui";
+import { actionFailureText, useFormStatusAction } from "../../status-actions";
 
 const client = createKortexClient("/api");
 
@@ -67,8 +68,8 @@ export function useFormPageActions(
       }
       // published=false → PublishResultDialog 按 checkId 分组呈现（200 载荷语义，调用方消费返回值）
     },
-    onError: () => {
-      toast("发布请求失败", "danger");
+    onError: (error) => {
+      toast(actionFailureText(error, "发布"), "danger");
     },
   });
 
@@ -109,15 +110,24 @@ export function useFormPageActions(
           toast("字段已定稿", "success");
           void queryClient.invalidateQueries({ queryKey: ["form", formKey] });
           void queryClient.invalidateQueries({ queryKey: ["form-fields", formKey] });
-        } catch {
-          toast("定稿被拒", "danger");
+        } catch (error) {
+          toast(actionFailureText(error, "定稿"), "danger");
         }
       })();
     },
     [flushDraft, formKey, queryClient],
   );
 
-  return { publish, saveAs, finalize };
+  // 启停（停用前先 flushDraft——与发布/定稿同口径；DISABLED 只读态不会再产生脏草稿）
+  const { mutate: changeStatus } = useFormStatusAction(flushDraft);
+  const disable = useCallback(() => {
+    changeStatus({ formKey, action: "disable" });
+  }, [changeStatus, formKey]);
+  const enable = useCallback(() => {
+    changeStatus({ formKey, action: "enable" });
+  }, [changeStatus, formKey]);
+
+  return { publish, saveAs, finalize, disable, enable };
 }
 
 function idemKey(): string {

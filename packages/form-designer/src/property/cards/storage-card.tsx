@@ -12,8 +12,9 @@
  * 宿主注入的管理页资产清单 ctx.slaOptions / ctx.escalationOptions，草稿态独立暂存
  * ctx.publishConfigDraft，publish 请求体随宿主下发）。
  * 绑定态独立暂存（ctx.bindings / ctx.onBindingChange），非 fieldConfig 通道。
- * 声明行约定（契约联裁前提案形态）：主表声明 = fieldKey "" + columnName ""；
+ * 声明行约定（已落库）：主表声明 = fieldKey "" + columnName ""；
  * 子表容器声明 = 容器 fieldKey + columnName ""；叶子列绑定 = 叶子 fieldKey + 具体 column。
+ * 旧草稿没有声明行时仍按首叶子绑定反推回显（兼容回落，不写回）。
  */
 
 import { Select, Tag } from "@kortex/ui";
@@ -123,8 +124,8 @@ export function StorageCard({ field, context }: PropertyCardProps): ReactNode {
   const mainLeafKeys = new Set(
     leaves.filter((row) => row.path.length === 1).map((row) => row.field.key),
   );
-  // 主表声明行约定：fieldKey = "" + columnName = ""（表单级表声明——与容器声明行同族提案形态）；
-  // 兼容回落 = 首个主表叶子绑定指向的表（存量直接绑列未落声明行的草稿）
+  // 主表声明行约定：fieldKey = "" + columnName = ""（表单级表声明，随草稿保存落库）；
+  // 兼容回落 = 首个主表叶子绑定指向的表（存量直接绑列未落声明行的旧草稿）
   const mainTable =
     bindings.find((binding) => binding.fieldKey === "" && binding.columnName === "")?.tableName ??
     bindings.find((binding) => binding.columnName !== "" && mainLeafKeys.has(binding.fieldKey))
@@ -180,7 +181,7 @@ export function StorageCard({ field, context }: PropertyCardProps): ReactNode {
       (binding) => binding.fieldKey === container.fieldKey && binding.columnName === "",
     )?.tableName;
     if (declared !== undefined) return declared;
-    // 重载推导：容器下首个有绑定叶子的 tableName（声明行仅 UI 态——PUT 边界剥除后由此回显）
+    // 旧草稿回落：容器下首个有绑定叶子的 tableName（声明行已落库的草稿走上面的直读）
     const leafKeys = new Set(leavesUnder(leaves, container.path).map((row) => row.field.key));
     return bindings.find((binding) => leafKeys.has(binding.fieldKey))?.tableName ?? null;
   };

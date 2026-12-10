@@ -144,12 +144,17 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
     adopted = true;
     // 收养态资产完整性读回：被采纳的既有表单必须已发布、有版本号、且仍绑定本窗口工单类型。
     // 旧实现命中收养后 ①-⑥ 全部 early-return，仅剩预览 + toast 仍算 1 passed（P6.1 基线空跑）。
-    const def = await api<{
+    let def = await api<{
       formKey: string;
       status: string;
       currentVersion: number;
       woTypeCode: string | null;
     }>(request, "GET", `/forms/${formKey}`);
+    // 上轮若停在「停用」步骤（测试中断），先复位——否则收养探测会把 PUBLISHED 断言打成红
+    if (def.status === "DISABLED") {
+      await api(request, "POST", `/forms/${formKey}/enable`);
+      def = await api(request, "GET", `/forms/${formKey}`);
+    }
     expect(def.formKey).toBe(formKey);
     expect(def.status).toBe("PUBLISHED");
     expect(def.currentVersion).toBeGreaterThan(0);
@@ -239,7 +244,7 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
     await expect(page.getByRole("button", { name: "发布" })).toBeVisible();
   });
 
-  // ---------- ⑤ 保存（fields → layout〔块目录〕→ bindings 顺序三写，真后端落库） ----------
+  // ---------- ⑤ 保存（单次 PUT /draft：fields + layout〔块目录〕+ bindings〔含声明行〕，真后端单事务落库） ----------
   await test.step("保存", async () => {
     if (adopted) return;
     await page.getByRole("button", { name: "保存" }).click();
@@ -247,6 +252,18 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
     await expect(page.getByText("有未保存修改")).toBeHidden();
     await expect(page.getByText("保存失败")).toBeHidden();
     await expect(page.getByText("表结构就绪").first()).toBeVisible(); // meta-bar 徽标 + 就绪卡双呈现——strict mode 取首
+    // 主表声明行随单事务保存落库（fieldKey="" + columnName=""）——重载不再靠叶子绑定反推
+    const bindings = await api<Array<{ fieldKey: string; tableName: string; columnName: string }>>(
+      request,
+      "GET",
+      `/forms/${formKey}/bindings`,
+    );
+    expect(
+      bindings.some(
+        (binding) =>
+          binding.fieldKey === "" && binding.tableName === tableName && binding.columnName === "",
+      ),
+    ).toBe(true);
   });
 
   // ---------- ⑥ 发布（200 载荷 {published, version} → PublishResultDialog） ----------
@@ -270,6 +287,18 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
     await expect(resultDialog.getByRole("heading", { name: "发布成功" })).toBeVisible();
     await expect(resultDialog.getByText("已占用")).toContainText("v1");
     await resultDialog.getByRole("button", { name: "关闭" }).click();
+  });
+
+  // ---------- ⑥b 状态门禁：停用 → 只读（inert + 写动作禁用）→ 启用 ----------
+  await test.step("状态门禁：停用 → 只读 → 启用", async () => {
+    await page.getByRole("button", { name: "停用" }).click();
+    await expect(page.getByText("表单已停用——只读")).toBeVisible();
+    await expect(page.getByRole("button", { name: "保存" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "发布" })).toBeDisabled();
+    await expect(page.locator("[data-kx-designer-body]")).toHaveAttribute("inert", "");
+    await page.getByRole("button", { name: "启用" }).click();
+    await expect(page.getByText("表单已停用——只读")).toBeHidden();
+    await expect(page.getByRole("button", { name: "保存" })).toBeEnabled();
   });
 
   // ---------- ⑦ 预览填报页：DynamicForm 渲染断言（块分节 + 字段呈现） ----------

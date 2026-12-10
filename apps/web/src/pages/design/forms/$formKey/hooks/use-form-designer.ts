@@ -1,12 +1,13 @@
 // 工作台数据管线（状态树前两行代码化——serverSchema / 本地编辑态 / dirty / appliedJson 指纹
-// 防覆盖；保存 = fieldsToRows 整批替换，载荷不带版本号——服务端 kx_form_def.version_no CAS 权威；
-// 顺序三写 fields PUT → layout PUT〔R13 块目录，合并写 + JSON 同值跳过幂等〕→ bindings PUT〔脏时〕，
-// 非原子、失败横幅可重试——保存编排）。
+// 防覆盖；保存 = 单次 PUT /forms/{formKey}/draft：fields 整批 + 块目录变更时的合并 layout +
+// 当前绑定全量（含主表/容器声明行），服务端单事务 + 单次 kx_form_def.version_no CAS——
+// 任一面失败整批回滚，不再出现「字段已存、布局未存」的中间态）。
 // 绑定草稿暂存 = state 承载（独立暂存非 fieldConfig 通道）；保存走 mutation variables
 // 携最新草稿（React Compiler immutability 纪律——事件回调内零 ref.current 写入）。
 import {
   fieldsToRows,
   filterDeprecatedRows,
+  pruneBindings,
   rowsToFields,
   type FormFieldRow,
 } from "@kortex/form-designer";
@@ -136,7 +137,12 @@ export function useFormDesigner(formKey: string) {
   // 绑定草稿暂存（storage 卡三分段经 ctx 写入——独立暂存非 fieldConfig 通道）。
   // 服务端到达对齐 = 渲染期幂等守卫派生（React 认可惯用法「adjusting state when props change」——
   // effect 内 setState 被 oxlint set-state-in-effect 拒，处置表的 effect 变体不可用即此）。
-  const serverRows = useMemo(() => bindings.data ?? [], [bindings.data]);
+  // 读侧同样裁剪（删字段/容器后服务端可能残留悬空行；fields 未就绪时不裁，避免把未加载态清空）
+  const serverRows = useMemo(
+    () =>
+      fields.isSuccess ? pruneBindings(serverFields, bindings.data ?? []) : (bindings.data ?? []),
+    [fields.isSuccess, serverFields, bindings.data],
+  );
   const [bindingsStage, setBindingsStage] = useState<BindingsStage>({
     rows: serverRows,
     dirty: false,
@@ -154,33 +160,29 @@ export function useFormDesigner(formKey: string) {
   const save = useMutation({
     mutationFn: async (vars: {
       schema: FormDesignSchema;
-      bindings: BindingsStage;
+      bindings: readonly FormBindingRow[];
       serverBlocksJson: string;
-      layoutRaw: Record<string, unknown>;
+      layoutRaw: Record<string, unknown> | null;
+      bindingsReady: boolean;
     }) => {
-      const rows = fieldsToRows(vars.schema.fields);
-      await client.PUT("/forms/{formKey}/fields", { params: { path: { formKey } }, body: rows });
-      // 块目录三写中位（R13 C7：并入 layout 现值再写 blocks——JSON 同值跳过幂等）
-      if (JSON.stringify(vars.schema.blocks ?? []) !== vars.serverBlocksJson) {
-        // blocks 段合并写：layout 树当前只承载 blocks，但整树替换语义（后端 saveLayout）
-        // 会在布局段扩展后把其它键清掉——读回现值再合并，杜绝「保存块目录 = 清空布局」。
-        await client.PUT("/forms/{formKey}/layout", {
-          params: { path: { formKey } },
-          body: { ...vars.layoutRaw, blocks: vars.schema.blocks ?? [] },
-        });
+      const body: {
+        fields: FormFieldRow[];
+        layout?: Record<string, unknown>;
+        bindings?: FormBindingRow[];
+      } = { fields: fieldsToRows(vars.schema.fields) };
+      // 块目录变更才写 layout：并入读回现值，避免整树替换把其它布局键清掉（JSON 同值跳过）
+      if (
+        vars.layoutRaw !== null &&
+        JSON.stringify(vars.schema.blocks ?? []) !== vars.serverBlocksJson
+      ) {
+        body.layout = { ...vars.layoutRaw, blocks: vars.schema.blocks ?? [] };
       }
-      // 绑定改动顺序三写尾位（非原子——失败横幅可重试；保存编排）
-      if (vars.bindings.dirty) {
-        // 声明行剥除（联裁前提案态：主表/容器声明行仅 UI 态存在——后端按 fieldKey 存在性
-        // 校验会拒 fieldKey="" 与容器行；重载后由叶子绑定 tableName 推导回显）
-        const persistable = vars.bindings.rows.filter(
-          (row) => row.fieldKey !== "" && row.columnName !== "",
-        );
-        await client.PUT("/forms/{formKey}/bindings", {
-          params: { path: { formKey } },
-          body: { bindings: persistable },
-        });
+      // 绑定全量上送（含声明行）：保证首次选表声明落库，并顺带清掉删字段后的悬空行。
+      // 未加载时省略（undefined）——绝不能拿空数组把服务端绑定清空。
+      if (vars.bindingsReady) {
+        body.bindings = pruneBindings(vars.schema.fields, vars.bindings);
       }
+      await client.PUT("/forms/{formKey}/draft", { params: { path: { formKey } }, body });
     },
     onSuccess: () => {
       dirtyRef.current = false;
@@ -206,11 +208,12 @@ export function useFormDesigner(formKey: string) {
     if (!dirtyRef.current) return;
     await save.mutateAsync({
       schema: schema ?? { fields: [] },
-      bindings: bindingsStage,
+      bindings: bindingsStage.rows,
       serverBlocksJson: JSON.stringify(serverBlocks),
-      layoutRaw: layout.data ?? {},
+      layoutRaw: layout.data ?? null,
+      bindingsReady: bindings.data !== undefined,
     });
-  }, [save, schema, bindingsStage, serverBlocks, layout.data]);
+  }, [save, schema, bindingsStage, serverBlocks, layout.data, bindings.data]);
 
   return {
     form: form.data,
@@ -230,9 +233,10 @@ export function useFormDesigner(formKey: string) {
       void save
         .mutateAsync({
           schema,
-          bindings: bindingsStage,
+          bindings: bindingsStage.rows,
           serverBlocksJson: JSON.stringify(serverBlocks),
-          layoutRaw: layout.data ?? {},
+          layoutRaw: layout.data ?? null,
+          bindingsReady: bindings.data !== undefined,
         })
         .catch(() => undefined);
     },

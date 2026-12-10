@@ -16,6 +16,7 @@ import { useEscalations, useSlaPolicies } from "../../../admin/sla/api";
 import { useWoTypeTree } from "../../../admin/meta/api";
 import { useProcessDefinitions } from "../../processes/api";
 import { DesignerMetaBar } from "./components/designer-meta-bar";
+import { designerActionMatrix } from "./action-matrix";
 import { ModelingSplit } from "./components/modeling-split";
 import { RailStatusStrip } from "./components/rail-status-strip";
 import { PreviewDialog } from "./dialogs/preview-dialog";
@@ -153,7 +154,7 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
   const navigate = useNavigate();
   const formKey = formKeyProp ?? params.formKey ?? "";
   const designer = useFormDesigner(formKey);
-  const { publish, saveAs, finalize } = useFormPageActions(
+  const { publish, saveAs, finalize, disable, enable } = useFormPageActions(
     formKey,
     designer.schema,
     designer.flushDraft,
@@ -400,6 +401,8 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
     );
   }
   const form = designer.form;
+  // 三态 × 定稿标记的唯一判定点（元条按钮与画布只读共用；后端仍为最终权威）
+  const actions = designerActionMatrix(form.status, form.fieldsFinalized === true);
 
   return (
     <div {...stylex.props(styles.page)}>
@@ -438,6 +441,8 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
         onFinalize={() => {
           void finalize(designer.schema);
         }}
+        onDisable={disable}
+        onEnable={enable}
         onPublish={() => {
           // 发布声明随 publish 请求体锁定（storage 卡④段草稿触碰后合并库现值整视图下发——
           // 后端 updatePublishConfig 全量替换；未触碰 = undefined 沿用库现值）。
@@ -469,6 +474,13 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
           });
         }}
       />
+      {actions.readOnly && (
+        <div style={{ paddingInline: 16 }}>
+          <div {...stylex.props(styles.banner, styles.bannerWarn)}>
+            表单已停用——只读；启用后可继续编辑
+          </div>
+        </div>
+      )}
       {designer.saveFailure !== null && (
         <div style={{ paddingInline: 16 }}>
           <div {...stylex.props(styles.banner, styles.bannerDanger, styles.bannerColumn)}>
@@ -494,10 +506,18 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
       )}
       {dirty && !designer.saving && (
         <div style={{ paddingInline: 16 }}>
-          <div {...stylex.props(styles.banner, styles.bannerWarn)}>有未保存修改——保存后生效</div>
+          <div {...stylex.props(styles.banner, styles.bannerWarn)}>
+            {form.fieldsFinalized
+              ? "有未保存修改——保存后生效，并会重置定稿标记"
+              : "有未保存修改——保存后生效"}
+          </div>
         </div>
       )}
-      <div {...stylex.props(styles.body)}>
+      <div
+        {...stylex.props(styles.body)}
+        data-kx-designer-body=""
+        {...(actions.readOnly ? { inert: true } : {})}
+      >
         {designer.schema === null || designer.fieldsLoading ? (
           <Empty text="…" />
         ) : (

@@ -24,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { isE2eName, fmtDateTime } from "../../../lib/fmt";
 import { ensureDesignStrings } from "../strings";
+import { useFormStatusAction } from "./status-actions";
 
 // "/api" = 平台包谓词前缀（vite 代理同源；tables/api.ts 同款口径）
 const client = createKortexClient("/api");
@@ -32,6 +33,7 @@ const styles = stylex.create({
   page: { display: "flex", flexDirection: "column", gap: 12, minHeight: 0 },
   tableCard: { borderRadius: 10, padding: 0 },
   paginationRow: { marginTop: 10, paddingInline: 14, paddingBottom: 12 },
+  moreActions: { display: "flex", flexDirection: "column", gap: 8 },
 });
 
 type FormDef = import("@kortex/api-client").components["schemas"]["FormDef"];
@@ -72,6 +74,7 @@ export function FormsListPage() {
   const [draftKeyword, setDraftKeyword] = useState(keyword);
   const [draftStatus, setDraftStatus] = useState(status);
   const [moreOpenKey, setMoreOpenKey] = useState<string | null>(null);
+  const statusAction = useFormStatusAction();
 
   const setQuery = (patch: {
     keyword?: string;
@@ -110,6 +113,7 @@ export function FormsListPage() {
     }
     return true;
   });
+  const moreForm = (forms.data?.items ?? []).find((form) => form.formKey === moreOpenKey) ?? null;
   const total = forms.data?.total ?? 0;
   const filtering = keyword !== "" || status !== "";
 
@@ -284,18 +288,38 @@ export function FormsListPage() {
           </Button>
         }
       >
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => {
-            if (moreOpenKey !== null) {
-              void navigate({ href: `/design/forms/${moreOpenKey}/versions` });
-            }
-            setMoreOpenKey(null);
-          }}
-        >
-          {t("design.forms.actionVersions")}
-        </Button>
+        <div {...stylex.props(styles.moreActions)}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              if (moreOpenKey !== null) {
+                void navigate({ href: `/design/forms/${moreOpenKey}/versions` });
+              }
+              setMoreOpenKey(null);
+            }}
+          >
+            {t("design.forms.actionVersions")}
+          </Button>
+          {moreForm !== null &&
+            (moreForm.status === "PUBLISHED" || moreForm.status === "DISABLED") && (
+              <Button
+                variant={moreForm.status === "DISABLED" ? "primary" : "danger"}
+                size="sm"
+                onClick={() => {
+                  statusAction.mutate({
+                    formKey: moreForm.formKey,
+                    action: moreForm.status === "DISABLED" ? "enable" : "disable",
+                  });
+                  setMoreOpenKey(null);
+                }}
+              >
+                {moreForm.status === "DISABLED"
+                  ? t("forms.actionEnable")
+                  : t("forms.actionDisable")}
+              </Button>
+            )}
+        </div>
       </Dialog>
     </div>
   );

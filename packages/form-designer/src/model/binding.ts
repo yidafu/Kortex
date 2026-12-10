@@ -7,7 +7,7 @@
  */
 
 import type { FormFieldDef } from "@kortex/form-runtime";
-import type { FieldPath, FieldRow } from "./field-tree";
+import { flattenFields, type FieldPath, type FieldRow } from "./field-tree";
 
 /** 字段↔列绑定条目（kx_form_field_binding 前端投影——design.yaml FormFieldBinding 同构） */
 export interface FieldBinding {
@@ -55,4 +55,17 @@ export function tableOccupiedByOther(
   currentFormKey: string,
 ): boolean {
   return ownerFormKey != null && ownerFormKey !== "" && ownerFormKey !== currentFormKey;
+}
+
+/**
+ * 保存前绑定裁剪（悬空行清理）：保留主表声明行（fieldKey=""）与当前字段树中仍存在的键。
+ * 删字段/删容器后草稿里残留的绑定行不能再上送——后端整批替换会按「字段不存在」拒绝整次保存，
+ * 原子保存下这会连带字段/布局一起回滚，表现为「删了字段就存不进去」。
+ */
+export function pruneBindings(
+  fields: readonly FormFieldDef[],
+  bindings: readonly FieldBinding[],
+): FieldBinding[] {
+  const alive = new Set(flattenFields(fields).map((field) => field.key));
+  return bindings.filter((binding) => binding.fieldKey === "" || alive.has(binding.fieldKey));
 }
