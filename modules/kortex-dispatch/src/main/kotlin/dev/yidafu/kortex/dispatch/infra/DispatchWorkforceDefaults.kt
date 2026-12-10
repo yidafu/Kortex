@@ -11,12 +11,12 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
 /*
- * workforce 端口缺省装配（§2.1 端口表：起步 = dev 最小供给适配器，真实供给随人员组织域
+ * workforce 端口缺省装配（端口表：起步 = dev 最小供给适配器，真实供给随人员组织域
  * W 批换装——@ConditionalOnMissingBean 让位注入）。语义基线：
  * - PersonProfileApi = assume-active（请求即在职画像）——dev 无 workforce 时安全网不误杀；
  * - OrgQueryApi = 空组织世界（无成员/无树）——圈人面空结果进兜底链；
  * - RosterViewApi / WorkloadApi / ProxyApi **不设缺省 bean**——能力缺位经 ObjectProvider
- *   探测走既有跳过语义（§11-7：班表缺位跳过 / 无快照不比较 / 无代理策略=LEAVE 过滤）。
+ *   探测走既有跳过语义（班表缺位跳过 / 无快照不比较 / 无代理策略=LEAVE 过滤）。
  */
 
 @Configuration

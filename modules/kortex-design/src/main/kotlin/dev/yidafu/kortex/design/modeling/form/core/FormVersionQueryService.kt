@@ -6,12 +6,13 @@ import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormVersionRow
+import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonElement
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 版本读面（表单域 §2.7.2 FormVersionQueryService 读面子集；diff/结构投影随 C1，缓存随 C 批）：
+ * 版本读面（表单域 FormVersionQueryService 读面子集；diff/结构投影随 C1，缓存随 C 批）：
  * publishedBy/publishedAt = 版本行 create_by/create_time 投影（原仓同款）。
  */
 
@@ -23,7 +24,7 @@ class FormVersionQueryService(
     data class VersionSummary(
         val version: Int,
         val publishedBy: String,
-        val publishedAt: java.time.OffsetDateTime,
+        val publishedAt: OffsetDateTime,
         val fieldCount: Int?,
     )
 
@@ -33,7 +34,7 @@ class FormVersionQueryService(
         return versionRepo.listByFormKey(formKey).map(::summaryOf)
     }
 
-    /** 快照 JSON（= SnapshotPayload.json——schema 交换形态；A2 直读不缓存，§2.7.4⑦ 随 C 批） */
+    /** 快照 JSON（= SnapshotPayload.json——schema 交换形态；A2 直读不缓存）*/
     @Transactional(readOnly = true)
     fun getVersionSnapshot(
         formKey: String,

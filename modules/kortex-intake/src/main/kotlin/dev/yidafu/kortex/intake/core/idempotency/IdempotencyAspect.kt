@@ -30,7 +30,7 @@ import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
 
 /**
- * 幂等切面（核心设计 §2-4-3 消费矩阵——凭证管理端点族 GENERIC 建议携带；/open/form-data 与
+ * 幂等切面（消费矩阵——凭证管理端点族 GENERIC 建议携带；/open/form-data 与
  * /intake/push 的创建幂等不挂切面：判定单点在表单域步序）：@Idempotent(scope) 写路径进入——
  * ① 必填面（DOCUMENT_CREATE / DOCUMENT_UPDATE）缺 Idempotency-Key → 42202（GENERIC 缺键直通）；
  * ② 摘要 = method + path + 全 body 流式 SHA-256（[HashingRequestWrapper] 携键才包装，
@@ -40,7 +40,7 @@ import org.springframework.web.context.request.ServletRequestAttributes
  *
  * @Order(HIGHEST_PRECEDENCE + 10) = 位于事务拦截器之外（+10 为精确语义：纯 HIGHEST 会抢
  * AspectJ ExposeInvocationInterceptor 前面致参数绑定失败 500）——begin/complete/abandon 三短事务
- * 真正独立于业务事务（proceed 返回即业务事务已提交，§2-4-2 order 语义承原仓）。
+ * 真正独立于业务事务（proceed 返回即业务事务已提交，order 语义承原仓）。
  */
 @Aspect
 @Component

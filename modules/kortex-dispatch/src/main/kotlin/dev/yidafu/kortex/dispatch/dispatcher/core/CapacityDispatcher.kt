@@ -18,8 +18,8 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Component
 
 /*
- * CAPACITY 分派器（§2.4.3——CapacityDispatcher.kt:33-336 对齐；起步 dispatcher_state 停用行
- * §7-9——注册表 lookup 即空结果留痕）。候选池三通道（usernames ∪ orgKeys 子树成员 ∪
+ * CAPACITY 分派器（CapacityDispatcher.kt:33-336 对齐；起步 dispatcher_state 停用行
+ * 注册表 lookup 即空结果留痕）。候选池三通道（usernames ∪ orgKeys 子树成员 ∪
  * roleKeys 角色成员；均空 = 空结果）按容量余量选人：LEAST 最少在办（缺省）/ RANDOM /
  * ROUND_ROBIN（复用 RR 计数器，作用域 capacity:<defKey>:<nodeKey>）。收窄 = 在办计数 ≥
  * 上限者淘汰；全候选超容按 exempt（缺省 true）豁免放行并列最少者；无快照 = Int.MAX_VALUE

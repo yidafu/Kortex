@@ -1,4 +1,4 @@
-// 表单清单页组件测试（P1 骨架化批——stubFetch 只桩 fetch 层，表单设计器核心设计 §2-6 口径；
+// 表单清单页组件测试（P1 骨架化批——stubFetch 只桩 fetch 层；
 // 覆盖行渲染 + 服务端分页翻页重查 + 状态筛选下推 + E2E 命名空间默认隐藏/放行）。
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { initLocale } from "@kortex/i18n";

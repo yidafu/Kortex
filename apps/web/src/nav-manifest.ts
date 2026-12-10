@@ -1,7 +1,7 @@
-// 导航清单单一数据源（路由布局方案 §2.2：三分区 → 分组 → 菜单项）。
+// 导航清单单一数据源（三分区 → 分组 → 菜单项）。
 // SideNav 分组、顶栏分区落点、面包屑 staticData 解析、路由清单测试共用本表；
 // 标签文案在 packages/i18n（nav.* 键），路由 staticData 持有 nav/breadcrumb 键引用本表键名。
-// 分区键沿用历史 nav.exec/design/admin（文案 = 工作台/设计中心/系统管理，键不改——§10-2）。
+// 分区键沿用历史 nav.exec/design/admin（文案 = 工作台/设计中心/系统管理，键不改）。
 
 export type ZoneKey = "exec" | "design" | "admin";
 
@@ -13,7 +13,7 @@ export interface NavLeaf {
   to?: string;
   /** 计数角标来源（目前仅 todos——待办数） */
   badge?: "todos";
-  /** 未落页原因（渲染为 title 提示，§7.3 不隐藏只禁用） */
+  /** 未落页原因（渲染为 title 提示，不隐藏只禁用）*/
   disabledReason?: string;
 }
 
@@ -200,12 +200,12 @@ export const NAV_ZONES: readonly NavZone[] = [
           {
             key: "admin.dispatch.decisions",
             labelKey: "nav.item.admin.dispatch.decisions",
-            disabledReason: "决策台账随下批落页（路由布局方案 §10-7）",
+            disabledReason: "决策台账随下批落页",
           },
           {
             key: "admin.dispatch.regions",
             labelKey: "nav.item.admin.dispatch.regions",
-            disabledReason: "区域与网格随下批落页（路由布局方案 §10-7）",
+            disabledReason: "区域与网格随下批落页",
           },
         ],
       },
@@ -252,7 +252,7 @@ export const NAV_ZONES: readonly NavZone[] = [
           {
             key: "admin.intake.credentials",
             labelKey: "nav.item.admin.intake.credentials",
-            disabledReason: "接入凭证随下批落页（路由布局方案 §10-7）",
+            disabledReason: "接入凭证随下批落页",
           },
           {
             key: "admin.audit.opLogs",

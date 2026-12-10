@@ -1,24 +1,48 @@
 package dev.yidafu.kortex.runtime.formdata.web
 
+import dev.yidafu.kortex.runtime.api.model.CloseReason
+import dev.yidafu.kortex.runtime.api.model.DataRow
+import dev.yidafu.kortex.runtime.api.model.DataSchema
+import dev.yidafu.kortex.runtime.api.model.DataSchemaColumn
 import dev.yidafu.kortex.runtime.api.model.DeadlineMark
+import dev.yidafu.kortex.runtime.api.model.DeadlineSegment
+import dev.yidafu.kortex.runtime.api.model.DocumentSummary
+import dev.yidafu.kortex.runtime.api.model.DraftDocument
+import dev.yidafu.kortex.runtime.api.model.DraftRow
+import dev.yidafu.kortex.runtime.api.model.DraftSaveRequest
 import dev.yidafu.kortex.runtime.api.model.ExtensionView
+import dev.yidafu.kortex.runtime.api.model.FlowActivity
+import dev.yidafu.kortex.runtime.api.model.FlowSegment
 import dev.yidafu.kortex.runtime.api.model.FormDataDetail
 import dev.yidafu.kortex.runtime.api.model.FormDataDocument
 import dev.yidafu.kortex.runtime.api.model.FormDataListEntry
 import dev.yidafu.kortex.runtime.api.model.FormDataMutationResult
 import dev.yidafu.kortex.runtime.api.model.GateView
+import dev.yidafu.kortex.runtime.api.model.OperationFlags
+import dev.yidafu.kortex.runtime.api.model.OrderSegment
+import dev.yidafu.kortex.runtime.api.model.PendingExtensionSummary
+import dev.yidafu.kortex.runtime.api.model.RenderPackageSegment
+import dev.yidafu.kortex.runtime.api.model.RenderPackageSegmentData
+import dev.yidafu.kortex.runtime.api.model.SlaProjectionSummary
+import dev.yidafu.kortex.runtime.api.model.SourceChannel
 import dev.yidafu.kortex.runtime.api.model.VersionMeta
+import dev.yidafu.kortex.runtime.api.model.WoPriority
+import dev.yidafu.kortex.runtime.api.model.WorkOrderStatus
 import dev.yidafu.kortex.runtime.formdata.core.DocumentMutationResult
 import dev.yidafu.kortex.runtime.formdata.core.odtToInstant
+import dev.yidafu.kortex.runtime.formdata.core.query.DataSchemaData
 import dev.yidafu.kortex.runtime.formdata.core.query.DeadlineMarkEnricher
 import dev.yidafu.kortex.runtime.formdata.core.query.DocumentDetailAggregator
 import dev.yidafu.kortex.runtime.formdata.core.query.DocumentQueryService
 import dev.yidafu.kortex.runtime.formdata.core.query.DraftUpsertCommand
 import dev.yidafu.kortex.runtime.formdata.core.query.ListPredicates
 import dev.yidafu.kortex.runtime.formdata.core.query.RenderDataSegmentBuilder
+import dev.yidafu.kortex.runtime.formdata.domain.table.ExtensionRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.FormDataVersionRow
+import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderDraftRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
+import dev.yidafu.kortex.runtime.formdata.infra.gateway.RowData
 import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -102,8 +126,8 @@ internal fun toDocumentSummary(
     row: WorkOrderRow,
     marks: DeadlineMarkEnricher.Marks,
     slaKey: String?,
-): dev.yidafu.kortex.runtime.api.model.DocumentSummary =
-    dev.yidafu.kortex.runtime.api.model.DocumentSummary(
+): DocumentSummary =
+    DocumentSummary(
         businessKey = row.businessKey,
         title = row.title.orEmpty(),
         woTypeCode = row.woTypeCode,
@@ -123,7 +147,7 @@ internal fun toDocumentSummary(
         priority = priorityOf(row.priority),
         deadlineAt = odtToInstant(row.deadlineAt),
         escalated = row.businessKey in marks.escalatedKeys,
-        slaKey = slaKey, // 批量 slaKey 富化（FormSnapshotApi.snapshotsOf 批读——C9 接通 §2-3-4 投影列）
+        slaKey = slaKey, // 批量 slaKey 富化（FormSnapshotApi.snapshotsOf 批读——C9 接通投影列）
         slaDegraded = marks.degraded,
     )
 
@@ -135,7 +159,7 @@ internal fun toDetail(agg: DocumentDetailAggregator.DetailAggregate): FormDataDe
         docVersion = order.docVersion,
         status = statusOf(order.status),
         order =
-            dev.yidafu.kortex.runtime.api.model.OrderSegment(
+            OrderSegment(
                 businessKey = order.businessKey,
                 formKey = order.formKey,
                 docStatus = statusOf(order.status),
@@ -165,7 +189,7 @@ internal fun toDetail(agg: DocumentDetailAggregator.DetailAggregate): FormDataDe
                 versionNo = order.versionNo,
             ),
         operations =
-            dev.yidafu.kortex.runtime.api.model.OperationFlags(
+            OperationFlags(
                 update = agg.operations.update,
                 extensionApply = agg.operations.extensionApply,
                 extensionDecide = agg.operations.extensionDecide,
@@ -173,18 +197,18 @@ internal fun toDetail(agg: DocumentDetailAggregator.DetailAggregate): FormDataDe
         formData = agg.formData,
         renderPackage = agg.renderPackage?.let { toRenderPackage(it) },
         deadline =
-            dev.yidafu.kortex.runtime.api.model.DeadlineSegment(
+            DeadlineSegment(
                 deadlineAt = odtToInstant(agg.deadline.deadlineAt),
                 sla =
                     agg.deadline.sla?.let {
-                        dev.yidafu.kortex.runtime.api.model.SlaProjectionSummary(
+                        SlaProjectionSummary(
                             conclusion = it.conclusion,
                             escalated = it.escalated,
                         )
                     },
                 pendingExtension =
                     agg.deadline.pendingExtension?.let {
-                        dev.yidafu.kortex.runtime.api.model.PendingExtensionSummary(
+                        PendingExtensionSummary(
                             appliedBy = it.appliedBy,
                             appliedAt = odtToInstant(it.appliedAt),
                             proposedUntil = odtToInstant(it.proposedUntil),
@@ -195,14 +219,14 @@ internal fun toDetail(agg: DocumentDetailAggregator.DetailAggregate): FormDataDe
             ),
         flow =
             agg.flow?.let {
-                dev.yidafu.kortex.runtime.api.model.FlowSegment(
+                FlowSegment(
                     hasFlow = true,
                     instanceState = it.instanceState,
                     defKey = it.defKey,
                     defName = it.defName,
                     activities =
                         it.activities.map { a ->
-                            dev.yidafu.kortex.runtime.api.model.FlowActivity(
+                            FlowActivity(
                                 nodeName = a.nodeName,
                                 state = a.state,
                                 assignee = a.assignee,
@@ -215,29 +239,29 @@ internal fun toDetail(agg: DocumentDetailAggregator.DetailAggregate): FormDataDe
     )
 }
 
-internal fun toRenderPackage(pkg: RenderDataSegmentBuilder.RenderPackageData): dev.yidafu.kortex.runtime.api.model.RenderPackageSegment =
-    dev.yidafu.kortex.runtime.api.model.RenderPackageSegment(
+internal fun toRenderPackage(pkg: RenderDataSegmentBuilder.RenderPackageData): RenderPackageSegment =
+    RenderPackageSegment(
         viewMode =
             when (pkg.viewMode) {
                 RenderDataSegmentBuilder.ViewMode.EDIT -> {
-                    dev.yidafu.kortex.runtime.api.model.RenderPackageSegment.ViewMode.EDIT
+                    RenderPackageSegment.ViewMode.EDIT
                 }
 
                 RenderDataSegmentBuilder.ViewMode.START -> {
-                    dev.yidafu.kortex.runtime.api.model.RenderPackageSegment.ViewMode.START
+                    RenderPackageSegment.ViewMode.START
                 }
 
                 RenderDataSegmentBuilder.ViewMode.TASK -> {
-                    dev.yidafu.kortex.runtime.api.model.RenderPackageSegment.ViewMode.TASK
+                    RenderPackageSegment.ViewMode.TASK
                 }
 
                 RenderDataSegmentBuilder.ViewMode.HISTORY -> {
-                    dev.yidafu.kortex.runtime.api.model.RenderPackageSegment.ViewMode.HISTORY
+                    RenderPackageSegment.ViewMode.HISTORY
                 }
             },
         editablePaths = pkg.editablePaths,
         data =
-            dev.yidafu.kortex.runtime.api.model.RenderPackageSegmentData(
+            RenderPackageSegmentData(
                 main = pkg.main,
                 computed = pkg.computed,
             ),
@@ -248,7 +272,7 @@ internal fun toRenderPackage(pkg: RenderDataSegmentBuilder.RenderPackageData): d
                     put("maskRuleKey", it.maskRuleKey)
                 }
             },
-        // R15-6 §10.3 块级裁剪段（旧链路 = 空集/nil，前端回落快照三读——零回归）
+        // R15-6 块级裁剪段（旧链路 = 空集/nil，前端回落快照三读——零回归）
         visibleBlocks = pkg.visibleBlocks,
         editableBlocks = pkg.editableBlocks,
         form = pkg.form,
@@ -263,7 +287,7 @@ internal fun toVersionMeta(row: FormDataVersionRow) =
         reason = null,
     )
 
-internal fun toDraftCommand(request: dev.yidafu.kortex.runtime.api.model.DraftSaveRequest) =
+internal fun toDraftCommand(request: DraftSaveRequest) =
     DraftUpsertCommand(
         formKey = request.formKey,
         schemaVersion = request.schemaVersion,
@@ -272,8 +296,8 @@ internal fun toDraftCommand(request: dev.yidafu.kortex.runtime.api.model.DraftSa
         versionNo = request.versionNo,
     )
 
-internal fun toDraftRow(row: WorkOrderDraftRow): dev.yidafu.kortex.runtime.api.model.DraftRow =
-    dev.yidafu.kortex.runtime.api.model.DraftRow(
+internal fun toDraftRow(row: WorkOrderDraftRow): DraftRow =
+    DraftRow(
         draftId = row.draftId,
         formKey = row.formKey,
         versionNo = row.versionNo,
@@ -282,8 +306,8 @@ internal fun toDraftRow(row: WorkOrderDraftRow): dev.yidafu.kortex.runtime.api.m
         updatedAt = odtToInstant(row.updateTime),
     )
 
-internal fun toDraftDocument(row: WorkOrderDraftRow): dev.yidafu.kortex.runtime.api.model.DraftDocument =
-    dev.yidafu.kortex.runtime.api.model.DraftDocument(
+internal fun toDraftDocument(row: WorkOrderDraftRow): DraftDocument =
+    DraftDocument(
         draftId = row.draftId,
         formKey = row.formKey,
         schemaVersion = row.schemaVersion,
@@ -293,17 +317,15 @@ internal fun toDraftDocument(row: WorkOrderDraftRow): dev.yidafu.kortex.runtime.
         updatedAt = odtToInstant(row.updateTime),
     )
 
-internal fun toDataSchema(
-    schema: dev.yidafu.kortex.runtime.formdata.core.query.DataSchemaData,
-): dev.yidafu.kortex.runtime.api.model.DataSchema =
-    dev.yidafu.kortex.runtime.api.model.DataSchema(
+internal fun toDataSchema(schema: DataSchemaData): DataSchema =
+    DataSchema(
         tableName = schema.tableName,
         tableType =
-            dev.yidafu.kortex.runtime.api.model.DataSchema.TableType
+            DataSchema.TableType
                 .valueOf(schema.tableType),
         columns =
             schema.columns.map {
-                dev.yidafu.kortex.runtime.api.model.DataSchemaColumn(
+                DataSchemaColumn(
                     columnName = it.columnName,
                     dataType = it.dataType,
                     fieldKey = it.fieldKey,
@@ -320,12 +342,12 @@ internal fun toDataSchema(
         schemaVersion = schema.schemaVersion,
     )
 
-internal fun toDataRow(row: dev.yidafu.kortex.runtime.formdata.infra.gateway.RowData): dev.yidafu.kortex.runtime.api.model.DataRow {
+internal fun toDataRow(row: RowData): DataRow {
     val cells =
         JsonObject(
             row.cells.mapValues { (_, v) -> JsonPrimitive(v) },
         )
-    return dev.yidafu.kortex.runtime.api.model.DataRow(
+    return DataRow(
         rowId = row.rowId,
         cells = cells,
         businessKey = row.businessKey,
@@ -336,7 +358,7 @@ internal fun toDataRow(row: dev.yidafu.kortex.runtime.formdata.infra.gateway.Row
     )
 }
 
-internal fun toExtensionView(row: dev.yidafu.kortex.runtime.formdata.domain.table.ExtensionRow) =
+internal fun toExtensionView(row: ExtensionRow) =
     ExtensionView(
         id = row.id,
         businessKey = row.businessKey,
@@ -352,7 +374,7 @@ internal fun toExtensionView(row: dev.yidafu.kortex.runtime.formdata.domain.tabl
         createdAt = odtToInstant(row.createTime),
     )
 
-internal fun toGateView(row: dev.yidafu.kortex.runtime.formdata.domain.table.WoGateRow) =
+internal fun toGateView(row: WoGateRow) =
     GateView(
         gateId = row.id,
         businessKey = row.businessKey,
@@ -367,19 +389,19 @@ internal fun toGateView(row: dev.yidafu.kortex.runtime.formdata.domain.table.WoG
     )
 
 internal fun statusOf(name: String) =
-    dev.yidafu.kortex.runtime.api.model.WorkOrderStatus
+    WorkOrderStatus
         .valueOf(name)
 
 internal fun priorityOf(name: String?) =
     name?.let {
-        dev.yidafu.kortex.runtime.api.model.WoPriority
+        WoPriority
             .valueOf(it)
     }
 
 internal fun channelOf(name: String) =
-    dev.yidafu.kortex.runtime.api.model.SourceChannel
+    SourceChannel
         .valueOf(name)
 
 internal fun closeReasonOf(name: String) =
-    dev.yidafu.kortex.runtime.api.model.CloseReason
+    CloseReason
         .valueOf(name)

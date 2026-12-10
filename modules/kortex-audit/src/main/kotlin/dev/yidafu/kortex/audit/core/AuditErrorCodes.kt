@@ -3,7 +3,7 @@ package dev.yidafu.kortex.audit.core
 import dev.yidafu.kortex.common.api.ErrorCode
 
 /*
- * 审计域错误码（审计域核心设计 §2-8 逐码清单；域段 4040x/4090x——原仓让段裁定沿用，
+ * 审计域错误码（逐码清单；域段 4040x/4090x——原仓让段裁定沿用，
  * 40400/40402 避开 common 40401 NOT_FOUND）。A1+A2 批 = 契约/常量先行登记：
  * 消费点随 A3（查询面 40400）/ A7+（归档批 40402/40900）落码；page/size 越界复用
  * common 段 42201（ErrorCodes.VALIDATION_FAILED）。

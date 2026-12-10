@@ -19,9 +19,9 @@ import org.locationtech.jts.geom.prep.PreparedGeometryFactory
 import org.springframework.stereotype.Component
 
 /*
- * P1 JTS 线性扫匹配器（geo/infra，§2.4.8⑤ 坐标回落通道）：数百多边形 PreparedGeometry
+ * P1 JTS 线性扫匹配器（geo/infra，坐标回落通道）：数百多边形 PreparedGeometry
  * 线性扫 P99<50ms；几何有效性修复 buffer(0)（42258 写路径同款语义——读侧容错）；多命中按
- * priority 高者。索引三件套随规模批 §6-13（届时仅替换本实现内部结构，接口不变）。
+ * priority 高者。索引三件套随规模批（届时仅替换本实现内部结构，接口不变）。
  * GeoJSON 解析自持（jts-core 无 geojson 包——Polygon/MultiPolygon/Point 最小解析面）。
  */
 

@@ -1,7 +1,7 @@
 package dev.yidafu.kortex.script
 
 /*
- * E17 宿主函数库契约（表单域核心设计 §4.13.2 R12-b 裁定逐字承接口径）：
+ * E17 宿主函数库契约（R12-b 裁定逐字承接口径）：
  * 实现不进发布快照——N/N-1 兼容义务归宿主（删函数/改签名须自证旧快照脚本兼容）；
  * 纯函数约定：禁副作用/禁系统时钟/禁随机数（快照脚本可复现前提）、禁 DB/网络直访
  * （求值 = IO 线程 runBlocking，Spring 事务 ThreadLocal 不传播——只读内存投影）。
@@ -30,7 +30,7 @@ sealed interface HostResult {
 
 /**
  * 命名纯函数注册单元：命名空间（缺省 "kx"；裸名全局不开放给贡献方——防撞脚本变量，注册期校验）
- * + 名 → 实现。arity 为声明面文档（JS 缺参 = undefined → 入参 null，运行期不强制）。
+ * + 名 → 实现。arity 仅声明性说明（JS 缺参 = undefined → 入参 null，运行期不强制）。
  */
 class ScriptFunction(
     val namespace: String,

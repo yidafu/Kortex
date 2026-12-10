@@ -13,8 +13,8 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * 流程域自有表全集（切片 D / F1+F2——流程引擎核心设计 §2.6 列集的一期 11 表落位；
- * R15-1 批增 2 表——kx_node_binding / kx_flow_form_release〔流程表单设计核心设计 §13.1，
+ * 流程域自有表全集（切片 D / F1+F2——列集的一期 11 表落位；
+ * R15-1 批增 2 表——kx_node_binding / kx_flow_form_release〔
  * V18__flow_form_release.sql 同批〕；R15-3 批 kx_process_def 增草稿两列——draft_xml/draft_version_no，
  * V19__process_draft.sql）。
  * 与 V17/V18/V19 迁移 SQL 逐列人工对照一致（Exposed Migrations diff 工具挂账基建批，
@@ -23,7 +23,7 @@ import org.jetbrains.exposed.v1.json.jsonb
  * 定式差异（SQL 头注同源注记）：
  * - def / version 持审计四件套 + version_no CAS；执行态四表 = 引擎内核态表（rev 乐观锁即 CAS 载体，
  *   不持审计列——内核 store 写面无 actor 上下文）；快照 / 历史三表 / 转移日志 = INSERT-only 豁免；
- * - R15 两表同为 INSERT-only 发布态（§9.1 不可变——改 = 新 release），无 CAS 无审计列；
+ * - R15 两表同为 INSERT-only 发布态（改 = 新 release），无 CAS 无审计列；
  * - 执行态四表行 id = 内核 RowIdSequence 分配（DB 序号源 kx_flow_row_seq）；其余表 BIGSERIAL。
  */
 
@@ -120,7 +120,7 @@ object FlowExecutionTable : Table("kx_flow_execution") {
     val defKey = varchar("def_key", 128).nullable()
     val processVersion = integer("process_version").nullable()
 
-    /** 在途钉版（R15 §9.2——发起时写联合发布快照 ID；存量实例 null 兼容，回落既有语义） */
+    /** 在途钉版（发起时写联合发布快照 ID；存量实例 null 兼容，回落既有语义）*/
     val releaseId = varchar("release_id", 64).nullable()
     val irJson = jsonb("ir_json", JsonElementCarrier::serialize, JsonElementCarrier::deserialize).nullable()
 
@@ -230,7 +230,7 @@ object FlowJobTable : Table("kx_flow_job") {
     }
 }
 
-/** kx_flow_hi_activity 活动历史（瞬态节点 entered = completed 同刻，§2.5.6；INSERT-only） */
+/** kx_flow_hi_activity 活动历史（瞬态节点 entered = completed 同刻；INSERT-only）*/
 object FlowHiActivityTable : Table("kx_flow_hi_activity") {
     val id = long("id").autoIncrement()
     val instanceId = varchar("instance_id", 64)
@@ -294,7 +294,7 @@ object FlowHiJobTable : Table("kx_flow_hi_job") {
     }
 }
 
-/** kx_flow_transition_log 业务审计权威（append-only；trigger 全集 §2.6） */
+/** kx_flow_transition_log 业务审计权威（append-only；trigger 全集）*/
 object FlowTransitionLogTable : Table("kx_flow_transition_log") {
     val id = long("id").autoIncrement()
     val instanceId = varchar("instance_id", 64)
@@ -314,7 +314,7 @@ object FlowTransitionLogTable : Table("kx_flow_transition_log") {
     }
 }
 
-/** kx_node_binding 节点×块绑定（R15 §6.3 发布态——kortex:formBinding 草稿 XML 的落库投影；发布后不可变） */
+/** kx_node_binding 节点×块绑定（R15 发布态——kortex:formBinding 草稿 XML 的落库投影；发布后不可变）*/
 object NodeBindingTable : Table("kx_node_binding") {
     val id = long("id").autoIncrement()
     val processDefKey = varchar("process_def_key", 64)
@@ -335,10 +335,10 @@ object NodeBindingTable : Table("kx_node_binding") {
 }
 
 /**
- * kx_flow_form_release 联合发布快照台账（R15 §8.3 INSERT-only 不可变；release_version =
+ * kx_flow_form_release 联合发布快照台账（R15 INSERT-only 不可变；release_version
  * 发布序号非版本轴，latest = max(release_version)，无 SUPERSEDED 状态更新）。
  * 快照内容 = 指针（form_version/process_version 追溯）+ manifest（含可空工单分派规则引用——运行时不受
- * 资产后续演进影响）；与 kx_process_publish_snapshot 同事务双写不冲突（§8.3 各自独立语义）。
+ * 资产后续演进影响）；与 kx_process_publish_snapshot 同事务双写不冲突（各自独立语义）。
  */
 object FlowFormReleaseTable : Table("kx_flow_form_release") {
     val releaseId = varchar("release_id", 64)

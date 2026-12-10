@@ -7,7 +7,7 @@ import dev.yidafu.kortex.design.modeling.table.domain.table.ColumnDef
 import dev.yidafu.kortex.design.modeling.table.domain.table.TableStructure
 
 /*
- * 建模定义校验器（S1 编辑期即时校验；表单域 §4.10.4 定案⑤）：
+ * 建模定义校验器（S1 编辑期即时校验；表单域定案⑤）：
  * 标识符合法性（snake_case + PG 保留字拒绝）/ 类型参数域 / 结构完整性。
  * 演进白名单校验（ACTIVE 表相对已执行结构的合法变更）见 [StructureDiffer.validateEvolution]。
  */

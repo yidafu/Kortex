@@ -11,6 +11,7 @@ import dev.yidafu.kortex.dispatch.api.ScoredTarget
 import dev.yidafu.kortex.dispatch.api.StepOp
 import dev.yidafu.kortex.dispatch.api.VarDecl
 import dev.yidafu.kortex.dispatch.geo.core.GeoMatcher
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import kotlinx.datetime.Instant
 import kotlinx.serialization.json.JsonObject
@@ -19,10 +20,10 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Component
 
 /*
- * ROSTER_DUTY 分派器（§2.4.3——RosterDutyDispatcher.kt:14-114 对齐）：rosterKey 直取或
+ * ROSTER_DUTY 分派器（RosterDutyDispatcher.kt:14-114 对齐）：rosterKey 直取或
  * 坐标区域祖先链上溯 → dutySequence 有序槽位（LEADER→PRIMARY→BACKUP + seq，D32）按序产出
  * （DUTY_SEQUENCE 消费优先序）。收窄 = onDuty 时刻在班者保留，全不在班 = 空集进兜底。
- * 班表能力缺位（RosterViewApi 未装配）→ 生成空结果 / 收窄原样（能力探测跳过，§11-7）；
+ * 班表能力缺位（RosterViewApi 未装配）→ 生成空结果 / 收窄原样（能力探测跳过）；
  * 无安排 = 空（兜底原因 NO_ROSTER）。
  */
 
@@ -100,7 +101,7 @@ class RosterDutyDispatcher(
         (ctx.kx["kx:dispatchTime"] as? JsonPrimitive)?.content?.let { raw ->
             runCatching { Instant.parse(raw) }.getOrNull()
         } ?: Instant.fromEpochMilliseconds(
-            java.time.OffsetDateTime
+            OffsetDateTime
                 .now(ZoneOffset.UTC)
                 .toInstant()
                 .toEpochMilli(),

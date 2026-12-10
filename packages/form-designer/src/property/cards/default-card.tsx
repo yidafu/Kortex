@@ -1,5 +1,5 @@
 /**
- * 默认值卡（§2-3 default 行；原仓 property-default-card.tsx 151 行承接）：静态默认值
+ * 默认值卡（default 行；原仓 property-default-card.tsx 151 行承接）：静态默认值
  * 按 dataType 三形态收敛输入（数值系 number Input valueAsNumber / 布尔三态 Select /
  * 其余 Input；多值字段逗号分隔串录入、数组形态仅用于回读回显）+ 默认值脚本
  * defaultValueScript（唯一形态 evaluate(ctx)——服务端 QuickJS 求值 P3.2，前端不解释）。

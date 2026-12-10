@@ -20,11 +20,13 @@ import dev.yidafu.kortex.runtime.api.ActorInfo
 import dev.yidafu.kortex.runtime.api.BindingView
 import dev.yidafu.kortex.runtime.api.DeptRef
 import dev.yidafu.kortex.runtime.api.ExtensionApproverApi
+import dev.yidafu.kortex.runtime.api.FlowActivityView
 import dev.yidafu.kortex.runtime.api.FlowExecutionApi
 import dev.yidafu.kortex.runtime.api.FlowProgressView
 import dev.yidafu.kortex.runtime.api.FormDataReadContext
 import dev.yidafu.kortex.runtime.api.FormDataReadHandler
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
+import dev.yidafu.kortex.runtime.api.GateStartApproval
 import dev.yidafu.kortex.runtime.api.PublishConfigView
 import dev.yidafu.kortex.runtime.api.PublishedSnapshot
 import dev.yidafu.kortex.runtime.api.SlaDocumentProjection
@@ -63,12 +65,14 @@ import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommand
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService
 import dev.yidafu.kortex.runtime.formdata.domain.repository.ExtensionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
+import dev.yidafu.kortex.runtime.formdata.domain.repository.HolderUpdate
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WoGateRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderDraftRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderPoolRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderTransitionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderHandleRecordTable
+import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.DataQueryGateway
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.DynamicTableGateway
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.FormDataChangeRecorder
@@ -78,15 +82,25 @@ import dev.yidafu.kortex.runtime.formdata.infra.port.DocumentRelAdapter
 import dev.yidafu.kortex.runtime.formdata.web.FormDataController
 import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptFunctionRegistry
+import dev.yidafu.kortex.workforce.api.OrgQueryApi
+import dev.yidafu.kortex.workforce.api.OrgStatus
+import dev.yidafu.kortex.workforce.api.OrgType
+import dev.yidafu.kortex.workforce.api.OrgUnitView
+import dev.yidafu.kortex.workforce.api.PersonSummaryView
 import java.time.OffsetDateTime
 import javax.sql.DataSource
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
+import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -107,7 +121,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * WB1/WB2/WB3 读面全链 IT（工单工作台读面核心设计 §5-1 三行测试要点逐条）：真 PG（Testcontainers）
+ * WB1/WB2/WB3 读面全链 IT（三行测试要点逐条）：真 PG（Testcontainers）
  * 执行 V2/V3/V4/V15 迁移真身 + 业务动态表建表；WB4 数据查询面独立 IT（DataQueryIT——V8 op_log +
  * pg_class 熔断注入场景分离，避免本类场景互扰）。
  */
@@ -230,7 +244,7 @@ class WorkbenchReadIT {
         @Bean
         fun approvalPort(): WorkOrderApprovalPort =
             object : WorkOrderApprovalPort {
-                override fun start(request: dev.yidafu.kortex.runtime.api.GateStartApproval) = Unit
+                override fun start(request: GateStartApproval) = Unit
 
                 override fun withdrawGate(
                     approvalInstanceId: String,
@@ -353,18 +367,18 @@ class WorkbenchReadIT {
         override fun resolve(ref: TaskViewRef): SubmitView? = next.also { refs += ref }
     }
 
-    class FakeOrgQueryApi : dev.yidafu.kortex.workforce.api.OrgQueryApi {
+    class FakeOrgQueryApi : OrgQueryApi {
         var subtrees: Map<String, List<String>> = emptyMap()
 
         private fun view(code: String) =
-            dev.yidafu.kortex.workforce.api.OrgUnitView(
+            OrgUnitView(
                 orgId = code.hashCode().toLong(),
                 orgKey = code,
                 name = code,
-                orgType = dev.yidafu.kortex.workforce.api.OrgType.DEPT,
+                orgType = OrgType.DEPT,
                 parentId = null,
                 path = "/$code",
-                status = dev.yidafu.kortex.workforce.api.OrgStatus.ENABLED,
+                status = OrgStatus.ENABLED,
             )
 
         override fun getOrg(orgId: Long) = null
@@ -374,30 +388,30 @@ class WorkbenchReadIT {
         override fun listChildren(
             parentId: Long?,
             includeDisabled: Boolean,
-        ) = emptyList<dev.yidafu.kortex.workforce.api.OrgUnitView>()
+        ) = emptyList<OrgUnitView>()
 
         var fail: Boolean = false
 
         override fun listSubtree(
             orgKey: String,
             includeDisabled: Boolean,
-        ): List<dev.yidafu.kortex.workforce.api.OrgUnitView> {
+        ): List<OrgUnitView> {
             check(!fail) { "org subtree down" }
             return subtrees[orgKey].orEmpty().map { view(it) }
         }
 
         override fun resolveCompany(orgId: Long) = null
 
-        override fun listCrewMembers(crewOrgId: Long) = emptyList<dev.yidafu.kortex.workforce.api.PersonSummaryView>()
+        override fun listCrewMembers(crewOrgId: Long) = emptyList<PersonSummaryView>()
 
-        override fun listOrgMembers(orgId: Long) = emptyList<dev.yidafu.kortex.workforce.api.PersonSummaryView>()
+        override fun listOrgMembers(orgId: Long) = emptyList<PersonSummaryView>()
 
-        override fun listOrgMembersByOrgIds(orgIds: Collection<Long>) = emptyList<dev.yidafu.kortex.workforce.api.PersonSummaryView>()
+        override fun listOrgMembersByOrgIds(orgIds: Collection<Long>) = emptyList<PersonSummaryView>()
 
         override fun listByCrewTree(
             treeKey: String,
             includeDisabled: Boolean,
-        ) = emptyList<dev.yidafu.kortex.workforce.api.OrgUnitView>()
+        ) = emptyList<OrgUnitView>()
     }
 
     class RecordingReadHandler : FormDataReadHandler {
@@ -448,11 +462,11 @@ class WorkbenchReadIT {
 
     @Autowired private lateinit var summaryService: DocumentSummaryService
 
-    @Autowired private lateinit var relAdapter: dev.yidafu.kortex.runtime.formdata.infra.port.DocumentRelAdapter
+    @Autowired private lateinit var relAdapter: DocumentRelAdapter
 
     @Autowired private lateinit var aggregator: DocumentDetailAggregator
 
-    @Autowired private lateinit var gateService: dev.yidafu.kortex.runtime.formdata.core.workorder.GateService
+    @Autowired private lateinit var gateService: GateService
 
     @Autowired private lateinit var draftService: DraftService
 
@@ -462,7 +476,7 @@ class WorkbenchReadIT {
 
     @Autowired private lateinit var transitionRepo: WorkOrderTransitionRepository
 
-    @Autowired private lateinit var enricher: dev.yidafu.kortex.runtime.formdata.core.query.DeadlineMarkEnricher
+    @Autowired private lateinit var enricher: DeadlineMarkEnricher
 
     @Autowired private lateinit var extensionRepo: ExtensionRepository
 
@@ -488,9 +502,7 @@ class WorkbenchReadIT {
 
     @Autowired private lateinit var readHandler: RecordingReadHandler
 
-    private fun <T> inTx(block: () -> T): T =
-        org.jetbrains.exposed.v1.jdbc.transactions
-            .transaction { block() }
+    private fun <T> inTx(block: () -> T): T = transaction { block() }
 
     /** 用例隔离（共享容器单 PG——用例前清运行态表，防种子跨用例渗透） */
     @BeforeEach
@@ -579,7 +591,7 @@ class WorkbenchReadIT {
                 actor = startedBy,
                 now = NOW,
                 holder =
-                    dev.yidafu.kortex.runtime.formdata.domain.repository.HolderUpdate(
+                    HolderUpdate(
                         handlerActor = handlerActor,
                         handlerName = null,
                         poolKey = poolKey,
@@ -731,7 +743,7 @@ class WorkbenchReadIT {
                     buildJsonObject {
                         put(
                             "approvers",
-                            kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive("boss"))),
+                            JsonArray(listOf(JsonPrimitive("boss"))),
                         )
                     },
                 actor = "alice",
@@ -770,7 +782,7 @@ class WorkbenchReadIT {
         val noSla = inTx { summaryService.summaries(listOf("BK-SL1")) }
         assertTrue(noSla.slaKeys.isEmpty())
 
-        // rel 反查（§12.2 链接——design 侧快照桥的反查锚）：在册单映射 + 幽灵键 null + 批量缺键不入
+        // rel 反查（design 侧快照桥的反查锚）：在册单映射 + 幽灵键 null + 批量缺键不入
         val rel = inTx { relAdapter.relOf("BK-SL1") }
         assertEquals("it-form", rel?.formKey)
         assertEquals(1, rel?.formVersion) // seedOrder 走 v1
@@ -800,7 +812,7 @@ class WorkbenchReadIT {
     }
 
     private fun assertFalse2(b: Boolean) =
-        org.junit.jupiter.api.Assertions
+        Assertions
             .assertFalse(b)
 
     @Test
@@ -1074,10 +1086,10 @@ class WorkbenchReadIT {
         seedOrder("BK-DG-1")
         // form_key 指向 ghost-form——直接改主表行（seedOrder 走 it-form）
         inTx {
-            dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.update({
-                dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.businessKey eq "BK-DG-1"
+            WorkOrderTable.update({
+                WorkOrderTable.businessKey eq "BK-DG-1"
             }) {
-                it[dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.formKey] = "ghost-form"
+                it[WorkOrderTable.formKey] = "ghost-form"
             }
         }
         val logger = LoggerFactory.getLogger(DocumentDetailAggregator::class.java) as Logger
@@ -1119,7 +1131,7 @@ class WorkbenchReadIT {
                     buildJsonObject {
                         put(
                             "approvers",
-                            kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive("boss"))),
+                            JsonArray(listOf(JsonPrimitive("boss"))),
                         )
                     },
                 actor = "alice",
@@ -1139,10 +1151,10 @@ class WorkbenchReadIT {
         // 呈现面不得为终态单据亮操作位；WorkOrderStateMachine.isTerminal 单源）
         seedOrder("BK-OP-3", startedBy = "alice", handlerActor = "bob", deadlineAt = NOW.plusHours(4))
         inTx {
-            dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.update({
-                dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.businessKey eq "BK-OP-3"
+            WorkOrderTable.update({
+                WorkOrderTable.businessKey eq "BK-OP-3"
             }) {
-                it[dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.status] = "CLOSED"
+                it[WorkOrderTable.status] = "CLOSED"
             }
         }
         val closed = inTx { aggregator.aggregate("BK-OP-3", null, "bob") }
@@ -1162,8 +1174,7 @@ class WorkbenchReadIT {
                 defName = "水力模型告警流程",
                 activities =
                     listOf(
-                        dev.yidafu.kortex.runtime.api
-                            .FlowActivityView("审核", "COMPLETED", "boss"),
+                        FlowActivityView("审核", "COMPLETED", "boss"),
                     ),
             )
         val withFlow = inTx { aggregator.aggregate("BK-FL-1", null, "alice") }
@@ -1227,10 +1238,10 @@ class WorkbenchReadIT {
         )
         seedOrder("BK-RP-1", startedBy = "alice", handlerActor = "bob")
         inTx {
-            dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.update({
-                dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.businessKey eq "BK-RP-1"
+            WorkOrderTable.update({
+                WorkOrderTable.businessKey eq "BK-RP-1"
             }) {
-                it[dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.formKey] = "render-form"
+                it[WorkOrderTable.formKey] = "render-form"
             }
         }
         val tree =
@@ -1273,7 +1284,7 @@ class WorkbenchReadIT {
         assertEquals("******", str(masked.main["secret"]))
         assertEquals(1, masked.maskPolicy.size)
         assertEquals("secret", masked.maskPolicy.single().fieldPath)
-        // HISTORY——可编辑集 ∅ + deadline 字段恒剔除（M05 §4）
+        // HISTORY——可编辑集 ∅ + deadline 字段恒剔除
         val history =
             inTx {
                 renderBuilder.build(
@@ -1288,7 +1299,7 @@ class WorkbenchReadIT {
         assertNull(history.main["due"])
     }
 
-    private fun str(el: kotlinx.serialization.json.JsonElement?): String = (el as? JsonPrimitive)?.content ?: el.toString()
+    private fun str(el: JsonElement?): String = (el as? JsonPrimitive)?.content ?: el.toString()
 
     private fun treeString(
         tree: JsonObject,
@@ -1474,10 +1485,10 @@ class WorkbenchReadIT {
         )
         seedOrder("BK-RP2", startedBy = "alice", handlerActor = "bob")
         inTx {
-            dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.update({
-                dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.businessKey eq "BK-RP2"
+            WorkOrderTable.update({
+                WorkOrderTable.businessKey eq "BK-RP2"
             }) {
-                it[dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.formKey] = "render-form2"
+                it[WorkOrderTable.formKey] = "render-form2"
             }
         }
         val tree =
@@ -1497,7 +1508,7 @@ class WorkbenchReadIT {
                 )
             }
         assertEquals("******", str(masked.main["mid"])) // MEDIUM 非处置人掩码
-        assertEquals(kotlinx.serialization.json.JsonNull, masked.main["hold"]) // 敏感空值保持 JsonNull（掩码不造值）
+        assertEquals(JsonNull, masked.main["hold"]) // 敏感空值保持 JsonNull（掩码不造值）
         assertEquals(2, masked.maskPolicy.size)
         assertEquals("MASK_HIGH", masked.maskPolicy.last().maskRuleKey)
         // computed：布尔臂 + 非整 Double 臂 + 拒绝降级原值（缺席原值 = JsonNull）
@@ -1648,16 +1659,16 @@ class WorkbenchReadIT {
         )
         seedOrder("BK-RP3", startedBy = "alice", handlerActor = "bob")
         inTx {
-            dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.update({
-                dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.businessKey eq "BK-RP3"
+            WorkOrderTable.update({
+                WorkOrderTable.businessKey eq "BK-RP3"
             }) {
-                it[dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.formKey] = "render-form3"
+                it[WorkOrderTable.formKey] = "render-form3"
             }
         }
         val tree =
             buildJsonObject {
                 put("on", true)
-                put("gone", kotlinx.serialization.json.JsonNull)
+                put("gone", JsonNull)
                 put("bad", "原值")
             }
         val order = inTx { orderRepo.requireByBusinessKey("BK-RP3") }
@@ -1695,10 +1706,10 @@ class WorkbenchReadIT {
         )
         seedOrder("BK-RP5", startedBy = "alice", handlerActor = "bob")
         inTx {
-            dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.update({
-                dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.businessKey eq "BK-RP5"
+            WorkOrderTable.update({
+                WorkOrderTable.businessKey eq "BK-RP5"
             }) {
-                it[dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.formKey] = "render-form5"
+                it[WorkOrderTable.formKey] = "render-form5"
             }
         }
         val snapshot = snapshots.publishedSnapshot("render-form5")
@@ -1724,8 +1735,8 @@ class WorkbenchReadIT {
         assertEquals(listOf("amount", "note"), narrowed.editablePaths, "可编辑集按可编辑块展开")
         assertEquals(setOf("amount", "note"), narrowed.main.keys, "数据段随可见块收窄")
         val form = checkNotNull(narrowed.form)
-        assertEquals(2, (form["fields"] as kotlinx.serialization.json.JsonArray).size, "结构段字段仅可见块归属")
-        assertEquals(1, (form["blocks"] as kotlinx.serialization.json.JsonArray).size, "结构段块目录随裁剪")
+        assertEquals(2, (form["fields"] as JsonArray).size, "结构段字段仅可见块归属")
+        assertEquals(1, (form["blocks"] as JsonArray).size, "结构段块目录随裁剪")
         // 绑定全 VIEW = 只读（不回落 handler 自持臂）
         val readOnly =
             inTx {
@@ -1761,10 +1772,10 @@ class WorkbenchReadIT {
         )
         seedOrder("BK-RP6", startedBy = "alice", handlerActor = "bob")
         inTx {
-            dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.update({
-                dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.businessKey eq "BK-RP6"
+            WorkOrderTable.update({
+                WorkOrderTable.businessKey eq "BK-RP6"
             }) {
-                it[dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.formKey] = "render-form5"
+                it[WorkOrderTable.formKey] = "render-form5"
             }
         }
         flowViewApi.next =

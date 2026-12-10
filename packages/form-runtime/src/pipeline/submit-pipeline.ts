@@ -1,5 +1,5 @@
 /**
- * 显式提交管线（§3.2-3 Pipeline——原提交链四步直调 + buildSubmitPayload 巨函数的收口改良）。
+ * 显式提交管线（Pipeline——原提交链四步直调 + buildSubmitPayload 巨函数的收口改良）。
  *
  * SUBMIT_STEPS 顺序即原执行顺序（renderer 提交链）：联动重算 → 状态解析 → 校验 →
  * 投影 + normalize → 载荷组装（投影与 normalize 在原实现即同循环融合——逐字段判定
@@ -8,7 +8,7 @@
  * rowOperations 主记录切换目标行补 rowIds、行身份 rowId 原样保留（携 = 更新、
  * 缺省 = 新增）、空格缺省不出线。
  *
- * headless 消费面 = runSubmitPipeline 组合入口（§3.7.4 L3 深度接管）；管线步骤个体
+ * headless 消费面 = runSubmitPipeline 组合入口（L3 深度接管）；管线步骤个体
  * 不构成公共契约。oracle 锚：headless 链产物与 DynamicForm 内置链产物逐字段一致
  * ——DynamicForm 内置提交链直接消费本入口（构造性一致，组件测试固定断言）。
  */
@@ -95,7 +95,7 @@ function validateFieldsStep(draft: SubmitDraft): SubmitDraft {
 /* ---------- 步骤 4：可提交性投影 + normalize（同循环融合，原 buildSubmitPayload 行为锚点） ---------- */
 
 /**
- * 字段是否参与提交（可编辑且非锁定语义；FE §8.1"只读/隐藏字段剔除"）。
+ * 字段是否参与提交（可编辑且非锁定语义；FE "只读/隐藏字段剔除"）。
  * deadline 锁定（M05 R3）：发起写单后（TASK/HISTORY）一律剔除，即使被节点配进可编辑集；
  * 计算字段由服务端提交时重算（D2），前端提交值不参与。
  */
@@ -150,7 +150,7 @@ function projectSubmittableStep(draft: SubmitDraft): SubmitDraft {
   const main: Record<string, unknown> = {};
   const subtables: SubmitPayload["subtables"] = [];
   const cleared = new Set<string>();
-  // 节点级掩码路径提交剔除（M05 §4.5/§4.2 步骤 6 与服务端 MaskValueStripRule 同口径）：
+  // 节点级掩码路径提交剔除（M05 步骤 6 与服务端 MaskValueStripRule 同口径）：
   // 命中 mask_policy 的路径值不进载荷、也不进 clearedKeys——掩码值视同未修改
   const maskPaths = maskPathsOf(pkg);
   // 行操作开关显式声明（直传 nodeContext.rowOperations 形态；主记录切换目标行就地补 rowIds）
@@ -270,7 +270,7 @@ export type SubmitPipelineResult =
   | { ok: false; issues: Record<string, string> };
 
 /**
- * headless 组合入口（E16 / §3.7.4 L3 深度接管）：联动重算 → 状态解析 → 内置校验 →
+ * headless 组合入口（E16 / L3 深度接管）：联动重算 → 状态解析 → 内置校验 →
  * 可提交性投影 → normalize → 载荷组装。oracle 锚——与 DynamicForm 内置链产物逐字段
  * 一致（DynamicForm 提交链直接消费本入口，构造性一致）。
  */
@@ -292,7 +292,7 @@ export function runSubmitPipeline(
   };
   for (const step of SUBMIT_STEPS) {
     draft = step(draft);
-    // 校验不过即中止（不进投影/载荷组装——校验拒绝是管线职责，§3.7.2 提交链挂点）
+    // 校验不过即中止（不进投影/载荷组装——校验拒绝是管线职责，提交链挂点）
     if (Object.keys(draft.issues).length > 0) break;
   }
   if (Object.keys(draft.issues).length > 0) {

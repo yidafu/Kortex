@@ -17,6 +17,7 @@ import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTransitionTable
 import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonElement
 import org.jetbrains.exposed.v1.core.Op
+import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
@@ -29,13 +30,13 @@ import org.springframework.stereotype.Component
 
 /*
  * 运行态支撑仓（迁移日志 + 人员办理台账 append-only / 工单池 / 普适延期 / 表单数据版本快照）。
- * 迁移日志 insert 唯一（禁 update/delete——§4.11.7 只增纪律，仓面不提供改写方法即防线）；
+ * 迁移日志 insert 唯一（禁 update/delete——只增纪律，仓面不提供改写方法即防线）；
  * 迁移日志写入同事务双写人员办理台账（人员维度主索引，见 [WorkOrderHandleRecordTable]）。
  */
 
 @Component
 class WorkOrderTransitionRepository {
-    @Suppress("LongParameterList") // 迁移日志行 = §4.11.7 列集平铺（append-only 权威行）
+    @Suppress("LongParameterList") // 迁移日志行 = 列集平铺（append-only 权威行）
     fun insert(
         businessKey: String,
         seq: Long,
@@ -134,10 +135,10 @@ class WorkOrderTransitionRepository {
                 (WorkOrderTransitionTable.businessKey eq businessKey) and
                     (WorkOrderTransitionTable.action eq action) and
                     (WorkOrderTransitionTable.actorKey eq actorKey)
-            }.orderBy(WorkOrderTransitionTable.seq to org.jetbrains.exposed.v1.core.SortOrder.DESC)
+            }.orderBy(WorkOrderTransitionTable.seq to SortOrder.DESC)
             .map(WorkOrderTransitionRow::of)
 
-    /** 时间线（seq 升序分页；§4.11.8 读义务） */
+    /** 时间线（seq 升序分页）*/
     fun pageByBusinessKey(
         businessKey: String,
         page: Int,
@@ -149,7 +150,7 @@ class WorkOrderTransitionRepository {
             WorkOrderTransitionTable
                 .selectAll()
                 .where { WorkOrderTransitionTable.businessKey eq businessKey }
-                .orderBy(WorkOrderTransitionTable.seq to org.jetbrains.exposed.v1.core.SortOrder.ASC)
+                .orderBy(WorkOrderTransitionTable.seq to SortOrder.ASC)
                 .limit(size)
                 .offset(((page - 1) * size).toLong())
                 .map(WorkOrderTransitionRow::of)
@@ -159,7 +160,7 @@ class WorkOrderTransitionRepository {
 
 @Component
 class WorkOrderPoolRepository {
-    @Suppress("LongParameterList") // 池行 = §4.11.6 列集平铺 + 审计双尾参（表建模批同款口径）
+    @Suppress("LongParameterList") // 池行 = 列集平铺 + 审计双尾参（表建模批同款口径）
     fun insert(
         poolKey: String,
         name: String,
@@ -192,7 +193,7 @@ class WorkOrderPoolRepository {
 
 @Component
 class ExtensionRepository {
-    @Suppress("LongParameterList") // 延期申请行 = §4.9.2 列集平铺（审批人解析结果申请时固化）
+    @Suppress("LongParameterList") // 延期申请行 = 列集平铺（审批人解析结果申请时固化）
     fun insert(
         businessKey: String,
         applicant: String,
@@ -320,7 +321,7 @@ class FormDataVersionRepository {
         FormDataVersionTable
             .selectAll()
             .where { FormDataVersionTable.businessKey eq businessKey }
-            .orderBy(FormDataVersionTable.docVersion to org.jetbrains.exposed.v1.core.SortOrder.ASC)
+            .orderBy(FormDataVersionTable.docVersion to SortOrder.ASC)
             .map(FormDataVersionRow::of)
 }
 
@@ -398,7 +399,7 @@ class WorkOrderDraftRepository {
         page: Int,
         size: Int,
     ): Pair<List<WorkOrderDraftRow>, Long> {
-        val base: org.jetbrains.exposed.v1.core.Op<Boolean> =
+        val base: Op<Boolean> =
             (WorkOrderDraftTable.createBy eq actor) and (WorkOrderDraftTable.deleted eq false)
         val predicate = if (formKey == null) base else base and (WorkOrderDraftTable.formKey eq formKey)
         val total = WorkOrderDraftTable.selectAll().where { predicate }.count()
@@ -406,7 +407,7 @@ class WorkOrderDraftRepository {
             WorkOrderDraftTable
                 .selectAll()
                 .where { predicate }
-                .orderBy(WorkOrderDraftTable.updateTime to org.jetbrains.exposed.v1.core.SortOrder.DESC)
+                .orderBy(WorkOrderDraftTable.updateTime to SortOrder.DESC)
                 .limit(size)
                 .offset(((page - 1) * size).toLong())
                 .map(WorkOrderDraftRow::of)

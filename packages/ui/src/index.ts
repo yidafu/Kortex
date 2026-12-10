@@ -1,4 +1,4 @@
-// @kortex/ui 公共 API 白名单（包结构规范 §3 前端包约定 + UI 规范 §7 共享组件视觉基线 + §8 布局常量）。
+// @kortex/ui 公共 API 白名单（前端包约定 + 共享组件视觉基线 + 布局常量）。
 // 壳级与基线组件落本包；域组件落 form-designer / form-runtime 并消费本包基线组件，互不依赖；
 // 实现细节退出公共面。基础组件单源（2026-12-06 裁定）：裸交互元素（button / input / select /
 // textarea / a / table）只允许出现在本包内部——架构守卫 architecture.test.ts 执法。

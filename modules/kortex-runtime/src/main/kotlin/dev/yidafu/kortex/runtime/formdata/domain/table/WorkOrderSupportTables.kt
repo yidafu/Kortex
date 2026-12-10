@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.runtime.formdata.domain.table
 
 import dev.yidafu.kortex.common.db.AuditColumns
+import dev.yidafu.kortex.common.json.JsonElementCarrier
 import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonElement
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -10,11 +11,11 @@ import org.jetbrains.exposed.v1.json.jsonb
 
 /*
  * 运行态支撑表（A4）：迁移日志 / 人员办理台账 / 工单池 / 普适延期 / 表单数据版本快照——
- * 表单域核心设计 §4.11.7（kx_wo_transition 与 kx_wo_handle_record 只增 append-only）/ §4.11.6
- * （池成员派生不建成员表）/ §4.9.2（kx_wo_extension 每单至多一条 PENDING）/ §4.6（docVersion 快照写壳件）。
+ * （kx_wo_transition 与 kx_wo_handle_record 只增 append-only）
+ * （池成员派生不建成员表）（kx_wo_extension 每单至多一条 PENDING）（docVersion 快照写壳件）。
  */
 
-/** kx_wo_transition 迁移日志（业务审计权威；只增不改不删——§4.11.7） */
+/** kx_wo_transition 迁移日志（业务审计权威；只增不改不删）*/
 object WorkOrderTransitionTable : LongIdTable("kx_wo_transition"), AuditColumns {
     val businessKey = varchar("business_key", 64)
     val seq = long("seq")
@@ -32,8 +33,8 @@ object WorkOrderTransitionTable : LongIdTable("kx_wo_transition"), AuditColumns 
     val detail =
         jsonb(
             "detail",
-            dev.yidafu.kortex.common.json.JsonElementCarrier::serialize,
-            dev.yidafu.kortex.common.json.JsonElementCarrier::deserialize,
+            JsonElementCarrier::serialize,
+            JsonElementCarrier::deserialize,
         ).nullable()
     override val createBy = varchar("create_by", 64)
     override val createTime = timestampWithTimeZone("create_time")
@@ -83,7 +84,7 @@ data class WorkOrderTransitionRow(
 }
 
 /**
- * kx_wo_handle_record 人员办理台账（人 + 动作 + 工单；只增——§4.11.7）：按 actor 维度查询历史
+ * kx_wo_handle_record 人员办理台账（人 + 动作 + 工单；只增）：按 actor 维度查询历史
  * 工单与人员统计的人员侧索引，不替代 [WorkOrderTransitionTable] 的状态审计权威。写入与迁移日志
  * 同事务双写、event_id 同锚（幂等层③复用）；action 词表 = WoAction ∪ PRIORITY_CHANGE。
  */
@@ -152,8 +153,8 @@ object WorkOrderPoolTable : LongIdTable("kx_wo_pool"), AuditColumns {
     val scopeKeys =
         jsonb(
             "scope_keys",
-            dev.yidafu.kortex.common.json.JsonElementCarrier::serialize,
-            dev.yidafu.kortex.common.json.JsonElementCarrier::deserialize,
+            JsonElementCarrier::serialize,
+            JsonElementCarrier::deserialize,
         ).nullable()
 
     /** MANUAL / AUTO */
@@ -195,7 +196,7 @@ data class WorkOrderPoolRow(
     }
 }
 
-/** kx_wo_extension 普适延期（PENDING → APPROVED/REJECTED/WITHDRAWN——§4.9.2） */
+/** kx_wo_extension 普适延期（PENDING → APPROVED/REJECTED/WITHDRAWN）*/
 object ExtensionTable : LongIdTable("kx_wo_extension"), AuditColumns {
     val businessKey = varchar("business_key", 64)
     val applicant = varchar("applicant", 64)
@@ -210,8 +211,8 @@ object ExtensionTable : LongIdTable("kx_wo_extension"), AuditColumns {
     val resolvedApprovers =
         jsonb(
             "resolved_approvers",
-            dev.yidafu.kortex.common.json.JsonElementCarrier::serialize,
-            dev.yidafu.kortex.common.json.JsonElementCarrier::deserialize,
+            JsonElementCarrier::serialize,
+            JsonElementCarrier::deserialize,
         ).nullable()
     val approverActor = varchar("approver_actor", 64).nullable()
     val approvedAt = timestampWithTimeZone("approved_at").nullable()
@@ -269,8 +270,8 @@ object FormDataVersionTable : LongIdTable("kx_form_data_version") {
     val payload =
         jsonb(
             "payload",
-            dev.yidafu.kortex.common.json.JsonElementCarrier::serialize,
-            dev.yidafu.kortex.common.json.JsonElementCarrier::deserialize,
+            JsonElementCarrier::serialize,
+            JsonElementCarrier::deserialize,
         )
     val createBy = varchar("create_by", 64)
     val createTime = timestampWithTimeZone("create_time")
@@ -310,8 +311,8 @@ object WorkOrderDraftTable : LongIdTable("kx_wo_draft"), AuditColumns {
     val payload =
         jsonb(
             "payload",
-            dev.yidafu.kortex.common.json.JsonElementCarrier::serialize,
-            dev.yidafu.kortex.common.json.JsonElementCarrier::deserialize,
+            JsonElementCarrier::serialize,
+            JsonElementCarrier::deserialize,
         )
     val versionNo = long("version_no").default(0)
     val deleted = bool("deleted").default(false)

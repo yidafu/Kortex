@@ -1,7 +1,7 @@
-// 流程引擎域模块（自建 BPMN 2.0 子集解释器——流程引擎核心设计.md 权威）：
-// core/kernel 纯 JVM 内核（§2.5.5 文件级落位：command/engine/eval/event 四包 + 端口，零 Spring/Exposed）；
+// 流程引擎域模块（自建 BPMN 2.0 子集解释器）：
+// core/kernel 纯 JVM 内核（文件级落位：command/engine/eval/event 四包 + 端口，零 Spring/Exposed）；
 // 切片 D（F1/F2）起增列 domain/table + infra/：ExecutionStore Exposed 实现与定义资产存储——
-// 内核经 ExecutionStore 端口对接持久化（内核包零 Exposed import，§2.5.5「域内聚合直连 domain/repository」）；
+// 内核经 ExecutionStore 端口对接持久化（内核包零 Exposed import，域内聚合直连 domain/repository）；
 // 依赖边 = 域模块可依赖 {kortex-api, kortex-common} + Exposed 运行时映射（D21 仅运行时 DSL，禁运行期建表）。
 import kotlinx.kover.gradle.plugin.dsl.AggregationType
 import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
@@ -25,7 +25,7 @@ dependencies {
     implementation(libs.kotlinx.datetime)
     implementation(libs.kotlinx.serialization.json)
     implementation("org.jetbrains.kotlin:kotlin-reflect")
-    // D21：Exposed 仅运行时映射/查询 DSL（§2.6 引擎表即一等公民——Table 对象 = schema 唯一权威源）
+    // D21：Exposed 仅运行时映射/查询 DSL（引擎表即一等公民——Table 对象 = schema 唯一权威源）
     implementation(libs.exposed.core)
     implementation(libs.exposed.jdbc)
     implementation(libs.exposed.java.time)
@@ -42,6 +42,12 @@ dependencies {
     testImplementation(project(":kortex-flow-compiler"))
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
+    // 单测框架迁移批（2026-12-08）：Kotest 以引擎身份接入 JUnit Platform（kotest-runner-junit6，
+    // 对齐 boot BOM 供版 junit-platform 6.0.3）；JUnit Platform 与 Jupiter 引擎保留——@SpringBootTest 的
+    // IT 仍按 Testcontainers 的 Jupiter 扩展装配（kotest-extensions-spring 与 spring 7 不同源，不可用），
+    // Gradle test 任务本身也按 JUnit Platform 发现。断言统一 kotest-assertions-core。
+    testImplementation(libs.kotest.runner.junit6)
+    testImplementation(libs.kotest.assertions.core)
     // F2 IT：Testcontainers 真 PG（建表 = 执行 kortex-app 迁移 SQL 真身——V17 同源引用零双源）
     testImplementation(platform(libs.spring.boot.dependencies))
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
@@ -84,7 +90,7 @@ kover {
                 // 切片 D F5 web 薄层：协议映射（生成接口 wire DTO ←→ 内核行载体），行为面在 core 服务层
                 // （kortex-design「web 协议层与数据载体不入单测口径」同款先例——build 脚本注例外登记）
                 packages("dev.yidafu.kortex.flow.web")
-                // 切片 D 新增数据载体（§2.6 JSONB 载体 / 调度器配置 / 任务面视图载体——纯声明零行为分支）
+                // 切片 D 新增数据载体（JSONB 载体 / 调度器配置 / 任务面视图载体——纯声明零行为分支）
                 classes(
                     "dev.yidafu.kortex.flow.core.definition.PublishSnapshot",
                     "dev.yidafu.kortex.flow.core.definition.NodeSnapshot",
@@ -150,8 +156,26 @@ kover {
                     // ④ 调度器线程循环体与 job 认领-装载间隙消亡臂——真线程竞态 / 微窗口（可达性
                     //    依赖时序，确定性测法不可达；FlowSchedulerIT 覆盖 pollOnce 全部同步路径）；
                     // ⑤ store 插行可选列非空臂族（endedAt/completedAt/vote/claimAt 等——内核写入
-                    //    路径恒 null 侧）与 changeBusinessKey insertTasks 链尾（引擎不产此形态）；
+                    //    路径恒 null 侧）；历史截尾改随聚合承载水位后，原 changeBusinessKey 五级
+                    //    猜锚链（含 insertTasks 链尾）整体退场，本族少一条；
                     // ⑥ 后续批次（F6–F8 / 迁移面）扩域时随新残差复核收窄。
+                    //
+                    // 分层重构批 5 复钉时的逐族残差账（2026-12-10，`cleanTest test koverXmlReport`
+                    // 后按方法级明细逐类核出；实测 99.087 / 97.170，本模块**阈值与 excludes 均未动**，
+                    // 新增的 core 读面 `FlowDefinitionQueryService` 与其载体 instrMissed = branchMissed = 0）：
+                    // 残差 209 指令 / 48 分支，分布在 21 个类，大头四条族——
+                    //   · `FlowDefinitionService` 79 / 13：定义面单事务 CAS 冲突抛臂与 requireDef 现读现传
+                    //     臂（上面 ①，本批把发布回执两条事实改成事务内观测后仍未新增可达臂）；
+                    //   · `infra/ExposedExecutionStore` 16 / 10：上面 ⑤ 的插行可选列非空臂族；
+                    //   · `engine/ApprovalConclusion` 18 / 7：sealed 结论族的穷举 when 与编译器合成分支
+                    //     （强终 / 加签族的组合臂由内核行为测试覆盖其语义分支，剩余组合无输入可达）；
+                    //   · `scheduler/FlowJobScheduler` 17 / 4：上面 ④ 的线程循环体与认领-装载微窗口。
+                    // 本批**新花的一条分支** = `CommandDispatcher.goneReceiptOf` 的兜底防御臂（14 指令 /
+                    // 1 分支）：`resolveBusinessKey` 是穷举 when，只有 BoundaryTimerFire / TimeoutAction 返回
+                    // null，故该臂按构造不可达——它替代的是此前的强转（新命令漏列名会在运行期变
+                    // ClassCastException 并让幂等表记成成功），宁留一条登记在案的防御臂不换假覆盖。
+                    // 其余 16 类各 ≤11 指令 / ≤2 分支（最大 = `ExecutionAggregate` 11 / 1），
+                    // 为视图载体未读列、聚合重载微臂与接口默认方法合成臂。
                     minValue = 99
                 }
                 bound {

@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 站内信消费面服务（消息通知域核心设计 §2.5.6 NotificationService 行——裁决③ / F-M08-08；
+ * 站内信消费面服务（NotificationService 行——裁决③ / F-M08-08；
  * 原仓 NotificationService.kt 同名族行为基线）。数据视角收口：全部读写在 recipient = 当前操作人
  * 维度（ActorContext.require().username）；越权/不存在同按 40406 拒绝（不暴露存在性）。
  * 写面唯一入口 = InSiteChannelAdapter（防旁路造数——通知行只由投递管道落库，本服务无写入路径）。
@@ -26,14 +26,14 @@ data class NotificationPageView(
     val total: Long,
 )
 
-/** 分类汇总（total + unread + 按 event_type 分组计数，§2.5.6） */
+/** 分类汇总（total + unread + 按 event_type 分组计数）*/
 data class NotificationSummaryView(
     val total: Long,
     val unread: Long,
     val groups: List<NotificationGroupCount>,
 )
 
-/** 深链解析四元组（jump-target——target_type + business_key / task_id / source_link，§2.5.6） */
+/** 深链解析四元组（jump-target——target_type + business_key / task_id / source_link）*/
 data class JumpTargetView(
     val targetType: String,
     val businessKey: String?,
@@ -48,7 +48,7 @@ class NotificationService(
 ) {
     /** 列表分页（recipient = 当前操作人维度；四筛选，createTime DESC） */
     @Transactional(rollbackFor = [Exception::class])
-    @Suppress("LongParameterList") // 筛选族 = §2.5.6 四筛选 1:1（eventType/readStatus/createdFrom/createdTo + 分页）
+    @Suppress("LongParameterList") // 筛选族 = 四筛选 1:1（eventType/readStatus/createdFrom/createdTo + 分页）
     fun page(
         eventType: String?,
         readStatus: String?,
@@ -110,7 +110,7 @@ class NotificationService(
     @Transactional(rollbackFor = [Exception::class])
     fun readAll(): Int = repository.markAllRead(recipient(), clock.now())
 
-    /** 深链解析（详情读同权——越权/不存在同码 40406；前端据此路由，起步恒 DETAIL §7-5） */
+    /** 深链解析（详情读同权——越权/不存在同码 40406；前端据此路由，起步恒 DETAIL）*/
     @Transactional(rollbackFor = [Exception::class])
     fun jumpTarget(id: Long): JumpTargetView {
         val row = requireOwned(id)

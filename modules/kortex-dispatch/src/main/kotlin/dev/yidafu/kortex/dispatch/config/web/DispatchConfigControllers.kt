@@ -43,7 +43,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * 启停 + 沙箱 + 重派控制器（§2.4.5 config/web 其余两接口）。沙箱 = dryRun 全管道隔离
+ * 启停 + 沙箱 + 重派控制器（config/web 其余两接口）。沙箱 = dryRun 全管道隔离
  * （决策表零行 + 端口零调用三断言）；重派 = MANUAL_REDISPATCH 触发 + 已签收守卫。
  */
 
@@ -189,7 +189,7 @@ class DispatchOperationsController(
     }
 
     /**
-     * 人工指派/转单操作面（D2 批——§2.4-4 指派模型例外通道端点化）：setAssignee + 候选收口 +
+     * 人工指派/转单操作面（D2 批——指派模型例外通道端点化）：setAssignee + 候选收口 +
      * MANUAL_* 决策行单事务（ManualCorrectionService.assign 收编）；任务行上下文（instanceId /
      * nodeKey）缺省自 getTask 反查，defKey 缺省 unknown（决策行留痕占位）。
      */

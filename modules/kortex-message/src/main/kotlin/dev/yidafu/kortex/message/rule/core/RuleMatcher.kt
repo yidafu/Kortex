@@ -12,11 +12,11 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Component
 
 /*
- * 匹配决策内核默认实现（消息通知域核心设计 §2.5.1 匹配算法步骤 3-4 / §2.5.7 RuleMatcher 行；
+ * 匹配决策内核默认实现（匹配算法步骤 3-4 / RuleMatcher 行；
  * 原仓 RuleMatcherService.kt routeEvent/decideRule :190-376 段行为基线——决策段纯函数零落库零计数，
  * 落库外壳恒 outbox/core/OutboxMatcher 承载）。
  *
- * 单事件逐规则决策（顺序 = 活跃集装载序，§2.5.10①）：
+ * 单事件逐规则决策（顺序 = 活跃集装载序）：
  * ① eventType 内存过滤 → ② scope 匹配（scope_form_key 非空 → event.formKey 精确相等，NULL=全部）
  * → ③ condition_script 非空才求值（异常/沙箱缺席 = 不匹配 fail-closed + WARN——缺席放行会让
  * 全部条件规则失控误发的修复口径）→ ④ 接收人解析（TO 与 CC 皆空 → note EMPTY_RECIPIENTS 跳过）
@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component
  * → ⑦ note 计数 `ruleKey:N`（N = 该规则草稿消息行数，TO+CC 合计）。
  *
  * 消息行落库（幂等键 / 合并窗口 / 事件状态机）随 N3 投递管道接续——本内核产渲染意图，壳层 N2 只
- * 消费 notes 置事件 MATCHED（§5 N2/N3 边界：kx_outbox_message 表 N3 建）。
+ * 消费 notes 置事件 MATCHED（N2/N3 边界：kx_outbox_message 表 N3 建）。
  */
 @Component
 class RuleMatcher(
@@ -39,7 +39,7 @@ class RuleMatcher(
     private val log = LoggerFactory.getLogger(RuleMatcher::class.java)
 
     /**
-     * 渲染失败计数（C-36 回退链观测面——§2.7 render.failure.count）。观测面在构造期解析为非空
+     * 渲染失败计数（C-36 回退链观测面——render.failure.count）。观测面在构造期解析为非空
      * registry（缺位 = 模块私有 SimpleMeterRegistry 缺省——计数落本地实例零外泄，语义等价
      * no-op）——求值热路径零可空分支；缺位/在场双臂 = 纯 JVM 与 Spring IT 两个构造上下文承载。
      */
@@ -51,8 +51,8 @@ class RuleMatcher(
         val messages = mutableListOf<RoutedMessage>()
         for (rule in activeRuleCache.snapshot()) {
             if (rule.eventType != event.eventType) continue
-            // 逐规则 runCatching 异常隔离（§2.5.7——单规则异常跳过 + WARN，不塌整事件）；
-            // null 结果 = scope/condition 失配不参与——不落 note（§2.5.1 步骤 3，非 ruleKey:0 计数）
+            // 逐规则 runCatching 异常隔离（单规则异常跳过 + WARN，不塌整事件）；
+            // null 结果 = scope/condition 失配不参与——不落 note（非 ruleKey:0 计数）
             runCatching { decideRule(rule, event) }
                 .onSuccess { result ->
                     if (result != null) {
@@ -75,7 +75,7 @@ class RuleMatcher(
 
     /**
      * 返回 (草稿集, 诊断 note)；note 非空 = 该规则本轮无消息产出（EMPTY_RECIPIENTS / TEMPLATE_MISSING）；
-     * null = scope/condition 失配规则不参与（不落 note——非 `ruleKey:0` 计数，§2.5.1 步骤 3）。
+     * null = scope/condition 失配规则不参与（不落 note——非 `ruleKey:0` 计数）。
      */
     private fun decideRule(
         rule: MsgRuleRow,
@@ -106,7 +106,7 @@ class RuleMatcher(
         return addressees.map { draftOf(rule, event, rendered, it) } to null
     }
 
-    /** scope 匹配（scope_form_key 非空 → event.formKey 精确相等；NULL=全部，§2.5.1 步骤 3） */
+    /** scope 匹配（scope_form_key 非空 → event.formKey 精确相等；NULL=全部）*/
     private fun scopeMatches(
         rule: MsgRuleRow,
         event: MessageRoutingEvent,
@@ -221,11 +221,11 @@ class RuleMatcher(
         const val RECIPIENT_CC = "CC"
         const val MERGE_WIRE = "MERGE"
 
-        /** 渲染失败计数指标键（§2.7——消息域指标族 kortex.message.*） */
+        /** 渲染失败计数指标键（消息域指标族 kortex.message.*）*/
         const val RENDER_FAILURE_METRIC = "kortex.message.render.failure"
 
         /**
-         * 条件脚本 ctx（§2.5.10①——事件载荷扁平面 + scope 键 eventType/businessKey/formKey/taskId
+         * 条件脚本 ctx（事件载荷扁平面 + scope 键 eventType/businessKey/formKey/taskId
          * 四键并入；原仓 nodeKey 键随 R1 收窄失效）。EXPRESSION 接收人与条件脚本同源。
          */
         fun conditionContextOf(event: MessageRoutingEvent): Map<String, Any?> =
@@ -238,7 +238,7 @@ class RuleMatcher(
             }
 
         /**
-         * 模板渲染上下文（§2.5.2——变量字典 = §2.4.2 载荷键字典 + 事件元数据；initiator 无载荷键时
+         * 模板渲染上下文（变量字典 = 载荷键字典 + 事件元数据；initiator 无载荷键时
          * 落 actor 快照兜底。null 值键不注入——严格渲染按缺键拦截，不产 "null" 字面量）。
          */
         fun renderContextOf(event: MessageRoutingEvent): Map<String, String?> {
@@ -259,7 +259,7 @@ class RuleMatcher(
     }
 }
 
-/** 渲染产物（实际渲染模板键/版 = 回退链命中值——非规则锁定键，§2.3.1 注记） */
+/** 渲染产物（实际渲染模板键/版 = 回退链命中值——非规则锁定键）*/
 private data class RenderedContent(
     val title: String,
     val body: String,

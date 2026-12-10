@@ -18,10 +18,12 @@ import dev.yidafu.kortex.runtime.api.ExtensionApproverApi
 import dev.yidafu.kortex.runtime.api.FormDataWriteContext
 import dev.yidafu.kortex.runtime.api.FormDataWriteHandler
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
+import dev.yidafu.kortex.runtime.api.GateStartApproval
 import dev.yidafu.kortex.runtime.api.OrgMembershipPort
 import dev.yidafu.kortex.runtime.api.PublishConfigView
 import dev.yidafu.kortex.runtime.api.PublishedSnapshot
 import dev.yidafu.kortex.runtime.api.SlaDocumentClockPort
+import dev.yidafu.kortex.runtime.api.SnapshotBlockView
 import dev.yidafu.kortex.runtime.api.SnapshotFieldView
 import dev.yidafu.kortex.runtime.api.SubmitFields
 import dev.yidafu.kortex.runtime.api.SubmitPackage
@@ -36,6 +38,7 @@ import dev.yidafu.kortex.runtime.formdata.core.query.DocumentQueryService
 import dev.yidafu.kortex.runtime.formdata.core.query.WorkOrderVisibilityService
 import dev.yidafu.kortex.runtime.formdata.core.takeover.WriteTakeoverDispatcher
 import dev.yidafu.kortex.runtime.formdata.core.validation.RuntimeScriptKeys
+import dev.yidafu.kortex.runtime.formdata.core.validation.RuntimeValidationConfiguration
 import dev.yidafu.kortex.runtime.formdata.core.workorder.GateService
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoAction
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommand
@@ -53,6 +56,7 @@ import dev.yidafu.kortex.runtime.formdata.infra.gateway.TableGroupSchemaLoader
 import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptFunctionRegistry
 import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
 import javax.sql.DataSource
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -60,6 +64,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -80,7 +85,7 @@ import org.testcontainers.utility.DockerImageName
 /*
  * A4 运行态写面全链 IT（R11-b/c/d/e 门禁 = 迁移矩阵/幂等/派单落位/SLA 接线/可见域 + 提交管线
  * + 接管双载体 + 延期）：真 PG（Testcontainers）执行 V3+V4 迁移真身 + 业务动态表建表；
- * 行为基线 = 表单域核心设计 §4.11/§4.12（R11 新增能力——非原仓对齐）。
+ * 行为基线 = （R11 新增能力——非原仓对齐）。
  */
 @SpringBootTest(classes = [RuntimeFormdataIT.Cfg::class])
 class RuntimeFormdataIT {
@@ -177,7 +182,7 @@ class RuntimeFormdataIT {
         @Bean
         fun approvalPort(): WorkOrderApprovalPort =
             object : WorkOrderApprovalPort {
-                override fun start(request: dev.yidafu.kortex.runtime.api.GateStartApproval) = Unit
+                override fun start(request: GateStartApproval) = Unit
 
                 override fun withdrawGate(
                     approvalInstanceId: String,
@@ -373,7 +378,7 @@ class RuntimeFormdataIT {
                     BindingView("qty", "wo_it_item", "qty"),
                     BindingView("memo", "wo_it_item", "memo"),
                 ),
-            blocks: List<dev.yidafu.kortex.runtime.api.SnapshotBlockView> = emptyList(),
+            blocks: List<SnapshotBlockView> = emptyList(),
         ) {
             snapshots[formKey] =
                 PublishedSnapshot(
@@ -408,7 +413,7 @@ class RuntimeFormdataIT {
         }
     }
 
-    class RuntimeValidationConfigurationBean : dev.yidafu.kortex.runtime.formdata.core.validation.RuntimeValidationConfiguration()
+    class RuntimeValidationConfigurationBean : RuntimeValidationConfiguration()
 
     @Autowired private lateinit var submitService: DocumentSubmitService
 
@@ -525,7 +530,7 @@ class RuntimeFormdataIT {
                 assertEquals("首单", rs.getString("note"))
             }
         }
-        // 事件双档：form.data.created + wo.created（§4.12.5）
+        // 事件双档：form.data.created + wo.created
         val newEvents = outbox.events.drop(before)
         assertTrue(newEvents.any { it.eventType == "form.data.created" })
         assertTrue(newEvents.any { it.eventType == "wo.created" })
@@ -544,10 +549,12 @@ class RuntimeFormdataIT {
             )
         assertEquals(2, updated.docVersion)
         val detail = queryService.detail(created.businessKey, null, "alice")
-        assertEquals("改注", detail.payload["note"]?.let { (it as kotlinx.serialization.json.JsonPrimitive).content })
-        // 版本快照读（不走接管——读回 v1）
+        assertEquals("改注", detail.payload["note"]?.let { (it as JsonPrimitive).content })
+        // 版本快照读（不走接管——读回 v1）：v1 payload = 建单时 port.readTree 落版本表
+        // （DocumentSubmitService.kt:206-207），期望值 = 本用例更新前写入的 note 原值「首单」
+        // （cmd 缺省 main 字面量），与更新后「改注」异值——断言有鉴别力
         val v1 = queryService.detail(created.businessKey, 1, "alice")
-        assertNotNull(v1.payload["note"])
+        assertEquals("首单", (v1.payload["note"] as JsonPrimitive).content)
     }
 
     @Test
@@ -567,7 +574,7 @@ class RuntimeFormdataIT {
         assertEquals("PENDING_ACCEPT", dispatched.toStatus)
         assertEquals("bob", dispatched.assigneeKey)
         assertEquals("bob", inTx { orderRepo.requireByBusinessKey(bk) }.handlerActor)
-        // 派单不重 arm（首响钟已在创建时点武装——§4.11.5）
+        // 派单不重 arm（首响钟已在创建时点武装）
         assertEquals(armsBefore + 1, slaClock.calls.count { it == "arm" })
 
         // ACCEPT（actor = handler）→ disarm（首响时点 = processing_started_at 随 CAS 落主表）
@@ -687,8 +694,9 @@ class RuntimeFormdataIT {
     fun `审批族迁移（PENDING_APPROVAL 三出边——直插行构造前置态）`() {
         seedOrg()
         snapshots.register("it-form")
-        val created = createDefault()
-        val bk = created.businessKey
+        // 常规单只作前置态占位（本用例断言面全在下方直插的 PENDING_APPROVAL 行上——原此处
+        // assertTrue(bk.isNotEmpty()) 断的是测试自造键恒真，已删；不绑定返回值以免无用变量）
+        createDefault()
         // 直插 PENDING_APPROVAL（审批绑定建单路径随 D 批——本构造覆盖状态面）
         insertOrder("IT-AP-1", "PENDING_APPROVAL")
         val ap = "IT-AP-1"
@@ -722,8 +730,6 @@ class RuntimeFormdataIT {
         assertEquals(slaBefore + 1, slaClock.calls.count { it == "onApproved" })
         assertEquals(armsBeforeApprove + 1, slaClock.calls.count { it == "arm" })
         assertTrue(outbox.events.any { it.eventType == "wo.approved" && it.scope.businessKey == "IT-AP-3" })
-        // 未用键防歧义引用
-        assertTrue(bk.isNotEmpty())
     }
 
     @Test
@@ -791,8 +797,8 @@ class RuntimeFormdataIT {
         assertEquals(DispatchTriggerType.WO_CREATED, trigger.triggerType)
         assertEquals(120.1, trigger.coordinate?.lon)
         assertEquals(30.2, trigger.coordinate?.lat)
-        assertEquals(10.5, (trigger.ruleInputs["amount"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDouble())
-        assertEquals("IT 单", (trigger.ruleInputs["title"] as? kotlinx.serialization.json.JsonPrimitive)?.content)
+        assertEquals(10.5, (trigger.ruleInputs["amount"] as? JsonPrimitive)?.content?.toDouble())
+        assertEquals("IT 单", (trigger.ruleInputs["title"] as? JsonPrimitive)?.content)
 
         // 落池（无唯一处置人）= PENDING_ACCEPT 等人工认领（不得自动接单）
         dispatchPort.outcome = WorkOrderDispatchOutcome(43L, null, "pool-x", emptyList(), degraded = false, fallbackLevel = null)
@@ -832,12 +838,13 @@ class RuntimeFormdataIT {
         snapshots.register("it-form")
         dispatchPort.outcome = null
         val deadline = OffsetDateTime.now().plusHours(3)
-        val created = submitService.create(cmd(deadlineAt = deadline, priority = "HIGH"))
+        // 建单只为驱动派单触发（原末尾 assertTrue(created.businessKey.isNotEmpty()) 断测试自造键恒真，
+        // 已删——不绑定返回值以免无用变量；断言面全在下方 ruleInputs 三键）
+        submitService.create(cmd(deadlineAt = deadline, priority = "HIGH"))
         val trigger = requireNotNull(dispatchPort.lastTrigger)
-        assertEquals("HIGH", (trigger.ruleInputs["priority"] as? kotlinx.serialization.json.JsonPrimitive)?.content)
-        assertEquals(deadline.toString(), (trigger.ruleInputs["deadlineAt"] as? kotlinx.serialization.json.JsonPrimitive)?.content)
-        assertEquals("IT 单", (trigger.ruleInputs["title"] as? kotlinx.serialization.json.JsonPrimitive)?.content)
-        assertTrue(created.businessKey.isNotEmpty())
+        assertEquals("HIGH", (trigger.ruleInputs["priority"] as? JsonPrimitive)?.content)
+        assertEquals(deadline.toString(), (trigger.ruleInputs["deadlineAt"] as? JsonPrimitive)?.content)
+        assertEquals("IT 单", (trigger.ruleInputs["title"] as? JsonPrimitive)?.content)
     }
 
     @Test
@@ -1088,8 +1095,8 @@ class RuntimeFormdataIT {
         // 主表 deadline 已改（第二写入口）
         val deadlineRow = inTx { orderRepo.requireByBusinessKey(bk) }
         assertEquals(
-            newDeadline.toInstant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS),
-            deadlineRow.deadlineAt!!.toInstant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS),
+            newDeadline.toInstant().truncatedTo(ChronoUnit.SECONDS),
+            deadlineRow.deadlineAt!!.toInstant().truncatedTo(ChronoUnit.SECONDS),
         )
         assertEquals(slaBefore + 1, slaClock.calls.count { it == "onDeadlineExtended" })
         // 再操作已决条目 → 40991
@@ -1107,7 +1114,7 @@ class RuntimeFormdataIT {
         val b = createDefault()
         assertEquals("bob", inTx { orderRepo.requireByBusinessKey(b.businessKey) }.handlerActor)
 
-        // MINE：申请人或处理人（b 由 alice 建单派给 bob——两人均可见，§4.11.8 处理人∪申请人）
+        // MINE：申请人或处理人（b 由 alice 建单派给 bob——两人均可见，处理人∪申请人）
         val mine = visibilityService.pageByScope("MINE", "alice", null, null, 1, 50)
         assertTrue(mine.first.any { it.businessKey == a.businessKey })
         assertTrue(mine.first.any { it.businessKey == b.businessKey })
@@ -1333,9 +1340,7 @@ class RuntimeFormdataIT {
     }
 
     /** 测试体直用 Exposed 读的事务包装（服务面自带 @Transactional——测试面直读需自开） */
-    private fun <T> inTx(block: () -> T): T =
-        org.jetbrains.exposed.v1.jdbc.transactions
-            .transaction { block() }
+    private fun <T> inTx(block: () -> T): T = transaction { block() }
 
     /** 直插指定前置态（审批/池视图构造——服务面无此入口，测试自开事务） */
     private fun insertOrder(

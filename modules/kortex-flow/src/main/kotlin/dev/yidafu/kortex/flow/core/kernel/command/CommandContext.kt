@@ -12,10 +12,13 @@ import dev.yidafu.kortex.flow.core.kernel.event.KernelEventCollector
 import dev.yidafu.kortex.flow.core.kernel.ports.AssignmentPort
 import dev.yidafu.kortex.flow.core.kernel.ports.ConditionEvaluatorPort
 import dev.yidafu.kortex.flow.core.kernel.ports.DefinitionSnapshotPort
+import dev.yidafu.kortex.flow.core.kernel.ports.FlowOperationsAccess
+import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort
+import dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook
 import kotlinx.datetime.Instant
 
 /**
- * 内核配置（§2.12 配置键的内核子集——@ConfigurationProperties 装配随 app 批落，
+ * 内核配置（配置键的内核子集——@ConfigurationProperties 装配随 app 批落，
  * 缺省值内置常量口径同平台定式）。
  */
 data class KernelConfig(
@@ -26,9 +29,9 @@ data class KernelConfig(
 )
 
 /**
- * 命令上下文（§2.5.5 CommandContext）：钉定 IR + 实例聚合 + 投影构造器 + FlowClock +
+ * 命令上下文（CommandContext）：钉定 IR + 实例聚合 + 投影构造器 + FlowClock +
  * 事件收集器 + 发布定义装载（端口经 [KernelDeps] 束传）。每命令新建（组件无状态的并发前提）；
- * 「重载 - 校验 - 变更」纯编排——重试安全前提（§2.5.1）。
+ * 「重载 - 校验 - 变更」纯编排——重试安全前提。
  */
 class CommandContext(
     val command: FlowCommand,
@@ -47,6 +50,9 @@ class CommandContext(
 
     val config: KernelConfig get() = deps.config
 
+    /** 流程运维资格（管理型命令的身份守卫问它——装配缺位时 fail-closed，缺省人人非管理员） */
+    val operationsAccess: FlowOperationsAccess get() = deps.operationsAccess
+
     private var advanceSteps = 0
 
     fun countAdvanceStep(executionId: Long) {
@@ -56,18 +62,18 @@ class CommandContext(
     }
 
     /** R12-c 任务表单钩子（E18——缺省 null） */
-    val taskHook: dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook? get() = deps.taskHook
+    val taskHook: TaskFormHook? get() = deps.taskHook
 
     /** 服务任务同步直执执行器（T1 serviceTask 卡——缺省 noop 空成功，生产 app 装配覆盖） */
-    val serviceTaskExecutor: dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort
+    val serviceTaskExecutor: ServiceTaskExecutorPort
         get() = deps.serviceTaskExecutor
 
-    /** FL8 求值投影（惰性构造、命令内缓存——根执行就位后首次访问，§2.5.8⑥） */
+    /** FL8 求值投影（惰性构造、命令内缓存——根执行就位后首次访问）*/
     val projection: ProjectionBuilder by lazy {
         ProjectionBuilder(aggregate.businessKey(), ir.processKey, command.actor, deps.clock, deps.snapshotPort, aggregate)
     }
 
-    /** 实例钉版联合发布快照 id（聚合承继装载快照 ∥ START 绑定——R15 §9.2；存量实例 null 兼容） */
+    /** 实例钉版联合发布快照 id（聚合承继装载快照 ∥ START 绑定；存量实例 null 兼容）*/
     val releaseId: String? get() = aggregate.releaseId
 
     /** 历史 / 转移日志 / 事件收集器（惰性——首次访问在根执行就位后） */

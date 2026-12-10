@@ -26,8 +26,8 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.multipart.MultipartFile
 
 /*
- * /org-units 14 path 16 op 控制器（§2.5.1 #1-14）：W1 面全量实现；
- * Excel 族三端点（#9/10/11）契约照落、实现延后 §7-5——挂 50101 显式可辨占位（不落 500 假象）。
+ * /org-units 14 path 16 op 控制器：W1 面全量实现；
+ * Excel 族三端点（#9/10/11）契约照落、实现延后 ——挂 50101 显式可辨占位（不落 500 假象）。
  * 结构校验在 core；此处仅 wire↔domain 映射与枚举换轨。
  */
 
@@ -127,13 +127,12 @@ class OrgUnitController(
             orgService.crewConfig(id, crewConfigRequest.crewGroupRosterEnabled, crewConfigRequest.version).toWire(),
         )
 
-    // ------------------------------------------------------------ Excel 族（§7-5 延后面——显式可辨占位）
+    // ------------------------------------------------------------ Excel 族（显式可辨占位）
 
     override fun importOrgUnits(file: MultipartFile): ResponseEntity<ImportReport> =
-        throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "组织 Excel 导入随 §7-5 批实现")
+        throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "组织 Excel 导入随后续批实现")
 
-    override fun exportOrgUnits(): ResponseEntity<Resource> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "组织 Excel 导出随 §7-5 批实现")
+    override fun exportOrgUnits(): ResponseEntity<Resource> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "组织 Excel 导出随后续批实现")
 
-    override fun getOrgUnitImportTemplate(): ResponseEntity<Resource> =
-        throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "组织导入模板随 §7-5 批实现")
+    override fun getOrgUnitImportTemplate(): ResponseEntity<Resource> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "组织导入模板随后续批实现")
 }

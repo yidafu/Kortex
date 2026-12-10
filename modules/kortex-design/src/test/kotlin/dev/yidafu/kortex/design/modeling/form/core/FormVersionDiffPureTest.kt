@@ -1,60 +1,64 @@
 package dev.yidafu.kortex.design.modeling.form.core
 
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import io.kotest.core.spec.IsolationMode
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 
 /*
  * 版本 diff 纯函数直测（键集增删 + 公共键投影变更；wire FormDiffEntry 同构语义）。
  */
-class FormVersionDiffPureTest {
-    private fun field(
-        key: String,
-        label: String = key,
-        dataType: String = "string",
-        sortNo: Int = 1,
-        dictKey: String? = null,
-    ): SnapshotField =
-        SnapshotField(fieldKey = key, label = label, dataType = dataType, widget = "input", sortNo = sortNo, dictKey = dictKey)
+class FormVersionDiffPureTest :
+    FunSpec({
+        isolationMode = IsolationMode.InstancePerTest
 
-    private fun varargOf(vararg fields: SnapshotField): Map<String, SnapshotField> = fields.associateBy { it.fieldKey }
+        fun field(
+            key: String,
+            label: String = key,
+            dataType: String = "string",
+            sortNo: Int = 1,
+            dictKey: String? = null,
+        ): SnapshotField =
+            SnapshotField(fieldKey = key, label = label, dataType = dataType, widget = "input", sortNo = sortNo, dictKey = dictKey)
 
-    @Test
-    fun `键集增删——REMOVED 在前 ADDED 随后按字典序`() {
-        val entries = diffFieldMaps(varargOf(field("b"), field("a")), varargOf(field("c"), field("a")))
-        assertEquals(listOf("b" to "REMOVED", "c" to "ADDED"), entries.map { it.path to it.change })
-        assertNull(entries.first().after)
-        assertNull(entries.last().before)
-    }
+        fun varargOf(vararg fields: SnapshotField): Map<String, SnapshotField> = fields.associateBy { it.fieldKey }
 
-    @Test
-    fun `公共键投影变更——MODIFIED 且 before after 双载`() {
-        val entries = diffFieldMaps(varargOf(field("a", label = "旧标")), varargOf(field("a", label = "新标")))
-        assertEquals(1, entries.size)
-        assertEquals("MODIFIED", entries.single().change)
-        assertEquals(
-            "旧标",
+        test("键集增删——REMOVED 在前 ADDED 随后按字典序") {
+            val entries = diffFieldMaps(varargOf(field("b"), field("a")), varargOf(field("c"), field("a")))
+            entries.map { it.path to it.change } shouldBe listOf("b" to "REMOVED", "c" to "ADDED")
+            entries.first().after.shouldBeNull()
+            entries.last().before.shouldBeNull()
+        }
+
+        test("公共键投影变更——MODIFIED 且 before after 双载") {
+            val entries = diffFieldMaps(varargOf(field("a", label = "旧标")), varargOf(field("a", label = "新标")))
+            entries.size shouldBe 1
+            entries.single().change shouldBe "MODIFIED"
             entries
                 .single()
                 .before
                 ?.split("|")
-                ?.first(),
-        )
-        assertEquals(
-            "新标",
+                ?.first() shouldBe "旧标"
             entries
                 .single()
                 .after
                 ?.split("|")
-                ?.first(),
-        )
-    }
+                ?.first() shouldBe "新标"
+        }
 
-    @Test
-    fun `投影不变——空报告（dictKey 与 sortNo 进投影）`() {
-        assertTrue(diffFieldMaps(varargOf(field("a", dictKey = "d1")), varargOf(field("a", dictKey = "d1"))).isEmpty())
-        assertTrue(diffFieldMaps(varargOf(field("a")), varargOf(field("a", sortNo = 2))).isNotEmpty())
-    }
-}
+        test("投影不变——空报告（dictKey 与 sortNo 进投影）") {
+            diffFieldMaps(varargOf(field("a", dictKey = "d1")), varargOf(field("a", dictKey = "d1"))).isEmpty() shouldBe true
+            // dictKey / sortNo 各自单变必须各出一条 MODIFIED——否则「进投影」的用例名不成立
+            // （投影字段集 = FormVersionQueryService.kt:129-141，MODIFIED 判定 = :119-124）
+            val byDict = diffFieldMaps(varargOf(field("a", dictKey = "d1")), varargOf(field("a", dictKey = "d2")))
+            byDict.map { it.path to it.change } shouldBe listOf("a" to "MODIFIED")
+            byDict.single().before!! shouldContain "dict=d1"
+            byDict.single().after!! shouldContain "dict=d2"
+            val bySort = diffFieldMaps(varargOf(field("a")), varargOf(field("a", sortNo = 2)))
+            bySort.map { it.path to it.change } shouldBe listOf("a" to "MODIFIED")
+            bySort.single().before!! shouldContain "sortNo=1"
+            bySort.single().after!! shouldContain "sortNo=2"
+        }
+    })

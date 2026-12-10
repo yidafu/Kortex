@@ -1,9 +1,9 @@
 /**
- * 分节块（§2-7；原仓 apps/web modeling/field-list-section.tsx 上提进包——DataTable
+ * 分节块（原仓 apps/web modeling/field-list-section.tsx 上提进包——DataTable
  * 换语义行网格）：分节头容器选择 / 添加入口 + 行渲染 + 行内上移下移删除。
  * Q-TC01-04：子表 / 孙表容器字段本体不进分节行，分节头 = 容器唯一选中入口（aggRules
  * 等容器级配置经右栏可达），选中态 aria-pressed 回显；主表分节头无点选（容器为根）。
- * 行标记收编 FieldListRow（块分节共用——R13 §4.14.1 呈现面）。展示键带容器点分前缀。
+ * 行标记收编 FieldListRow（块分节共用——R13 呈现面）。展示键带容器点分前缀。
  */
 
 import { Button, Tag } from "@kortex/ui";

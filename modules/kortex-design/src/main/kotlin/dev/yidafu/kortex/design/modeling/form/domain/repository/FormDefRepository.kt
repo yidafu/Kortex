@@ -22,7 +22,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Component
 
 /*
- * 表单主表仓（架构规则 5 / 表单域 §2.2）：仓不发起新事务；状态/乐观锁更新一律
+ * 表单主表仓（架构规则 5 / 表单域）：仓不发起新事务；状态/乐观锁更新一律
  * status+version_no 双条件 CAS（0 行 = 冲突交 core 抛 40922/40927 语义码）。
  */
 

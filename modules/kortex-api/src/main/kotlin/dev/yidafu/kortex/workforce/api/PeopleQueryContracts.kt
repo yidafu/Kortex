@@ -3,17 +3,17 @@ package dev.yidafu.kortex.workforce.api
 import kotlinx.datetime.Instant
 
 /*
- * 人员查询供给契约（人员组织域核心设计 §2.4.4 端口表——签名逐方法照原仓 PeopleQueryContracts.kt:84-164，
+ * 人员查询供给契约（签名逐方法照原仓 PeopleQueryContracts.kt:84-164，
  * 时间载体换轨 kotlinx.datetime.Instant〔K2 契约时间载体裁定〕）。物理落 kortex-api 手写契约包
  * dev.yidafu.kortex.workforce.api：消费方（分派/表单运行态/统计/SLA/消息/排班各域）只依赖接口，
  * 实现由本域 WorkforceApiImpl 单类供给（D13 同名同语义，模块整体可替换）。
  *
  * 本包枚举（OrgType/OrgStatus/PersonStatus/PersonOrgRelType）与生成模型包
  * dev.yidafu.kortex.workforce.api.model 同名同值集（契约双形态——REST wire 与端口视图各自成面，
- * 值域权威 = 域内 domain/table 就近 enum，§2.3.1）。
+ * 值域权威 = 域内 domain/table 就近 enum）。
  */
 
-/** 组织单元类型（层级矩阵入参，§2.4.1） */
+/** 组织单元类型（层级矩阵入参）*/
 enum class OrgType { GROUP, COMPANY, DEPT, CREW, POSITION }
 
 /** 组织/班组树状态（停用 ⇄ 启用可逆） */
@@ -62,7 +62,7 @@ data class PersonSkillView(
 
 /**
  * 组织查询契约（分派域 ORG/CREW 分派器 + TargetExpander、统计域子树展开、表单运行态 DeptResolver〔D19〕、
- * 排班域成员展开消费——§2.4.4）。缓存键族 org:{id} / orgKey:{key} / subtree:{all|enabled}:{orgKey} /
+ * 排班域成员展开消费）。缓存键族 org:{id} / orgKey:{key} / subtree:{all|enabled}:{orgKey} /
  * crewTree:{all|enabled}:{treeKey}（TTL 60s 兜底 + 事件主动失效双保险）。
  */
 interface OrgQueryApi {
@@ -108,7 +108,7 @@ interface OrgQueryApi {
 
 /**
  * 人员画像契约（分派域 ACTIVE/SKILL/ROLE 分派器 + OrgSuperiorResolver、消息域外发地址、
- * 统计域主属部门批查、SLA 域升级目标消费——§2.4.4）。批量聚合无 N+1；缓存键族 resolve:{actorId}。
+ * 统计域主属部门批查、SLA 域升级目标消费）。批量聚合无 N+1；缓存键族 resolve:{actorId}。
  */
 interface PersonProfileApi {
     fun byUsername(username: String): PersonProfileView?
@@ -130,7 +130,7 @@ interface PersonProfileApi {
 }
 
 /**
- * 人员画像视图（§2.4.4：组织/角色/技能/区域一次聚合；moment 非空时附当班 + 负载——缺位供给期
+ * 人员画像视图（组织/角色/技能/区域一次聚合；moment 非空时附当班 + 负载——缺位供给期
  * onDuty=null、workload=null）。消息域外发地址消费 email/mobile 快照字段。
  */
 data class PersonProfileView(
@@ -148,7 +148,7 @@ data class PersonProfileView(
     val serviceRegionKeys: List<String> = emptyList(),
     /** 当班状态（排班视图缺位供给期恒 null） */
     val onDuty: Boolean? = null,
-    /** 邮件渠道投递地址源（消息域外发地址，§3 消费面） */
+    /** 邮件渠道投递地址源（消息域外发地址）*/
     val email: String? = null,
     /** IM 渠道辅助地址源 */
     val mobile: String? = null,

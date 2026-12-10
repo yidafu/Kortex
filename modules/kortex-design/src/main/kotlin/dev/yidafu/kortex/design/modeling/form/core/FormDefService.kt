@@ -27,9 +27,9 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 表单主表服务（表单域 §2.7.2 方法面；行为对齐原仓 FormDefService 230 行收窄面）：
+ * 表单主表服务（表单域方法面；行为对齐原仓 FormDefService 230 行收窄面）：
  * create = 键校验 + 绑定候选预检；updateMeta/changeBinding/discard 走 CAS + 状态机；
- * 分页钳制在服务层（§2.5：page ≥ 1、size 1..200）。
+ * 分页钳制在服务层（page ≥ 1、size 1..200）。
  */
 
 @Service
@@ -59,7 +59,7 @@ class FormDefService(
         val expectedVersion: Long,
     )
 
-    /** 详情投影（bizPrefix = 绑定节点前缀只读派生；schemaReady = 绑定完备性换轨语义，§4.10 换轨清单） */
+    /** 详情投影（bizPrefix = 绑定节点前缀只读派生；schemaReady = 绑定完备性换轨语义，换轨清单）*/
     data class FormDetailView(
         val row: FormDefRow,
         val bizPrefix: String?,

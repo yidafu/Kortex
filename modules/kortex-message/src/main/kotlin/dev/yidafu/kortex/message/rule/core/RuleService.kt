@@ -19,16 +19,17 @@ import dev.yidafu.kortex.message.rule.domain.table.MsgRuleRow
 import dev.yidafu.kortex.message.rule.domain.table.RuleStatus
 import dev.yidafu.kortex.message.rule.domain.table.SendMode
 import dev.yidafu.kortex.message.template.core.TemplateService
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 规则资产服务（消息通知域核心设计 §2.5.7 RuleService 行——原仓 RuleAdminService.kt 全文件行为基线；
+ * 规则资产服务（RuleService 行——原仓 RuleAdminService.kt 全文件行为基线；
  * @Transactional 挂 core 服务〔core 唯一事务层，规则 5〕）。
- * 状态机双轴（§2.5.9）：status × locked_template_version 正交——create 初始 DISABLED（locked=null，
- * version=0）；update 置回 DISABLED 待发布（locked 不清空——K2 实态口径，清空语义声明 = §7-15
+ * 状态机双轴：status × locked_template_version 正交——create 初始 DISABLED（locked=null，
+ * version=0）；update 置回 DISABLED 待发布（locked 不清空——K2 实态口径，清空语义声明
  * 提案态）；publish 锁定模板当前已发布最高版 + version 递增（锁定版不存在 = 422，status 不翻转）；
  * enable 须已发布（40972）；启停可逆幂等。写路径同事务失效活跃规则缓存（≤1 分钟生效语义）。
  */
@@ -215,7 +216,7 @@ class RuleService(
         }
     }
 
-    /** MERGE 须携正窗口（>0 且 MERGE 才走合并路径，§2.5.10④；非 MERGE 忽略窗口值置空） */
+    /** MERGE 须携正窗口（>0 且 MERGE 才走合并路径；非 MERGE 忽略窗口值置空）*/
     internal fun validateSendMode(
         sendMode: SendMode,
         mergeWindowSec: Int?,
@@ -242,7 +243,7 @@ class RuleService(
     private inline fun audit(
         action: String,
         ruleKey: String,
-        detail: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit,
+        detail: JsonObjectBuilder.() -> Unit,
     ) {
         auditRecorder.record(
             AuditEntry(

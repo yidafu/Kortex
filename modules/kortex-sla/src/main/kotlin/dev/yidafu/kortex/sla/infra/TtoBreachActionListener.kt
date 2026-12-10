@@ -6,6 +6,7 @@ import dev.yidafu.kortex.dispatch.api.DispatchTrigger
 import dev.yidafu.kortex.dispatch.api.DispatchTriggerType
 import dev.yidafu.kortex.dispatch.api.TaskAssignmentPort
 import dev.yidafu.kortex.sla.clock.domain.repository.TaskDeadlineRepository
+import dev.yidafu.kortex.sla.clock.domain.table.TaskDeadlineRow
 import dev.yidafu.kortex.sla.core.SlaEvent
 import dev.yidafu.kortex.sla.core.SlaEvents
 import dev.yidafu.kortex.sla.escalation.core.EscalationActionExecutor
@@ -16,6 +17,7 @@ import dev.yidafu.kortex.sla.escalation.domain.table.EscalationObjectType
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import kotlinx.datetime.Instant as KxInstant
 import kotlinx.serialization.json.JsonPrimitive
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
@@ -25,7 +27,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
 /*
- * TTO 越限直接动作监听（§2.5.4 infra/TtoBreachActionListener——§6-8 换轨 KEventSubscriber 为域内
+ * TTO 越限直接动作监听（infra/TtoBreachActionListener——换轨 KEventSubscriber 为域内
  * 事件监听；F-M08-16/D26②）：sla.tto.breach 事件（扫描④ 段发射，payload 携 policy 的
  * tto_breach_action）按策略越限动作分发——仅 AUTO_ASSIGN / RECALL_REDISPATCH 走程序动作
  * （REMIND/ESCALATION 无程序动作：提醒经预置消息规则投递；升级链由扫描器消费 escalated_at 标记；
@@ -117,7 +119,7 @@ class TtoBreachActionListener(
 
     /** 程序动作（分派端口缺位 = SKIPPED 降级注记；管道空结果 = SUCCESS 未分配进池——:127-156 行为锚） */
     private fun runProgramAction(
-        clockRow: dev.yidafu.kortex.sla.clock.domain.table.TaskDeadlineRow,
+        clockRow: TaskDeadlineRow,
         taskId: String,
         businessKey: String?,
         action: String,
@@ -136,7 +138,7 @@ class TtoBreachActionListener(
                 businessKey = businessKey,
                 initiator = ActorSnapshot(username = EscalationActionExecutor.SCANNER_ACTOR),
                 actor = ActorSnapshot(username = EscalationActionExecutor.SCANNER_ACTOR),
-                dispatchTime = kotlinx.datetime.Instant.fromEpochMilliseconds(executedAt.toInstant().toEpochMilli()),
+                dispatchTime = KxInstant.fromEpochMilliseconds(executedAt.toInstant().toEpochMilli()),
             )
         return when (action) {
             "AUTO_ASSIGN" -> {
@@ -197,10 +199,10 @@ class TtoBreachActionListener(
         /** 程序动作两值（D26②——其余键 REMIND/ESCALATION 无程序动作） */
         val DIRECT_ACTIONS = setOf("AUTO_ASSIGN", "RECALL_REDISPATCH")
 
-        /** TTO 直接动作档位常量（§2.3.6——tier_index 恒 0） */
+        /** TTO 直接动作档位常量（tier_index 恒 0）*/
         const val TTO_DIRECT_TIER_INDEX = 0
 
-        /** 直连链缺省键（时钟行 slaKey 缺位回落——§2.5.3） */
+        /** 直连链缺省键（时钟行 slaKey 缺位回落）*/
         const val ESCALATION_KEY_DIRECT = "sla-direct"
 
         /** 无节点任务占位（决策行 node_key 留痕——WorkOrderDispatchBridge.NODE_KEY_DISPATCH 同语义） */

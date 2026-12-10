@@ -16,18 +16,20 @@ import dev.yidafu.kortex.design.modeling.table.infra.ddl.DdlExecutor
 import dev.yidafu.kortex.design.modeling.table.infra.introspect.CurrentSchemaReader
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.Objects
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
 
 /*
- * S4 执行服务（四步工作流第四步；表单域 §4.10.1 ④/§4.10.4 定案③）：
+ * S4 执行服务（四步工作流第四步；表单域 ④/ 定案③）：
  * CAS 执行锁（全局同时仅一个 EXECUTING）→ DDL 逐条独立提交（不依赖 PG 事务性 DDL，每条独立连接事务）
  * → CurrentSchemaReader 再比对 → 成功单事务登记三件套（注册行 + 结构版本 + 台账只增写）；
  * 失败逆序回滚已执行部分 → FAILED + 台账记失败行（回滚 SQL 仅此通道消费，人工执行面不设）。
  *
  * 事务边界：DDL 执行段不可入 Spring 事务（逐条独立提交语义）——本类方法不标 @Transactional，
- * 登记段经 [TransactionTemplate] 编程式短事务（M04 §4.5 执行防护同构）。
+ * 登记段经 [TransactionTemplate] 编程式短事务（M04 执行防护同构）。
  */
 
 @Service
@@ -48,8 +50,7 @@ class SchemaExecutionService(
     @Suppress("UNCHECKED_CAST") // TransactionTemplate.execute 返回 T?（Java 签名）；block 恒返回非空——CHECKCAST 直转零分支
     private fun <T> tx(block: () -> T): T =
         txTemplate.execute(
-            org.springframework.transaction.support
-                .TransactionCallback { block() },
+            TransactionCallback { block() },
         ) as T
 
     fun execute(
@@ -115,12 +116,12 @@ class SchemaExecutionService(
         } catch (t: Throwable) {
             log.error("DDL 执行失败，逆序回滚 {} 条：plan={}", executed.size, plan.planNo, t)
             rollback(executed, plan, actor)
-            finishAndLog(planId, plan, actor, SchemaPlanService.RESULT_FAILED, java.util.Objects.toString(t.message, "DDL 执行失败"))
-            return tx<SchemaPlanRow> { java.util.Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId)) }
+            finishAndLog(planId, plan, actor, SchemaPlanService.RESULT_FAILED, Objects.toString(t.message, "DDL 执行失败"))
+            return tx<SchemaPlanRow> { Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId)) }
         }
 
         // 成功：单事务登记三件套（注册行 ACTIVE + 版本推高｜结构版本快照｜台账已逐条落）
-        val registry = tx<TableRegistryRow> { java.util.Objects.requireNonNull<TableRegistryRow>(registryRepo.findByName(plan.tableName)) }
+        val registry = tx<TableRegistryRow> { Objects.requireNonNull<TableRegistryRow>(registryRepo.findByName(plan.tableName)) }
         val targetStructure = registry.structureDef
         val targetVersion = registry.currentStructureVersion + 1
         txTemplate.execute {
@@ -136,18 +137,18 @@ class SchemaExecutionService(
             versionRepo.insert(plan.tableName, targetVersion, plan.planNo, targetStructure, OffsetDateTime.now(ZoneOffset.UTC))
         }
         txTemplate.execute {
-            val current = java.util.Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId))
+            val current = Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId))
             planRepo.finish(planId, current.versionNo, SchemaPlanStatus.SUCCESS, actor, OffsetDateTime.now(ZoneOffset.UTC))
         }
-        return tx<SchemaPlanRow> { java.util.Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId)) }
+        return tx<SchemaPlanRow> { Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId)) }
     }
 
-    /** 执行后再比对（M04 §4.5 防护第 4 步）——差异判定见 [LiveVerifier]（纯函数全分支单测） */
+    /** 执行后再比对（M04 防护第 4 步）——差异判定见 [LiveVerifier]（纯函数全分支单测）*/
     private fun verifyAgainstLive(
         plan: SchemaPlanRow,
         changes: List<SchemaChangeRow>,
     ) {
-        val registry = tx<TableRegistryRow> { java.util.Objects.requireNonNull<TableRegistryRow>(registryRepo.findByName(plan.tableName)) }
+        val registry = tx<TableRegistryRow> { Objects.requireNonNull<TableRegistryRow>(registryRepo.findByName(plan.tableName)) }
         val failures = LiveVerifier.failures(registry.structureDef, reader.read(plan.tableName))
         if (failures.isNotEmpty()) {
             error("执行后 live 比对失败（表 ${plan.tableName}，变更 ${changes.size} 条）：${failures.joinToString("; ")}")
@@ -204,7 +205,7 @@ class SchemaExecutionService(
         message: String,
     ) {
         txTemplate.execute {
-            val current = java.util.Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId))
+            val current = Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId))
             planRepo.finish(planId, current.versionNo, SchemaPlanStatus.FAILED, actor, OffsetDateTime.now(ZoneOffset.UTC))
         }
         txTemplate.execute {

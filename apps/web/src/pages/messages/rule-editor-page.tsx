@@ -9,7 +9,7 @@ import { messageEventOptions } from "./events";
 import { pageStyles } from "./page-styles";
 import { ensureMessagesStrings } from "./strings";
 
-// 规则编辑器（/messages/rules/$ruleKey——RecipientRule oneOf 判别渲染，设计文档 §4.1 七分支表单）。
+// 规则编辑器（/messages/rules/$ruleKey——RecipientRule oneOf 判别渲染，七分支表单）。
 // 判别键切换 = schema oneOf discriminator 驱动：每分支只渲染该形态携带字段；
 // 保存 = PUT 全量载荷 + versionNo 乐观锁（冲突 409 回显）；ruleKey/eventType 创建后不可改（422 拒回显）。
 

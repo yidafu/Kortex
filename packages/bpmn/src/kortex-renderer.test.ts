@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { createKortexModeler, importXml, type Modeler } from "./modeler";
+import { createKortexViewer, viewerImportXml } from "./viewer";
+import { writeFlowCondition, type FlowElementLike } from "./flow-conditions";
 import { MINIMAL_PROCESS_XML } from "./fixtures/minimal-process";
+import { STD_APPROVAL_XML } from "./fixtures/std-approval";
 
 /**
  * tiny-svg 4 把 fill/stroke 等 CSS 属性落 inline style（原生 bpmn-js 渲染同层），
@@ -37,6 +40,7 @@ const GATEWAY_XML = `<?xml version="1.0" encoding="UTF-8"?>
 </bpmn:definitions>`;
 
 interface Registry {
+  get(id: string): unknown;
   getGraphics(id: string): SVGGElement | undefined;
 }
 
@@ -181,6 +185,98 @@ describe("KortexRenderer（画布主题装饰）", () => {
       );
     } finally {
       modeler.destroy();
+    }
+  });
+});
+
+/**
+ * 连线条件装饰（std-approval 样本）：条件流画布摘要 + 网关源菱形角标。
+ * 几何锚点 = 最长段中点沿法向偏移：flow_gw_approved 折线 445,163 → 445,120 → 540,120，
+ * 最长段 (445,120)-(540,120) 中点 (492.5,120)，法向朝下，有连线名「通过」再让一行（+26+3）。
+ */
+describe("KortexRenderer 连线条件装饰", () => {
+  test("网关条件出线：摘要文本（超 28 字截断）落最长段下方，源侧补菱形角标，装饰不吃点击", async () => {
+    const modeler = createKortexModeler();
+    try {
+      const { warnings } = await importXml(modeler, STD_APPROVAL_XML);
+      expect(warnings).toEqual([]);
+      const gfx = modeler
+        .get<Registry>("elementRegistry", true)
+        .getGraphics("flow_gw_approved") as SVGGElement;
+
+      const cond = gfx.querySelector<SVGTextElement>(".kx-bpmn-cond");
+      expect(cond?.textContent).toBe("${task.votes[0] == 'APPROVE…");
+      expect(cond?.getAttribute("x")).toBe("492.5");
+      expect(cond?.getAttribute("y")).toBe("149");
+      expect(cond?.style.fill).toBe("rgb(95, 107, 128)");
+      expect(cond?.style.fontSize).toBe("9.5px");
+      // 装饰节点必须让开连线的点击热区（pointer-events 走原生属性，非 inline style）
+      expect(cond?.getAttribute("pointer-events")).toBe("none");
+
+      const mark = gfx.querySelector<SVGPathElement>(".kx-bpmn-cond-mark");
+      expect(mark?.getAttribute("d")).toBe("M 445 157.5 l 5.5 5.5 l -5.5 5.5 l -5.5 -5.5 z");
+      expect(mark?.getAttribute("pointer-events")).toBe("none");
+    } finally {
+      modeler.destroy();
+    }
+  });
+
+  test("无条件出边（网关默认流）不画摘要也不画角标", async () => {
+    const modeler = createKortexModeler();
+    try {
+      const { warnings } = await importXml(modeler, STD_APPROVAL_XML);
+      expect(warnings).toEqual([]);
+      const gfx = modeler
+        .get<Registry>("elementRegistry", true)
+        .getGraphics("flow_gw_rejected") as SVGGElement;
+      expect(gfx.querySelector(".kx-bpmn-cond")).toBeNull();
+      expect(gfx.querySelector(".kx-bpmn-cond-mark")).toBeNull();
+    } finally {
+      modeler.destroy();
+    }
+  });
+
+  test("写条件后重绘：摘要与角标随命令栈更新；清空条件即摘除（不留空摘要）", async () => {
+    const modeler = createKortexModeler();
+    try {
+      const { warnings } = await importXml(modeler, STD_APPROVAL_XML);
+      expect(warnings).toEqual([]);
+      const registry = modeler.get<Registry>("elementRegistry", true);
+      const flow = registry.get("flow_gw_rejected") as unknown as FlowElementLike;
+
+      writeFlowCondition(modeler, flow, "${form.amount > 1000}");
+      let gfx = registry.getGraphics("flow_gw_rejected") as SVGGElement;
+      expect(gfx.querySelectorAll(".kx-bpmn-cond")).toHaveLength(1);
+      expect(gfx.querySelector<SVGTextElement>(".kx-bpmn-cond")?.textContent).toBe(
+        "${form.amount > 1000}",
+      );
+      expect(gfx.querySelector(".kx-bpmn-cond-mark")).toBeTruthy();
+
+      writeFlowCondition(modeler, flow, "");
+      gfx = registry.getGraphics("flow_gw_rejected") as SVGGElement;
+      expect(gfx.querySelector(".kx-bpmn-cond")).toBeNull();
+      expect(gfx.querySelector(".kx-bpmn-cond-mark")).toBeNull();
+    } finally {
+      modeler.destroy();
+    }
+  });
+
+  test("只读查看器同源：同一 XML 出同一份摘要（读面与编辑面装饰不分叉）", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const viewer = createKortexViewer({ container: host });
+    try {
+      const { warnings } = await viewerImportXml(viewer, STD_APPROVAL_XML);
+      expect(warnings).toEqual([]);
+      const gfx = viewer
+        .get<Registry>("elementRegistry", true)
+        .getGraphics("flow_gw_approved") as SVGGElement;
+      expect(gfx.querySelector<SVGTextElement>(".kx-bpmn-cond")?.textContent).toBe(
+        "${task.votes[0] == 'APPROVE…",
+      );
+    } finally {
+      viewer.destroy();
+      host.remove();
     }
   });
 });

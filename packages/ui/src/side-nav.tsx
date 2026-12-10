@@ -1,4 +1,4 @@
-// 左侧二级导航基线（路由布局方案 §2.1：当前分区常驻左栏，分组标题 + 菜单项；
+// 左侧二级导航基线（当前分区常驻左栏，分组标题 + 菜单项；
 // 折叠 48px（隐藏文字与徽标）；分区落点导航由壳层供 onNavigate——本包不依赖路由库。
 // 底部 footer 槽 = 折叠开关等固定位）。
 import * as stylex from "@stylexjs/stylex";
@@ -102,7 +102,7 @@ export interface SideNavItem {
   /** 计数角标（待办数等） */
   badge?: number;
   disabled?: boolean;
-  /** 禁用原因（title 提示——§7.3 不隐藏只禁用） */
+  /** 禁用原因（title 提示——不隐藏只禁用）*/
   disabledReason?: string;
 }
 

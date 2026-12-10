@@ -8,7 +8,7 @@ import { RuleEditorPage } from "./rule-editor-page";
 import { RulesListPage } from "./rules-page";
 import { ensureMessagesStrings } from "./strings";
 
-// 通知规则页族测试（清单 + 编辑器判别渲染——todo-list 任务 9b 测试要点①）。
+// 通知规则页族测试（清单 + 编辑器判别渲染）。
 // 覆盖：清单渲染（发布判据 = lockedTemplateVersion 非空）、新建 POST 载荷（默认接收人 initiator +
 // 幂等头）、未发布启用客户端预检（40972 前置提示）、编辑器七分支判别渲染（fixed_users /
 // dispatch_result / expression 切换只渲染携带字段）、分支缺字段 42220 预检、PUT 载荷

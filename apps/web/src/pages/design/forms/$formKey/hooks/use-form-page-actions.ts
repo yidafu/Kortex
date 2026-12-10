@@ -1,5 +1,5 @@
-// 资产级动作编排（§2-2 保存与发布数据流——发布恒 200 载荷 {published, version?, issues[]} 非 4xx；
-// 另存不继承绑定与版本快照 M03 §4.9；定稿 = 字段冻结语义 + 空容器闸 A-P2-05；全部前置 flushDraft）。
+// 资产级动作编排（保存与发布数据流——发布恒 200 载荷 {published, version?, issues[]} 非 4xx；
+// 另存不继承绑定与版本快照 M03；定稿 = 字段冻结语义 + 空容器闸 A-P2-05；全部前置 flushDraft）。
 import { emptyContainerKeys } from "@kortex/form-designer";
 import type { FormDesignSchema } from "@kortex/form-runtime";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -37,7 +37,7 @@ export interface PublishConfigDeclaration {
   slaKey?: string | null;
   escalationKey?: string | null;
   approvalKey?: string | null;
-  /** 中后置审批闸声明（§4.11.13——[{gate, approvalKey}]；空数组 = 未声明） */
+  /** 中后置审批闸声明（[{gate, approvalKey}]；空数组 = 未声明）*/
   approvalGates?: ApprovalGateDeclaration[];
 }
 

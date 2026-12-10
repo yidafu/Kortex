@@ -1,10 +1,10 @@
 /**
  * 字段树寻址与编辑基元（原 apps/web modeling/field-tree.ts 365 行收编——FD2 升包内 model/
- * 核心；权威 = 表单设计器核心设计 §2-7 分段表 + §2-10-4①②③）。
+ * 核心；权威 = 分段表 +）。
  * 路径 = 索引路径（key 跨层可重复，选中态以路径为准）：主表字段 [i]，
  * 子表列 [i, j]，孙表列 [i, j, k]；全部操作返回新数组（受控 schema 不可变更新）。
  * 原存储展示段（STANDARD_STORAGE / storageTypeText / numOf）不迁移——R6 storage 卡换轨
- * 绑定编辑器，列属性归表建模器（§2-4 废止面明细）。
+ * 绑定编辑器，列属性归表建模器（废止面明细）。
  */
 
 import type { FormFieldDef } from "@kortex/form-runtime";

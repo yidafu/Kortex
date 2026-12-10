@@ -25,8 +25,8 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * 决策查询两控制器（§2.4.5 decision/web——#13/#14/#15/#16 四端点 + stats；outcome 端点随批
- * 携带但 AI 批前恒 404 如实暴露，§2.3.3 差异②）。wire 投影内联（域面窄）。
+ * 决策查询两控制器（decision/web——#13/#14/#15/#16 四端点 + stats；outcome 端点随批
+ * 携带但 AI 批前恒 404 如实暴露）。wire 投影内联（域面窄）。
  */
 
 @RestController
@@ -36,7 +36,7 @@ class DispatchDecisionController(
     override fun getDispatchDecision(id: Long): ResponseEntity<DispatchDecision> = ResponseEntity.ok(queryService.detail(id).toWire())
 
     override fun getDispatchDecisionOutcome(id: Long): ResponseEntity<DispatchDecisionOutcome> =
-        throw KortexException(DispatchErrorCodes.DISPATCH_DECISION_NOT_FOUND, "决策 outcome 未落（AI 批供给）：$id") // §2.3.3 差异②：AI 批前如实暴露
+        throw KortexException(DispatchErrorCodes.DISPATCH_DECISION_NOT_FOUND, "决策 outcome 未落（AI 批供给）：$id") //  差异②：AI 批前如实暴露
 
     override fun listDispatchDecisions(
         page: Int,
@@ -147,7 +147,7 @@ class DispatchDecisionController(
                 fallbackReason = fallbackReason,
                 fallbackLevel = fallbackLevel,
                 durationMs = durationMs,
-                createTime = kotlinx.datetime.Instant.fromEpochMilliseconds(createTime.toInstant().toEpochMilli()),
+                createTime = Instant.fromEpochMilliseconds(createTime.toInstant().toEpochMilli()),
             )
     }
 }

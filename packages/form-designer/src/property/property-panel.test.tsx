@@ -1,5 +1,5 @@
 /**
- * 属性面板编排测试（§2-6 测试要点矩阵「property 编排」行语义锚——原 property-panel.test
+ * 属性面板编排测试（测试要点矩阵「property 编排」行语义锚——原 property-panel.test
  * 18 用例语义对照迁移，不逐文件搬运）：
  * 空值键剔除统一收口 / 写通道二分（widgetConfig 整替换 + stableText 防抖）/ 挂载条件矩阵
  * （dict 段仅 enum/enum_multi、options 绑字典退场、storage 非 subtable、agg 仅子表、
@@ -72,7 +72,7 @@ function expandAll(): void {
   if (button !== null) fireEvent.click(button);
 }
 
-describe("PropertyPanel（挂载条件矩阵——§2-10-4⑨）", () => {
+describe("PropertyPanel（挂载条件矩阵）", () => {
   /**
    * 卡组标题查询（分节折叠后标题 span 位于 sectionHead button 内——selector 匹配
    * 「button 内 span」；CardRow 行标签 span 不在 button 内，同名文本照旧区分）。
@@ -161,7 +161,7 @@ describe("PropertyPanel（挂载条件矩阵——§2-10-4⑨）", () => {
   });
 });
 
-describe("PropertyPanel（空值键剔除统一收口——表单域 §3.6）", () => {
+describe("PropertyPanel（空值键剔除统一收口）", () => {
   test("数字输入写 fieldConfig 键；清空剔键；归空移除整键", () => {
     const onChange = vi.fn();
     const { rerender } = render(
@@ -577,7 +577,7 @@ describe("PropertyPanel（configSchema 动态段——写通道二分第二通�
   });
 });
 
-describe("PropertyPanel（分节折叠——§2-10 面板三段落码批）", () => {
+describe("PropertyPanel（分节折叠——面板三段落码批）", () => {
   beforeEach(() => {
     localStorage.clear();
   });
@@ -669,9 +669,12 @@ describe("PropertyPanel（分节折叠——§2-10 面板三段落码批）", ()
     const { rerender } = render(
       <PropertyPanel field={field({})} context={baseCtx()} onChange={vi.fn()} />,
     );
-    expect(
-      document.querySelector("[data-kx-property-scroll]")?.hasAttribute("data-kx-property-scroll"),
-    ).toBe(true);
+    // 生产 = property-panel.tsx:147 `<div key={field.key} data-kx-property-scroll …>`。
+    // 原两处断言 `querySelector("[data-kx-property-scroll]")?.hasAttribute("data-kx-property-scroll")`
+    // 与 `…toBeTruthy()` 由选择器自身保证为真（命中即具备该属性）＝恒真，key 语义零断言；
+    // 改为节点身份断言：React 仅在 key 相同处复用 DOM 节点，key 变更必须换节点。
+    const before = document.querySelector("[data-kx-property-scroll]");
+    expect(before).not.toBeNull();
     rerender(
       <PropertyPanel
         field={field({ key: "device_code", label: "设备编号" })}
@@ -679,8 +682,8 @@ describe("PropertyPanel（分节折叠——§2-10 面板三段落码批）", ()
         onChange={vi.fn()}
       />,
     );
-    // key 变更 → 滚动容器整节点重挂（React 对应 key 语义——断言容器仍在且携带锚属性）
-    expect(document.querySelector("[data-kx-property-scroll]")).toBeTruthy();
+    // key 变更 → 滚动容器整节点重挂（同节点复用 = 滚动位置残留 = 本用例要拦的缺陷）
+    expect(document.querySelector("[data-kx-property-scroll]")).not.toBe(before);
     expect(screen.getByText("设备编号")).toBeTruthy();
   });
 

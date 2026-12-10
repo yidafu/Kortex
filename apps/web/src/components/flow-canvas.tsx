@@ -5,7 +5,13 @@
 // 属性面板（FlowPropertiesPanel——选中节点 kortex 扩展三卡）双宿主形态：缺省内置右轨（建模会话页签）；
 // externalProperties = 宿主自渲染（流程表单工作台步④ 左右布局——属性归右栏侧栏）：内置轨不渲染，
 // 会话态经 onSessionChange 上抛，宿主以 FlowNodeProperties 渲染。两形态同 chunk 同载。
-import { blankProcessXml, BpmnModeler, exportXml, type Modeler } from "@kortex/bpmn";
+import {
+  blankProcessXml,
+  BpmnModeler,
+  exportXml,
+  resolveFlowTarget,
+  type Modeler,
+} from "@kortex/bpmn";
 import { ApiError, createKortexClient } from "@kortex/api-client";
 import { Button, Tag, toast } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
@@ -260,7 +266,10 @@ export function FlowCanvas({
               // 外部事件回调（非 effect 兜底 setState——事件源驱动，oxlint set-state-in-effect 无涉）
               modeler.on("commandStack.changed", () => setDirty(true));
               modeler.on("selection.changed", (event: { newSelection: unknown[] }) => {
-                const next = (event.newSelection[0] as SelectedShape | undefined) ?? null;
+                const raw = event.newSelection[0] as SelectedShape | undefined;
+                // 点连线名选中的是外部标签图元（共享 businessObject 但 id 不同）→ 归一为图元本体：
+                // 面板分派与 key 同源，label/连线间来回点选不重挂卡片
+                const next = raw === undefined ? null : resolveFlowTarget(raw);
                 setSelected(next);
                 if (lastSessionSelectedRef.current === next) return;
                 lastSessionSelectedRef.current = next;
@@ -276,7 +285,12 @@ export function FlowCanvas({
         {!externalProperties && (
           <div {...stylex.props(styles.properties)}>
             {modeler !== null && selected !== null ? (
-              <FlowPropertiesPanel key={selected.id} modeler={modeler} element={selected} />
+              <FlowPropertiesPanel
+                key={selected.id}
+                modeler={modeler}
+                element={selected}
+                defKey={defKey}
+              />
             ) : (
               <span {...stylex.props(styles.muted)}>{t("flowForms.panelEmptyHint")}</span>
             )}
@@ -295,11 +309,14 @@ export function FlowCanvas({
 export function FlowNodeProperties({
   modeler,
   element,
+  defKey,
 }: {
   modeler: Modeler;
   element: SelectedShape;
+  /** 定义键（连线卡服务端 V4 dry-run 用；宿主传绑定态，未绑定 = null → 只留本地校验） */
+  defKey?: string | null;
 }) {
-  return <FlowPropertiesPanel modeler={modeler} element={element} />;
+  return <FlowPropertiesPanel modeler={modeler} element={element} defKey={defKey ?? undefined} />;
 }
 
 export default FlowCanvas;

@@ -5,9 +5,14 @@ import dev.yidafu.kortex.flow.core.definition.FlowFormReleaseService
 import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
 import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
 import dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository
+import java.sql.PreparedStatement
+import java.sql.ResultSet
 import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -58,7 +63,7 @@ class FlowAssignmentSeamIT {
 
     private fun query(
         sql: String,
-        binder: (java.sql.PreparedStatement) -> Unit = {},
+        binder: (PreparedStatement) -> Unit = {},
     ): List<Map<String, Any?>> =
         dataSource.connection.use { conn ->
             conn.prepareStatement(sql).use { ps ->
@@ -67,7 +72,7 @@ class FlowAssignmentSeamIT {
             }
         }
 
-    private fun collectRows(rs: java.sql.ResultSet): List<Map<String, Any?>> {
+    private fun collectRows(rs: ResultSet): List<Map<String, Any?>> {
         val meta = rs.metaData
         val rows = mutableListOf<Map<String, Any?>>()
         while (rs.next()) {
@@ -94,11 +99,11 @@ class FlowAssignmentSeamIT {
         val json = row?.get("candidates") as? String ?: return emptyList()
         val array =
             KJson.default.decodeFromString(
-                kotlinx.serialization.json.JsonArray
+                JsonArray
                     .serializer(),
                 json,
             )
-        return array.map { element -> (element as kotlinx.serialization.json.JsonPrimitive).content }
+        return array.map { element -> (element as JsonPrimitive).content }
     }
 
     private fun decisionCount(businessKey: String): Int =
@@ -111,7 +116,7 @@ class FlowAssignmentSeamIT {
         // ① 首发（幂等键通道）——seed 草稿直发：ff: 规则编译 + dispatch_refs 台账 + 流程定义发布
         releaseService.release("remote-meter-alarm", "seam-it-r1", "it")
         val r1 =
-            org.jetbrains.exposed.v1.jdbc.transactions.transaction {
+            transaction {
                 releaseRepo.findLatestByFormAndProcess("remote-meter-alarm", "remote-meter-alarm-flow")
             } ?: error("首发台账行缺失")
         assertTrue(r1.dispatchRefs.toString().contains("Activity_1eoldaa"))
@@ -132,7 +137,7 @@ class FlowAssignmentSeamIT {
         patchDraftDispatch("\"usernames\":[\"demo-bob\"]", "\"usernames\":[\"demo-alice\"]")
         releaseService.release("remote-meter-alarm", "seam-it-r2", "it")
         val r2 =
-            org.jetbrains.exposed.v1.jdbc.transactions.transaction {
+            transaction {
                 releaseRepo.findLatestByFormAndProcess("remote-meter-alarm", "remote-meter-alarm-flow")
             } ?: error("重发布台账行缺失")
         assertTrue(r2.releaseVersion > r1.releaseVersion)
@@ -160,7 +165,7 @@ class FlowAssignmentSeamIT {
         try {
             releaseService.release("remote-meter-alarm", "seam-it-cond-r1", "it")
             val release =
-                org.jetbrains.exposed.v1.jdbc.transactions.transaction {
+                transaction {
                     releaseRepo.findLatestByFormAndProcess("remote-meter-alarm", "remote-meter-alarm-flow")
                 } ?: error("条件规则发布台账行缺失")
 

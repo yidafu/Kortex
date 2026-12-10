@@ -1,4 +1,4 @@
-// 发起会话 hook（§2-5-1 第二步 / §2-10 创建向导两步状态机的 hook 收口）：
+// 发起会话 hook（第二步 / 创建向导两步状态机的 hook 收口）：
 // 渲染输入三读 queries（design 快照 + /form-meta + /dicts 聚合面——dicts 由渲染器
 // createHttpDictLoader 内部消费）+ 幂等键绑会话（进页一次生成，失败原键重试同单
 // Q-TC03-04）+ 30s 自动暂存（脏态才落；idle 口径——saveNow 随值重建即重排定时器，

@@ -1,11 +1,11 @@
 /**
- * 提交协议（原 types.ts 拆解——§3.2-7 类型分层）。
+ * 提交协议（原 types.ts 拆解——类型分层）。
  *
  * ViewMode 与提交集形态归本模块；schema（字段定义/渲染包）与 widget-contract
  * （渲染契约）经 import 消费，防循环依赖：submit 为 contract 内叶子。
  */
 
-/** 视图模式（M05 §4.1①）：TASK 办理 / START 发起（含草稿恢复）/ HISTORY 回看（恒只读） */
+/** 视图模式：TASK 办理 / START 发起（含草稿恢复）/ HISTORY 回看（恒只读）*/
 export type ViewMode = "TASK" | "START" | "HISTORY";
 
 /**

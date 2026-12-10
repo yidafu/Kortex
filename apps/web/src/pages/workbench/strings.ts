@@ -1,7 +1,7 @@
 import { i18next } from "@kortex/i18n";
 
 // 工作台分区新页面文案（workbench.list / workbench.todos / workbench.todoDetail /
-// workbench.drafts / workbench.detailTabs 键段——路由布局方案 M2/M3 批）。
+// workbench.drafts / workbench.detailTabs 键段——M2/M3 批）。
 // 首包预算钉 ≤160KB gzip（P6.5 口径）——本键段不进 packages/i18n 同步资源，改经
 // addResourceBundle 随惰性 chunk 注册（messages/strings.ts 同款机制）：各页面模块渲染前调
 // ensureWorkbenchStrings()（幂等布尔闸）。既有键段（workbench.orders / launch / launchForm /

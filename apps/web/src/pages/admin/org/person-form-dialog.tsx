@@ -6,7 +6,7 @@ import { errText, usePersonMutations } from "./api";
 import type { Person } from "./api-types";
 
 // 人员新建/编辑弹框：username 创建后不可改；编辑携带 version CAS；
-// 工号唯一冲突 42201（不走 409——契约 §2.5.1 修正口径）。
+// 工号唯一冲突 42201（不走 409——契约修正口径）。
 
 const styles = stylex.create({
   field: { display: "flex", flexDirection: "column", gap: 4 },

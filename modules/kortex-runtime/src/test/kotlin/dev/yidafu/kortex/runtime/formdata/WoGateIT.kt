@@ -30,6 +30,7 @@ import dev.yidafu.kortex.runtime.api.WorkOrderDispatchTrigger
 import dev.yidafu.kortex.runtime.formdata.core.DocumentSubmitCommand
 import dev.yidafu.kortex.runtime.formdata.core.DocumentSubmitService
 import dev.yidafu.kortex.runtime.formdata.core.takeover.WriteTakeoverDispatcher
+import dev.yidafu.kortex.runtime.formdata.core.validation.RuntimeValidationConfiguration
 import dev.yidafu.kortex.runtime.formdata.core.workorder.GateService
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoAction
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommand
@@ -48,6 +49,8 @@ import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptFunctionRegistry
 import java.time.OffsetDateTime
 import javax.sql.DataSource
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -63,14 +66,17 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.ApplicationContext
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.EnableTransactionManagement
+import org.springframework.transaction.support.TransactionTemplate
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * 中后置审批闸 IT（表单域核心设计 §4.11.13——todo 11 P0-1 门禁）：真 PG（Testcontainers）V3+V4+V24
+ * 中后置审批闸 IT（P0-1 门禁）：真 PG（Testcontainers）V3+V4+V24
  * 迁移真身；闸位生命周期 = 办结/终止/转派/报备/前置五闸 改道开闸 → 结论路由映射总表 → ABANDON 兜底
  * + 裁定④互斥 + 不变式 1/3/4。审批实例面以 RecordingGateApprovalPort 替身承载（流程域联调见
  * kortex-app WoGateCountersignIT——真实引擎会签支路），结论经 onGateConcluded 直调模拟网桥回传。
@@ -247,7 +253,7 @@ class WoGateIT {
         }
     }
 
-    class RuntimeValidationConfigurationBean : dev.yidafu.kortex.runtime.formdata.core.validation.RuntimeValidationConfiguration()
+    class RuntimeValidationConfigurationBean : RuntimeValidationConfiguration()
 
     class RecordingGateOutbox : OutboxPublisher {
         val events = mutableListOf<KEvent>()
@@ -386,7 +392,7 @@ class WoGateIT {
                         "pool-x",
                         "X 池",
                         "ORG",
-                        kotlinx.serialization.json.buildJsonObject {
+                        buildJsonObject {
                             put("keys", "D1")
                         },
                         "MANUAL",
@@ -400,12 +406,12 @@ class WoGateIT {
     }
 
     @Autowired
-    private lateinit var ctx: org.springframework.context.ApplicationContext
+    private lateinit var ctx: ApplicationContext
 
     private fun <T : Any> inTx(block: () -> T): T {
         val template =
-            org.springframework.transaction.support.TransactionTemplate(
-                ctx.getBean(org.springframework.transaction.PlatformTransactionManager::class.java),
+            TransactionTemplate(
+                ctx.getBean(PlatformTransactionManager::class.java),
             )
         // execute 回调恒非 null（T:Any + block 非空返回）——elvis 兜底不可达，直返（detekt UnreachableCode 实证）
         return template.execute { block() }
@@ -413,8 +419,8 @@ class WoGateIT {
 
     private fun <T> inTxNullable(block: () -> T?): T? {
         val template =
-            org.springframework.transaction.support.TransactionTemplate(
-                ctx.getBean(org.springframework.transaction.PlatformTransactionManager::class.java),
+            TransactionTemplate(
+                ctx.getBean(PlatformTransactionManager::class.java),
             )
         return template.execute { block() }
     }
@@ -439,7 +445,7 @@ class WoGateIT {
 
     /**
      * 建单 → 接单 → PROCESSING（闸位改道测试的处理中在途态基座）。建单自动派单（fake 端口恒 bob）
-     * 直落 PENDING_ACCEPT——显式 DISPATCH 步省略（§4.12.1 dispatchHook 既有语义）。
+     * 直落 PENDING_ACCEPT——显式 DISPATCH 步省略（dispatchHook 既有语义）。
      */
     private fun createProcessing(
         formKey: String = "gate-form",
@@ -479,7 +485,7 @@ class WoGateIT {
         assertEquals("bob", start.initiator)
         assertEquals(
             "RESOLVED",
-            ((start.requestPayload as? kotlinx.serialization.json.JsonObject)?.get("closeReason") as? JsonPrimitive)?.content,
+            ((start.requestPayload as? JsonObject)?.get("closeReason") as? JsonPrimitive)?.content,
         )
         // 事件面：wo.gate.opened 在箱、wo.closed 不在（CLOSE 未执行）
         assertTrue(outbox.events.any { it.eventType == "wo.gate.opened" && it.scope.businessKey == bk })
@@ -766,7 +772,7 @@ class WoGateIT {
         val bk = createProcessing()
         commandService.execute(WorkOrderCommand(bk, WoAction.TRANSFER, ActorInfo("bob"), targetPoolKey = "pool-x", reason = "转池"))
         val gate = gateService.listGates(bk).single()
-        assertEquals("pool-x", ((gate.requestPayload as kotlinx.serialization.json.JsonObject)["targetPoolKey"] as JsonPrimitive).content)
+        assertEquals("pool-x", ((gate.requestPayload as JsonObject)["targetPoolKey"] as JsonPrimitive).content)
         gateService.onGateConcluded(gate.approvalInstanceId, WoGateStatus.APPROVED, "approver-11", null)
         assertEquals("PENDING_ACCEPT", statusOf(bk))
         assertEquals("pool-x", statusPoolOf(bk))
@@ -821,8 +827,15 @@ class WoGateIT {
         assertEquals(40928, ex.errorCode.code)
     }
 
+    /**
+     * 快照端口抛错时命令事务回滚（主表状态不变 + 不产生闸位行），合法空声明仍可跳过 PRE 闸。
+     * 登记（2026-12-08 作弊审查批）：前半段期望异常 = 测试替身 FakeGateSnapshotApi 的
+     * `error("测试快照未注册…")`（IllegalStateException）自身抛出，类型不带生产语义——原名
+     * 「快照缺位必须拒绝办结」把替身行为说成生产守卫，已如实化；本用例真正的可失败面是后半段
+     * 回滚取证（statusOf 仍 PROCESSING + listGates 空），二者缺一即红。
+     */
     @Test
-    fun `快照缺位必须拒绝办结，合法空声明仍可跳过 PRE 闸`() {
+    fun `快照端口抛错时命令事务回滚（不产生闸位行），合法空声明仍可跳过 PRE 闸`() {
         val bk = createProcessing()
         snapshots.snapshots.remove("gate-form")
         try {
@@ -837,7 +850,7 @@ class WoGateIT {
         // openPreGate 声明缺位（approvalKey 空）= 静默跳过（双保险臂——空声明快照覆写，口径即撤即复）
         val bk2 = createProcessing()
         snapshots.snapshots["gate-form"] =
-            dev.yidafu.kortex.runtime.api.PublishedSnapshot(
+            PublishedSnapshot(
                 formKey = "gate-form",
                 version = 1,
                 woTypeCode = "030101",
@@ -848,7 +861,7 @@ class WoGateIT {
         gateService.openPreGate(
             order,
             snapshots.snapshots.getOrPut("gate-form-empty") {
-                dev.yidafu.kortex.runtime.api.PublishedSnapshot(
+                PublishedSnapshot(
                     formKey = "gate-form",
                     version = 1,
                     woTypeCode = "030101",
@@ -862,21 +875,28 @@ class WoGateIT {
         assertTrue(gateService.listGates(bk2).isEmpty())
     }
 
+    /**
+     * 补臂——seedOf 双臂（查无 null + hook 消费全量）。
+     * 登记（2026-12-08 作弊审查批）：原名另声称两件事由本用例覆盖，实则均无，已从名中删除——
+     * 1. 「openGateForCommand REPORT 通道 / requestPayloadOf else 臂」：体内命令是 CLOSE，经
+     *    openGateForCommand 落 COMPLETION 闸（GateService.kt:378-383 COMPLETION 臂），既非 REPORT
+     *    也非 else 臂——REPORT 申报走 openReportGate 自建 payload，根本不进 requestPayloadOf；
+     * 2. 「互斥后 REPORT 重申报防重 40929」：40929 的真实覆盖在本文件「不变式 1 同闸位在途防重」用例。
+     * 原末尾 assertTrue(result.eventId.isNotEmpty()) 断的是开闸自生成事件 id 恒非空 = 恒真，已删。
+     */
     @Test
-    fun `补臂——seedOf 双臂 + openGateForCommand REPORT 通道不符申报（requestPayloadOf else 臂）+ 互斥后 REPORT 重申报防重 40929`() {
+    fun `补臂——seedOf 双臂（查无 null + hook 消费全量）`() {
         val bk = createProcessing()
         // seedOf 查无 = null
         assertNull(gateService.seedOf("G::no-such"))
-        // REPORT 经 openGateForCommand（非申报端点通道——requestPayloadOf else 臂）
-        val result =
-            commandService.execute(WorkOrderCommand(bk, WoAction.CLOSE, ActorInfo("bob"), closeReason = "RESOLVED"))
+        // CLOSE 经 openGateForCommand 改道开闸（落 COMPLETION 闸位行 = seedOf 命中锚）
+        commandService.execute(WorkOrderCommand(bk, WoAction.CLOSE, ActorInfo("bob"), closeReason = "RESOLVED"))
         val gate = gateService.listGates(bk).single()
         assertEquals("COMPLETION", gate.gate.name)
         // seedOf 命中（hook 消费形态——businessKey/gate/submitDocVersion 全量）
         val seed = gateService.seedOf(gate.approvalInstanceId)
         assertNotNull(seed)
         assertTrue(seed.toString().contains("\"gate\":\"COMPLETION\""))
-        assertTrue(result.eventId.isNotEmpty())
     }
 
     private fun statusPoolOf(businessKey: String): String? = inTxNullable { orderRepo.requireByBusinessKey(businessKey).poolKey }
@@ -900,7 +920,7 @@ class WoGateIT {
     fun `补臂二——PRE approvalKey 空白（isNotBlank false 臂）静默跳过·openGateForCommand 词值非法 42283`() {
         val bk = createProcessing()
         snapshots.snapshots["gate-form-pre"] =
-            dev.yidafu.kortex.runtime.api.PublishedSnapshot(
+            PublishedSnapshot(
                 formKey = "gate-form-pre",
                 version = 1,
                 woTypeCode = "030101",
@@ -936,12 +956,12 @@ class WoGateIT {
             bk2,
             ActorInfo("bob"),
             "报备",
-            kotlinx.serialization.json.buildJsonObject { put("channel", "SITE") },
+            buildJsonObject { put("channel", "SITE") },
         )
         val reportGate = gateService.listGates(bk2).single()
         assertEquals(
             "SITE",
-            ((reportGate.requestPayload as kotlinx.serialization.json.JsonObject)["channel"] as JsonPrimitive).content,
+            ((reportGate.requestPayload as JsonObject)["channel"] as JsonPrimitive).content,
         )
         // COMPLETION 行 request_payload DB 缺位（直插行）——结论驱动 closeReason null 臂
         val bk3 = createProcessing()
@@ -974,7 +994,7 @@ class WoGateIT {
                 defKey = "ro-def",
                 approvalInstanceId = "G::g-ro-3",
                 submitDocVersion = 1,
-                requestPayload = kotlinx.serialization.json.buildJsonObject { put("reason", kotlinx.serialization.json.JsonNull) },
+                requestPayload = buildJsonObject { put("reason", JsonNull) },
                 actor = "bob",
                 now = OffsetDateTime.now(),
             )

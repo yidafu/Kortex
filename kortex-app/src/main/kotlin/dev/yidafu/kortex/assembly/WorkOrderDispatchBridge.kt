@@ -24,7 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate
 
 /*
  * 工单族派单端口桥（切片 C9 R11-c 收尾——app 装配层编排）：runtime.api.WorkOrderDispatchPort（工单
- * 执行器消费面，§4.11.6）→ dispatch.api.WorkOrderDispatchPort（分派域 WorkOrderDispatchAdapter
+ * 执行器消费面）→ dispatch.api.WorkOrderDispatchPort（分派域 WorkOrderDispatchAdapter
  * 实现——resolve 管道复用 + poolKey 派生）。两侧接口各自钉住消费域触发器形态（模块解耦裁定——
  * runtime 不依赖 dispatch，经本桥在装配层换型），装配后 RuntimePortDefaults 分派 stub
  * @ConditionalOnMissingBean 让位。

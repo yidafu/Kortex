@@ -1,4 +1,4 @@
-// 分派域模块（分派调度全量重设计：六阶段管道 + 12 类原子分派器 + 规则资产 + geo/网格，分派域核心设计 §2）：
+// 分派域模块（分派调度全量重设计：六阶段管道 + 12 类原子分派器 + 规则资产 + geo/网格）：
 // 包基 dev.yidafu.kortex.dispatch，子域优先排布 pipeline/dispatcher/strategy/assignee/config/decision/geo。
 // 端口化独立解析引擎：依赖方向 dispatch → {kortex-api, kortex-common} 单向，邻域端口实现一律装配层注入。
 import kotlinx.kover.gradle.plugin.dsl.AggregationType
@@ -35,15 +35,21 @@ dependencies {
         exclude(group = "com.fasterxml.jackson")
         exclude(group = "tools.jackson")
     }
-    // IT：Testcontainers 真 PG（podman 口径见 AGENTS.md 环境坑；建表 = 执行迁移 SQL 真身）
+    // IT：Testcontainers 真 PG（podman 口径见环境坑；建表 = 执行迁移 SQL 真身）
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     // IT 走与生产同构的 ExposedAutoConfiguration 桥接（DataSource/TransactionTemplate 自动配置）
     testImplementation("org.springframework.boot:spring-boot-starter-jdbc") { exclude(group = "com.fasterxml.jackson") }
-    // D2 写回真实化 IT：TaskAssignmentPort 生产适配器真身（kortex-flow 任务面所有方——§7-8 裁定，
+    // D2 写回真实化 IT：TaskAssignmentPort 生产适配器真身（kortex-flow 任务面所有方，
     // 测试域依赖先例 = kortex-audit→kortex-message / kortex-runtime→kortex-intake testImplementation）
     testImplementation(project(":kortex-flow"))
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
+    // 单测框架迁移批（2026-12-08）：Kotest 以引擎身份接入 JUnit Platform（kotest-runner-junit6，
+    // 对齐 boot BOM 供版 junit-platform 6.0.3）；JUnit Platform 与 Jupiter 引擎保留——@SpringBootTest 的
+    // IT 仍按 Testcontainers 的 Jupiter 扩展装配（kotest-extensions-spring 与 spring 7 不同源，不可用），
+    // Gradle test 任务本身也按 JUnit Platform 发现。断言统一 kotest-assertions-core。
+    testImplementation(libs.kotest.runner.junit6)
+    testImplementation(libs.kotest.assertions.core)
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.postgresql:postgresql")

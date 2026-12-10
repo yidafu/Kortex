@@ -3,7 +3,7 @@ package dev.yidafu.kortex.design.modeling.table.core
 import dev.yidafu.kortex.common.api.ErrorCode
 
 /*
- * 表结构子域错误码（表单域段位，占用表 2026-11-12 登记；表单域核心设计 §4.10.4 定案⑦）。
+ * 表结构子域错误码（表单域段位，2026-11-12 登记）。
  */
 
 object TableErrorCodes {
@@ -25,7 +25,7 @@ object TableErrorCodes {
     /** 表名已存在（40926） */
     val TABLE_NAME_EXISTS = ErrorCode(40926, "TABLE_NAME_EXISTS")
 
-    /** checksum 锁定/重算不符拒执行（40963——承测试用例-表单域 §8-2 既定对照值） */
+    /** checksum 锁定/重算不符拒执行（40963——承既定对照值）*/
     val CHECKSUM_MISMATCH = ErrorCode(40963, "CHECKSUM_MISMATCH")
 
     /** 白名单外结构变更：删列/改名/收窄/跨类型族（42247） */

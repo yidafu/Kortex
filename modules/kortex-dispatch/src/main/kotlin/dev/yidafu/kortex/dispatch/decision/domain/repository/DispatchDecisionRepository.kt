@@ -24,9 +24,9 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Repository
 
 /*
- * 决策日志仓（只追加 + 查询面；不发起新事务——事务声明在 core 服务层，§2.4.5 方法面表）。
+ * 决策日志仓（只追加 + 查询面；不发起新事务——事务声明在 core 服务层，方法面表）。
  * 查询谓词 = traceId / instanceId / taskId / businessKey / assigneeKey（final_assignee_keys
- * 逗号连接锚——按人员查询承原仓唯一实现面，§7-14）。
+ * 逗号连接锚——按人员查询承原仓唯一实现面）。
  */
 
 @Repository

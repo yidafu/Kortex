@@ -13,13 +13,13 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 
 /*
- * 流程图草稿轴服务（R15-3——§5「流程图草稿走 PUT /process-definitions/{defKey}/draft，乐观锁 40980」
- * + §6.3/§7.2 节点扩展唯一草稿源 + §12.1#5 createIfAbsent 通道；纯 Kotlin 无 Spring 注解，实例化归
+ * 流程图草稿轴服务（R15-3——流程图草稿走 PUT /process-definitions/{defKey}/draft，乐观锁 40980
+ * + 节点扩展唯一草稿源 + createIfAbsent 通道；纯 Kotlin 无 Spring 注解，实例化归
  * app 装配（FlowWiring @Bean——FlowDefinitionService 同款），事务边界 = [TransactionExecutor] 注入形）。
  *
- * 读通道口径（§5 草稿优先）：draft_xml 非空取草稿，否则回落最新已发布版本 bpmn_xml（既有行为基线）。
+ * 读通道口径（草稿优先）：draft_xml 非空取草稿，否则回落最新已发布版本 bpmn_xml（既有行为基线）。
  * 保存档编译（BpmnCompiler saveMode=true 契约）：PARSE_* 恒 ERROR（不可解析的草稿无从保存——42304
- * 拒存）；规则级 V1–V6 降 WARNING 放行（§11.4「V1–V6 保存档 = 告警不阻断」）。
+ * 拒存）；规则级 V1–V6 降 WARNING 放行（保存档 = 告警不阻断）。
  */
 
 /** 设计态绑定扩展载荷（design 侧 NodeBindingView wire 投影同构——flow 侧独立载体，零 wire 模型依赖） */
@@ -141,7 +141,7 @@ class ProcessDraftService(
         }
 
     /**
-     * 流程定义就位（§12.1#5 createIfAbsent——定义在 = 原样返回；查无且创建 = EDITING 行；
+     * 流程定义就位（createIfAbsent——定义在 = 原样返回；查无且创建 = EDITING 行；
      * 查无不创建 = null 消费侧 40412 收口）。键格式恒校验（存量非法键同样拒绝绑定——
      * 引擎键契约无例外，坏键定义无可挽救的画布面）。
      */

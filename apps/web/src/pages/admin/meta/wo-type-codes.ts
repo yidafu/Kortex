@@ -1,4 +1,4 @@
-// 工单类型页共享纯函数：编码规则（三级树编码即路径——表单域核心设计 §5.3）。
+// 工单类型页共享纯函数：编码规则（三级树编码即路径）。
 // 与后端 WoTypeCodes（kortex-design wotype/core/WoTypeCodes.kt）同构：段值 01–99、00 仅父级占位。
 
 export const LEVEL1_PATTERN = /^(0[1-9]|[1-9]\d)0000$/;

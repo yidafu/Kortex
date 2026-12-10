@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 
 export { RowActions } from "@kortex/ui";
 
-// 系统管理页族内部共享骨架（路由布局方案模板 A/B/C 落面——本目录页族共用，非公共 API）。
+// 系统管理页族内部共享骨架（模板 A/B/C 落面——本目录页族共用，非公共 API）。
 // 页面容器（padding/maxWidth/面包屑）由壳层 ZoneLayout 承担（路由 staticData 唯一数据源，
-// 页面禁止手写 crumb——§7.2 禁则）；本件只补卡片卡、描述字段网格与局部样式。
+// 页面禁止手写 crumb）；本件只补卡片卡、描述字段网格与局部样式。
 export const adminStyles = stylex.create({
   page: {
     display: "flex",
@@ -89,7 +89,7 @@ export function DescItem(props: { label: string; children: ReactNode; mono?: boo
 }
 
 /**
- * E2E 测试数据放行开关（路由布局方案 §1.6/§10-8：列表默认隐藏 e2e- 命名空间；
+ * E2E 测试数据放行开关（列表默认隐藏 e2e- 命名空间；
  * ?showE2E=1 显式放行——showE2E 不进 validateSearch（非页面主状态），原始查询串直读）。
  */
 export function showE2eFromUrl(): boolean {

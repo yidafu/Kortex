@@ -1,6 +1,6 @@
--- V17: 流程域核心表（切片 D / F1+F2 —— 流程引擎核心设计 §2.6 自有表全集的一期子集）
+-- V17: 流程域核心表（切片 D / F1+F2 —— 引擎自有表全集的一期子集）
 -- 11 表：定义资产三表 + 执行态四表 + 历史三表 + 转移日志。
--- 不建（§2.6 裁定）：kx_flow_outbox（归一平台 kx_outbox_event）/ kx_flow_approval(+_item)（延期族归
+-- 不建（已裁定）：kx_flow_outbox（归一平台 kx_outbox_event）/ kx_flow_approval(+_item)（延期族归
 -- 表单域 R4）/ kx_process_migration_* 四表（F7 批）。
 --
 -- 列集定式核对（与 domain/table/FlowTables.kt 逐列人工对照——Exposed Migrations diff 工具挂账基建批，
@@ -8,14 +8,14 @@
 -- * 时间列一律 timestamptz（D42）；
 -- * def / version 两表持审计四件套 + version_no CAS（定义资产可变面——定义挂起 / 元数据改名）；
 -- * 执行态四表（execution / activity_inst / task / job）= 引擎内核态表：rev 乐观锁即 CAS 载体
---   （内核 ExecutionRow.rev——§2.6 定式核对「version_no CAS」在执行态四表映射为 rev，同一语义位），
+--   （内核 ExecutionRow.rev——定式核对「version_no CAS」在执行态四表映射为 rev，同一语义位），
 --   不持审计四件套（内核 store 写面无 actor 上下文；表自身时间列承载时点——引擎表即一等公民例外，
---   §2.6「历史三表与转移日志只增不删」同族豁免口径的写侧对称面）；
--- * 快照 / 历史三表 / 转移日志 = INSERT-only，无 CAS 无审计列（§2.6 豁免先例 kx_escalation_execution）；
+--   「历史三表与转移日志只增不删」同族豁免口径的写侧对称面）；
+-- * 快照 / 历史三表 / 转移日志 = INSERT-only，无 CAS 无审计列（豁免先例 kx_escalation_execution）；
 -- * 行 id：执行态四表主键 = 内核 RowIdSequence 分配（DB 侧序号源 kx_flow_row_seq，跨四表共享——
 --   单调全局唯一即表内唯一）；历史三表 / 转移日志 = BIGSERIAL 自增（内核行对象无 id）。
 -- * 根执行行 = 实例头（instance head）：def_key / process_version / ir_json 三列仅根执行行非空
---   （§2.6「根执行 = 流程实例标识」承载实例钉版 IR——规则 3 在途钉快照；无独立 kx_flow_instance 表，
+--   （「根执行 = 流程实例标识」承载实例钉版 IR——规则 3 在途钉快照；无独立 kx_flow_instance 表，
 --   设计回填注记随落码批）。
 
 -- 序号源（内核 RowIdSequence DB 实现——执行态四表行 id 单源）
@@ -25,7 +25,7 @@ CREATE SEQUENCE IF NOT EXISTS kx_flow_row_seq AS BIGINT START WITH 1 INCREMENT B
 -- 定义资产三表
 -- ---------------------------------------------------------------------------
 
--- kx_process_def（定义资产——§2.6 列集；键含已删除行不可复用 uk_process_def_key）
+-- kx_process_def（定义资产——列集定案；键含已删除行不可复用 uk_process_def_key）
 CREATE TABLE kx_process_def (
     id            BIGSERIAL PRIMARY KEY,
     process_def_key VARCHAR(128) NOT NULL,
@@ -131,7 +131,7 @@ CREATE INDEX idx_flow_act_inst_instance ON kx_flow_activity_inst (instance_id);
 CREATE INDEX idx_flow_act_inst_execution ON kx_flow_activity_inst (execution_id);
 CREATE INDEX idx_flow_act_inst_state ON kx_flow_activity_inst (state);
 CREATE INDEX idx_flow_act_inst_parent ON kx_flow_activity_inst (parent_inst_id);
--- join 记账活跃行部分唯一索引（§2.6 注——Exposed DSL 超表达面人工补段；并发首达双插即冲突重试收敛 §2.5.8①）
+-- join 记账活跃行部分唯一索引（Exposed DSL 超表达面人工补段；并发首达双插即冲突重试收敛）
 CREATE UNIQUE INDEX uk_flow_join_active
     ON kx_flow_activity_inst (instance_id, activity_id)
     WHERE fork_base IS NOT NULL AND state IN ('READY', 'ACTIVE');
@@ -163,11 +163,11 @@ CREATE INDEX idx_flow_task_activity_inst ON kx_flow_task (activity_inst_id);
 CREATE INDEX idx_flow_task_business_key ON kx_flow_task (business_key);
 CREATE INDEX idx_flow_task_assignee_state ON kx_flow_task (assignee, state);
 CREATE INDEX idx_flow_task_mi_inst ON kx_flow_task (mi_inst_id);
--- 完成幂等部分唯一索引（§2.6 列集注——Exposed DSL 超表达面人工补段，SLA 域先例）
+-- 完成幂等部分唯一索引（列集注——Exposed DSL 超表达面人工补段，SLA 域先例）
 CREATE UNIQUE INDEX uk_flow_task_idempotency
     ON kx_flow_task (idempotency_key)
     WHERE idempotency_key IS NOT NULL;
--- 待办查询 GIN 下推（§2.6 candidate GIN 各一）
+-- 待办查询 GIN 下推（candidate GIN 各一）
 CREATE INDEX idx_flow_task_candidate_users_gin ON kx_flow_task USING gin (candidate_users);
 CREATE INDEX idx_flow_task_candidate_groups_gin ON kx_flow_task USING gin (candidate_groups);
 
@@ -195,11 +195,11 @@ CREATE TABLE kx_flow_job (
 CREATE INDEX idx_flow_job_instance ON kx_flow_job (instance_id);
 CREATE INDEX idx_flow_job_business_key ON kx_flow_job (business_key);
 CREATE INDEX idx_flow_task_node ON kx_flow_task (node_key);
--- 到期认领扫描谓词部分索引（§2.6 idx(state, due_at) WHERE state IN ('READY','LOCKED')——人工补段）
+-- 到期认领扫描谓词部分索引（idx(state, due_at) WHERE state IN ('READY','LOCKED')——人工补段）
 CREATE INDEX idx_flow_job_due_claim
     ON kx_flow_job (state, due_at)
     WHERE state IN ('READY', 'LOCKED');
--- 锁过期回收扫描谓词部分索引（§2.6 idx(lock_expires_at) WHERE state = 'LOCKED'）
+-- 锁过期回收扫描谓词部分索引（idx(lock_expires_at) WHERE state = 'LOCKED'）
 CREATE INDEX idx_flow_job_lock_reclaim
     ON kx_flow_job (lock_expires_at)
     WHERE state = 'LOCKED';
@@ -208,7 +208,7 @@ CREATE INDEX idx_flow_job_lock_reclaim
 -- 历史三表 + 转移日志（FL5 同步写；INSERT-only 无 CAS 无审计列——豁免先例 kx_escalation_execution）
 -- ---------------------------------------------------------------------------
 
--- kx_flow_hi_activity（活动历史——瞬态节点 entered = completed 同刻，§2.5.6）
+-- kx_flow_hi_activity（活动历史——瞬态节点 entered = completed 同刻）
 CREATE TABLE kx_flow_hi_activity (
     id               BIGSERIAL PRIMARY KEY,
     instance_id      VARCHAR(64) NOT NULL,
@@ -257,7 +257,7 @@ CREATE TABLE kx_flow_hi_job (
 );
 CREATE INDEX idx_flow_hi_job_instance ON kx_flow_hi_job (instance_id);
 
--- kx_flow_transition_log（业务审计权威——append-only；trigger 全集 §2.6）
+-- kx_flow_transition_log（业务审计权威——append-only；trigger 全集见建表列集）
 CREATE TABLE kx_flow_transition_log (
     id           BIGSERIAL PRIMARY KEY,
     instance_id  VARCHAR(64) NOT NULL,

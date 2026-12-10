@@ -7,8 +7,8 @@ import java.time.OffsetDateTime
 import org.springframework.stereotype.Component
 
 /*
- * 一表一次发布期锁定器（R15-2 D 交付——§3.2 第三层约束 + 2026-11-14 用户裁定②「四类全独占」，
- * 裁定②覆盖 §3.2-4 的 MANAGED/ASSOC 共享豁免表述：MAIN/SUB/MANAGED/ASSOC 任何角色首次发布
+ * 一表一次发布期锁定器（R15-2 D 交付——第三层约束 + 2026-11-14 用户裁定②「四类全独占」，
+ * 裁定②覆盖的 MANAGED/ASSOC 共享豁免表述：MAIN/SUB/MANAGED/ASSOC 任何角色首次发布
  * 都把 kx_table_registry.owner_form_key CAS 写入本 form_key）。
  *
  * lockOwners = CAS UPDATE owner_form_key WHERE 空（claimOwnerForForm 仓层既有 CAS）；

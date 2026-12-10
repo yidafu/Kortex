@@ -7,6 +7,7 @@ import dev.yidafu.kortex.runtime.api.SubmitFields
 import dev.yidafu.kortex.runtime.api.SubmitPackage
 import dev.yidafu.kortex.runtime.api.SubtablePayload
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
+import java.time.Instant as JavaInstant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import kotlinx.datetime.Instant
@@ -57,7 +58,7 @@ internal fun parseSubmitPayload(payload: JsonElement): SubmitPackage {
 internal fun odtToInstant(o: OffsetDateTime?): Instant? = o?.let { Instant.fromEpochMilliseconds(it.toInstant().toEpochMilli()) }
 
 internal fun instantToOdt(i: Instant?): OffsetDateTime? =
-    i?.let { OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(it.toEpochMilliseconds()), ZoneOffset.UTC) }
+    i?.let { OffsetDateTime.ofInstant(JavaInstant.ofEpochMilli(it.toEpochMilliseconds()), ZoneOffset.UTC) }
 
 internal fun odtOf(i: Instant): OffsetDateTime = instantToOdt(i) ?: OffsetDateTime.now()
 

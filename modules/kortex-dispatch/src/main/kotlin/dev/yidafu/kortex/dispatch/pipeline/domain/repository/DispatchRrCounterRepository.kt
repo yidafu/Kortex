@@ -11,7 +11,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 
 /*
- * RR 计数器仓（§2.4.8③）：批查 inList（H 批 N+1 收口）+ 仅被选中者幂等 ensureRow +
+ * RR 计数器仓：批查 inList（H 批 N+1 收口）+ 仅被选中者幂等 ensureRow +
  * 同事务原子自增（uk 行锁串行化）。事务由 RrCounterService 经 DispatchTransactions.shortTx 承载。
  */
 

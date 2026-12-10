@@ -10,7 +10,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /*
- * kortex:dispatch 配置 DSL 词表与形态校验单源（R15-3——流程表单设计核心设计 §7.1/§7.2/§7.4；
+ * kortex:dispatch 配置 DSL 词表与形态校验单源（R15-3；
  * kortex-api 手写契约包承载：kortex-design Check19 与 kortex-dispatch 编译端口两侧共用本文件，
  * 禁双源漂移。纯函数零依赖——QuickJS 编译与注册表查询经参数注入（compile / registered），本文件
  * 不触达任何域模块）。
@@ -19,13 +19,13 @@ import kotlinx.serialization.json.jsonPrimitive
  * - 12 类原子分派器 spec 词表 = 大写下划线（ORG/REGION_MAPPING/...），运行期注册键 = 小写连字符
  *   （DispatchRegistrar.normalizeKey 同语义——本文件 [normalizeDispatcher] 单源，dispatch 域
  *   BuiltinDispatcherKeys 逐键等值；跨域单向依赖禁复制类，仅词表值对齐）；
- * - 多人策略 spec 词表 RR = 分派域 MultiPersonStrategyType.ROUND_ROBIN 的 DSL 简写（§7.1 词表原文）；
+ * - 多人策略 spec 词表 RR = 分派域 MultiPersonStrategyType.ROUND_ROBIN 的 DSL 简写（词表原文）；
  * - 条件 = 结构化条件树（ConditionNode 词表——leaf 判别键 eq/ne/gt/... + var 键）或 QuickJS 脚本
- *   （{"script": "..."} 形态）二选一；§7.2 示例的 op:GT/field 形态为文档示意，实体词表以
+ *   （{"script": "..."} 形态）二选一；示例的 op:GT/field 形态只是举例，实体词表以
  *   ConditionNode 契约为准（单源纪律——示例不进实现）。
  */
 
-// ---- 词表封闭集（§7.1/§7.4 原文；顶层常量——@Serializable 载体缺省参数引用位）----
+// ---- 词表封闭集（顶层常量——@Serializable 载体缺省参数引用位）----
 
 const val DSL_OP_REPLACE = "REPLACE"
 const val DSL_OP_UNION = "UNION"
@@ -33,7 +33,7 @@ const val DSL_OP_INTERSECT = "INTERSECT"
 const val DSL_RUN_IF_ALWAYS = "ALWAYS"
 const val DSL_RUN_IF_ONLY_IF_EMPTY = "ONLY_IF_EMPTY"
 
-/** kx:* 内置上下文变量白名单前缀（§7.4 变量引用集 = 表单快照字段键 + kx:* 前缀白名单） */
+/** kx:* 内置上下文变量白名单前缀（变量引用集 = 表单快照字段键 + kx:* 前缀白名单）*/
 const val DSL_KX_VAR_PREFIX = "kx:"
 
 /** kortex:dispatch DSL 步骤（JSON 载体；op/runIf 词表见 [NodeDispatchDsl]，config = 分派器自由载荷） */
@@ -70,7 +70,7 @@ object NodeDispatchDsl {
     fun normalizeDispatcher(raw: String): String = raw.trim().lowercase().replace('_', '-')
 
     /**
-     * 形态校验（§7.4 七臂中编译器/注册表无关的臂 + 降级注记臂）：
+     * 形态校验（七臂中编译器/注册表无关的臂 + 降级注记臂）：
      * ① steps 空（用户任务须有办理人来源）；② op/runIf 封闭集；③ INTERSECT 首步；
      * ④ 多人策略/兜底链封闭集；⑤ config 须为 object（空对象 / 缺省 null / JSON null 均合法——2026-12-06
      * 「非空 object」一期降级解除：configSchema 全部键可选〔双通道取参：留空 = 读投影同名变量〕，
@@ -113,7 +113,7 @@ object NodeDispatchDsl {
     }
 
     /**
-     * 条件校验（§7.4 臂④——结构化树变量越界 + 脚本编译失败；形态 = {"script": "..."} 或
+     * 条件校验（结构化树变量越界 + 脚本编译失败；形态 = {"script": "..."} 或
      * ConditionNode 词表树二选一；两者皆不像 = 形态非法）。[allowedVars] null = 跳过变量越界臂。
      */
     fun conditionIssues(

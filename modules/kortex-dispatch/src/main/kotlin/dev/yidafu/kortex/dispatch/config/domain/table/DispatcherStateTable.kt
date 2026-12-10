@@ -6,8 +6,8 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_dispatch_dispatcher_state 分派器类型级启停（§2.3.5，D25）：无行 = 启用缺省语义；
- * 单行 upsert 无更新竞争——无 version_no。Kortex2 起步行集 = CAPACITY 停用行（§7-9，V7 seed）。
+ * kx_dispatch_dispatcher_state 分派器类型级启停（D25）：无行 = 启用缺省语义；
+ * 单行 upsert 无更新竞争——无 version_no。Kortex 起步行集 = CAPACITY 停用行（V7 seed）。
  */
 
 object DispatcherStateTable : LongIdTable("kx_dispatch_dispatcher_state"), AuditColumns {

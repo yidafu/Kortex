@@ -2,6 +2,7 @@ package dev.yidafu.kortex.design.modeling.form.domain.table
 
 import dev.yidafu.kortex.common.db.AuditColumns
 import dev.yidafu.kortex.common.json.KJson
+import java.time.OffsetDateTime
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
@@ -85,9 +86,9 @@ data class FormWidgetRow(
     val status: WidgetStatus,
     val versionNo: Long,
     val createBy: String,
-    val createTime: java.time.OffsetDateTime,
+    val createTime: OffsetDateTime,
     val updateBy: String,
-    val updateTime: java.time.OffsetDateTime,
+    val updateTime: OffsetDateTime,
 ) {
     companion object {
         fun of(r: ResultRow): FormWidgetRow =

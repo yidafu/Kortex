@@ -1,5 +1,5 @@
-// 文本输入基线（UI 规范 §7 表单控件：高 32/sm 28；focus = primary 2px 外描边（focus-visible）；
-// 校验错误 = danger 描边；mono 变体承 §1.4 mono 字体栈——键名/表达式录入位）。
+// 文本输入基线（表单控件：高 32/sm 28；focus = primary 2px 外描边（focus-visible）；
+// 校验错误 = danger 描边；mono 变体承 mono 字体栈——键名/表达式录入位）。
 // 原生属性全透传（readOnly / maxLength / data-* 等——页面与 form-runtime 控件不再因缺属性回退裸 input）。
 import * as stylex from "@stylexjs/stylex";
 import type {
@@ -89,10 +89,10 @@ export interface InputProps extends Omit<
   size?: FieldSize;
   /** 校验错误态（danger 描边；说明文案由调用方以行内 12px danger 呈现） */
   invalid?: boolean;
-  /** mono 变体（键名 / 表达式 / SQL 录入位——§1.4） */
+  /** mono 变体（键名 / 表达式 / SQL 录入位）*/
   mono?: boolean;
   ariaLabel?: string;
-  /** 宽度覆写（缺省 100% 撑满宿主；筛选栏等内联场景给定值防拉满整行——§4 P1 筛选栏内联 sm 档） */
+  /** 宽度覆写（缺省 100% 撑满宿主；筛选栏等内联场景给定值防拉满整行——P1 筛选栏内联 sm 档）*/
   width?: string | number;
   /** 行内尺寸/边距微调 */
   style?: CSSProperties;
@@ -150,7 +150,7 @@ export interface TextareaProps extends Omit<
   ref?: Ref<HTMLTextAreaElement>;
   /** 校验错误态（danger 描边） */
   invalid?: boolean;
-  /** mono 变体（脚本三键编辑器 = CodeEditor 形态：mono + 固定行数——§2-3） */
+  /** mono 变体（脚本三键编辑器 = CodeEditor 形态：mono + 固定行数）*/
   mono?: boolean;
   ariaLabel?: string;
   /** 行内尺寸/边距微调 */

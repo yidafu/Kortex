@@ -1,7 +1,7 @@
-// 草稿箱（路由布局方案 §4.1 / §5.1 模板 A / §6.1——W2 批整文件替换占位件）。
+// 草稿箱（W2 批整文件替换占位件）。
 // 数据 = GET /form-data/drafts（发起人本人视角分页）；列 = 标题 / 表单 / 业务号 / 暂存时间；
 // 行操作 = 继续填报（navigate 填报页——草稿恢复由 use-launch-session formKey 反查自动承接，
-// launch-drafts-dialog 语义迁移）+ 删除（Dialog 确认——§7.7 禁原生 confirm）；分页进 URL。
+// launch-drafts-dialog 语义迁移）+ 删除（Dialog 确认——禁原生 confirm）；分页进 URL。
 // E2E 数据卫生：默认 isE2eName(title, formKey) 过滤，?showE2E=1 直载放行 + 页面切换。
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as stylex from "@stylexjs/stylex";

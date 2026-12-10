@@ -48,14 +48,24 @@ describe("flattenDictOptions", () => {
     expect(options.map((option) => option.code)).toEqual(["ont", "orphan"]);
   });
 
-  it("环防御：成环子树不无限递归", () => {
+  it("环防御：成环子树不无限递归（纯环全提升为根、不丢项）", () => {
     const cyclic: DictItem[] = [
       { code: "x", label: "X", parentCode: "y" },
       { code: "y", label: "Y", parentCode: "x" },
     ];
     const options = flattenDictOptions(cyclic, "TREE");
-    // 纯环场景全部提升为根，不丢项不挂死
-    expect(options.length).toBeGreaterThan(0);
+    // 期望值同源推导：buildOptionTree 互挂父子 → roots 为空，走 :46「全提升」分支得
+    // [x,y]（option-tree.ts:36-47）；flattenDictOptions 对每个根各自下钻，
+    // 祖先集命中即剪枝（dict.ts:47-58）——每个根展开到自身重复前一层，故恰为下列 4 项。
+    // 原断言只 toBeGreaterThan(0)，「不丢项」承诺零支撑。
+    expect(options).toEqual([
+      { code: "x", path: "X", leaf: false },
+      { code: "y", path: "X / Y", leaf: false },
+      { code: "y", path: "Y", leaf: false },
+      { code: "x", path: "Y / X", leaf: false },
+    ]);
+    // 不丢项 = 两个码都在（各以两个根身份出现一次）
+    expect(options.map((option) => option.code).sort()).toEqual(["x", "x", "y", "y"]);
   });
 });
 

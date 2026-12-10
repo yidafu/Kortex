@@ -18,7 +18,7 @@ data class NodeRuleRef(
  * 节点分派绑定查询（flow 持有方实现——`kx_flow_form_release.dispatch_refs` 运行期消费单点，
  * 候选直取接线 S1；分派域不依赖 flow 仓，域间零编译依赖经本端口）。
  *
- * [releaseId] = 实例钉版（kx_flow_execution.release_id，R15 §9.2 发起时钉定）；null = 存量
+ * [releaseId] = 实例钉版（kx_flow_execution.release_id，R15 发起时钉定）；null = 存量
  * 实例（R15-6 之前）显式回落 [formKey]×[defKey] 组合最新台账行（复用发起入口同款解析——
  * 不静默当成最新，DEGRADED_NO_RELEASE_PIN 注记由调用方携带）；两者皆不可得 = null。
  */

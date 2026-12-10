@@ -1,8 +1,8 @@
 // 表单设计域模块（M03 表单子系统 + M04 表结构治理 + M05 节点表单绑定的落位）：
-// 域内分层 core/domain/infra/web 四层镜像（架构规则 5），双子域包基（R6 切子域优先，包结构规范 §2.2）：
+// 域内分层 core/domain/infra/web 四层镜像（架构规则 5），双子域包基（R6 切子域优先）：
 //   dev.yidafu.kortex.design.modeling.form  —— 表单子域（随 P2/A2 落码）
-//   dev.yidafu.kortex.design.modeling.table —— 表结构子域（2026-11-12 P6.2 全栈提前批落码，表单域 §4.10/§4.10.4）
-//   + 顶级子域 dict / wotype（§5，随元数据批次落码）
+//   dev.yidafu.kortex.design.modeling.table ——表结构子域（2026-11-12 P6.2 全栈提前批落码）
+//   + 顶级子域 dict / wotype（随元数据批次落码）
 import kotlinx.kover.gradle.plugin.dsl.AggregationType
 import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
 
@@ -34,13 +34,19 @@ dependencies {
         exclude(group = "com.fasterxml.jackson")
         exclude(group = "tools.jackson")
     }
-    // IT：Testcontainers 真 PG（podman 口径见 AGENTS.md 环境坑；建表走 Table 对象同源 SchemaUtils，
+    // IT：Testcontainers 真 PG（podman 口径见环境坑；建表走 Table 对象同源 SchemaUtils，
     // 生产通道 = kortex-app MigrationRunner 应用迁移 SQL——两路同源于 Table 对象权威，非双源）
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     // IT 走与生产同构的 ExposedAutoConfiguration 桥接（DataSource/TransactionTemplate 自动配置）
     testImplementation("org.springframework.boot:spring-boot-starter-jdbc") { exclude(group = "com.fasterxml.jackson") }
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
+    // 单测框架迁移批（2026-12-08）：Kotest 以引擎身份接入 JUnit Platform（kotest-runner-junit6，
+    // 对齐 boot BOM 供版 junit-platform 6.0.3）；JUnit Platform 与 Jupiter 引擎保留——@SpringBootTest 的
+    // IT 仍按 Testcontainers 的 Jupiter 扩展装配（kotest-extensions-spring 与 spring 7 不同源，不可用），
+    // Gradle test 任务本身也按 JUnit Platform 发现。断言统一 kotest-assertions-core。
+    testImplementation(libs.kotest.runner.junit6)
+    testImplementation(libs.kotest.assertions.core)
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.postgresql:postgresql")

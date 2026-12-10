@@ -1,13 +1,21 @@
 package dev.yidafu.kortex.runtime.formdata.core.query
 
 import dev.yidafu.kortex.common.api.ErrorCodes
+import dev.yidafu.kortex.common.api.FieldIssue
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.spi.SpiRegistry
 import dev.yidafu.kortex.common.spi.SpiTypeKeys
+import dev.yidafu.kortex.runtime.api.ActorInfo
+import dev.yidafu.kortex.runtime.api.BusinessDataReadPort
+import dev.yidafu.kortex.runtime.api.BusinessDataWritePort
+import dev.yidafu.kortex.runtime.api.DocumentSource
 import dev.yidafu.kortex.runtime.api.FormDataReadContext
 import dev.yidafu.kortex.runtime.api.FormDataReadHandler
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
 import dev.yidafu.kortex.runtime.api.OrgMembershipPort
+import dev.yidafu.kortex.runtime.api.PortRow
+import dev.yidafu.kortex.runtime.api.PortRowCondition
+import dev.yidafu.kortex.runtime.api.PortRowSort
 import dev.yidafu.kortex.runtime.formdata.core.RuntimeErrorCodes
 import dev.yidafu.kortex.runtime.formdata.core.toOrderSnapshot
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
@@ -15,21 +23,26 @@ import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderTransitionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.table.FormDataVersionRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
+import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTransitionRow
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.DocumentTreeAssembler
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.DynamicTableGateway
+import dev.yidafu.kortex.runtime.formdata.infra.gateway.TableGroupSchema
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.TableGroupSchemaLoader
+import java.time.Duration
 import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonObject
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.or
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 详情/列表/负载摘要读编排（§4.5 读路径 + §4.11.8 读义务）：详情读声明 dataReadKey 走读接管
+ * 详情/列表/负载摘要读编排（读路径 + 读义务）：详情读声明 dataReadKey 走读接管
  * （40959 未备案拒）；docVersion 参数 → 版本快照读不走接管（对齐原仓）；列表/负载实时读主表。
  */
 
@@ -43,14 +56,14 @@ class DocumentQueryService(
     private val schemaLoader: TableGroupSchemaLoader,
     private val gateway: DynamicTableGateway,
     private val spi: SpiRegistry,
-    @org.springframework.beans.factory.annotation.Autowired(required = false) private val readHandlers: List<FormDataReadHandler> =
+    @Autowired(required = false) private val readHandlers: List<FormDataReadHandler> =
         emptyList(),
 ) {
     init {
         readHandlers.forEach { handler -> spi.register(SpiTypeKeys.FORM_DATA_READ, FormDataReadHandler.spiKeyOf(handler.readKey), handler) }
     }
 
-    /** 迁移时间线分页（读面核心设计 §2-4 端点表 40490——端点级单据存在性与详情防枚举同码；seq 升序仓序；web 读编排归位 core） */
+    /** 迁移时间线分页（端点表 40490——端点级单据存在性与详情防枚举同码；seq 升序仓序；web 读编排归位 core）*/
     @Transactional(readOnly = true)
     fun transitionsOf(
         businessKey: String,
@@ -95,8 +108,7 @@ class DocumentQueryService(
                     ErrorCodes.VALIDATION_FAILED,
                     "docVersion 非整数：$versionRaw",
                     listOf(
-                        dev.yidafu.kortex.common.api
-                            .FieldIssue("version", "整数字符串"),
+                        FieldIssue("version", "整数字符串"),
                     ),
                 )
         val order = orderRepo.requireByBusinessKey(businessKey)
@@ -125,10 +137,9 @@ class DocumentQueryService(
                     businessKey = order.businessKey,
                     orderRow = order.toOrderSnapshot(),
                     actor =
-                        dev.yidafu.kortex.runtime.api
-                            .ActorInfo(actor),
+                        ActorInfo(actor),
                     documentSource =
-                        dev.yidafu.kortex.runtime.api.DocumentSource(
+                        DocumentSource(
                             snapshot.formKey,
                             snapshot.woTypeCode,
                             snapshot.bizPrefix,
@@ -148,33 +159,32 @@ class DocumentQueryService(
 
     /** 只读 Port 适配（读接管 handler 的 readTree/queryRows 白名单宿主） */
     private class ReadPortAdapter(
-        private val schema: dev.yidafu.kortex.runtime.formdata.infra.gateway.TableGroupSchema,
+        private val schema: TableGroupSchema,
         private val gateway: DynamicTableGateway,
         private val businessKey: String,
-    ) : dev.yidafu.kortex.runtime.api.BusinessDataReadPort {
+    ) : BusinessDataReadPort {
         override fun readTree(businessKey: String): JsonObject = DocumentTreeAssembler.assemble(schema, gateway, this.businessKey)
 
         override fun queryRows(
             table: String,
-            conditions: List<dev.yidafu.kortex.runtime.api.PortRowCondition>,
-            sorts: List<dev.yidafu.kortex.runtime.api.PortRowSort>,
+            conditions: List<PortRowCondition>,
+            sorts: List<PortRowSort>,
             limit: Int,
-        ): List<dev.yidafu.kortex.runtime.api.PortRow> =
+        ): List<PortRow> =
             gateway
                 .queryRows(
                     schema = schema.requireMember(table),
                     businessKey = businessKey,
                     conditions = conditions.map { Triple(it.column, it.op.name, it.values) },
                     sorts = sorts.map { it.column to it.descending },
-                    limit = limit.coerceIn(1, dev.yidafu.kortex.runtime.api.BusinessDataWritePort.MAX_QUERY_LIMIT),
+                    limit = limit.coerceIn(1, BusinessDataWritePort.MAX_QUERY_LIMIT),
                 ).map { (id, cells) ->
-                    dev.yidafu.kortex.runtime.api
-                        .PortRow(id, cells)
+                    PortRow(id, cells)
                 }
     }
 }
 
-/** 可见域服务（§4.11.8——三类主体可见域谓词单点；查询层下推禁后过滤） */
+/** 可见域服务（三类主体可见域谓词单点；查询层下推禁后过滤）*/
 @Service
 class WorkOrderVisibilityService(
     private val orderRepo: WorkOrderRepository,
@@ -184,21 +194,21 @@ class WorkOrderVisibilityService(
     /**
      * scope 可见域解析（WB1——可见域谓词单点：MINE = 申请人 ∪ 处理人 / POOL = 池成员 / DEPT = 主管子树 /
      * HANDLED = 本人经手（人员办理台账子查询，含已转出/已办结）；DEPT 非主管 40302 / 词表非法 42201——
-     * §2-11-①「scope 角色闸先行，终止不装配」）。
+     * scope 角色闸先行，终止不装配）。
      */
     @Transactional(readOnly = true)
     fun resolveScope(
         scope: String,
         actor: String,
-    ): org.jetbrains.exposed.v1.core.Op<Boolean> =
+    ): Op<Boolean> =
         when (scope) {
             "MINE" -> {
-                val t = dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable
+                val t = WorkOrderTable
                 (t.startedBy eq actor) or (t.handlerActor eq actor)
             }
 
             "POOL" -> {
-                val t = dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable
+                val t = WorkOrderTable
                 val pools = orgPort.poolsOf(actor)
                 if (pools.isEmpty()) t.poolKey eq "" else t.poolKey inList pools
             }
@@ -206,7 +216,7 @@ class WorkOrderVisibilityService(
             "HANDLED" -> transitionRepo.handledBusinessKeyScope(actor)
 
             "DEPT" -> {
-                val t = dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable
+                val t = WorkOrderTable
                 val subtree = orgPort.deptSubtreeOf(actor)
                 if (subtree.isEmpty()) {
                     throw KortexException(ErrorCodes.FORBIDDEN, "DEPT 可见域仅主管角色（无部门子树权限）")
@@ -230,13 +240,13 @@ class WorkOrderVisibilityService(
         size: Int,
     ): Pair<List<WorkOrderRow>, Long> {
         val base = resolveScope(scope, actor)
-        val t = dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable
+        val t = WorkOrderTable
         val withHandler = if (handlerActor == null) base else base and (t.handlerActor eq handlerActor)
         val predicate = if (poolKey == null) withHandler else withHandler and (t.poolKey eq poolKey)
         return orderRepo.pageByPredicate(predicate, page.coerceAtLeast(1), size.coerceIn(1, 200))
     }
 
-    /** 负载摘要（实时读主表聚合——§4.11.8；不落日聚合） */
+    /** 负载摘要（实时读主表聚合；不落日聚合）*/
     @Transactional(readOnly = true)
     fun loadSummary(
         groupBy: String,
@@ -244,8 +254,8 @@ class WorkOrderVisibilityService(
     ): List<LoadSummaryEntry> {
         val column =
             when (groupBy) {
-                "HANDLER" -> dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.handlerActor
-                "POOL" -> dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable.poolKey
+                "HANDLER" -> WorkOrderTable.handlerActor
+                "POOL" -> WorkOrderTable.poolKey
                 else -> throw KortexException(ErrorCodes.VALIDATION_FAILED, "未知 groupBy：$groupBy（HANDLER|POOL）")
             }
         val now = OffsetDateTime.now()
@@ -261,7 +271,7 @@ class WorkOrderVisibilityService(
                     avgAgeMinutes =
                         rows
                             .map {
-                                java.time.Duration
+                                Duration
                                     .between(it.second.startedAt, now)
                                     .seconds / 60.0
                             }.average(),

@@ -1,11 +1,11 @@
-# Kortex2 契约（spec-first，前后端唯一接口来源）。
-# Kortex2 原生运行态面（R11 工单表单 = 工作台；表单域核心设计 §4/§4.11）：/form-data 族为
+# Kortex 契约（spec-first，前后端唯一接口来源）。
+# Kortex 原生运行态面（R11 工单表单 = 工作台）：/form-data 族为
 # P6.4 契约增补件（非原仓切片——原仓运行态面挂在流程任务锚上，R1 去流程化后整体不继承）。
 # 创建/更新/详情 = 表单数据写接管管线入口；actions/transitions/load-summary = 工单状态机命令面。
-# 改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。
+# 改接口先改本文件再生成（契约优先）；破坏性变更过 oasdiff 门禁。
 openapi: 3.1.0
 info:
-  title: Kortex2 运行态 API（表单数据面 + 工单命令面）
+  title: Kortex 运行态 API（表单数据面 + 工单命令面）
   version: 0.1.0
 paths:
   /form-data:
@@ -192,7 +192,7 @@ paths:
               - START
               - TASK
               - HISTORY
-          description: 渲染视角（R15-6 §10.3——START 全块全编辑 / TASK 按节点绑定块裁剪 / HISTORY 快照只读；缺省按 docVersion 推断 EDIT/HISTORY 既有语义）
+          description: 渲染视角（R15-6 ——START 全块全编辑 / TASK 按节点绑定块裁剪 / HISTORY 快照只读；缺省按 docVersion 推断 EDIT/HISTORY 既有语义）
         - name: taskId
           in: query
           schema:
@@ -201,7 +201,7 @@ paths:
           description: 任务锚（viewMode=TASK 时按任务反查节点绑定；缺省按 flow 侧当前待办节点解析）
       responses:
         "200":
-          description: 详情聚合（order/formData/renderPackage/deadline/operations/flow 六段——§2-4-1 装配表）
+          description: 详情聚合（order/formData/renderPackage/deadline/operations/flow 六段）
           content:
             application/json:
               schema:
@@ -427,7 +427,7 @@ paths:
       tags:
         - FormData
       operationId: listFormDataGates
-      summary: 闸位行清单（在途/历史全量 create_time 升序——§4.11.13-六读面；40490 单据缺）
+      summary: 闸位行清单（在途/历史全量 create_time 升序；40490 单据缺）
       parameters:
         - "$ref": "#/components/parameters/ActorId"
         - name: businessKey
@@ -454,7 +454,7 @@ paths:
       tags:
         - FormData
       operationId: createFormDataGate
-      summary: 闸位申报（仅 REPORT——报备审核发起面 §4.11.13-九补全三-2；CLOSE/CANCEL/TRANSFER 闸随命令改道零新增 actions）
+      summary: 闸位申报（仅 REPORT——报备审核发起面；CLOSE/CANCEL/TRANSFER 闸随命令改道零新增 actions）
       parameters:
         - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
         - "$ref": "#/components/parameters/ActorId"
@@ -491,7 +491,7 @@ paths:
       tags:
         - FormData
       operationId: postFormDataGateOperation
-      summary: 闸位操作（WITHDRAW——发起人撤回，流程 RECALL 事件回传统一闭环 §4.11.13-四）
+      summary: 闸位操作（WITHDRAW——发起人撤回，流程 RECALL 事件回传统一闭环）
       parameters:
         - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
         - "$ref": "#/components/parameters/ActorId"
@@ -870,7 +870,7 @@ components:
           nullable: true
           description: |
             建单初始态（外部报文状态码或六态名）。缺省按发布配置路由（审批绑定 → PENDING_APPROVAL，
-            否则 PENDING_DISPATCH）。收敛映射（00-公共约定 §7.2 / 20100 §3.3 A-10）：
+            否则 PENDING_DISPATCH）。收敛映射（营帐业务 20100 口径 A-10）：
             0 → PENDING_DISPATCH；1 → PROCESSING（须同时给 assignee）；2 → CLOSED；3/99 → CANCELLED；
             空/未识别 → PENDING_DISPATCH。仅创建时点生效，更新时忽略。
         assignee:
@@ -1267,7 +1267,7 @@ components:
       enum:
         - DEFAULT
         - DEADLINE
-      description: DEFAULT=started_at DESC / DEADLINE=deadline_at ASC NULLS LAST（无截止单据沉底——§2-3-1 权威口径）
+      description: DEFAULT=started_at DESC / DEADLINE=deadline_at ASC NULLS LAST（无截止单据沉底——权威口径）
     DeadlineMark:
       type: string
       enum:
@@ -1657,7 +1657,7 @@ components:
         handlerActor:
           type: string
           nullable: true
-          description: 当前处理人（R11 办理面自持——工单工作台读面 §2-4 order 段既定字段，切片 D 补列）
+          description: 当前处理人（R11 办理面自持——工单工作台读面 order 段既定字段，切片 D 补列）
         poolKey:
           type: string
           nullable: true
@@ -1777,7 +1777,7 @@ components:
             type: object
         visibleBlocks:
           type: array
-          description: 可见块集（R15-6 §10.3 裁剪结果——按下发结构段的块目录；缺省空 = 未裁剪旧形态）
+          description: 可见块集（R15-6 裁剪结果——按下发结构段的块目录；缺省空 = 未裁剪旧形态）
           items:
             type: string
         editableBlocks:
@@ -1787,10 +1787,10 @@ components:
             type: string
         form:
           type: object
-          description: 结构段（R15-6 §10.3——fields 已按可见块收窄、blocks 为块目录；前端 coerceRenderPackage 可直接消费，缺省不下发 = 前端回落快照三读）
+          description: 结构段（R15-6 ——fields 已按可见块收窄、blocks 为块目录；前端 coerceRenderPackage 可直接消费，缺省不下发 = 前端回落快照三读）
         degraded:
           type: boolean
-      description: 与 @kortex/form-runtime RenderPackage 的 nodeContext/data/maskPolicy 三段对齐——R15-6 起增结构段 form（按节点绑定块裁剪），未携带时前端回落快照三读（§2-5 联裁口径）
+      description: 与 @kortex/form-runtime RenderPackage 的 nodeContext/data/maskPolicy 三段对齐——R15-6 起增结构段 form（按节点绑定块裁剪），未携带时前端回落快照三读（联裁口径）
     FormDataDetail:
       type: object
       required:
@@ -1834,7 +1834,7 @@ components:
         gates:
           type: array
           nullable: true
-          description: 闸位段（§4.11.13-六——在途/历史闸位行；端口缺位降级 null）
+          description: 闸位段（在途/历史闸位行；端口缺位降级 null）
           items:
             "$ref": "#/components/schemas/GateView"
         slaDegraded:
@@ -1866,13 +1866,13 @@ components:
             - TRANSFER
             - RETURN_ORDER
             - REPORT
-          description: 闸位词值封闭集（§4.11.13-一裁定①；扩值走评审）
+          description: 闸位词值封闭集（扩值走评审）
         defKey:
           type: string
           description: 审批模板键（发起时固化——模板后续变更不影响在途）
         approvalInstanceId:
           type: string
-          description: 流程域实例 id（结论反查唯一稳锚 §4.11.13-⑧；PRE = businessKey / 中后置 = G::{gateId}）
+          description: 流程域实例 id（结论反查唯一稳锚；PRE = businessKey / 中后置 = G::{gateId}）
         submitDocVersion:
           type: integer
           format: int32

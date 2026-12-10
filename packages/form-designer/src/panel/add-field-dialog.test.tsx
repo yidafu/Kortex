@@ -1,5 +1,5 @@
 /**
- * 添加字段弹框测试（§2-6「分节表 + AddFieldDialog」行语义锚——原 add-field-dialog.test
+ * 添加字段弹框测试（分节表 + AddFieldDialog 语义锚——原 add-field-dialog.test
  * 语义对照迁移 + K2 换轨）：打开即重置全新草稿（键预生成）/ 三连校验拒写 / D40 禁嵌套
  * （子表列位不出示子表）/ 字典键目录注入 / deadline 标记落 semanticRole / 兼容集过滤
  * （默认组件取 form-meta 映射）。
@@ -167,7 +167,14 @@ describe("AddFieldDialog（字典键目录注入——K2 无手输降级）", ()
     );
   });
 
-  test("绑 TREE 字典后兼容集重滤：仅 dictStructure 匹配条目（tree-select 进、select 出）", () => {
+  test("绑 FLAT 字典后兼容集不纳入 TREE 专用条目（resolveDictStructure 桩恒 FLAT 口径）", () => {
+    // 登记缺口：本用例原名为「绑 TREE 字典后兼容集重滤（tree-select 进、select 出）」，
+    // 与本文件 :50-52 的 resolveDict() 恒返 { structure: "FLAT" } 相反——TREE 重滤臂
+    // （model/schema.ts:147-151 的 widget.dictStructure === dictBinding.structure）
+    // 在本组件从未被驱动；改桩驱动该臂需换 renderDialog/openDialog 的注入拓扑且本机
+    // 无法跑测试验证，故按名实如实化处置。TREE 兼容集另有两处覆盖：
+    // property/cards/widget-card.test.tsx:65-73（卡面注入 TREE 桩）与
+    // model/schema.test.ts:89-96（compatibleWidgets 直调，钉 ["select","tree-select"]）。
     openDialog();
     fireEvent.change(screen.getByLabelText("数据类型"), { target: { value: "enum" } });
     const widgetSelect = screen.getByLabelText("组件类型") as HTMLSelectElement;
@@ -235,7 +242,7 @@ describe("AddFieldDialog（关闭回路）", () => {
   });
 });
 
-/* ---------- R13 块归属选择器（§4.14.1——主表根级必选） ---------- */
+/* ---------- R13 块归属选择器（主表根级必选）---------- */
 
 describe("AddFieldDialog（块归属选择器——R13）", () => {
   test("主表根级 + 目录非空：出示归属块下拉（sortNo 序），默认取落点所在块", () => {

@@ -4,7 +4,7 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 
 /*
- * 班表/负载供给契约（人员组织域核心设计 §2.4.4 端口表——签名逐方法照原仓 RosterViewContracts.kt:80-111，
+ * 班表/负载供给契约（签名逐方法照原仓 RosterViewContracts.kt:80-111，
  * 时间载体换轨 kotlinx.datetime；dateType/slotType 缺位供给期返回 null〔排班域接管前 SLA 域回落内置日历〕，
  * onDuty 缺位返回空集、dutySequence 恒 null）。物理落 kortex-api 手写契约包。
  */
@@ -42,7 +42,7 @@ data class DutySequenceView(
 /**
  * 班表两视图契约（**缺位供给契约**——实现 = 本域 RosterViewStub：onDuty 恒空集 / dutySequence 恒 null /
  * dateType·slotType 恒 null；排班值班域 RS1/RS6 落地时装配层 bean 切换接管，接口签名不变——
- * 排班值班域核心设计 §2.1/§3.1，分派域 DUTY 兜底级与 SLA 域业务日历的缺位降级语义由本形承载）。
+ * 分派域 DUTY 兜底级与 SLA 域业务日历的缺位降级语义由本形承载）。
  */
 interface RosterViewApi {
     /** 排班视图（当班判定）：返回 personIds 中在 moment 当班者集合（缺位供给 = 空集） */

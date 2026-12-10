@@ -1,4 +1,4 @@
-// 表清单列表页（P1 列表原型——路由布局方案 §5.1 模板 A + §6.2：页头/筛选卡/表格卡统一骨架；
+// 表清单列表页（P1 列表原型——模板 A +：页头/筛选卡/表格卡统一骨架；
 // R6 表结构先行——模块入口）。筛选（状态/漂移/关键词）服务端下推 + 分页进 URL
 // （listSearch 槽位）；E2E 命名空间默认隐藏（?showE2E=1 放行）。
 // 建模画布 / 方案与审核 / DDL 台账 = 按 tableKey 的详情页签子路由（详情页头统一 detail-scaffold）；
@@ -76,7 +76,7 @@ export function TablesListPage() {
   ensureDesignStrings();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  // URL 状态（§3.4）：listSearch 槽位读——status / keyword / page / size；
+  // URL 状态：listSearch 槽位读——status / keyword / page / size；
   // driftStatus 契约参数落 predicate URL 槽位（validateSearch 无 drift 位——C1 接线报告项）
   const search = useSearch({ from: "/design/tables" });
   const status = search.status ?? "";

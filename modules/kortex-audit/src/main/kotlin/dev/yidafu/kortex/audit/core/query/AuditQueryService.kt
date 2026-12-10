@@ -21,12 +21,15 @@ import dev.yidafu.kortex.audit.domain.table.FormDataChangeRow as DomainFormDataC
 import dev.yidafu.kortex.audit.domain.table.OpDetailRow as DomainOpDetailRow
 import dev.yidafu.kortex.audit.domain.table.OpLogRow as DomainOpLogRow
 import dev.yidafu.kortex.common.api.KortexException
+import java.time.Instant as JavaInstant
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import kotlinx.datetime.Instant
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 审计读面（A3 查询端点——审计域核心设计 §2-7/§2-8）：op-logs 清单 / 详情 / trace 串联。
+ * 审计读面（A3 查询端点）：op-logs 清单 / 详情 / trace 串联。
  * 数据视角双档：AuditRolePort.isAuditor() → AUDITOR_FULL 全量；否则 PARTICIPANT（仅本人 actor_key）。
  * 越权与不存在同 40400（防枚举）；分页 page/size 由契约 @Min/@Max 先行拦截，服务层再钳制。
  */
@@ -109,10 +112,10 @@ class AuditQueryService(
 
     private fun notFound(): KortexException = KortexException(AuditErrorCodes.LOG_NOT_FOUND, "日志不存在或不在数据视角内")
 
-    private fun offsetOf(instant: Instant): java.time.OffsetDateTime =
-        java.time.OffsetDateTime.ofInstant(
-            java.time.Instant.ofEpochMilli(instant.toEpochMilliseconds()),
-            java.time.ZoneOffset.UTC,
+    private fun offsetOf(instant: Instant): OffsetDateTime =
+        OffsetDateTime.ofInstant(
+            JavaInstant.ofEpochMilli(instant.toEpochMilliseconds()),
+            ZoneOffset.UTC,
         )
 
     private fun DomainOpLogRow.toWire(): OperationLog =

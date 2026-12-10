@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.flow.core.kernel.command.handlers
 
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.flow.core.definition.ir.TimeoutActionIr
 import dev.yidafu.kortex.flow.core.kernel.DenyReason
 import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
 import dev.yidafu.kortex.flow.core.kernel.FlowEventTypes
@@ -23,7 +24,7 @@ import kotlinx.serialization.json.put
 
 /**
  * BOUNDARY_TIMER_FIRE 边界定时触发（调度器命令——job DONE 单次语义即幂等）：中断 = 取消宿主
- * （含 MI 全部实例）+ 走边界出边；非中断 = 派生并行子执行（§2.5.8④）。与 TASK_COMPLETE 同串行化点。
+ * （含 MI 全部实例）+ 走边界出边；非中断 = 派生并行子执行。与 TASK_COMPLETE 同串行化点。
  */
 object BoundaryTimerFireHandler : CommandHandler {
     // 卫语句早退链（作业消亡 / 已 DONE / 租约失效 / 宿主先决各有幂等出口）——折叠为辅助函数只会打碎判型
@@ -61,7 +62,7 @@ object BoundaryTimerFireHandler : CommandHandler {
         ctx.events.transitionLog(ctx.aggregate, Trigger.BOUNDARY_FIRE, fromRef = job.attachedToKey, toRef = job.nodeKey)
         ctx.aggregate.doneJob(job, "FIRED", ctx.now())
         if (job.nodeKey == job.attachedToKey) {
-            // 中间定时捕获到点：完成活动 + 同执行放行（§2.3 元素卡——非边界、无打断面）
+            // 中间定时捕获到点：完成活动 + 同执行放行（非边界、无打断面）
             EngineOps.completeSingleAndAdvance(ctx, anchor)
             return CommandReceipt(
                 Trigger.BOUNDARY_FIRE.name,
@@ -125,8 +126,9 @@ object BoundaryTimerFireHandler : CommandHandler {
 }
 
 /**
- * TIMEOUT_ACTION 超时动作（M4③，§2.5.1 表行）：REMIND/URGE/ESCALATE/TRANSFER = outbox 事件；
+ * TIMEOUT_ACTION 超时动作（M4③）：REMIND/URGE/ESCALATE/TRANSFER = outbox 事件；
  * AUTO_APPROVE = SYSTEM 通道 complete（M-6：待签收 / 已签收均可）；AUTO_REJECT = 打回终止。
+ * 分派按 TimeoutActionIr 穷尽，词表外动作显式失败——不给「记成已处理」留出口。
  */
 object TimeoutActionHandler : CommandHandler {
     // 卫语句早退链（作业消亡 / 已 DONE / 租约失效 / 任务先决各有幂等出口）——同 BoundaryTimerFire 口径
@@ -144,8 +146,18 @@ object TimeoutActionHandler : CommandHandler {
         if (payload == null) {
             throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "超时动作作业缺 payload：${job.id}")
         }
-        when (payload.action) {
-            "AUTO_APPROVE" -> {
+        // 分派按 TimeoutActionIr 本体走（动作词表唯一出处）。原先按字符串 when + else 放行：
+        // 词表外动作（枚举新增第七值、payload 大小写 / 空白漂移）静默落进事件臂——作业 DONE、
+        // 留痕记成「已处理」、引擎零动作、无错误。此处改为解析失败即显式失败：宁可作业重试到死信，
+        // 也不给留痕写一条没发生过的处理。when 穷尽 ⇒ 新增枚举值编译期即拦，未登记动作无处可落。
+        val action =
+            TimeoutActionIr.entries.firstOrNull { it.name == payload.action }
+                ?: throw KortexException(
+                    FlowErrorCodes.KERNEL_DEFENSIVE,
+                    "超时动作作业带词表外动作「${payload.action}」（作业 ${job.id}）——动作词表唯一出处 = TimeoutActionIr",
+                )
+        when (action) {
+            TimeoutActionIr.AUTO_APPROVE -> {
                 val task = payload.taskId?.let { ctx.aggregate.task(it) } ?: return goneReceipt(cmd.jobId, "TASK_GONE")
                 if (task.state.isFinal) {
                     ctx.aggregate.doneJob(job, "SKIPPED_TASK_COMPLETED", ctx.now())
@@ -162,14 +174,19 @@ object TimeoutActionHandler : CommandHandler {
                 EngineOps.completeTaskAndAdvance(ctx, task, Vote.APPROVE, "AUTO_APPROVE（SYSTEM 通道，M-6）")
             }
 
-            "AUTO_REJECT" -> {
+            TimeoutActionIr.AUTO_REJECT -> {
                 ctx.aggregate.doneJob(job, payload.action, ctx.now())
                 ScopeResolver.terminateInstance(ctx, Trigger.REJECT_TERMINATE, FlowEventTypes.INSTANCE_TERMINATED)
             }
 
-            else -> {
-                ctx.aggregate.doneJob(job, payload.action, ctx.now())
-                ctx.events.event(FlowEventTypes.TIMEOUT_ACTION, job.nodeKey, buildJsonObject { put("action", payload.action) })
+            // 四个非引擎动作逐值列臂（动作同为 outbox 事件）：语义各自独立，不复用 else 兜底位
+            TimeoutActionIr.REMIND,
+            TimeoutActionIr.URGE,
+            TimeoutActionIr.ESCALATE,
+            TimeoutActionIr.TRANSFER,
+            -> {
+                ctx.aggregate.doneJob(job, action.name, ctx.now())
+                ctx.events.event(FlowEventTypes.TIMEOUT_ACTION, job.nodeKey, buildJsonObject { put("action", action.name) })
             }
         }
         ctx.events.transitionLog(

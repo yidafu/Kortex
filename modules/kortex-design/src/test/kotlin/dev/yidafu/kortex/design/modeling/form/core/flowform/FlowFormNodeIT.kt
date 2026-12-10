@@ -3,8 +3,11 @@ package dev.yidafu.kortex.design.modeling.form.core.flowform
 import dev.yidafu.kortex.common.actor.ActorContext
 import dev.yidafu.kortex.common.actor.ActorSnapshot
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.common.api.audit.AuditRecorder
+import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
 import dev.yidafu.kortex.design.api.model.NodeBindingSave
 import dev.yidafu.kortex.design.api.model.NodeDispatchSave
+import dev.yidafu.kortex.design.api.model.ProcessLinkRequest
 import dev.yidafu.kortex.design.modeling.form.core.port.TableRegistryReadAdapter
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormLayoutRepository
@@ -21,6 +24,7 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.postgresql.ds.PGSimpleDataSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
@@ -72,14 +76,14 @@ class FlowFormNodeIT {
     class Cfg {
         @Bean
         fun dataSource(): DataSource =
-            org.postgresql.ds.PGSimpleDataSource().apply {
+            PGSimpleDataSource().apply {
                 setURL(pg.jdbcUrl)
                 user = pg.username
                 password = pg.password
             }
 
         @Bean
-        fun auditRecorder(): dev.yidafu.kortex.common.api.audit.AuditRecorder = dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
+        fun auditRecorder(): AuditRecorder = NoOpAuditRecorder
 
         /** 草稿轴端口契约 fake（内存态族替换 + CAS——桥真身归 app 侧 IT/E2E） */
         @Bean
@@ -240,7 +244,9 @@ class FlowFormNodeIT {
         // 全集并集投影（2026-11-27 矩阵死锁修复）：n2 以空 blocks 出列——矩阵列源可起手
         val agg = read.getDetail(FORM_KEY)
         assertEquals(listOf("n1", "n2"), agg.nodeBindings.map { it.nodeKey })
-        assertTrue(agg.nodeBindings[0].blocks.isNotEmpty())
+        // n1 块投影精确面（非 isNotEmpty 宽松钉）：blocks = 存行的 {blockKey,mode} 原序回读
+        // （NodeBindingService.kt:106-118 + NodeExtensionCodec.bindingsJson 列表序）
+        assertEquals(listOf("basic" to "EDIT"), agg.nodeBindings[0].blocks.map { it.blockKey to it.mode })
         assertTrue(agg.nodeBindings[1].blocks.isEmpty())
         assertEquals(DEF_KEY, agg.processDefKey)
         assertEquals(1L, agg.processDraftVersionNo)
@@ -279,8 +285,7 @@ class FlowFormNodeIT {
         val linked =
             links.link(
                 FORM_KEY,
-                dev.yidafu.kortex.design.api.model
-                    .ProcessLinkRequest(DEF_KEY, name = "节点 IT 审批流", createIfAbsent = true),
+                ProcessLinkRequest(DEF_KEY, name = "节点 IT 审批流", createIfAbsent = true),
             )
         assertEquals(DEF_KEY, linked.ref.processDefKey)
         assertEquals("EDITING", linked.ref.status)
@@ -292,8 +297,7 @@ class FlowFormNodeIT {
             assertFailsWith<KortexException> {
                 links.link(
                     FORM_KEY,
-                    dev.yidafu.kortex.design.api.model
-                        .ProcessLinkRequest("std-other", createIfAbsent = true),
+                    ProcessLinkRequest("std-other", createIfAbsent = true),
                 )
             }
         assertEquals(42201, ex.errorCode.code)

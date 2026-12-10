@@ -4,70 +4,76 @@ import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
 import dev.yidafu.kortex.arch.SourceFileLineBudgetTest.Companion.VETERANS
+import io.kotest.core.spec.IsolationMode
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.shouldBe
 import java.nio.file.Files
 import java.nio.file.Path
-import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Test
 
 /**
  * 生产主源码单文件行数预算门禁（2026-12-06，ArchUnit JVM；前端 ArchUnitTS 同款口径落 Kotlin 侧）。
  *
  * 检查面 = modules 各域与 kortex-app 的 src/main/kotlin 全量手写 Kotlin 文件（物理行含注释与空行）。
- * 实现口径：ArchUnit 从 kortex-app 测试类路径导入全仓生产类（app implementation 汇入全部域模块），
+ * 实现口径：ArchUnit 从 kortex-app 测试类路径按 [PACKAGE_BASES] 逐包基导入全仓生产类（app implementation
+ * 汇入全部核心域模块；本仓未引入 UWOC 业务层模块），
  * 经「包路径/源文件名」反查手写主源码树定位物理文件——openapi 生成源与测试类不在手写根内，天然出面。
  *
  * 与 detekt 的分工：detekt `LargeClass`/`TooManyFunctions` 显式关闭（高内聚大形态行数本身不构成
  * 坏味道信号，detekt.yml 有注）；本门禁不判内聚、只防「文件持续膨胀」这一物理事实——超预算即红，
  * 存量例外走 [VETERANS] 棘轮清单逐条写拆分理由，拆分落地条目即退役（Kover 棘轮同款纪律）。
  */
-class SourceFileLineBudgetTest {
-    @Test
-    fun `生产 Kotlin 主源文件行数不超预算`() {
-        val repoRootStr =
-            System.getProperty("kortex.repo.root")
-                ?: error("缺系统属性 kortex.repo.root（kortex-app build.gradle.kts tasks.test 注入仓库根）")
-        val repoRoot = Path.of(repoRootStr)
-        val sourceIndex = indexMainSources(repoRoot)
-        val classes = ClassFileImporter(importOptions()).importPackages(PACKAGE_BASE)
+class SourceFileLineBudgetTest : FunSpec() {
+    init {
+        isolationMode = IsolationMode.InstancePerTest
 
-        val linesByRepoRel = mutableMapOf<String, Int>()
-        for (clazz in classes) {
-            val file = resolveMainSource(clazz, sourceIndex) ?: continue
-            val repoRel = repoRoot.relativize(file).toString()
-            if (linesByRepoRel.containsKey(repoRel)) continue // 一文件多顶层类去重
-            linesByRepoRel[repoRel] = Files.readAllLines(file).size
+        test("生产 Kotlin 主源文件行数不超预算") {
+            val repoRootStr =
+                System.getProperty("kortex.repo.root")
+                    ?: error("缺系统属性 kortex.repo.root（kortex-app build.gradle.kts tasks.test 注入仓库根）")
+            val repoRoot = Path.of(repoRootStr)
+            val sourceIndex = indexMainSources(repoRoot)
+            // 逐包基各自导入再并成 JavaClass 序列（JavaClasses 无跨基合并算子；文件级去重在下文按仓库相对路径收口）
+            val classes: List<JavaClass> = PACKAGE_BASES.flatMap { base -> ClassFileImporter(importOptions()).importPackages(base) }
+
+            val linesByRepoRel = mutableMapOf<String, Int>()
+            for (clazz in classes) {
+                val file = resolveMainSource(clazz, sourceIndex) ?: continue
+                val repoRel = toRelPosixPath(repoRoot.relativize(file))
+                if (linesByRepoRel.containsKey(repoRel)) continue // 一文件多顶层类去重
+                linesByRepoRel[repoRel] = Files.readAllLines(file).size
+            }
+
+            // 健全性底线：解析进检查面的手写主源文件数须达全仓量级——类路径/包结构漂移导致的静默空转在此显式变红
+            (linesByRepoRel.size >= MIN_COVERED_FILES).shouldBe(
+                true,
+                "行数门禁覆盖面异常：仅解析到 ${linesByRepoRel.size} 个手写主源文件（下限 $MIN_COVERED_FILES）——" +
+                    "检查 importPackages 面与源码根索引是否同步（模块新增 / 包结构调整）",
+            )
+
+            val violations =
+                linesByRepoRel
+                    .filterKeys { it !in VETERANS }
+                    .filterValues { it > LINE_BUDGET }
+                    .map { (repoRel, lines) -> "  超预算：$repoRel = $lines 行 > $LINE_BUDGET" }
+                    .sorted()
+
+            // 棘轮回落：例外文件随拆分落地降到预算内即失效，条目须同步移除（防清单只增不减）
+            val retired =
+                VETERANS
+                    .filterKeys { repoRel -> (linesByRepoRel[repoRel] ?: 0) <= LINE_BUDGET }
+                    .keys
+                    .map { "  例外退役：$it 已降到预算内，请从 VETERANS 清单移除条目" }
+                    .sorted()
+
+            (violations.isEmpty() && retired.isEmpty()).shouldBe(
+                true,
+                buildString {
+                    appendLine("主源码单文件行数门禁失败（预算 $LINE_BUDGET 行；存量例外 ${VETERANS.size} 项，退役待处理 ${retired.size} 项）：")
+                    violations.forEach(::appendLine)
+                    retired.forEach(::appendLine)
+                },
+            )
         }
-
-        // 健全性底线：解析进检查面的手写主源文件数须达全仓量级——类路径/包结构漂移导致的静默空转在此显式变红
-        assertTrue(
-            linesByRepoRel.size >= MIN_COVERED_FILES,
-            "行数门禁覆盖面异常：仅解析到 ${linesByRepoRel.size} 个手写主源文件（下限 $MIN_COVERED_FILES）——" +
-                "检查 importPackages 面与源码根索引是否同步（模块新增 / 包结构调整）",
-        )
-
-        val violations =
-            linesByRepoRel
-                .filterKeys { it !in VETERANS }
-                .filterValues { it > LINE_BUDGET }
-                .map { (repoRel, lines) -> "  超预算：$repoRel = $lines 行 > $LINE_BUDGET" }
-                .sorted()
-
-        // 棘轮回落：例外文件随拆分落地降到预算内即失效，条目须同步移除（防清单只增不减）
-        val retired =
-            VETERANS
-                .filterKeys { repoRel -> (linesByRepoRel[repoRel] ?: 0) <= LINE_BUDGET }
-                .keys
-                .map { "  例外退役：$it 已降到预算内，请从 VETERANS 清单移除条目" }
-                .sorted()
-
-        assertTrue(
-            violations.isEmpty() && retired.isEmpty(),
-            buildString {
-                appendLine("主源码单文件行数门禁失败（预算 $LINE_BUDGET 行；存量例外 ${VETERANS.size} 项，退役待处理 ${retired.size} 项）：")
-                violations.forEach(::appendLine)
-                retired.forEach(::appendLine)
-            },
-        )
     }
 
     /** 类路径导入面：测试源集与 openapi 生成源目录双排除（生成源反查不在手写根，双保险） */
@@ -108,15 +114,27 @@ class SourceFileLineBudgetTest {
                 stream
                     .filter { Files.isRegularFile(it) }
                     .filter { it.toString().endsWith(".kt") }
-                    .forEach { index[root.relativize(it).toString()] = it }
+                    .forEach { index[toRelPosixPath(root.relativize(it))] = it }
             }
         }
         return index
     }
 
+    /**
+     * 相对路径 → POSIX 分隔符键。
+     *
+     * 索引键与反查键（[resolveMainSource] 的包路径 / [VETERANS] 的仓库相对路径）都是 `/` 分隔，
+     * 而 Windows 上 `Path.toString()` 给反斜杠——不统一则索引永不命中，门禁只解析到 0 个文件
+     * （2026-12-07 Windows 实证），故两侧键一律先归一。
+     */
+    private fun toRelPosixPath(path: Path): String = path.joinToString("/") { it.toString() }
+
     companion object {
-        /** 包基：全仓生产类共享包根（app 装配 + 全部域模块） */
-        private const val PACKAGE_BASE = "dev.yidafu.kortex"
+        /**
+         * 包基：全仓生产类共享包根（app 装配 + 全部核心域模块）。源码根索引逐模块遍历 modules 目录，
+         * 本仓未引入 UWOC 业务层模块，故包基只有 Kortex 核心根。
+         */
+        private val PACKAGE_BASES: Array<String> = arrayOf("dev.yidafu.kortex")
 
         /** 手写主源码目录（相对模块根；生成物与测试源集天然不在此面） */
         private const val MAIN_SOURCE_DIR = "src/main/kotlin"

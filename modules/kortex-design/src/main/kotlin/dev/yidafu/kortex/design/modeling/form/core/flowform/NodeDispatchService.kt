@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 节点分派写/读服务（R15-3——流程表单设计核心设计 §7 + §12.1#8/#9）：
+ * 节点分派写/读服务（R15-3）：
  * - 读（GET #8）：kortex:dispatch 扩展文本（DSL JSON 原文）→ DispatchDslSpec 解码（词表/形态校验
  *   单源 NodeDispatchDsl——design 与 dispatch 两域共用，禁双源）；坏条目跳过（写面已校验，防御臂）；
  * - 写（PUT #9）：全量替换 + 草稿 CAS（失配 40980 经端口透传）——保存档形态校验 42201 聚合前置

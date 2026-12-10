@@ -1,4 +1,4 @@
-// 文字链接钮基线（UI 规范 §7 按钮族 ghost 文字形态收编：无框纯文字、12.5px；缺省 hover 才显
+// 文字链接钮基线（按钮族 ghost 文字形态收编：无框纯文字、12.5px；缺省 hover 才显
 // 下划线，underline = 常显下划线「返回 / 查看详情」位；tone = primary / muted / danger）。
 // 原生属性全透传（同 Button）——页面各处手抄的 link 样式常量一律收编至此。
 import * as stylex from "@stylexjs/stylex";
@@ -46,7 +46,7 @@ export interface LinkButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   tone?: LinkButtonTone;
   /** 常显下划线（缺省仅 hover 显） */
   underline?: boolean;
-  /** 键名 / 代码记号文案（§1.4 mono） */
+  /** 键名 / 代码记号文案（mono）*/
   mono?: boolean;
   size?: "sm" | "md";
   /** 行内尺寸/边距微调 */

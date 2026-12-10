@@ -80,7 +80,7 @@ export function FormBody({
     [pkg, values, dataTypes],
   );
   const states = useMemo(() => computeFieldStates(pkg, effects), [pkg, effects]);
-  // 分节序：块目录存在时按块分节（R13 §4.14.1——画布组织单元优先），否则按布局快照
+  // 分节序：块目录存在时按块分节（画布组织单元优先），否则按布局快照
   // 展开（未分块表单渲染结构零变化）
   const sections = useMemo(() => expandBlockSections(pkg) ?? expandLayout(pkg), [pkg]);
   const fieldMap = useMemo(

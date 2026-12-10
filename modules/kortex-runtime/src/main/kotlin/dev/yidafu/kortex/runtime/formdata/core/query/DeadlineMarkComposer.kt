@@ -9,12 +9,12 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 
 /*
- * deadlineMark 合成（工单工作台读面核心设计 §2-11-④——纯函数 WB1 单测对象 + 页内批装富化器）：
+ * deadlineMark 合成（纯函数 WB1 单测对象 + 页内批装富化器）：
  * EXTENSION_PENDING（本域延期 PENDING 存在性——优先级最高）∨ 投影标记（SLA 域判定权威 URGED/OVERDUE）
  * ∨ NONE；端口缺位/异常降级集 = {EXTENSION_PENDING, OVERDUE（主表 deadline_at < now 直判）, NONE}。
  */
 
-/** mark 合成纯函数（§2-11-④ 收口位——原仓 deadlineMarkOf 四态推导的 Kortex2 形态） */
+/** mark 合成纯函数（原仓 deadlineMarkOf 四态推导的本仓形态）*/
 object DeadlineMarkComposer {
     const val EXTENSION_PENDING = "EXTENSION_PENDING"
     const val URGED = "URGED"
@@ -43,7 +43,7 @@ object DeadlineMarkComposer {
         }
 }
 
-/** 页内批装富化器（§2-3-4「两 IN + 端口一次」——延期存在性 IN 一次 + SlaProjectionPort 批装一次） */
+/** 页内批装富化器（两 IN + 端口一次——延期存在性 IN 一次 + SlaProjectionPort 批装一次）*/
 @Component
 class DeadlineMarkEnricher(
     private val extensionRepo: ExtensionRepository,

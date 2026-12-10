@@ -4,7 +4,7 @@ import dev.yidafu.kortex.workforce.api.WorkloadSnapshotView
 import dev.yidafu.kortex.workforce.api.model.WorkloadSnapshot
 
 /*
- * workload 子域 web 投影收口（设计 §2.4.5 workload/web 行——协议映射零业务语义，规则 6）：
+ * workload 子域 web 投影收口（设计 workload/web 行——协议映射零业务语义，规则 6）：
  * 端口视图（api.WorkloadSnapshotView，kotlinx Instant 载体）→ 契约模型投影。
  */
 

@@ -17,17 +17,17 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
 /*
- * 站内信适配器（消息通知域核心设计 §2.5.3 InSiteChannelAdapter 行——唯一 core 内置渠道 D12；
- * 收编 core/ §2.2 差异行）。send = INSERT kx_notification（idempotent_id = unique_id；UQ 冲突
+ * 站内信适配器（InSiteChannelAdapter 行——唯一 core 内置渠道 D12；
+ * 收编 core/ 差异行）。send = INSERT kx_notification（idempotent_id = unique_id；UQ 冲突
  * 按幂等成功跳过 M-7）；target_type 推导 = 源事件 task_id 非空 → TODO 否则 DETAIL（起步
- * task_id 恒空 → 恒 DETAIL，推导逻辑保留随任务面批展开 §7-5）；healthCheck 恒 OK（无对端网络）；
+ * task_id 恒空 → 恒 DETAIL，推导逻辑保留随任务面批展开）；healthCheck 恒 OK（无对端网络）；
  * configSchema = 空字段集声明（站内信无需外部配置）。
  *
- * 事务口径：send 由投递管道在事务外调用（网络 IO 恒事务外 §1.2-7）——站内信「外呼」即单行
+ * 事务口径：send 由投递管道在事务外调用（网络 IO 恒事务外）——站内信「外呼」即单行
  * INSERT，适配器内自开 REQUIRES_NEW 短事务承载（调用方事务状态无关；test-send 直投同路径）。
  * 事件元数据（event_type / task_id）经事件行反查取值（kx_outbox_message 无事件类型列——审计
- * 三段语义天然链路，§2.5.6 event_type 列表筛选锚）；事件行缺位（留存清理先行 / 漂移）降级
- * unknown eventType + DETAIL 深链不阻断投递（「事件行清理后归因 null」同口径，§5.1 N4 ①）。
+ * 三段语义天然链路，event_type 列表筛选锚）；事件行缺位（留存清理先行 / 漂移）降级
+ * unknown eventType + DETAIL 深链不阻断投递（「事件行清理后归因 null」同口径）。
  */
 @Component
 class InSiteChannelAdapter(
@@ -90,7 +90,7 @@ class InSiteChannelAdapter(
             }
         }
 
-    /** target_type 推导（task_id 非空 → TODO 否则 DETAIL——推导逻辑保留随任务面批启用，§7-5） */
+    /** target_type 推导（task_id 非空 → TODO 否则 DETAIL——推导逻辑保留随任务面批启用）*/
     private fun targetTypeOf(taskId: String?): String =
         if (taskId.isNullOrBlank()) {
             NotificationRow.TARGET_TYPE_DETAIL

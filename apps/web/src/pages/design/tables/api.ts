@@ -1,7 +1,7 @@
 import { createKortexClient } from "@kortex/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-// 数据表建模器 API 层（Query 键对齐表单设计器核心设计 §2-5 键表口径；
+// 数据表建模器 API 层（Query 键表口径；
 // mutation 不入表，onSuccess 定向 invalidate）。幂等头随写操作手动携带（client 自动注入挂账）。
 
 // "/api" = 平台包谓词前缀（vite 代理同源）；fetch 走运行时 globalThis 求值（测试桩兼容，client.ts 注）

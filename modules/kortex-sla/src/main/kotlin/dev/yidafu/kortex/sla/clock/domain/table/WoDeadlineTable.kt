@@ -7,10 +7,10 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_wo_deadline 单据时钟投影行（§2.3.2——R4 后 deadline_at 权威 = kx_work_order 主表，本列降位
+ * kx_wo_deadline 单据时钟投影行（R4 后 deadline_at 权威 = kx_work_order 主表，本列降位
  * 扫描投影副本，写入口两处 = onCreated 建行/复活 + onDeadlineExtended 延期批准，副本同事务同步）。
  * 单行复活制（business_key UQ，重新发起 = INVALID 行复活清四标记）；
- * version_no 列在场但不走版本 CAS——扫描落标全走状态谓词 CAS（§2.3.1）。
+ * version_no 列在场但不走版本 CAS——扫描落标全走状态谓词 CAS。
  */
 
 object WoDeadlineTable : LongIdTable("kx_wo_deadline"), AuditColumns {
@@ -30,7 +30,7 @@ object WoDeadlineTable : LongIdTable("kx_wo_deadline"), AuditColumns {
     /** 首响钟武装位兼预期响应时刻（R11-e——arm 落值 / disarm 清位 / INVALID 复活清位；V16 增列） */
     val expectedResponseAt = timestampWithTimeZone("expected_response_at").nullable()
 
-    /** 首响越限一次落标（R11-e ⑤ 段 CAS 承载——V25 增列；§7-16 提案形态补全） */
+    /** 首响越限一次落标（R11-e ⑤ 段 CAS 承载——V25 增列；提案形态补全）*/
     val responseBreachedAt = timestampWithTimeZone("response_breached_at").nullable()
     val versionNo = long("version_no").default(0)
     override val createBy = varchar("create_by", 64)
@@ -48,7 +48,7 @@ object WoDeadlineTable : LongIdTable("kx_wo_deadline"), AuditColumns {
     }
 }
 
-/** 单据状态投影（R11 六态封闭集，表单域 §4.11.4 值域对齐；中间态以主表为权威——本列在途/终态判定投影） */
+/** 单据状态投影（R11 六态封闭集，表单域值域对齐；中间态以主表为权威——本列在途/终态判定投影）*/
 enum class DeadlineDocStatus {
     PENDING_APPROVAL,
     PENDING_DISPATCH,
@@ -107,7 +107,7 @@ data class WoDeadlineRow(
     val updateBy: String,
     val updateTime: OffsetDateTime,
 ) {
-    /** 在途态 = 非 CLOSED ∧ 非 CANCELLED（扫描谓词取词 §2.3.2；终态行已 INVALID 出窗，防御位） */
+    /** 在途态 = 非 CLOSED ∧ 非 CANCELLED（扫描谓词取词；终态行已 INVALID 出窗，防御位）*/
     val inFlight: Boolean
         get() = docStatus != DeadlineDocStatus.CLOSED && docStatus != DeadlineDocStatus.CANCELLED
 

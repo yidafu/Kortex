@@ -1,5 +1,5 @@
 // 分派规则详情壳（PageHeader + RouteTabs——概览/版本两页签 = 子路由目标路径，
-// 路由布局方案模板 B「页签 = 子路由」；状态 Tag 色映射照 UI 规范 §6 启停两轴行：
+// 模板 B「页签 = 子路由」；状态 Tag 色映射照启停两轴行：
 // 已发布 success / 已停用 muted / 草稿 draft 虚线）。
 import { PageHeader, RouteTabs } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
@@ -26,14 +26,14 @@ export const leafOpKeys: Record<ConditionLeafOp, string> = {
   contains: "opContains",
 };
 
-/** 状态 → Tag 色映射（§6 启停两轴：发布/启用 success · 停用 muted · 草稿 draft 虚线） */
+/** 状态 → Tag 色映射（启停两轴：发布/启用 success · 停用 muted · 草稿 draft 虚线）*/
 export function ruleStatusTone(status: DispatchRuleStatus): "success" | "muted" | "draft" {
   if (status === "PUBLISHED") return "success";
   if (status === "DISABLED") return "muted";
   return "draft";
 }
 
-/** 规则状态中文映射（§7.4 枚举一律中文映射——键段已随页面注册，i18next 直取免 hook 约束） */
+/** 规则状态中文映射（枚举一律中文映射——键段已随页面注册，i18next 直取免 hook 约束）*/
 export function ruleStatusLabel(status: DispatchRuleStatus): string {
   ensureDispatchRulesStrings();
   if (status === "PUBLISHED") return i18next.t("dispatchRules.detail.statusPUBLISHED");
@@ -112,7 +112,7 @@ export function RuleDetailHeader({ rule, actions }: { rule: DispatchRule; action
   );
 }
 
-/** 详情/版本两页共享的子路由页签（activeKey 区分当前页；切页签改 URL——§5.2） */
+/** 详情/版本两页共享的子路由页签（activeKey 区分当前页；切页签改 URL）*/
 export function RuleDetailTabs({
   active,
   ruleId,

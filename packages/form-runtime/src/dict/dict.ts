@@ -1,5 +1,5 @@
 /**
- * 字典选项运行时供给（FE §8.3）：渲染包只带 dictRefs 键引用，项数据经字典接口
+ * 字典选项运行时供给：渲染包只带 dictRefs 键引用，项数据经字典接口
  * 运行时拉取（四查法前端消费面——契约 /dicts 族端点）：
  * - 单字典：GET /dicts/{dictKey}/items?mode=flat（第一查，平铺全量；树形由前端按 parentCode 组装）
  * - 批量预取：POST /dicts/items/batch-query（第四查，渲染包 dictRefs 一次预取多字典；

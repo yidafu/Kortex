@@ -7,11 +7,11 @@ import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderPoolReposit
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
 
 /*
- * 工单命令 guard 族（§4.11.4 guard 列执行面——2026-12-06 行数预算拆分批自 WorkOrderCommandService.kt
+ * 工单命令 guard 族（guard 列执行面——2026-12-06 行数预算拆分批自 WorkOrderCommandService.kt
  * 移出；服务侧保留同签名委托位，调用与直测口径零变化）。orgPort/poolRepo 经参数注入（无状态纯判定）。
  */
 
-/** guard 规格逐条拒绝（40302/42201 各自语义面——§4.11.4 guard 列） */
+/** guard 规格逐条拒绝（40302/42201 各自语义面——guard 列）*/
 internal fun checkGuards(
     order: WorkOrderRow,
     cmd: WorkOrderCommand,
@@ -19,7 +19,7 @@ internal fun checkGuards(
     orgPort: OrgMembershipPort,
     poolRepo: WorkOrderPoolRepository,
 ) {
-    // 闸位结论驱动（§4.11.13-三-4）：跳过「提交人资格」guard（审批人 ≠ handler / ≠ 申请人），
+    // 闸位结论驱动：跳过「提交人资格」guard（审批人 ≠ handler / ≠ 申请人），
     // 资格改验 = GateService.onGateConcluded 行 IN_FLIGHT 复核 + gateInstanceId 唯一置位；
     // 目标/必填类 guard（TARGET_ACTIVE / REASON_REQUIRED / DISPATCH_RESULT_NON_EMPTY）照常执行
     val actorGuardsActive = cmd.gateInstanceId == null
@@ -30,7 +30,7 @@ internal fun checkGuards(
             }
 
             Guard.APPLICANT_OR_SUPERVISOR -> {
-                // 待派/待接单取消：申请人可撤自己的单；主管可撤部门子树内的单（§4.11.4 #11）。
+                // 待派/待接单取消：申请人可撤自己的单；主管可撤部门子树内的单。
                 // gateDriven（闸位结论）不适用本 guard——结论驱动命令只出现在 CLOSE/CANCEL 改道通过臂。
                 if (actorGuardsActive &&
                     cmd.actor.username != order.startedBy &&
@@ -87,7 +87,7 @@ private fun isSupervisorOf(
     orgPort: OrgMembershipPort,
 ): Boolean = orgPort.deptSubtreeOf(actor).contains(order.deptCode)
 
-/** 申请人资格 guard（#5 撤回——gateDriven 结论驱动跳过：审批人 ≠ 申请人，§4.11.13-三-4） */
+/** 申请人资格 guard（#5 撤回——gateDriven 结论驱动跳过：审批人 ≠ 申请人）*/
 private fun checkApplicantGuard(
     order: WorkOrderRow,
     cmd: WorkOrderCommand,

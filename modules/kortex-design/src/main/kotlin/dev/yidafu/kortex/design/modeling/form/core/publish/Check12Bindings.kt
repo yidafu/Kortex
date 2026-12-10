@@ -10,11 +10,11 @@ import dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryRow
 import org.springframework.stereotype.Component
 
 /*
- * #12 绑定完备性（R6 增补，§4.10.1 ⑥）：强制全绑定（无 ext_json 兜底）+ 引用表 ACTIVE +
+ *  绑定完备性（R6 增补）：强制全绑定（无 ext_json 兜底）+ 引用表 ACTIVE +
  * dataType↔列类型相容（CompatMatrix 同源）+ 跨 form_key 共表拦截（owner_form_key）。
  * subtable 字段豁免列绑定——整表绑定形态随绑定编辑器批（P5.4/C6）定案，本条暂不校验。
  * 平台字段绑 ORDER 根豁免（2026-11-14 用户裁定①，R15-2）：ORDER structure_def 不随本域维护，
- * 列存在性/相容性不按注册中心投影判——白名单/管控列判据归 Check17（§4.3）。
+ * 列存在性/相容性不按注册中心投影判——白名单/管控列判据归 Check17。
  */
 @Component
 class Check12Bindings : FormPublishCheck {
@@ -38,7 +38,7 @@ class Check12Bindings : FormPublishCheck {
             return listOf(PublishIssueValue.error("12", "字段未绑定列：${row.fieldKey}（强制全绑定，R6）", row.fieldKey))
         }
         if (binding.tableName == ORDER_TABLE) {
-            // 平台字段绑 ORDER 根（裁定①）：白名单/管控列判据归 Check17（§4.3），本条零 issue
+            // 平台字段绑 ORDER 根（裁定①）：白名单/管控列判据归 Check17，本条零 issue
             return emptyList()
         }
         val entry = entryByName[binding.tableName]

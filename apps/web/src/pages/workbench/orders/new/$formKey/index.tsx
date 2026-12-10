@@ -1,6 +1,6 @@
-// 发起工单 · 第二步 填报（路由布局方案 §4.1 / §5.6 模板 F——自原 launch/$formKey/index.tsx
+// 发起工单 · 第二步填报（自原 launch/$formKey/index.tsx
 // 平移换挂载：已发布快照 START 视角 DynamicForm + 标题/优先级基础字段 + SubmitBar 暂存族；
-// 30s 自动暂存与幂等会话在 use-launch-session 收口）。渲染输入 = 前端组合三读（§7-⑨ 裁定：
+// 30s 自动暂存与幂等会话在 use-launch-session 收口）。渲染输入 = 前端组合三读（
 // design 快照结构读 + /form-meta + /dicts 聚合面），组装手法与 FD6 预览同款（use-render-input）。
 // E2E 依赖锚：提交成功落 /workbench/orders/$businessKey（use-launch-session navigate 原链）；
 // 「再发一单」回本页入口 = 工单详情页头次操作（detailTabs.again）。

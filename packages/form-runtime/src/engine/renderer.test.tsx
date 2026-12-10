@@ -162,7 +162,7 @@ describe("DynamicForm 提交链（管线 + 在途锁 + oracle 锚）", () => {
     });
     const payload = onSubmit.mock.calls[0]?.[0] as SubmitPayload;
     expect(payload.main).toEqual({ name: "告警单", qty: 3 });
-    // oracle 锚（§3.7.4）：headless 链产物与内置链产物逐字段一致
+    // oracle 锚：headless 链产物与内置链产物逐字段一致
     const headless = runSubmitPipeline(pkg, valuesSeen.at(-1) ?? {});
     expect(headless.ok).toBe(true);
     if (headless.ok) expect(headless.payload).toEqual(payload);
@@ -469,7 +469,7 @@ describe("DynamicForm 子表（table-editor）", () => {
   });
 });
 
-describe("DynamicForm 视角语义（渲染包携带，FE §8.4）", () => {
+describe("DynamicForm 视角语义（渲染包携带）", () => {
   it("HISTORY 不显示提交按钮且全只读", () => {
     renderForm(pkgOf({ fields: [fieldOf({ key: "a", label: "A" })], viewMode: "HISTORY" }), {
       onSubmit: () => undefined,
@@ -479,7 +479,7 @@ describe("DynamicForm 视角语义（渲染包携带，FE §8.4）", () => {
   });
 });
 
-describe("DynamicForm 块分节（R13 §4.14.1 最小呈现）", () => {
+describe("DynamicForm 块分节（R13 最小呈现）", () => {
   it("blocks 存在时按块目录分节（节标题 = 块 title；group 归节）", () => {
     const pkg = pkgOf({
       fields: [

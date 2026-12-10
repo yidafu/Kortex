@@ -9,10 +9,10 @@ import dev.yidafu.kortex.common.json.KJson
  * 既有 internal import〔RuntimeCoverageIT/RuntimeWritePipelineBranchesTest 直测 conflictOf/replayOf〕零涟漪）。
  */
 
-/** 闸位改道动作集（§4.11.13-三——CLOSE→COMPLETION / CANCEL→TERMINATION / TRANSFER→TRANSFER；REPORT 走申报端点不入命令面） */
+/** 闸位改道动作集（CLOSE→COMPLETION / CANCEL→TERMINATION / TRANSFER→TRANSFER；REPORT 走申报端点不入命令面）*/
 internal val GATE_REDIRECT_ACTIONS: Set<WoAction> = setOf(WoAction.CLOSE, WoAction.CANCEL, WoAction.TRANSFER)
 
-/** CAS 0 行重载分类（纯函数——§4.12.3 三臂：已到目标态且 event 行在 = 幂等层② 由调用方返回；本函数只产冲突异常） */
+/** CAS 0 行重载分类（纯函数——三臂：已到目标态且 event 行在 = 幂等层② 由调用方返回；本函数只产冲突异常）*/
 internal fun conflictOf(
     reloadedStatus: String,
     action: WoAction,

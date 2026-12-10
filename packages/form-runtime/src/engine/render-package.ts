@@ -50,7 +50,7 @@ export function initialValues(pkg: RenderPackage): FieldValues {
       const computed = pkg.data.computed?.[field.key];
       if (computed !== undefined) values[field.key] = computed;
     } else if (values[field.key] === undefined || values[field.key] === null) {
-      // 静态默认值兜底（M03 §2.2）：服务端 data.main 无值时前端补初值——
+      // 静态默认值兜底：服务端 data.main 无值时前端补初值
       // 显式空值（如用户清空的空串）不覆盖，默认值脚本由服务端求值后随 main 下发
       const fallback = defaultValueFor(field);
       if (fallback !== undefined) values[field.key] = fallback;
@@ -154,7 +154,7 @@ function coerceBlock(raw: unknown): FormBlockDef | null {
 }
 
 /**
- * 块目录解析（R13 §4.14.1）：按 sortNo 稳定排序（缺省 0，同值保持 wire 序——
+ * 块目录解析：按 sortNo 稳定排序（缺省 0，同值保持 wire 序
  * Array.prototype.sort 稳定性 ES2019+ 语义）；目录缺席 / 全部条目非法 / 空目录
  * → undefined（未分块，渲染结构零变化）。
  */

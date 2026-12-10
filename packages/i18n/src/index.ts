@@ -9,7 +9,7 @@ const zhCN = {
       title: "Kortex2 表单平台",
     },
     nav: {
-      // 分区文案改「工作台 / 设计中心 / 系统管理」（路由布局方案 §10-2：键不改仅改值）
+      // 分区文案改「工作台 / 设计中心 / 系统管理」（键不改仅改值）
       exec: "工作台",
       design: "设计中心",
       admin: "系统管理",
@@ -550,8 +550,8 @@ const zhCN = {
       s4CheckKeyHint: "kebab-case 键才能装载画布",
       s4CheckNodes: "存在用户任务节点",
       s4CheckNodesHint: "当前 {{count}} 个 userTask",
-      // ---- 步④ 画布属性轨（kortex 扩展三卡） ----
-      panelEmptyHint: "选中画布节点后在此编辑属性（表单绑定 / 办理人 / 操作开关）",
+      // ---- 步④ 画布属性轨（kortex 扩展三卡 + 连线条件 / 网关出线） ----
+      panelEmptyHint: "选中画布节点或连线后在此编辑属性（表单绑定 / 办理人 / 操作开关 / 连线条件）",
       panelNoEditable: "{{type}} 无可编辑扩展属性",
       panelFormBinding: "表单绑定",
       panelFormKey: "表单键 formKey",
@@ -576,6 +576,31 @@ const zhCN = {
       panelRejectTerminate: "终止流程",
       panelRejectToNodes: "驳回目标节点（CSV）",
       panelRejectToNodesHint: "空白名单 = 可驳至任意已经过节点",
+      // ---- 步④ 画布属性轨（连线条件卡 / 排他网关出线卡） ----
+      panelFlowName: "连线名称",
+      panelFlowBranch: "分支形态",
+      panelFlowBranchCondition: "条件分支",
+      panelFlowBranchDefault: "默认分支",
+      panelFlowBranchDefaultDisabled: "仅排他网关出线可设为默认分支",
+      panelFlowCondition: "条件表达式",
+      panelFlowConditionHint:
+        "UEL 比较子集，须以 ${...} 包裹；可用变量 form.<字段键>、task.votes[0]、task.total|active|completed|rejected、env.actor|now|businessKey|nodeKey|defKey；不支持括号与函数调用，并列条件用 && 串联",
+      panelFlowConditionSample: "示例：${form.amount > 1000 && task.votes[0] == 'APPROVE'}",
+      panelFlowConditionInvalid: "条件需非空，且以 ${ 开头、} 结尾（完整语法以发布校验为准）",
+      panelFlowConditionCheckFailed: "服务端语法校验未完成：{{message}}",
+      panelFlowDefaultHint: "默认分支不参与求值：其余出边条件全为假时走此线",
+      panelFlowNonGatewayHint:
+        "本线源节点不是排他网关：引擎按单出边推进停靠活动（用户任务 / 服务任务 / 定时捕获），条件仅按语法保留，不参与路由",
+      panelFlowParallelHint: "并行网关对所有出线各走一遍、不求值条件：按条件分流请改用排他网关",
+      panelFlowNoSource: "连线尚未连接源节点，暂不能设置分支形态",
+      panelGatewayOutgoing: "网关出线概览（只读）",
+      panelGatewayOutgoingEmpty: "网关暂无出线——先接出至少一条连线",
+      panelGatewayDefaultFlow: "默认",
+      panelGatewayMissingCondition: "缺条件",
+      panelGatewayOrder: "求值序 {{order}}",
+      panelGatewayLocate: "定位连线",
+      panelGatewayHint:
+        "按连线声明序取首个为真的条件；全部为假且无默认流会在运行期失败（50001）——建议保留一条默认流。设/改默认流请选中出边连线切「默认分支」",
       // ---- 步⑤ 节点 × 块 ----
       s5Title: "节点 × 块",
       s5Matrix: "块 × 节点矩阵",
@@ -690,7 +715,7 @@ const zhCN = {
       s6FooterHint: "保存后进入运行态分派：原子分派器 → 合并 → 多人策略 → 兜底链。",
       s6Next: "下一步：校验与发布",
       s6SemanticsTitle: "合并语义",
-      s6SemanticsHint: "分派域 §2.4.2 代数",
+      s6SemanticsHint: "分派表达式语义",
       s6SemReplace: "替换当前候选集",
       s6SemReplaceDesc: "以本步结果作为新候选集；首步的 REPLACE 即起点。",
       s6SemUnion: "并入当前候选集",
@@ -1151,7 +1176,7 @@ const zhCN = {
       },
     },
     org: {
-      // ---- 人员组织域管理面（/admin/org 页族——todo-list 任务 7；后端 W0–W3 纯前端消费） ----
+      // ---- 人员组织域管理面（/admin/org 页族；后端 W0–W3 纯前端消费） ----
       common: {
         loading: "加载中…",
         save: "保存",
@@ -1397,7 +1422,7 @@ const zhCN = {
       },
     },
     sla: {
-      // ---- SLA 域管理面（/admin/sla 页族——todo-list 任务 8a；后端 S0–S2 已就绪，S3/S4/S6 后端未实现） ----
+      // ---- SLA 域管理面（/admin/sla 页族；后端 S0–S2 + S3/S4/S6 已落） ----
       common: {
         loading: "加载中…",
         save: "保存",

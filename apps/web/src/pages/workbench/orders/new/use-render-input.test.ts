@@ -1,4 +1,4 @@
-// START 渲染包组装纯函数测试（FD6 预览同款手法 + 草稿身份槽位——§2-5-1 第二步）。
+// START 渲染包组装纯函数测试（FD6 预览同款手法 + 草稿身份槽位）。
 import { describe, expect, it } from "vitest";
 import { assembleStartPackage, layoutBlocksOf, leafPaths } from "./use-render-input";
 

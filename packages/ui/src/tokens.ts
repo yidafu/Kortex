@@ -1,11 +1,11 @@
-// 布局常量四组（UI 规范 §8 双轨 token：字号/间距/尺寸/圆角 = TS 常量；色/影/字体栈不进 TS——
+// 布局常量四组（双轨 token：字号/间距/尺寸/圆角 = TS 常量；色/影/字体栈不进 TS
 // 唯一出处 tokens.css CSS 变量。两处字面值互不越界）。
-// 值出处 = UI风格与布局规范.md §1.4–§1.6 + §4 P3/P3 变体栏宽档。
+// 值出处 = 视觉基线 token 阶 + P3/P3 变体栏宽档。
 // ★ 实证口径（2026-11-13）：StyleX babel 对 stylex.create 内的跨文件常量导入只认 *.stylex 主题文件，
 //   组件内样式一律以字面值内联（值 = 本表镜像，评审对照核对漂移）；本表供消费方 JS 侧取值
 //   （如 Split asideWidth、工作台栏宽档）与值表文档化，不进 stylex.create。
 
-/** 字号阶（§1.4：基线 13/1.55；下限 12） */
+/** 字号阶（基线 13/1.55；下限 12）*/
 export const typo = {
   /** 标签/辅助 */
   label: 12,
@@ -21,7 +21,7 @@ export const typo = {
   title: 19,
 } as const;
 
-/** 间距阶（§1.5：4px 基数网格；gutter=栏间 16；页面左右边距 24） */
+/** 间距阶（4px 基数网格；gutter=栏间 16；页面左右边距 24）*/
 export const spacing = {
   xs: 4,
   sm: 8,
@@ -29,13 +29,13 @@ export const spacing = {
   lg: 16,
   xl: 20,
   xxl: 24,
-  /** 栏间沟（§5 约束 3） */
+  /** 栏间沟 */
   gutter: 16,
   /** 页面左右边距 */
   pageMargin: 24,
 } as const;
 
-/** 控件与结构尺寸（§1.5 + §4 设计器三栏档） */
+/** 控件与结构尺寸（+ 设计器三栏档）*/
 export const size = {
   /** 标准控件高 */
   controlMd: 32,
@@ -65,7 +65,7 @@ export const size = {
   workbenchAside: 296,
   /** 会话上下文条高（R14-i） */
   sessionBar: 38,
-  /** 左侧二级导航展开宽（路由布局方案 §2.1；折叠 48） */
+  /** 左侧二级导航展开宽（折叠 48）*/
   sideNav: 216,
   /** 左侧二级导航折叠宽 */
   sideNavCollapsed: 48,
@@ -75,7 +75,7 @@ export const size = {
   detailRail: 320,
 } as const;
 
-/** 圆角四档（§1.6：控件 6 / 卡片 10 / 浮层 12 / 药丸 999） */
+/** 圆角四档（控件 6 / 卡片 10 / 浮层 12 / 药丸 999）*/
 export const radius = {
   control: 6,
   card: 10,

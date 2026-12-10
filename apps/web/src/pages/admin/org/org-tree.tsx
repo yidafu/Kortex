@@ -5,7 +5,7 @@ import { useState } from "react";
 import { orgLayerSorted, useOrgLayer } from "./api";
 import type { OrgType, OrgUnit } from "./api-types";
 
-// 组织树（懒加载——GET /org-units/tree?parentId= 直亲层逐层取数，域 §2 运行规模假设：
+// 组织树（懒加载——GET /org-units/tree?parentId= 直亲层逐层取数，域运行规模假设：
 // 1W 节点整树渲染不可行）。展开态 = 节点本地态（折叠卸载子层组件，取数随 queryKey 缓存）。
 
 const styles = stylex.create({

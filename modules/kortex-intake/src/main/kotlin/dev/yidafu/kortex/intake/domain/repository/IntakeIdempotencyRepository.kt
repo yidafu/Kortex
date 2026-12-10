@@ -20,7 +20,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 
 /**
- * kx_idempotency_record 仓储（核心设计 §2-4-1）：幂等判定按 (idem_key, actor_id) 复合唯一——
+ * kx_idempotency_record 仓储：幂等判定按 (idem_key, actor_id) 复合唯一
  * 幂等命中绑定操作人，同键跨操作人不回放他人响应快照。全部查询在事务上下文内执行（调用方
  * = IdempotencyPortImpl 三短事务 / 清理 Job REQUIRES_NEW 收口）。
  */
@@ -83,10 +83,10 @@ class IntakeIdempotencyRepository {
     private fun rowOf(row: ResultRow): IntakeIdempotencyRow = IntakeIdempotencyRow.of(row)
 
     companion object {
-        /** 记录保留时长（24h 常量——创建 + 24h 过期，§2-4-1；配置化无诉求同原仓） */
+        /** 记录保留时长（24h 常量——创建 + 24h 过期；配置化无诉求同原仓）*/
         val RECORD_RETENTION: Duration = Duration.ofHours(24)
 
-        /** 快照占位（PROCESSING 阶段无响应体；jsonb 列承载空对象——§2-12 纪律要点） */
+        /** 快照占位（PROCESSING 阶段无响应体；jsonb 列承载空对象——纪律要点）*/
         val SNAPSHOT_EMPTY = JsonObject(emptyMap())
     }
 }

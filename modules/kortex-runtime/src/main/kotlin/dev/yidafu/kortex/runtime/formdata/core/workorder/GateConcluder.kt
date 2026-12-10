@@ -9,6 +9,7 @@ import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.ActorInfo
 import dev.yidafu.kortex.runtime.formdata.core.event.RuntimeEvents
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WoGateRepository
+import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.table.WoGate
 import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateStatus
@@ -19,7 +20,7 @@ import org.slf4j.LoggerFactory
 
 /*
  * 闸位结论路由（2026-12-06 行数预算拆分批自 GateService 拆出——结论驱动面单独成 bean）：
- * 映射总表 §4.11.13-三「网桥唯一消费点 = 结论路由」；返 false = 非闸位实例——调用方回落既有
+ * 映射总表：网桥唯一消费点 = 结论路由；返 false = 非闸位实例——调用方回落既有
  * 直连路径零回归。结论编排次序（不变式 3/4）：结论事件 → 闸位行反查 → 驱动命令（40901 = 工单
  * 先到终态 → 行置 ABANDONED 留痕，不报错不重试）→ 行 CAS IN_FLIGHT → 结论态（失配 = 幂等重放
  * 静默收口）→ concluded 事件；行 CAS 与结论命令同事务（flow 命令事务经 FlowInstanceEventBridge
@@ -31,7 +32,7 @@ import org.slf4j.LoggerFactory
  */
 class GateConcluder(
     private val gateRepo: WoGateRepository,
-    private val orderRepo: dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository,
+    private val orderRepo: WorkOrderRepository,
     private val commands: WorkOrderCommandService,
     private val outbox: OutboxPublisher,
     private val audit: AuditRecorder,
@@ -67,7 +68,7 @@ class GateConcluder(
     }
 
     /**
-     * 结论路由（映射总表 §4.11.13-三封闭映射；返 false = 非闸位实例——调用方回落既有直连路径零回归）。
+     * 结论路由（映射总表；返 false = 非闸位实例——调用方回落既有直连路径零回归）。
      * PRE：APPROVED → APPROVE（#3）/ REJECTED → REJECT（#4）/ WITHDRAWN → WITHDRAW（#5，工单侧
      * 申请人 WITHDRAW 先行的重放态由行 CAS 静默收口）；COMPLETION：APPROVED → CLOSE（#10，携发起时
      * closeReason）/ REJECTED → 打回非迁移；TERMINATION / RETURN_ORDER：APPROVED → CANCEL（#11，携
@@ -123,7 +124,7 @@ class GateConcluder(
     }
 
     /**
-     * 结论驱动命令（§4.11.13-三-4：跳过「提交人资格」guard——审批人 ≠ handler，gateInstanceId 载体
+     * 结论驱动命令（跳过「提交人资格」guard——审批人 ≠ handler，gateInstanceId 载体
      * 即资格改验〔GateConcluder 是唯一合法调用方〕；记账 actor = decided_by）。
      */
     private fun driveConcludedCommand(

@@ -5,13 +5,14 @@ import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.design.api.model.DriftStatus
 import dev.yidafu.kortex.design.api.model.TableRole
 import dev.yidafu.kortex.design.api.model.TableStatus
+import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * kx_table_registry 表注册中心（R6 表结构先行——表结构是独立资产；表单域核心设计 §4.10.4 定案②）：
+ * kx_table_registry 表注册中心（R6 表结构先行——表结构是独立资产）：
  * 建模定义 structure_def 与已执行结构版本分置——草稿期自由编辑 definition，执行成功后才落
  * kx_schema_version 不可变快照并推高 current_structure_version。
  */
@@ -65,8 +66,8 @@ data class TableRegistryRow(
     val driftReport: DriftReport?,
     val versionNo: Long,
     val createBy: String,
-    val createTime: java.time.OffsetDateTime,
-    val updateTime: java.time.OffsetDateTime,
+    val createTime: OffsetDateTime,
+    val updateTime: OffsetDateTime,
 ) {
     companion object {
         fun of(r: ResultRow): TableRegistryRow =

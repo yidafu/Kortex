@@ -1,4 +1,4 @@
-// 发起会话 hook 测试（§5-1 WB3 行 hook 级断言：30s 暂存定时器 fake timers〔脏态触发 /
+// 发起会话 hook 测试（WB3 行 hook 级断言：30s 暂存定时器 fake timers〔脏态触发 /
 // 清洁态跳过〕、幂等键会话一次生成、草稿反查恢复基线不脏、CAS 40902 重试）。
 import { act } from "@testing-library/react";
 import { renderHook, waitFor } from "@testing-library/react";

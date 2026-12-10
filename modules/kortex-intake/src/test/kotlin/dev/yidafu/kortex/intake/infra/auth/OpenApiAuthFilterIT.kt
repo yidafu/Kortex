@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.client.RestClient
 
 /*
- * I1 验签链 IT（核心设计 §2-10 测试面矩阵行 1）：三头缺一 40140 / AK 三态同码 40141 / 错签 40142
+ * I1 验签链 IT（测试面矩阵行 1）：三头缺一 40140 / AK 三态同码 40141 / 错签 40142
  * （大写 hex 拒）/ 时间戳非数值与超窗 40143 / 轮换后旧 secret 即拒（无缓存窗口）/ 读体双闸 41302
  * （Content-Length 预检 + chunked/谎报累计截断）/ 验签后 body 二次消费（CachedBody 回放）/
  * 未预期异常兜底 50001 / 信封线格式与 GlobalExceptionHandler 逐字段一致。

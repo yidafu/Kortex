@@ -12,9 +12,11 @@ import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.KEventScope
 import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import io.kotest.core.spec.IsolationMode
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldStartWith
 import kotlinx.datetime.Instant
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -26,8 +28,34 @@ import kotlinx.serialization.json.put
  *   无票终止会回落 onApproved 变相放行工单；
  * - INSTANCE_COMPLETED 仍按票型分流（无 REJECT = 通过）。
  */
-class FlowInstanceEventBridgeTest {
+class FlowInstanceEventBridgeTest : FunSpec() {
     private val decided = mutableListOf<String>()
+
+    init {
+        isolationMode = IsolationMode.InstancePerTest
+
+        test("无驳回票的终止必须判驳回而非通过") {
+            bridge(listOf(Vote.APPROVE)).publish(event(FlowEventTypes.INSTANCE_TERMINATED, "AUTO_REJECT"))
+            decided.size shouldBe 1
+            decided.single().shouldStartWith("REJECTED:bk-1:approver:")
+            decided.single().shouldContain("AUTO_REJECT")
+        }
+
+        test("有驳回票的终止沿用票面意见") {
+            bridge(listOf(Vote.REJECT)).publish(event(FlowEventTypes.INSTANCE_TERMINATED, "REJECT_TERMINATE"))
+            decided.single() shouldBe "REJECTED:bk-1:approver:意见"
+        }
+
+        test("完成态以明确通过结论为准而不是历史拒票") {
+            bridge(listOf(Vote.REJECT)).publish(event(FlowEventTypes.INSTANCE_COMPLETED, conclusion = "APPROVED"))
+            decided.single() shouldBe "APPROVED:bk-1:approver"
+        }
+
+        test("完成态以明确驳回结论与意见判驳回") {
+            bridge(listOf(Vote.APPROVE)).publish(event(FlowEventTypes.INSTANCE_COMPLETED, conclusion = "REJECTED"))
+            decided.single() shouldBe "REJECTED:bk-1:approver:意见"
+        }
+    }
 
     private fun bridge(votes: List<Vote>): FlowInstanceEventBridge {
         val decisions =
@@ -119,30 +147,4 @@ class FlowInstanceEventBridgeTest {
                     }
                 },
         )
-
-    @Test
-    fun `无驳回票的终止必须判驳回而非通过`() {
-        bridge(listOf(Vote.APPROVE)).publish(event(FlowEventTypes.INSTANCE_TERMINATED, "AUTO_REJECT"))
-        assertEquals(1, decided.size)
-        assertTrue(decided.single().startsWith("REJECTED:bk-1:approver:"))
-        assertTrue(decided.single().contains("AUTO_REJECT"))
-    }
-
-    @Test
-    fun `有驳回票的终止沿用票面意见`() {
-        bridge(listOf(Vote.REJECT)).publish(event(FlowEventTypes.INSTANCE_TERMINATED, "REJECT_TERMINATE"))
-        assertEquals("REJECTED:bk-1:approver:意见", decided.single())
-    }
-
-    @Test
-    fun `完成态以明确通过结论为准而不是历史拒票`() {
-        bridge(listOf(Vote.REJECT)).publish(event(FlowEventTypes.INSTANCE_COMPLETED, conclusion = "APPROVED"))
-        assertEquals("APPROVED:bk-1:approver", decided.single())
-    }
-
-    @Test
-    fun `完成态以明确驳回结论与意见判驳回`() {
-        bridge(listOf(Vote.APPROVE)).publish(event(FlowEventTypes.INSTANCE_COMPLETED, conclusion = "REJECTED"))
-        assertEquals("REJECTED:bk-1:approver:意见", decided.single())
-    }
 }

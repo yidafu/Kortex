@@ -7,10 +7,10 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * SLA 域收口（§2.5.4 core/SlaFacade——SlaDocumentClockPort 域真实现，装配后经
- * RuntimePortDefaults @ConditionalOnMissingBean 让位替换 no-op stub）。方法 = §2.4.1/§4.12.4
+ * SLA 域收口（core/SlaFacade——SlaDocumentClockPort 域真实现，装配后经
+ * RuntimePortDefaults @ConditionalOnMissingBean 让位替换 no-op stub）。
  * 接线表的域侧承接：同事务直调族（onCreated/onDeadlineExtended/onClosed）+ doc_status 投影同步族
- * （onApproved/onProcessingStarted）+ 幂等 no-op（onTransferred——不重置已发生首响，§4.11.5 防
+ * （onApproved/onProcessingStarted）+ 幂等 no-op（onTransferred——不重置已发生首响，
  * 「转派洗时效」）+ R11-e 首响族（arm/disarm/expectedResponseAt——expected_response_at 写值即
  * 武装位，C9 落地；⑤ 段首响越限扫描随 P6.6）。
  */
@@ -36,7 +36,7 @@ class SlaFacade(
         deadlineService.createOrRevive(businessKey, deadlineAt, startedAt, slaKey, docStatus)
     }
 
-    /** 审批通过：doc_status 投影同步（首响 arm 由执行器随本钩点直调 [arm]——R11-e §4.11.5） */
+    /** 审批通过：doc_status 投影同步（首响 arm 由执行器随本钩点直调 [arm]——R11-e）*/
     @Transactional(rollbackFor = [Exception::class])
     override fun onApproved(businessKey: String) {
         deadlineService.syncDocStatus(businessKey, DeadlineDocStatus.PENDING_DISPATCH)
@@ -48,10 +48,10 @@ class SlaFacade(
         deadlineService.syncDocStatus(businessKey, DeadlineDocStatus.PROCESSING)
     }
 
-    /** 转派/退回池：默认不重置已发生首响（防「转派洗时效」）——幂等 no-op，§4.11.5 */
+    /** 转派/退回池：默认不重置已发生首响（防「转派洗时效」）——幂等 no-op */
     override fun onTransferred(businessKey: String) = Unit
 
-    /** 终态止表（conclusion 判定权威在本域——禁止双算，§4.11.5） */
+    /** 终态止表（conclusion 判定权威在本域——禁止双算）*/
     @Transactional(rollbackFor = [Exception::class])
     override fun onClosed(
         businessKey: String,

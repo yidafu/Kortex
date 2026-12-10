@@ -1,5 +1,5 @@
-// 分栏基线（UI 规范 §5 约束 2：固定侧栏 px + 弹性栏一律 minmax(0,…)；侧栏必可折叠——折叠态
-// 由调用方持有（§5 约束 4 状态记忆进用户偏好，一期页面态）。消费位：设计器 ModelingSplit、
+// 分栏基线（约束 2：固定侧栏 px + 弹性栏一律 minmax(0,…)；侧栏必可折叠——折叠态
+// 由调用方持有（约束 4 状态记忆进用户偏好，一期页面态）。消费位：设计器 ModelingSplit、
 // P3 变体工作台右栏就绪检查等。
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
@@ -40,11 +40,11 @@ export interface SplitProps {
   main: ReactNode;
   /** 固定侧栏内容 */
   aside: ReactNode;
-  /** 侧栏方位（L2a 左栏 / L2b 右栏——§5） */
+  /** 侧栏方位（L2a 左栏 / L2b 右栏）*/
   asideSide?: "left" | "right";
-  /** 侧栏宽 px（区间 240–360，§5 判据行） */
+  /** 侧栏宽 px（区间 240–360）*/
   asideWidth: number;
-  /** 折叠态（完全收起——§5 约束 4） */
+  /** 折叠态（完全收起）*/
   asideCollapsed?: boolean;
   /**
    * 满高态（opt-in——设计器画布轨等「页面不出滚动条、两栏各自内滚」场景）：

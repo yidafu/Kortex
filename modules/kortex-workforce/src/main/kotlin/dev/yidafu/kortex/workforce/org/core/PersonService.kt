@@ -19,8 +19,8 @@ import org.springframework.transaction.annotation.Transactional
 
 /*
  * 人员应用服务（原仓 PersonService 行为对齐）：属性全集维护（username 不可改 + superior=self 拒 +
- * 工号排除自身查重）、状态机（§2.4.2 迁移表——同态/RESIGNED 源 40901、离职不可逆）、
- * 技能/区域/组织关系/角色四集合替换（PUT 整组删全重插；角色存在性 42201——同步永不覆盖，§2.4.3）、
+ * 工号排除自身查重）、状态机（同态/RESIGNED 源 40901、离职不可逆）、
+ * 技能/区域/组织关系/角色四集合替换（PUT 整组删全重插；角色存在性 42201——同步永不覆盖）、
  * 批量画像（组织/角色/技能一次聚合无 N+1；roleNames 与 roleKeys 同序对齐）、技能键目录。
  * 离职联动换轨 = 事件留痕（person.status.changed afterCommit）；DepartureHandoverPort 缺省 NoOp 随 W4 装配。
  */
@@ -166,7 +166,7 @@ class PersonService(
     }
 
     /**
-     * 状态变迁（§2.4.2 迁移表）：同态 40901 / RESIGNED 终态源 40901（离职不可逆，二次确认在前端）；
+     * 状态变迁：同态 40901 / RESIGNED 终态源 40901（离职不可逆，二次确认在前端）；
      * 事件 afterCommit（载荷 {personId, username, status}——分派动态重派唯一零漏发消费方事件）。
      */
     @Transactional(rollbackFor = [Exception::class])
@@ -236,7 +236,7 @@ class PersonService(
     }
 
     /**
-     * 组织关系替换 = 调动语义（§2.4.6 伪代码）：≥1 主属 / 唯一主属 / 主属非班组 42201；
+     * 组织关系替换 = 调动语义：≥1 主属 / 唯一主属 / 主属非班组 42201；
      * 并发双主属由 uk_person_org_primary 部分唯一索引拦一（W2 IT 必检位）；不发 PERSON_STATUS_CHANGED。
      */
     @Transactional(rollbackFor = [Exception::class])
@@ -263,7 +263,7 @@ class PersonService(
     }
 
     /**
-     * 角色分配集合替换（批量勾选；角色存在性 42201——同步永不覆盖，§2.4.3/§2.5.1 #26）：
+     * 角色分配集合替换（批量勾选；角色存在性 42201——同步永不覆盖）：
      * 整组删全重插无行级 CAS（PUT 语义）；事件仅 person 缓存族面（不发 STATUS_CHANGED——非状态变迁）。
      */
     @Transactional(rollbackFor = [Exception::class])

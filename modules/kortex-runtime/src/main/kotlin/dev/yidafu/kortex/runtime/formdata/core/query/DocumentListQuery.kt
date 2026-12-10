@@ -3,7 +3,7 @@ package dev.yidafu.kortex.runtime.formdata.core.query
 import java.time.OffsetDateTime
 
 /*
- * 读面 core 值对象（工单工作台读面核心设计 §2-8 QueryModels——DocumentListQuery 就近 Models 定式；
+ * 读面 core 值对象（QueryModels——DocumentListQuery 就近 Models 定式；
  * wire 投影在 web 层 mapper）。
  */
 

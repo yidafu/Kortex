@@ -10,7 +10,7 @@
 # 后端侧生成不走本脚本：kortex-api 模块 openApiGenerate* Gradle 任务（openapi-generator，
 # 生成物不入库每构建再生成）。
 # openapi-typescript 依赖经典 ts.factory API（TS 5.9 口径），与工作区 TS 7 不兼容——
-# 根 package.json devDep typescript 钉 5.9.3 供其 peer 解析；各包自持 typescript ^7.0.2（双轨，AGENTS.md）。
+# 根 package.json devDep typescript 钉 5.9.3 供其 peer 解析；各包自持 typescript ^7.0.2（双轨）。
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 OUT=packages/api-client/src/gen

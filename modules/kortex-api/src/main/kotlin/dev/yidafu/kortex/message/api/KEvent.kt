@@ -5,17 +5,17 @@ import kotlinx.datetime.Instant
 import kotlinx.serialization.json.JsonObject
 
 /*
- * 平台事件统一信封（消息通知域核心设计 §2.4.2——原仓 platform.event.KEvent 的 Kortex2 收窄形；
+ * 平台事件统一信封（原仓 platform.event.KEvent 的本仓收窄形；
  * OutboxPublisher.publish 唯一入参，物理落 kortex-api message.api 手写契约包〔全仓共享契约模块，
  * 各域只依赖接口、实现由消息域供给、装配层绑定——模块解耦裁定「跨域协作走 kortex-api 契约接口」〕）。
  *
  * 与 common.outbox.KEvent（切片 A 暂承载版）的差异：occurredAt 收窄 kotlinx.datetime.Instant
- * （契约时间载体，AGENTS.md 落地实证）；scope 三键收窄载体（businessKey/formKey/taskId——原仓
+ * （契约时间载体，落地实证）；scope 三键收窄载体（businessKey/formKey/taskId——原仓
  * processDefKey/processVersion/instanceId/nodeKey 四流程字段删，R1 去流程化）；payload 可空
- * （§2.4.2——键引用不冗余表单数据，无载荷即 null）；actor 收窄 ActorSnapshot 快照。
+ * （键引用不冗余表单数据，无载荷即 null）；actor 收窄 ActorSnapshot 快照。
  */
 
-/** 事件作用域（§2.4.2 scope 三键）：溯源主键 business_key / 规则匹配轴 form_key / 任务面 taskId */
+/** 事件作用域（scope 三键）：溯源主键 business_key / 规则匹配轴 form_key / 任务面 taskId */
 data class KEventScope(
     val businessKey: String? = null,
     val formKey: String? = null,
@@ -33,9 +33,9 @@ data class KEvent(
     val actor: ActorSnapshot? = null,
     /** 全链路标识（审计三段串联键之一） */
     val traceId: String? = null,
-    /** 作用域三键（§2.4.2） */
+    /** 作用域三键 */
     val scope: KEventScope = KEventScope(),
-    /** 事件载荷（键引用 + 扁平面投影，§2.4.2 载荷键字典；无载荷 null） */
+    /** 事件载荷（键引用 + 扁平面投影，载荷键字典；无载荷 null）*/
     val payload: JsonObject? = null,
 ) {
     init {

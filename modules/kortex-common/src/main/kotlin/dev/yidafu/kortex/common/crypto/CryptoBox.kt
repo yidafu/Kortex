@@ -83,7 +83,7 @@ class CryptoBox(
         /** 仓库公开占位串（公开值永不可作密钥，命中即构造失败） */
         const val PLACEHOLDER = "dev-only-placeholder-key-change-me"
 
-        /** sha256 小写 hex（无符号字节掩码——负字节 toString(16)/%02x 双坑收口，AGENTS 环境坑） */
+        /** sha256 小写 hex（无符号字节掩码——负字节 toString(16)/%02x 双坑收口） */
         fun sha256Hex(data: ByteArray): String =
             MessageDigest
                 .getInstance("SHA-256")

@@ -9,6 +9,7 @@ import dev.yidafu.kortex.workforce.workload.domain.repository.WorkloadDeltas
 import dev.yidafu.kortex.workforce.workload.domain.repository.WorkloadRepository
 import dev.yidafu.kortex.workforce.workload.domain.repository.WorkloadWeight
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
@@ -19,7 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate
  * 负载计数回写服务（WorkloadCounterApi 实现；原仓 WorkloadCounterService.kt:33-60 口径）：
  * 尽力而为档——空增量跳过 → username 批反查（失败 warn 不抛，调用方业务零阻塞）→ 逐人
  * REQUIRES_NEW 短事务 adjust（计数失败不回滚调用方业务）。净误差由每日校准绝对值覆盖自愈
- * （校准 Job 后置 §6-6）；weight = kortex.workforce.workload-candidate-weight 缺省 0.5（§2.7）。
+ * （校准 Job 后置）；weight = kortex.workforce.workload-candidate-weight 缺省 0.5。
  * 事务形态例外于域定式：@Transactional 不挂本服务——短事务由构造期 TransactionTemplate 显式
  * REQUIRES_NEW 传播承载（core 唯一事务层仍成立，形态为模板显式档）。
  */
@@ -97,7 +98,7 @@ class WorkloadCounterService(
                 deltas = WorkloadDeltas(delta.signed, delta.candidate, delta.delegated, delta.subtask),
                 weight = WorkloadWeight(properties.workloadCandidateWeight()),
                 actor = ACTOR_KEY,
-                now = OffsetDateTime.now(java.time.ZoneOffset.UTC),
+                now = OffsetDateTime.now(ZoneOffset.UTC),
             )
         }
     }

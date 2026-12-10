@@ -39,7 +39,7 @@ internal object EngineOps {
     }
 
     /**
-     * 任务完成 + 推进（§2.5.1 TASK_COMPLETE 行核心）：任务终值 → MI 父行计数推进 / 单活动完成 →
+     * 任务完成 + 推进（TASK_COMPLETE 行核心）：任务终值 → MI 父行计数推进 / 单活动完成 →
      * AdvanceEngine 接力。返回 null = MI 未收敛（实例仍停靠等待）。
      */
     fun completeTaskAndAdvance(
@@ -62,7 +62,7 @@ internal object EngineOps {
     }
 
     /**
-     * 单实例完成 → 沿出边移出停靠位 → 推进其执行（停靠完成 = token 离活动，§2.5.1）。
+     * 单实例完成 → 沿出边移出停靠位 → 推进其执行（停靠完成 = token 离活动）。
      * 返回契约恒非空（单实例无 MI 未收敛态——收尾即推进，advance 恒携结论；T1 serviceTask 批收窄）。
      */
     fun completeSingleAndAdvance(
@@ -92,7 +92,7 @@ internal object EngineOps {
         ctx.aggregate.markDirty(exec)
     }
 
-    /** MI 计数推进 + 收敛评估（§2.5.8②）；vote = null（减签）只重评估不计数；voter = 投票者子行 */
+    /** MI 计数推进 + 收敛评估；vote = null（减签）只重评估不计数；voter = 投票者子行 */
     fun advanceMi(
         ctx: CommandContext,
         parent: ActivityInstRow,
@@ -119,7 +119,7 @@ internal object EngineOps {
             if (approval.sequential) MiTaskBehavior.spawnNext(ctx, node, parent)
             return null
         }
-        // 收敛：余下子行 CANCELLED_BY_SHORT_CIRCUIT + MI 父活动 COMPLETED + 父执行 advance（§2.5.2②）
+        // 收敛：余下子行 CANCELLED_BY_SHORT_CIRCUIT + MI 父活动 COMPLETED + 父执行 advance
         // voter 已随上方 completeActivityInst 终结 → 过滤器无需再排除
         ctx.aggregate.activityInsts.values
             .filter { parent.id.equals(it.parentInstId) && !it.state.isFinal }
@@ -143,7 +143,7 @@ internal object EngineOps {
         return AdvanceEngine.advance(ctx, exec)
     }
 
-    /** 完成条件（§2.3 映射表：ALL 任一拒短路 / ANY 首过 / M_OF_N 双收敛式） */
+    /** 完成条件（映射表：ALL 任一拒短路 / ANY 首过 / M_OF_N 双收敛式）*/
     fun converged(
         approval: ApprovalIr,
         parent: ActivityInstRow,

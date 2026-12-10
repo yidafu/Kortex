@@ -11,14 +11,14 @@ import org.jetbrains.exposed.v1.json.jsonb
 
 /*
  * kx_dispatch_rule 规则资产（一行一版本，D14/D47 终态——无 combine_mode 列，组合语义全在
- * steps_json 步骤级 op/runIf；分派域核心设计 §2.3.2）。全写路径 CAS version_no（0 行 = 40902）。
+ * steps_json 步骤级 op/runIf）。全写路径 CAS version_no（0 行 = 40902）。
  * jsonb 列一律 String 裸形态（serialize/deserialize 恒等），强类型解码收口在 [DispatchRuleRow.of]
- * 列边界——JSON 互转只发生在 jsonb 列边界（§2.3.7 纪律）。
+ * 列边界——JSON 互转只发生在 jsonb 列边界。
  */
 
 enum class DispatchRuleStatus { DRAFT, PUBLISHED, DISABLED }
 
-/** 规则来源（D34）：BUILTIN 本体锁定（40938，首批无行机制照建 §7-12）/ CUSTOM */
+/** 规则来源（D34）：BUILTIN 本体锁定（40938，首批无行机制照建）/ CUSTOM */
 enum class DispatchRuleSource { BUILTIN, CUSTOM }
 
 object DispatchRuleTable : LongIdTable("kx_dispatch_rule"), AuditColumns {

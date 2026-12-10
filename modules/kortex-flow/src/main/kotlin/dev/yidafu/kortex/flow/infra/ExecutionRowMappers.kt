@@ -31,9 +31,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.ResultRow
-import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
@@ -190,14 +188,3 @@ internal fun loadHiJobs(businessKey: String): List<HiJobRow> =
                 at = r[FlowHiJobTable.executedAt].toKotlinInstant(),
             )
         }
-
-internal fun countHi(
-    table: Table,
-    column: Column<String>,
-    value: String,
-): Int =
-    table
-        .selectAll()
-        .where { column eq value }
-        .count()
-        .toInt()

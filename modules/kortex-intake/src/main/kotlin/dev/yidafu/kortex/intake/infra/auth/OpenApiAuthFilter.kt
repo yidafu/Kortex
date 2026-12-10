@@ -16,7 +16,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.web.filter.OncePerRequestFilter
 
 /**
- * 开放接口 AK 鉴权过滤器（核心设计 §2-2-1/§2-15①；承原仓 OpenApiAuthFilter 全语义）：
+ * 开放接口 AK 鉴权过滤器（承原仓 OpenApiAuthFilter 全语义）：
  * 经 FilterRegistrationBean 仅挂 /api/open/ 与 /api/intake/push 两 urlPattern（收口，
  * 内部透传链零感知），链序 order=-10 先于幂等摘要过滤器 order=0——未鉴权请求零缓存工作。
  *
@@ -28,7 +28,7 @@ import org.springframework.web.filter.OncePerRequestFilter
  * 通过后：CachedBodyRequestWrapper 回放请求体（幂等摘要 / 参数解析二次消费）+ ActorContext
  * 合成 sys:* 主体快照（source_system = system_key、显示名 = display_name——R5 机器主体，
  * 开放/推送面不要求 X-Actor-Id）+ 凭证快照经 request attribute 透传下游（I3/I4 消费）。
- * 管理端点 /api/intake/credentials/ 族不挂本过滤器（走角色守卫 §7-6）。
+ * 管理端点 /api/intake/credentials/ 族不挂本过滤器（走角色守卫）。
  */
 class OpenApiAuthFilter(
     private val verifier: OpenCredentialVerifier,

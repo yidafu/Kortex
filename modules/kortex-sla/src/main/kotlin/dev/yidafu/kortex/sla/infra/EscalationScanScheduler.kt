@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.sla.infra
 
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
+import dev.yidafu.kortex.runtime.api.PublishedSnapshot
 import dev.yidafu.kortex.sla.api.SlaDocumentReadPort
 import dev.yidafu.kortex.sla.api.TaskQueryPort
 import dev.yidafu.kortex.sla.clock.domain.repository.TaskDeadlineRepository
@@ -17,7 +18,9 @@ import dev.yidafu.kortex.sla.escalation.domain.table.EscalationExecutionRow
 import dev.yidafu.kortex.sla.escalation.domain.table.EscalationExecutionStatus
 import dev.yidafu.kortex.sla.escalation.domain.table.EscalationObjectType
 import dev.yidafu.kortex.sla.policy.domain.repository.EscalationPolicyRepository
+import dev.yidafu.kortex.sla.policy.domain.repository.SlaPolicyRepository
 import dev.yidafu.kortex.sla.policy.domain.table.EscalationPolicyRow
+import dev.yidafu.kortex.sla.policy.domain.table.EscalationTierSpec
 import dev.yidafu.kortex.sla.policy.domain.table.RelativeTo
 import java.time.Clock
 import java.time.Duration
@@ -35,10 +38,10 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
 /*
- * 升级链扫描器（§2.5.4 infra/EscalationScanScheduler / §2.5.5 管线——S4 8b 批）：
- * DOC 轮 day-one（表单组级 escalationKey 声明单级解析——§2.5.7-①）+ TASK 轮（随 S6 时钟行驱动，
+ * 升级链扫描器（infra/EscalationScanScheduler / 管线——S4 8b 批）：
+ * DOC 轮 day-one（表单组级 escalationKey 声明单级解析）+ TASK 轮（随 S6 时钟行驱动，
  * 二级链解析 = SLA 绑定链 > 表单组级；任务面事件缺位期时钟行空集 = 轮空跳过）。
- * 防风暴四件套逐条对齐（§1.2-5）：①min-gap 阶梯不跃迁（latestSuccessByObject 仅 SUCCESS 锚——FAILED 不推进）
+ * 防风暴四件套逐条对齐：①min-gap 阶梯不跃迁（latestSuccessByObject 仅 SUCCESS 锚——FAILED 不推进）
  * ②repeat-interval 三级窗口（档位级 → 链级 → 平台键 240，仅提醒类）③单轮预算 200 ④（对象×档位）
  * 终态幂等（latestTerminal 谓词 + 64 条带 ReentrantLock + 锁内终态复查——跨事务 check-then-act
  * 竞态修复，EscalationScanScheduler.kt:377-425 行为锚）。FAILED = 动作事务整体回滚后独立短事务
@@ -51,7 +54,7 @@ class EscalationScanScheduler(
     private val taskDeadlineRepository: TaskDeadlineRepository,
     private val executionRepository: EscalationExecutionRepository,
     private val escalationPolicyRepository: EscalationPolicyRepository,
-    private val slaPolicyRepository: dev.yidafu.kortex.sla.policy.domain.repository.SlaPolicyRepository,
+    private val slaPolicyRepository: SlaPolicyRepository,
     private val targetResolver: EscalationTargetResolver,
     private val actionExecutor: EscalationActionExecutor,
     private val documentReadProvider: ObjectProvider<SlaDocumentReadPort>,
@@ -140,7 +143,7 @@ class EscalationScanScheduler(
         log.warn("升级链 DOC 轮达游标页上限（本轮截断，下轮继续）")
     }
 
-    /** TASK 对象轮（kx_task_deadline RUNNING 游标——时钟行缺位期空集轮空；二级链解析 §2.5.7-①） */
+    /** TASK 对象轮（kx_task_deadline RUNNING 游标——时钟行缺位期空集轮空；二级链解析）*/
     private fun scanTasks(st: ScanState) {
         val documentRead = documentReadProvider.ifAvailable
         val formSnapshot = formSnapshotProvider.ifAvailable
@@ -164,7 +167,7 @@ class EscalationScanScheduler(
                     breach =
                         BreachInput(
                             ttoBreach = row.escalatedAt != null,
-                            ttrBreach = false, // TTR 为单据级口径——TASK 轮不判定（§2.5.3 四型锚分离）
+                            ttrBreach = false, // TTR 为单据级口径——TASK 轮不判定（四型锚分离）
                             dwellAnchor = row.startedAt, // TASK_DWELL 停留锚 = 任务起算时刻（自然时间口径）
                         ),
                     handlerActor = subject,
@@ -182,7 +185,7 @@ class EscalationScanScheduler(
     private fun resolveTaskChain(
         row: TaskDeadlineRow,
         st: ScanState,
-        snapshots: Map<String, dev.yidafu.kortex.runtime.api.PublishedSnapshot>,
+        snapshots: Map<String, PublishedSnapshot>,
     ): EscalationPolicyRow? {
         val policy = read { slaPolicyRepository.findByKey(row.slaKey) }
         val bindingKey =
@@ -197,7 +200,7 @@ class EscalationScanScheduler(
     /** 任务相对人锚（CURRENT_HANDLER = 任务 assignee——TaskQueryPort 缺位 = null 空目标降级） */
     private fun subjectOf(row: TaskDeadlineRow): String? = taskQueryProvider.ifAvailable?.getTask(row.taskId)?.assignee
 
-    /** 单对象档位序执行（§2.5.5 runObject——档位序 / min-gap 不跃迁 / repeat 窗口 / 条带锁幂等） */
+    /** 单对象档位序执行（runObject——档位序 / min-gap 不跃迁 / repeat 窗口 / 条带锁幂等）*/
     private fun runObject(
         st: ScanState,
         ref: ChainRef,
@@ -215,7 +218,7 @@ class EscalationScanScheduler(
             if (st.budget.exhausted) return
             if (!EscalationPlanPure.conditionMet(tier, st.now, breach.ttoBreach, breach.ttrBreach, breach.dwellAnchor)) continue
             if (lastExec != null && Duration.between(lastExec, st.now) < chainMinGap) {
-                return // min-gap：本轮该对象停止，阶梯不跃迁（§2.5.7-②）
+                return // min-gap：本轮该对象停止，阶梯不跃迁
             }
             val windowStart =
                 EscalationPlanPure.repeatWindowStart(
@@ -245,7 +248,7 @@ class EscalationScanScheduler(
         st: ScanState,
         ref: ChainRef,
         idx: Int,
-        tier: dev.yidafu.kortex.sla.policy.domain.table.EscalationTierSpec,
+        tier: EscalationTierSpec,
         subject: String?,
         initiator: String?,
         targets: List<String>,
@@ -255,7 +258,7 @@ class EscalationScanScheduler(
             stripOf(ref.escalationKey, ref.objectKey, idx).withLock {
                 shortTx.execute {
                     if (executionRepository.latestTerminal(ref.escalationKey, ref.objectKey, idx, windowStart) != null) {
-                        return@execute null // 竞态败者：无新行不计预算（§2.5.3 迁移表）
+                        return@execute null // 竞态败者：无新行不计预算
                     }
                     val outcome =
                         actionExecutor.execute(
@@ -289,7 +292,7 @@ class EscalationScanScheduler(
                             tierIndex = idx,
                             triggerType = tier.triggerType.name,
                             action = tier.action,
-                            targets = null, // FAILED 行 targets null（§2.3.6）
+                            targets = null, // FAILED 行 targets null
                             status = EscalationExecutionStatus.FAILED,
                             detail = (ex.message ?: ex.javaClass.simpleName).take(500),
                             executedAt = st.now,
@@ -304,7 +307,7 @@ class EscalationScanScheduler(
     private fun TierOutcome.toRow(
         ref: ChainRef,
         idx: Int,
-        tier: dev.yidafu.kortex.sla.policy.domain.table.EscalationTierSpec,
+        tier: EscalationTierSpec,
         targets: List<String>,
         now: OffsetDateTime,
     ): EscalationExecutionRow =
@@ -347,7 +350,7 @@ class EscalationScanScheduler(
     private fun logOnceDeclarationReadAbsent() {
         if (declarationReadAbsentLogged) return
         declarationReadAbsentLogged = true
-        log.info("FormSnapshotApi 缺位——DOC 轮表单组级声明读不可用（轮跳过，§7-15 裁定②接线批生效）")
+        log.info("FormSnapshotApi 缺位——DOC 轮表单组级声明读不可用（轮跳过，接线批生效）")
     }
 
     private fun <T> read(block: () -> T): T {
@@ -360,7 +363,7 @@ class EscalationScanScheduler(
 
     private fun nowOf(): OffsetDateTime = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
 
-    /** 单轮扫描状态（§2.5.5 ScanState——now/chains/budget 传递） */
+    /** 单轮扫描状态（ScanState——now/chains/budget 传递）*/
     private class ScanState(
         val now: OffsetDateTime,
         val chains: Map<String, EscalationPolicyRow>,
@@ -384,13 +387,13 @@ class EscalationScanScheduler(
     )
 
     companion object {
-        /** 游标页上限常量（§2.5.7-④——达上限 warn 留痕本轮截断下轮继续） */
+        /** 游标页上限常量（达上限 warn 留痕本轮截断下轮继续）*/
         const val MAX_SCAN_PAGES = 50
 
-        /** 条带锁条数（64 条带 ReentrantLock——哈希取带，碰撞只致无害串行化，§2.5.7-③） */
+        /** 条带锁条数（64 条带 ReentrantLock——哈希取带，碰撞只致无害串行化）*/
         private const val STRIPE_COUNT = 64
 
-        /** 绑定链条件动作词值（tto_breach_action == ESCALATION——§2.5.7-①） */
+        /** 绑定链条件动作词值（tto_breach_action == ESCALATION）*/
         const val TTO_BREACH_ACTION_ESCALATION = "ESCALATION"
 
         private val STRIPES = Array(STRIPE_COUNT) { ReentrantLock() }

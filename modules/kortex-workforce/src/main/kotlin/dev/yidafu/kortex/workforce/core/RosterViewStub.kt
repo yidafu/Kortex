@@ -9,8 +9,8 @@ import kotlinx.datetime.LocalDate
 import org.springframework.stereotype.Component
 
 /*
- * 班表两视图缺位供给（人员组织域核心设计 §2.1/§2.4.5 core/RosterViewStub.kt 行；排班值班域核心设计
- * §2.1/§3.1 装配口径）：onDuty 恒空集 / dutySequence 恒 null / dateType·slotType 恒 null——消费方
+ * 班表两视图缺位供给（core/RosterViewStub.kt 行；
+ *  装配口径）：onDuty 恒空集 / dutySequence 恒 null / dateType·slotType 恒 null——消费方
  * 降级语义由契约形承载（分派 DUTY 兜底级自动跳过；SLA 回落周一~五内置日历）。排班值班域 RS1/RS6
  * 落地时 app 装配层 bean 切换接管，接口签名不变（模块整体可替换——D13 契约点）。
  */

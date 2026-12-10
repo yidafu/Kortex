@@ -3,22 +3,22 @@ package dev.yidafu.kortex.audit.core.record
 import dev.yidafu.kortex.common.actor.ActorSnapshot
 
 /*
- * 富面审计记录契约族（审计域核心设计 §2-1-3 Kortex2 收敛形态——AuditLogType 四值 / AuditScope
+ * 富面审计记录契约族（Kortex 收敛形态——AuditLogType 四值 / AuditScope
  * 去流程五字段 / OpDetail / FormDataChange / FormDataChangeTypes / MASK_ALL_RULE_KEY 哨兵 / BuiltinMaskKeys）。
  *
- * 承载注记：§2-1-3 定位该族落 kortex-common api/audit（跨域调用面——表单域 P6.4 / 人员组织域
+ * 承载注记：定位该族落 kortex-common api/audit（跨域调用面——表单域 P6.4 / 人员组织域
  * ConfigAudit 等消费）；common 侧现有 AuditRecorder 为最小面（action/businessKey/actor/detail/
  * traceId），契约族扩展 = 主会话集线批收口项（本会话禁碰 common）。过渡期本文件 = 族唯一声明处，
  * 收口时整体上提 common、本文件删除或转 re-export，行为零变更。
  */
 
-/** 日志类型四值（§2-1-6：DOCUMENT_OP 承接任务动作去任务化 / FORM_DATA / CONFIG / AUDIT_ACCESS） */
+/** 日志类型四值（DOCUMENT_OP 承接任务动作去任务化 / FORM_DATA / CONFIG / AUDIT_ACCESS）*/
 enum class AuditLogType { DOCUMENT_OP, FORM_DATA, CONFIG, AUDIT_ACCESS }
 
 /** 操作结果（kx_op_log.op_result 值域） */
 enum class OpResult { SUCCESS, FAILURE }
 
-/** 操作作用域（§2-1-3 去流程五字段——保留 businessKey/formKey/formVersion） */
+/** 操作作用域（去流程五字段——保留 businessKey/formKey/formVersion）*/
 data class AuditScope(
     val businessKey: String? = null,
     val formKey: String? = null,
@@ -26,7 +26,7 @@ data class AuditScope(
 )
 
 /**
- * 操作明细（→ kx_op_detail）：[maskRuleKey] 为写入侧字段级脱敏通道（§2-3）——敏感字段由表单字段
+ * 操作明细（→ kx_op_detail）：[maskRuleKey] 为写入侧字段级脱敏通道——敏感字段由表单字段
  * 敏感级标记驱动、调用方携带内建规则键；record 管线落库前统一掩码（fail-safe 宁掩勿漏），
  * 无标记 = 非敏感直存。[changeType] 值域 = ADD / UPDATE / REMOVE / SWITCH。
  */
@@ -70,13 +70,13 @@ object FormDataChangeTypes {
 }
 
 /**
- * fail-safe 全掩码哨兵键（§2-3 判定序 2，宁掩勿漏）：脱敏规则键通道自身降级（渲染包/字段元数据
+ * fail-safe 全掩码哨兵键（判定序 2，宁掩勿漏）：脱敏规则键通道自身降级（渲染包/字段元数据
  * 读取失败，敏感级不可判定）时调用方携本键——写入侧见键即全掩码占位 + masked=true，不经任何
  * 规则解析（防「元数据降级 → 明文直存只追加表」）。
  */
 const val MASK_ALL_RULE_KEY = "__kx_mask_all__"
 
-/** 内建脱敏规则键常量族（§2-3 内建三规则；键集封闭，扩值随域变更评审 §9） */
+/** 内建脱敏规则键常量族（内建三规则；键集封闭，扩值随域变更评审）*/
 object BuiltinMaskKeys {
     /** 手机号（保留前 3 后 4，串内逐处命中替换） */
     const val PHONE = "phone"
@@ -90,7 +90,7 @@ object BuiltinMaskKeys {
     val ALL_KEYS: Set<String> = setOf(PHONE, EMAIL, ALL)
 }
 
-/** 富面记录条目（core record 管线入参——掩码 → 截断 → 上限 → 批量落库 §2-11-①） */
+/** 富面记录条目（core record 管线入参——掩码 → 截断 → 上限 → 批量落库）*/
 data class AuditRecordEntry(
     val logType: AuditLogType,
     val opType: String,
@@ -103,7 +103,7 @@ data class AuditRecordEntry(
     val dataChanges: List<FormDataChange> = emptyList(),
 )
 
-/** record 执行回执（观测点位载体——§2-1-3 truncated 计数语义先钉，暴露通道随观测面落码另议） */
+/** record 执行回执（观测点位载体——truncated 计数语义先钉，暴露通道随观测面落码另议）*/
 data class AuditRecordResult(
     val opLogId: Long,
     val detailsWritten: Int,

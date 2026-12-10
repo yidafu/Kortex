@@ -1,4 +1,4 @@
-// 表族树（§2-6-1 表清单来源——/tables 清单读面；MAIN 根 + 从表 / 关联 / 自管分组挂载，
+// 表族树（表清单来源——/tables 清单读面；MAIN 根 + 从表 / 关联 / 自管分组挂载，
 // 原仓 buildTableTree 形态承接。parentTable 精确挂载挂账：TableEntry 无 parent 列，
 // 一期 role 分组最小形态，schema 端点 parentTable 数据回路后随 WB4 IT 校准）。
 import type { components } from "@kortex/api-client";

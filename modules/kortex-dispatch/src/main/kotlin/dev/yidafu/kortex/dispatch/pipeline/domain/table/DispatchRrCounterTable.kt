@@ -6,7 +6,7 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_dispatch_rr_counter 轮询计数器（§2.3.4）：target_key 复合作用域键 UQ =
+ * kx_dispatch_rr_counter 轮询计数器：target_key 复合作用域键 UQ
  * `<scope>:<username>` take(192)；并发纪律 = 取最小与自增同独立短事务（行锁串行化，裁决 M3）。
  * 重启持久；命令事务回滚致计数多进一格无害（公平性辅助语义）。
  */
@@ -24,7 +24,7 @@ object DispatchRrCounterTable : LongIdTable("kx_dispatch_rr_counter"), AuditColu
     }
 }
 
-/** 计数器行载体（短事务读写边界——RrCounterService §2.4.8③） */
+/** 计数器行载体（短事务读写边界——RrCounterService）*/
 data class RrCounterRow(
     val id: Long,
     val targetKey: String,

@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 组件注册表查询门面（D20；表单域 §2.4-1/§2.7.2——原仓 454 行准 god class 的读面半壁）：
+ * 组件注册表查询门面（D20；——原仓 454 行准 god class 的读面半壁）：
  * 写路径（register/update/changeStatus + 三来源策略）随 C1；A2 = 种子驱动的查询面。
  */
 
@@ -50,7 +50,7 @@ class WidgetRegistryService(
         return row to fieldRepo.referencesOfWidget(widgetKey)
     }
 
-    /** 默认组件解析（渲染降级）：精确 dict_structure 匹配优先、NULL 通用条目兜底（§5.4 作用域语义） */
+    /** 默认组件解析（渲染降级）：精确 dict_structure 匹配优先、NULL 通用条目兜底（作用域语义）*/
     @Transactional(readOnly = true)
     fun resolveDefault(
         dataType: String,

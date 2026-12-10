@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.sla.policy.core
 
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.sla.clock.core.BusinessCalendar
 import dev.yidafu.kortex.sla.policy.domain.table.EscalationTierSpec
 import dev.yidafu.kortex.sla.policy.domain.table.EscalationTiers
 import dev.yidafu.kortex.sla.policy.domain.table.EscalationTrigger
@@ -8,14 +9,14 @@ import dev.yidafu.kortex.sla.policy.domain.table.TargetType
 
 /*
  * 升级链档位校验（EscalationSpecCodec.validate——EscalationPolicyModels.kt:151-199 行为锚，
- * §2.5.7-⑥）：档位数 1..20 / Dwell 触发阈值必填且 ISO-8601 可解析 / 动作键 ∈ 内置七键 ∪ 插件正则 /
+ * ）：档位数 1..20 / Dwell 触发阈值必填且 ISO-8601 可解析 / 动作键 ∈ 内置七键 ∪ 插件正则 /
  * 目标 ref·level / repeatIntervalMinutes ≥1；序列化枚举名同串直映（存储形态与原仓逐字节一致）。
  * 解析宽容（KJson ignoreUnknownKeys）+ 服务层值域拒绝——原仓 strict mapper 收敛口径。
  */
 internal object EscalationSpecCodec {
     const val MAX_TIERS = 20
 
-    /** 内置动作七键（∪ 小写插件键 timeout-action SPI——AUTO_APPROVE/REJECT 缺位供给恒 SKIPPED，§7-5 裁定） */
+    /** 内置动作七键（∪ 小写插件键 timeout-action SPI——AUTO_APPROVE/REJECT 缺位供给恒 SKIPPED）*/
     val builtinActions =
         setOf(
             "REMIND",
@@ -57,7 +58,7 @@ internal object EscalationSpecCodec {
         validateAction(tier.action)
         if (tier.triggerType == EscalationTrigger.TASK_DWELL || tier.triggerType == EscalationTrigger.DOC_DWELL) {
             if (tier.threshold == null ||
-                dev.yidafu.kortex.sla.clock.core.BusinessCalendar
+                BusinessCalendar
                     .parseDuration(tier.threshold) == null
             ) {
                 throw KortexException(SlaErrorCodes.ESCALATION_TIER_INVALID, "第 $index 档 Dwell 触发阈值必填且须为可解析 ISO-8601 时长")

@@ -4,6 +4,7 @@ import dev.yidafu.kortex.design.api.model.PgColumnType
 import dev.yidafu.kortex.design.modeling.table.core.LiveColumn
 import dev.yidafu.kortex.design.modeling.table.core.LiveIndex
 import dev.yidafu.kortex.design.modeling.table.core.LiveStructure
+import java.sql.Connection
 import javax.sql.DataSource
 import org.springframework.stereotype.Component
 
@@ -29,7 +30,7 @@ class CurrentSchemaReader(
     }
 
     private fun tableExists(
-        conn: java.sql.Connection,
+        conn: Connection,
         tableName: String,
     ): Boolean =
         conn
@@ -46,7 +47,7 @@ class CurrentSchemaReader(
             }
 
     private fun readColumns(
-        conn: java.sql.Connection,
+        conn: Connection,
         tableName: String,
     ): List<LiveColumn> {
         val columns = mutableListOf<LiveColumn>()
@@ -91,7 +92,7 @@ class CurrentSchemaReader(
     }
 
     private fun readIndexes(
-        conn: java.sql.Connection,
+        conn: Connection,
         tableName: String,
     ): List<LiveIndex> {
         val indexes = mutableListOf<LiveIndex>()

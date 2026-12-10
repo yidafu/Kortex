@@ -1,9 +1,9 @@
-// 流程表单七步工作台（R15 §11.2——stepbar 硬锁形态保留，R14-j 同款；同路由同组件）。
+// 流程表单七步工作台（stepbar 硬锁形态保留，R14-j 同款；同路由同组件）。
 // 达标判据 = GET /flow-forms/{formKey} 聚合 readiness[i].ready/reason 直读（当前就绪口径——
 // 硬锁解锁位 = 连续就绪前缀；后续步可见但锁定）。「按节点预览」= 独立页深链
-// /design/flow-forms/$formKey/preview（§11.5 侧板拆页）。
+// /design/flow-forms/$formKey/preview（侧板拆页）。
 // current 推导 = 纯派生（URL step 位在解锁域内优先，否则 focusStepOf(readiness)）——
-// 步骤状态进 URL（§3.4 ?step=N；validateSearch 无 step 位——href 形态写，strict:false 读）。
+// 步骤状态进 URL（?step=N；validateSearch 无 step 位——href 形态写，strict:false 读）。
 // 布局（2026-12-02 视觉收口）：页面级固定视口——标题条 + 步骤条横幅 + 步骤内容区三段；
 // 步内布局 = 三栏骨架 StepScaffold（280/1fr/320，滚动权下放各栏——页面级不出滚动条）。
 // 标题条承「当前文档」语义：名称 + 版本/类型徽标 + 主操作；步骤条横幅承「旅程」语义。
@@ -152,7 +152,7 @@ export function FlowFormWorkbench({ formKey }: { formKey: string }) {
   const stepIndex = Number.isInteger(stepRaw) ? stepRaw - 1 : -1;
   const urlStep =
     stepIndex >= 0 && stepIndex <= unlockedThrough ? (FLOW_STEP_KEYS[stepIndex] ?? null) : null;
-  // current 纯派生：URL 无有效步时跟随首个未就绪步（§11.2 空会话自动定位）
+  // current 纯派生：URL 无有效步时跟随首个未就绪步（空会话自动定位）
   const currentStep: FlowStepKey = urlStep ?? (detail.data != null ? focusStepOf(readiness) : "1");
 
   const steps = deriveFlowSteps(readiness, currentStep);
@@ -270,7 +270,7 @@ export function FlowFormWorkbench({ formKey }: { formKey: string }) {
             mode="wizard"
             unlockedThrough={unlockedThrough}
             onStepClick={(step) => {
-              // 步骤状态进 URL（§3.4 可分享/可回退）——href 形态（validateSearch 无 step 位）
+              // 步骤状态进 URL（可分享/可回退）——href 形态（validateSearch 无 step 位）
               void navigate({ href: `/design/flow-forms/${formKey}?step=${step.key}` });
             }}
           />

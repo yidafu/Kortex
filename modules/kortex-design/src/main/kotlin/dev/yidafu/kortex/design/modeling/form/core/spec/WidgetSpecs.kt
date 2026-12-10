@@ -7,10 +7,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /*
- * 组件注册表规格谓词族（表单域 §2.4-3 Specification；行为对齐原仓 WidgetRegistryService
+ * 组件注册表规格谓词族（表单域 Specification；行为对齐原仓 WidgetRegistryService
  * 校验段 register :95-144 / update :171-195）：
  * 谓词只判不发——违规清单由 WidgetRegistrationService 转域码异常（42238/42239/42240/40921 逐条保留，
- * 键形违规归 42201 参数校验族）。封闭集真相 = CompatMatrix.entries 键集（20 值；§6 共享真相单一出处，
+ * 键形违规归 42201 参数校验族）。封闭集真相 = CompatMatrix.entries 键集（20 值；共享真相单一出处，
  * seed 目录同源断言由 WidgetSeedCatalogTest 钉死）。
  */
 

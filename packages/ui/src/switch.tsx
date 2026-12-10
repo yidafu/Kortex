@@ -1,4 +1,4 @@
-// 开关基线（UI 规范 §7 表单控件档；行为原语 = Radix Switch，视觉层 StyleX + token——§8）。
+// 开关基线（表单控件档；行为原语 = Radix Switch，视觉层 StyleX + token）。
 // 其余原生属性全透传（data-* 等）。
 import { Switch as RadixSwitch } from "radix-ui";
 import type { ComponentProps } from "react";

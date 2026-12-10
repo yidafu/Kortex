@@ -45,14 +45,14 @@ sealed interface Verification {
     ) : Verification
 }
 
-/** AK 验签配置（§2-9 配置键：漂移窗缺省 300s——注入 Clock 单源，测试钉固定钟） */
+/** AK 验签配置（配置键：漂移窗缺省 300s——注入 Clock 单源，测试钉固定钟）*/
 data class OpenApiAuthSettings(
     val signatureDriftSeconds: Long = 300,
     val maxBodyBytes: Long = 2 * 1024 * 1024,
 )
 
 /**
- * AK 验签器（核心设计 §2-2-1 判定序①-⑥——承原仓 OpenCredentialVerifier 全语义）：
+ * AK 验签器（判定序①-⑥——承原仓 OpenCredentialVerifier 全语义）：
  * 三头齐备 → 时间戳数值化 → 漂移窗双侧对称 → app_key 直查 DB 凭证 → status = ACTIVE
  * （三态同码 40141 不区分——不给探测面喂信息）→ secret AES-GCM 解密重签 → 常数时间比对。
  *

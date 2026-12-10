@@ -1,4 +1,4 @@
-// 表单分节基线（UI 规范 §7 分节：节题 14/600 + 多列栅格容器；无栅格 = 字段直排）。
+// 表单分节基线（分节：节题 14/600 + 多列栅格容器；无栅格 = 字段直排）。
 // form-runtime SectionBlock 的单源——列数与跨列由 data-columns / data-kx-span 承载，栅格在此落定。
 import * as stylex from "@stylexjs/stylex";
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";

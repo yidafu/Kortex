@@ -1,8 +1,8 @@
-// 渲染包前端本地组装（FD6 预览口径——表单设计器核心设计 §2-2/§2-8：当前 schema + 占位 bindingRef +
+// 渲染包前端本地组装（FD6 预览口径——：当前 schema + 占位 bindingRef +
 // START 全字段可编辑 + 提交 toast 试算回显不落库；服务端 dry-run 端点不建）。
-// 树扁转换复用 @kortex/form-designer model 单源（§6-5 收编单点——apps 侧 import 消费）。
+// 树扁转换复用 @kortex/form-designer model 单源（收编单点——apps 侧 import 消费）。
 // R13 块模型（C7）：块目录 = layout 行 {blocks:[...]}（GET /forms/{formKey}/layout），
-// 预览组装透传 form.blocks（缺席/空目录 = 渲染零变化口径，§4.14.1 块双职）。
+// 预览组装透传 form.blocks（缺席/空目录 = 渲染零变化口径）。
 import { rowsToFields, type FormFieldRow } from "@kortex/form-designer";
 import type {
   FormBlockDef,

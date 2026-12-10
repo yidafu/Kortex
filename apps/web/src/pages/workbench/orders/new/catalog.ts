@@ -1,4 +1,4 @@
-// 发起目录投影（§2-5-1 第一步——原仓 catalog.ts filterCatalog 形态承接；纯函数）。
+// 发起目录投影（原仓 catalog.ts filterCatalog 形态承接；纯函数）。
 // isLaunchable 剪枝：节点限二 / 三级 ∧ 节点启用 ∧ 有业务号前缀（祖先启用由
 // /wo-types/tree?scope=enabled 服务端自剪——客户端对 status 只做防御性复判）。
 import type { components } from "@kortex/api-client";

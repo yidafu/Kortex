@@ -1,5 +1,6 @@
 package dev.yidafu.kortex.workforce.core
 
+import dev.yidafu.kortex.common.actor.ActorSnapshot
 import dev.yidafu.kortex.workforce.api.ActorResolution
 import dev.yidafu.kortex.workforce.api.ActorResolutionService
 import dev.yidafu.kortex.workforce.api.OrgQueryApi
@@ -15,7 +16,9 @@ import dev.yidafu.kortex.workforce.api.PersonSkillView
 import dev.yidafu.kortex.workforce.api.PersonStatus
 import dev.yidafu.kortex.workforce.api.PersonSummaryView
 import dev.yidafu.kortex.workforce.api.ProxyApi
+import dev.yidafu.kortex.workforce.api.WorkloadSnapshotView
 import dev.yidafu.kortex.workforce.org.core.PersonProfileView as DomainProfileView
+import dev.yidafu.kortex.workforce.org.core.PersonService
 import dev.yidafu.kortex.workforce.org.domain.repository.CrewTreeRepository
 import dev.yidafu.kortex.workforce.org.domain.repository.OrgUnitRepository
 import dev.yidafu.kortex.workforce.org.domain.repository.PersonRepository
@@ -25,8 +28,10 @@ import dev.yidafu.kortex.workforce.org.domain.table.OrgStatus as DomainOrgStatus
 import dev.yidafu.kortex.workforce.org.domain.table.OrgType as DomainOrgType
 import dev.yidafu.kortex.workforce.org.domain.table.OrgUnitRow
 import dev.yidafu.kortex.workforce.org.domain.table.PersonOrgRelType
+import dev.yidafu.kortex.workforce.org.domain.table.PersonRow
 import dev.yidafu.kortex.workforce.org.domain.table.PersonStatus as DomainPersonStatus
 import dev.yidafu.kortex.workforce.workload.core.WorkloadReadService
+import java.time.Instant as JavaInstant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import kotlinx.datetime.Instant
@@ -34,19 +39,19 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 供给端口内置实现（原仓 WorkforceApiImpl 同名同语义 D13；§2.4.4 端口表全方法面）：
+ * 供给端口内置实现（原仓 WorkforceApiImpl 同名同语义 D13；端口表全方法面）：
  * OrgQuery / PersonProfile / PersonSearch / Proxy / ActorResolution 五面单类 + WorkloadApi 委托
  * WorkloadReadService（协议视图 ↔ 域内投影逐方法换轨）。读面恒 readOnly 直查（缓存键族
- * DomainCache 随 common 横切面落地批装配——挂账 §2.4.5 infra/WorkforceCaches，缺位期读恒真源，
+ * DomainCache 随 common 横切面落地批装配——挂账 infra/WorkforceCaches，缺位期读恒真源，
  * 语义强于失效）；负命中（画像缺员/查无此人）为结果值非 null 穿透面，由契约逐方法语义承载。
- * RESIGNED 排除在成员三查询 / listByRoleKey / 姓名搜索仓储 SQL 侧收口（§2.4.4）。
- * 〔DomainCache 名称两义消歧 2026-11-14〕本域所称 DomainCache = 分派域 §2.6 提案、随 common
+ * RESIGNED 排除在成员三查询 / listByRoleKey / 姓名搜索仓储 SQL 侧收口。
+ * 〔DomainCache 名称两义消歧 2026-11-14〕本域所称 DomainCache = 分派域提案、随 common
  * 横切批定案的读缓存横切件——与 R9 裁撤的表单域元数据子域「声明性无读点缓存」（同名异义，
- * 2026-11-06 裁不建，平台底座测试文档 §12.5 注记）无关；命名随 common 横切批消歧
- * （定案更名〔如 DomainReadCache〕则本域文档与 KDoc 同改）。
+ * 2026-11-06 裁定不建、有注记留痕）无关；命名随 common 横切批消歧
+ * （定案更名〔如 DomainReadCache〕则本域代码与 KDoc 同改）。
  */
 @Service
-@Suppress("LongParameterList") // 五端口实现单类构造注入（§2.4.5 不建手工装配——端口面固有的宽注入形）
+@Suppress("LongParameterList") // 五端口实现单类构造注入（不建手工装配——端口面固有的宽注入形）
 class WorkforceApiImpl(
     private val orgRepo: OrgUnitRepository,
     private val crewTreeRepo: CrewTreeRepository,
@@ -54,7 +59,7 @@ class WorkforceApiImpl(
     private val roleRepo: RoleRepository,
     private val proxyRepo: ProxyRepository,
     private val workloadRead: WorkloadReadService,
-    private val personService: dev.yidafu.kortex.workforce.org.core.PersonService,
+    private val personService: PersonService,
 ) : OrgQueryApi,
     PersonProfileApi,
     PersonSearchApi,
@@ -171,20 +176,20 @@ class WorkforceApiImpl(
 
     // ------------------------------------------------------------ ProxyApi（ActiveSafetyNet LEAVE 档消费面）
 
-    /** [at] 时刻生效的唯一代理（'[)' 区间命中；代理人 RESIGNED → null——不二次替换，§2.4.8⑧） */
+    /** [at] 时刻生效的唯一代理（'[)' 区间命中；代理人 RESIGNED → null——不二次替换）*/
     @Transactional(readOnly = true, rollbackFor = [Exception::class])
     override fun findActiveProxy(
         personId: Long,
         at: Instant,
     ): PersonSummaryView? {
-        val atTime = OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(at.toEpochMilliseconds()), ZoneOffset.UTC)
+        val atTime = OffsetDateTime.ofInstant(JavaInstant.ofEpochMilli(at.toEpochMilliseconds()), ZoneOffset.UTC)
         val row = proxyRepo.listByPerson(personId).firstOrNull { coversInterval(it.startAt, it.endAt, atTime) } ?: return null
         val proxy = personRepo.findById(row.proxyPersonId) ?: return null
         if (proxy.status == DomainPersonStatus.RESIGNED) return null
         return proxy.toSummary()
     }
 
-    // ------------------------------------------------------------ ActorResolutionService（kortex-common actor 拦截器消费面，§2.6）
+    // ------------------------------------------------------------ ActorResolutionService（kortex-common actor 拦截器消费面）
 
     /** 双标识解析（username 优先 → person_id 回落——纯数字 username 防错人 U2-6；出口恒 username D23） */
     @Transactional(readOnly = true, rollbackFor = [Exception::class])
@@ -200,13 +205,11 @@ class WorkforceApiImpl(
 
     // ------------------------------------------------------------ 内部
 
-    /** 规范快照组装（username 规范键出口 + 主属 org_key；roles = 平台身份组装位恒缺省——D24 §7-2 后置） */
-    private fun resolvedSnapshot(
-        person: dev.yidafu.kortex.workforce.org.domain.table.PersonRow,
-    ): dev.yidafu.kortex.common.actor.ActorSnapshot {
+    /** 规范快照组装（username 规范键出口 + 主属 org_key；roles = 平台身份组装位恒缺省——D24 后置）*/
+    private fun resolvedSnapshot(person: PersonRow): ActorSnapshot {
         val primaryOrgId = personRepo.listOrgRelations(person.id).firstOrNull { it.relType == PersonOrgRelType.PRIMARY }?.orgId
         val orgKey = primaryOrgId?.let { orgRepo.findById(it)?.orgKey }
-        return dev.yidafu.kortex.common.actor.ActorSnapshot(
+        return ActorSnapshot(
             username = person.username,
             personId = person.id.toString(),
             name = person.name,
@@ -243,7 +246,7 @@ class WorkforceApiImpl(
 
     private fun DomainProfileView.toView(
         onDuty: Boolean?,
-        workload: dev.yidafu.kortex.workforce.api.WorkloadSnapshotView?,
+        workload: WorkloadSnapshotView?,
     ): PersonProfileView =
         PersonProfileView(
             personId = personId,
@@ -262,17 +265,17 @@ class WorkforceApiImpl(
             workload = workload,
         )
 
-    private fun dev.yidafu.kortex.workforce.org.domain.table.PersonRow.toSummary() =
+    private fun PersonRow.toSummary() =
         PersonSummaryView(personId = id, username = username, name = name, status = PersonStatus.valueOf(status.name))
 
-    private fun dev.yidafu.kortex.workforce.org.domain.table.PersonRow.toSearchItem() =
+    private fun PersonRow.toSearchItem() =
         PersonSearchItemView(username = username, name = name, status = PersonStatus.valueOf(status.name))
 
     companion object {
-        /** 上溯深度防御上界（数据侧成环已被层级矩阵拦截；§2.4.8③） */
+        /** 上溯深度防御上界（数据侧成环已被层级矩阵拦截）*/
         const val MAX_ORG_CHAIN_DEPTH = 64
 
-        /** '[)' 区间命中判定（end null = 长期——infinity 上界口径；findActiveProxy 读面语义锚 §2.4.8⑧） */
+        /** '[)' 区间命中判定（end null = 长期——infinity 上界口径；findActiveProxy 读面语义锚）*/
         internal fun coversInterval(
             startAt: OffsetDateTime,
             endAt: OffsetDateTime?,

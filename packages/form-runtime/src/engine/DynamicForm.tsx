@@ -1,14 +1,14 @@
 /**
- * 动态表单渲染器（FE §8 唯一入口 Facade）：渲染包 → TanStack Form 状态机 ×
+ * 动态表单渲染器（FE 唯一入口 Facade）：渲染包 → TanStack Form 状态机 ×
  * widget 映射渲染 × 结构化联动解释 × 提交集构造。三个视角（发起/办理/回看）复用
- * 同一管线，视角语义由渲染包携带（FE §8.4），本组件不做视角特判。
+ * 同一管线，视角语义由渲染包携带，本组件不做视角特判。
  *
  * 职责边界：本组件只产出规范化 SubmitPayload 并回调 onSubmit——网络提交与幂等键
  * 注入由应用层经 api-client 承担；422xx 字段错误经 helpers.setFieldErrors 回显到
- * 对应字段（FE §5.3）。内置提交链直接消费 runSubmitPipeline（oracle 锚：headless
- * 双链产物构造性一致，§3.7.4）。
+ * 对应字段。内置提交链直接消费 runSubmitPipeline（oracle 锚：headless
+ * 双链产物构造性一致）。
  *
- * 宿主定制分级（§3.7）：L1 钩子族 H1–H4（onReady/beforeSubmit/onSubmit/onValuesChange/
+ * 宿主定制分级：L1 钩子族 H1–H4（onReady/beforeSubmit/onSubmit/onValuesChange/
  * valueGuards——钩子零特权，值域单一入口 = 渲染包、数据规则权威 = 服务端、载荷权威 =
  * 提交管线、声明面 = 宿主代码）；L2 = 叠加注册表 + ports；L3 = headless（本组件不挂载，
  * 宿主以 runSubmitPipeline + 纯函数面自建）。

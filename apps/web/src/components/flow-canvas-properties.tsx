@@ -1,5 +1,6 @@
-// 画布属性面板（选中节点驱动——kortex: 扩展三卡：表单绑定 / 办理人 / 操作开关）。
-// 写通道统一走 writeKortexExtension（modeling.updateProperties——extension-write 注：
+// 画布属性面板（选中图元驱动）。节点侧 = kortex: 扩展三卡：表单绑定 / 办理人 / 操作开关；
+// 连线侧 = 条件卡 + 排他网关出线卡（见 flow-canvas-flow-properties.tsx，本文件只留分派）。
+// 扩展写通道统一走 writeKortexExtension（modeling.updateProperties——extension-write 注：
 // 不直改 businessObject）；文本输入本地草稿 + blur 提交（避免逐键命令污染撤销栈），
 // 开关 / 分段即改即写（提交态显式传参——state 异步不依赖）。空值语义 = 整卡摘除扩展、
 // 引擎缺省接管（办理人四键空 = 未指定；操作缺省 = 双开 + JUMP + 空白名单可驳至任意
@@ -7,19 +8,22 @@
 import {
   readKortexExtension,
   removeKortexExtension,
+  resolveFlowTarget,
   writeKortexExtension,
+  type FlowElementLike,
   type Modeler,
 } from "@kortex/bpmn";
 import { Input, Segmented, Switch } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { GatewayOutgoingCard, SequenceFlowCard } from "./flow-canvas-flow-properties";
 
-/** 选中图元最小面（diagram-js shape——businessObject 承 kortex 扩展） */
-export interface SelectedShape {
-  id: string;
-  businessObject: { $type: string };
-}
+/**
+ * 选中图元最小面（diagram-js shape / connection / 外部 label 共用）：businessObject 同时承
+ * kortex 扩展族与标准 BPMN 条件族，两套助手共读同一实例。
+ */
+export type SelectedShape = FlowElementLike;
 
 /** moddle 扩展属性读取（字符串归一——数字属性如 fixedVersion / Boolean 属性转 string 回显） */
 function attrOf(ext: object | undefined, key: string): string {
@@ -63,29 +67,47 @@ type ExtensionCarrier = Parameters<typeof readKortexExtension>[0];
 export function FlowPropertiesPanel({
   modeler,
   element,
+  defKey,
 }: {
   modeler: Modeler;
   element: SelectedShape;
+  /** 定义键（连线卡服务端 V4 dry-run 用；缺省只留本地形态校验） */
+  defKey?: string;
 }) {
   const { t } = useTranslation();
-  const boType = element.businessObject.$type;
+  // 点连线名选中的是外部标签图元（与连线共享 businessObject，但写属性只标脏标签）→ 先归一
+  const target = resolveFlowTarget(element);
+  const boType = target.businessObject.$type;
   const isStart = boType === "bpmn:StartEvent";
   const isUserTask = boType === "bpmn:UserTask";
+  const isFlow = boType === "bpmn:SequenceFlow";
+  const isGateway = boType === "bpmn:ExclusiveGateway";
   return (
     <div>
-      {!isStart && !isUserTask && (
+      {!isStart && !isUserTask && !isFlow && !isGateway && (
         <div {...stylex.props(styles.card)}>
           <span {...stylex.props(styles.hint)}>
             {t("flowForms.panelNoEditable", { type: boType })}
           </span>
         </div>
       )}
-      {isStart && <FormBindingCard key={`${element.id}:fb`} modeler={modeler} element={element} />}
+      {isFlow && (
+        <SequenceFlowCard
+          key={`${target.id}:cond`}
+          modeler={modeler}
+          element={target}
+          defKey={defKey}
+        />
+      )}
+      {isGateway && (
+        <GatewayOutgoingCard key={`${target.id}:gw`} modeler={modeler} element={target} />
+      )}
+      {isStart && <FormBindingCard key={`${target.id}:fb`} modeler={modeler} element={target} />}
       {isUserTask && (
         <>
-          <FormBindingCard key={`${element.id}:fb`} modeler={modeler} element={element} />
-          <AssigneeCard key={`${element.id}:as`} modeler={modeler} element={element} />
-          <OperationsCard key={`${element.id}:op`} modeler={modeler} element={element} />
+          <FormBindingCard key={`${target.id}:fb`} modeler={modeler} element={target} />
+          <AssigneeCard key={`${target.id}:as`} modeler={modeler} element={target} />
+          <OperationsCard key={`${target.id}:op`} modeler={modeler} element={target} />
         </>
       )}
     </div>

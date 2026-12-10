@@ -1,5 +1,5 @@
 /**
- * 汇总配置卡（§2-3 agg 行；原仓 property-agg-card.tsx 149 行 + shared/agg-rules.ts 承接）：
+ * 汇总配置卡（agg 行；原仓 property-agg-card.tsx 149 行 + shared/agg-rules.ts 承接）：
  * 仅 dataType=subtable 渲染（挂载在 card-registry mount 承载）——列合计/均值等五函数
  * → 主表字段；source 支持孙表列 `孙表键.列`。线格式解析 parseAggRules（fn 归一大写、
  * 脏行剔除）；空集剔键（patchConfig 收口）。提交时服务端重算为权威值，前端不解释求值。
@@ -14,7 +14,7 @@ import { parseAggRules, type AggRule } from "../../shared/agg-rules";
 import { propertyCardStyles } from "../../shared/styles";
 import { CardHint, CardShell, type PropertyCardProps } from "../property-card";
 
-/** 聚合函数值域（与后端 FormAggKeys.FNS 同集，M07 §4.10——封闭不开放注册） */
+/** 聚合函数值域（与后端 FormAggKeys.FNS 同集，——封闭不开放注册）*/
 const AGG_FNS = ["SUM", "AVG", "COUNT", "MAX", "MIN"] as const;
 
 const AGG_FN_LABELS: Record<string, string> = {
@@ -40,14 +40,14 @@ const styles = stylex.create({
 
 export function AggCard({ field, context, onChange }: PropertyCardProps): ReactNode {
   const rules = parseAggRules(field.fieldConfig);
-  // 行键（仅 React key）：增删 handler 事件回调内 reconcile 对齐（§2-9 处置）；失配帧
+  // 行键（仅 React key）：增删 handler 事件回调内 reconcile 对齐；失配帧
   // 确定性兜底键（换字段另有 panel 卡 key 重挂兜底）
   const [keyState, setKeyState] = useState<string[]>([]);
   const rowKeys =
     keyState.length === rules.length
       ? keyState
       : rules.map((_, index) => `ext-${field.key}-${rules.length}-${index}`);
-  // 仅子表容器渲染（§2-3 挂载条件——与 card-registry mount 双保险）
+  // 仅子表容器渲染（挂载条件——与 card-registry mount 双保险）
   if (field.dataType !== "subtable") return null;
 
   const write = (next: AggRule[]): void => {

@@ -2,6 +2,7 @@ package dev.yidafu.kortex.design.modeling.form.domain.table
 
 import dev.yidafu.kortex.common.db.AuditColumns
 import dev.yidafu.kortex.common.json.KJson
+import java.time.OffsetDateTime
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
@@ -12,8 +13,8 @@ import org.jetbrains.exposed.v1.json.jsonb
 
 /*
  * kx_form_version 发布快照（行为对齐原仓 0030-form-060）：发布后不可变——
- * R6 二元锁定载体 = 快照内 bindings + tableVersions（每引用表结构版本集，§2.7.4⑥）；
- * dict_keys/deprecated_keys 冗余列 = 发布态引用分析免解析全量快照（§2.7.4③）。
+ * R6 二元锁定载体 = 快照内 bindings + tableVersions（每引用表结构版本集）；
+ * dict_keys/deprecated_keys 冗余列 = 发布态引用分析免解析全量快照。
  */
 
 object FormVersionTable : LongIdTable("kx_form_version"), AuditColumns {
@@ -59,7 +60,7 @@ data class FormVersionRow(
     val dictKeys: List<String>?,
     val deprecatedKeys: List<String>?,
     val createBy: String,
-    val createTime: java.time.OffsetDateTime,
+    val createTime: OffsetDateTime,
 ) {
     companion object {
         fun of(r: ResultRow): FormVersionRow =

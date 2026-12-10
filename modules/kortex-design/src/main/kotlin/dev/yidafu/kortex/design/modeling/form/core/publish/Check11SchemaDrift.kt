@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component
 
 /*
  * #11 表结构漂移闸（R6 换轨，承原仓 checkSchemaDrift）：引用表 ACTIVE ∧ 非 CONSISTENT → 阻断
- * （提示 drift-check）。平台域表（kx_work_order 等）经绑定写面拒绑（§4.10.4 定案⑥ ORDER 不可绑定）
+ * （提示 drift-check）。平台域表（kx_work_order 等）经绑定写面拒绑（定案⑥ ORDER 不可绑定）
  * ——不存在平台表绑定态，无 driftExcluded 分支面。
  */
 @Component

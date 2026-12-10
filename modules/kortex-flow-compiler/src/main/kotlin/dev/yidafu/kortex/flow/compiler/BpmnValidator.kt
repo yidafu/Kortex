@@ -10,7 +10,7 @@ import java.time.Duration
 import java.time.format.DateTimeParseException
 
 /**
- * 发布校验管线之编译器本地检查面（§2.4 V1–V5 中不依赖跨域目录的部分）：
+ * 发布校验管线之编译器本地检查面（V1–V5 中不依赖跨域目录的部分）：
  *
  * - V1 图合法：键（唯一 / NCName）/ 引用（流端点 / default / 挂接）/ 作用域一致 / 每作用域 start 唯一 +
  *   end 存在 / 自 start 可达（孤立）/ end 可达（死端死环）/ 排他网关出线条件 / fork-join 配平 /

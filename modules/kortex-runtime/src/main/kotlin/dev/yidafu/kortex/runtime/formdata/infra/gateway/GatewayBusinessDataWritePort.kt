@@ -13,7 +13,7 @@ import kotlinx.serialization.json.put
 import org.springframework.stereotype.Component
 
 /*
- * BusinessDataWritePort 实现（§4.3-22 落库唯一底座）：组装 TableGroupSchema + DynamicTableGateway；
+ * BusinessDataWritePort 实现（落库唯一底座）：组装 TableGroupSchema + DynamicTableGateway；
  * 事务随调用方编排事务（JdbcTemplate 经线程绑定连接加入 Spring 事务——不自开事务）；全部写产
  * 列级 diff → 审计壳（FormDataChangeRecorder 同管道）。默认级联（cascadeDefault / writeCascade）
  * 与 Port 行原语同底座——两通道同口径。
@@ -86,7 +86,7 @@ class GatewayBusinessDataWritePort(
             changeRecorder.record(cascade(writeSet), businessKey, now)
         }
 
-        /** 默认级联本体（提交集路径 + 管控列闸 + diff 审计——Null Object 通道同一实现，§4.3-27） */
+        /** 默认级联本体（提交集路径 + 管控列闸 + diff 审计——Null Object 通道同一实现）*/
         fun cascade(writeSet: NormalizedSubmitSet): List<ColumnDiff> {
             val diffs = mutableListOf<ColumnDiff>()
             // 主表：按表分组 upsert 单主行（主行按 business_key 单行语义）

@@ -3,10 +3,10 @@ package dev.yidafu.kortex.flow.core.definition
 import dev.yidafu.kortex.flow.core.definition.ir.ProcessIr
 
 /**
- * 发布期编译端口（FL9 / 流程引擎核心设计 §2.4 两段式）：BPMN XML → IR 编译 + V1–V5 子集校验。
+ * 发布期编译端口（FL9 / 两段式）：BPMN XML → IR 编译 + V1–V5 子集校验。
  *
  * - 实现落独立 Gradle 模块 `kortex-flow-compiler`（parser + IR 编译器），app 装配——
- *   本模块（内核 / 发布路径）零 parser 依赖（依赖审计双断言，§2.11）；
+ *   本模块（内核 / 发布路径）零 parser 依赖（依赖审计双断言）；
  * - 发布档零 ERROR 才携 IR 与 irHash（"V1–V6 全绿才落 ir_json"）；编译失败 = issues 明细，
  *   发布路径映射 42271；保存档（草稿）规则级 issue 降 WARNING（承原仓 C-03 双档口径）；
  * - V2 绑定引用 / V3 参与者与规则引用的跨域目录三态校验不属编译器（发布管线随表单 / 分派 /

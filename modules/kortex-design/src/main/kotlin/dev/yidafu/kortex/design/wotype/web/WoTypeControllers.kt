@@ -1,5 +1,6 @@
 package dev.yidafu.kortex.design.wotype.web
 
+import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.design.api.model.StatusChangeRequest
 import dev.yidafu.kortex.design.api.model.WoType
@@ -130,5 +131,5 @@ internal fun WoTypeNodeDto.toWire(): WoTypeNode =
 
 private inline fun <reified E : Enum<E>> enumOf(value: String): E =
     runCatching { enumValueOf<E>(value) }.getOrElse {
-        throw KortexException(dev.yidafu.kortex.common.api.ErrorCodes.VALIDATION_FAILED, "枚举取值非法：$value")
+        throw KortexException(ErrorCodes.VALIDATION_FAILED, "枚举取值非法：$value")
     }

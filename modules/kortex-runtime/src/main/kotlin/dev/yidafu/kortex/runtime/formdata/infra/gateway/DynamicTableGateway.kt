@@ -3,7 +3,10 @@ package dev.yidafu.kortex.runtime.formdata.infra.gateway
 import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.runtime.api.PortRowOp
+import java.sql.Timestamp
+import java.time.OffsetDateTime
 import javax.sql.DataSource
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -16,7 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 
 /*
- * 动态表 SQL 原语（§4.3-23 三分之一——业务动态表无静态 ORM，JDBC 参数绑定唯一收口，AGENTS 规则 7）：
+ * 动态表 SQL 原语（三分之一——业务动态表无静态 ORM，JDBC 参数绑定唯一收口）：
  * 行原语全部强制单据行界 B1（WHERE business_key 谓词——他单行 = 40490）；列白名单闸（管控列
  * id/business_key 写硬拒）；事务随调用方（JdbcTemplate 经 DataSourceUtils 连接 = Spring 编排事务）。
  * 值过界：JsonPrimitive 标量原生绑定、对象/数组 → jsonb PGobject、null → SQL NULL。
@@ -77,7 +80,7 @@ class DynamicTableGateway(
             where.append(" AND ").append(
                 schema.conditionSql(
                     column,
-                    dev.yidafu.kortex.runtime.api.PortRowOp
+                    PortRowOp
                         .valueOf(op),
                     values,
                     params,
@@ -220,7 +223,7 @@ class DynamicTableGateway(
         }
     }
 
-    /** 管控列闸：id/business_key/version_no/deleted 写硬拒（§4.3-22——列白名单外的也拒） */
+    /** 管控列闸：id/business_key/version_no/deleted 写硬拒（列白名单外的也拒）*/
     private fun writableCells(
         schema: MemberTableSchema,
         cells: JsonObject,
@@ -234,7 +237,7 @@ class DynamicTableGateway(
         }
 
     private companion object {
-        /** 管控列集（§4.3-22 双闸——id 主键/链接列/声明乐观锁列/声明逻辑删列） */
+        /** 管控列集（id 主键/链接列/声明乐观锁列/声明逻辑删列）*/
         val MANAGED_COLUMNS = setOf("id", "business_key", "version_no", "deleted")
 
         /** 数值族物理类型（比较算子参数 CAST 依据——information_schema data_type 值） */
@@ -252,7 +255,7 @@ class DynamicTableGateway(
 
     private fun MemberTableSchema.conditionSql(
         column: String,
-        op: dev.yidafu.kortex.runtime.api.PortRowOp,
+        op: PortRowOp,
         values: List<String>,
         params: MutableList<Any?>,
     ): String {
@@ -332,16 +335,16 @@ class DynamicTableGateway(
                 JsonPrimitive(value)
             }
 
-            is java.sql.Timestamp -> {
+            is Timestamp -> {
                 JsonPrimitive(value.toInstant().toString())
             }
 
-            is java.time.OffsetDateTime -> {
+            is OffsetDateTime -> {
                 JsonPrimitive(value.toString())
             }
 
             is PGobject -> {
-                kotlinx.serialization.json.Json
+                Json
                     .parseToJsonElement(value.value ?: "null")
             }
 

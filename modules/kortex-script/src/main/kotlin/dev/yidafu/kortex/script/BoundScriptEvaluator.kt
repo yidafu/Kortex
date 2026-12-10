@@ -14,10 +14,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import org.springframework.stereotype.Component
 
 /*
- * QuickJS 求值底座（表单域核心设计 §4.3-24 / §4.13.2 互操作三契约；行为基线 = 原仓
+ * QuickJS 求值底座（互操作三契约；行为基线 = 原仓
  * BoundScriptEvaluator 载体 B 形态）：每求值一独立运行时（1.0.15 并发创建 NPE 坑——创建/关闭期
  * Mutex 串行化，求值本身并行）；同运行时内先执行顶层脚本再调入口函数（顶层状态每求值重建）。
  * 表单三键（evaluate 入口）与写接管脚本（buildWriteData 入口）共用本底座。
@@ -220,66 +226,66 @@ class BoundScriptEvaluator(
 
     private fun payloadJsonOf(variables: Map<String, Any?>): String {
         val obj =
-            kotlinx.serialization.json.buildJsonObject {
+            buildJsonObject {
                 variables.forEach { (key, value) -> jsonLiteral(value)?.let { put(key, it) } }
             }
         return KJson.default.encodeToString(
-            kotlinx.serialization.json.JsonObject
+            JsonObject
                 .serializer(),
             obj,
         )
     }
 
     private fun jsonArrayText(values: List<Any?>): String {
-        val arr = kotlinx.serialization.json.buildJsonArray { values.forEach { v -> jsonLiteral(v)?.let { add(it) } } }
+        val arr = buildJsonArray { values.forEach { v -> jsonLiteral(v)?.let { add(it) } } }
         return KJson.default.encodeToString(
-            kotlinx.serialization.json.JsonArray
+            JsonArray
                 .serializer(),
             arr,
         )
     }
 
     /** 任意值 → JsonElement（null 缺席；集合/Map 递归——payload/数组通道唯一过界形态） */
-    private fun jsonLiteral(value: Any?): kotlinx.serialization.json.JsonElement? =
+    private fun jsonLiteral(value: Any?): JsonElement? =
         when (val v = value) {
             null -> {
                 null
             }
 
             is String -> {
-                kotlinx.serialization.json.JsonPrimitive(v)
+                JsonPrimitive(v)
             }
 
             is Boolean -> {
-                kotlinx.serialization.json.JsonPrimitive(v)
+                JsonPrimitive(v)
             }
 
             is Int -> {
-                kotlinx.serialization.json.JsonPrimitive(v)
+                JsonPrimitive(v)
             }
 
             is Long -> {
-                kotlinx.serialization.json.JsonPrimitive(v)
+                JsonPrimitive(v)
             }
 
             is Double -> {
-                kotlinx.serialization.json.JsonPrimitive(v)
+                JsonPrimitive(v)
             }
 
             is Float -> {
-                kotlinx.serialization.json.JsonPrimitive(v.toDouble())
+                JsonPrimitive(v.toDouble())
             }
 
             is BigDecimal -> {
-                kotlinx.serialization.json.JsonPrimitive(v.toDouble())
+                JsonPrimitive(v.toDouble())
             }
 
             is BigInteger -> {
-                kotlinx.serialization.json.JsonPrimitive(v.toDouble())
+                JsonPrimitive(v.toDouble())
             }
 
             is Map<*, *> -> {
-                kotlinx.serialization.json.buildJsonObject {
+                buildJsonObject {
                     v.entries.forEach { (k, vv) ->
                         jsonLiteral(vv)?.let { put(k.toString(), it) }
                     }
@@ -287,15 +293,15 @@ class BoundScriptEvaluator(
             }
 
             is Collection<*> -> {
-                kotlinx.serialization.json.buildJsonArray { v.forEach { vv -> jsonLiteral(vv)?.let { add(it) } } }
+                buildJsonArray { v.forEach { vv -> jsonLiteral(vv)?.let { add(it) } } }
             }
 
             is Array<*> -> {
-                kotlinx.serialization.json.buildJsonArray { v.forEach { vv -> jsonLiteral(vv)?.let { add(it) } } }
+                buildJsonArray { v.forEach { vv -> jsonLiteral(vv)?.let { add(it) } } }
             }
 
             else -> {
-                kotlinx.serialization.json.JsonPrimitive(v.toString())
+                JsonPrimitive(v.toString())
             }
         }
 

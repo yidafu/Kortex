@@ -10,13 +10,13 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /*
- * 业务日历纯函数（§2.4.2 / §2.5.7-⑤——BusinessCalendarTest 8 用例对照）：
+ * 业务日历纯函数（BusinessCalendarTest 8 用例对照）：
  * 窗口解析（任一段非法整体回退缺省 09:00-18:00，不部分生效）/ 工作日判定（dateType ∈ {WORKDAY,
  * ADJUSTED_WORKDAY}；契约缺席或调用异常回落周一~五）/ workingMillisBetween（[from, to) 逐日迭代
  * × 每日各窗口重叠毫秒求和；3660 自然日截断饱和）/ breachedByDuration / breachedByAt（自然时刻，
  * 不因日历漂移）/ advanceWorking（沿日历前推达阈值；超 3660 日 null 饱和不造远期假时刻）。
  *
- * 仅 DURATION 口径走日历；AT 口径、TTR 绝对时点、停留阈值均自然时间（§1.2-2）。
+ * 仅 DURATION 口径走日历；AT 口径、TTR 绝对时点、停留阈值均自然时间。
  * 计时区 = 构造注入 ZoneId（SLA 唯一时区语义载体，测试注入点，不设配置键）。
  */
 class BusinessCalendar(
@@ -97,7 +97,7 @@ class BusinessCalendar(
         return ZonedDateTime.of(on.atZone(zone).toLocalDate(), time, zone).toInstant()
     }
 
-    /** DURATION 口径截止时刻前推投影（next_due_at 反解——§2.5.7-⑦）：沿日历累计达阈值时刻；超 3660 日 null 饱和 */
+    /** DURATION 口径截止时刻前推投影（next_due_at 反解）：沿日历累计达阈值时刻；超 3660 日 null 饱和 */
     fun advanceWorking(
         from: Instant,
         durationSpec: String?,

@@ -1,4 +1,4 @@
-// 发起工单第一步页测试（路由布局方案 M2 迁移——原 launch/index.test.tsx 平移换挂载：
+// 发起工单第一步页测试（M2 迁移——原 launch/index.test.tsx 平移换挂载：
 // 类型树 isLaunchable 剪枝渲染〔禁用卡置灰 + 反查 data null 未配置禁用态〕、搜索可访问名锚
 // （E2E getByLabel 依赖）、搜索过滤、树加载错误态可重试、草稿角标失败静默 + 入口导航、
 // 反查成功导航 /workbench/orders/new/$formKey）。

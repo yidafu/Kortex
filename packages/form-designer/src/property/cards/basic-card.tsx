@@ -1,10 +1,10 @@
 /**
- * 基本信息卡（§2-3 basic 行；原仓 property-basic-card.tsx 152 行承接换轨）：
+ * 基本信息卡（basic 行；原仓 property-basic-card.tsx 152 行承接换轨）：
  * 名称 / 标识 / 必填 / 只读 / 隐藏 + 主记录模式（仅 subtable 行内出示）。
  * 标识键三连校验拒写（U10 major-7）：FIELD_KEY_REGEX → isSqlKeyword（末段——列名 = 键
  * 末段命中 PG 保留字建表必败）→ 全树唯一（collectKeys 递归含子 / 孙列、排除自身当前键）。
- * 草稿态微状态机（§2-10-3）：合法值即时提交回 null；非法 / 撞键留草稿 + role=alert 不回弹；
- * 失焦还原最后合法键；换字段重置（draftOwner 比对迁事件外 useEffect——§2-9 处置）。
+ * 草稿态微状态机：合法值即时提交回 null；非法 / 撞键留草稿 + role=alert 不回弹；
+ * 失焦还原最后合法键；换字段重置（draftOwner 比对迁事件外 useEffect）。
  * key 变更不级联改写 linkage / agg / compute 已引用旧键的规则——悬空引用由发布校验 #8 拦截。
  */
 
@@ -29,8 +29,8 @@ const styles = stylex.create({
 });
 
 export function BasicCard({ field, context, onChange }: PropertyCardProps): ReactNode {
-  // 草稿微态（§2-10-3）：换字段重置由 panel 卡 key=`${aspect}:${field.key}` 重挂承载
-  // （§2-9「key 重挂」处置——零渲染期比对、零 effect setState）
+  // 草稿微态：换字段重置由 panel 卡 key=`${aspect}:${field.key}` 重挂承载
+  // （key 重挂处置——零渲染期比对、零 effect setState）
   const [keyDraft, setKeyDraft] = useState<string | null>(null);
   const [keyError, setKeyError] = useState<string | null>(null);
 
@@ -64,7 +64,7 @@ export function BasicCard({ field, context, onChange }: PropertyCardProps): Reac
     onChange({ key: next });
   };
 
-  // 折叠头摘要（§2-10 分节折叠——折叠不藏配置；已设标记自证）
+  // 折叠头摘要（分节折叠——折叠不藏配置；已设标记自证）
   const marks = [
     field.required === true ? "必填" : null,
     field.readonly === true ? "只读" : null,

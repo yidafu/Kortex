@@ -1,5 +1,5 @@
 // SLA 域模块（以 businessKey 单据为锚的独立时钟域：策略/档位/时钟 arm-disarm/超时消费/结论词表——
-// SLA域核心设计 §2.1 收口裁定）：包基 dev.yidafu.kortex.sla。
+//  收口裁定）：包基 dev.yidafu.kortex.sla。
 // 无引擎、无实例、无任务面环境下可独立运行（端口缺位降级）；表单数据面（kortex-runtime）不夹带 SLA。
 import kotlinx.kover.gradle.plugin.dsl.AggregationType
 import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
@@ -27,8 +27,14 @@ dependencies {
 
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
+    // 单测框架迁移批（2026-12-08）：Kotest 以引擎身份接入 JUnit Platform（kotest-runner-junit6，
+    // 对齐 boot BOM 供版 junit-platform 6.0.3）；JUnit Platform 与 Jupiter 引擎保留——@SpringBootTest 的
+    // IT 仍按 Testcontainers 的 Jupiter 扩展装配（kotest-extensions-spring 与 spring 7 不同源，不可用），
+    // Gradle test 任务本身也按 JUnit Platform 发现。断言统一 kotest-assertions-core。
+    testImplementation(libs.kotest.runner.junit6)
+    testImplementation(libs.kotest.assertions.core)
     testImplementation("org.springframework.boot:spring-boot-starter-test")
-    // IT：Testcontainers 真 PG（podman 口径见 AGENTS.md 环境坑；建表 = 执行迁移 SQL 真身）
+    // IT：Testcontainers 真 PG（podman 口径见环境坑；建表 = 执行迁移 SQL 真身）
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.springframework.boot:spring-boot-starter-jdbc")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")

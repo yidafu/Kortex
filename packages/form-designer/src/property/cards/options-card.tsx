@@ -1,9 +1,9 @@
 /**
- * 静态选项卡（§2-3 options 行；原仓 property-options-card.tsx 89 行承接）：未绑字典的
+ * 静态选项卡（options 行；原仓 property-options-card.tsx 89 行承接）：未绑字典的
  * enum/enum_multi 静态选项编辑（label/value 成对，value = 存储码，无前端格式校验——
  * 服务端字典合法值校验同源执行）。挂载 = 字典字段 ∧ 未绑字典（绑定字典后退场，
  * card-registry mount 承载）。空集剔键（patchConfig 收口）。
- * 行键（keyState，仅 React key 不入线格式）：增删 handler 事件回调内先行对齐（§2-9
+ * 行键（keyState，仅 React key 不入线格式）：增删 handler 事件回调内先行对齐（
  * 处置——渲染期 setState 惯用法废止），外部整表替换 / 换字段由 useEffect 兜底 reconcile。
  */
 
@@ -29,7 +29,7 @@ const styles = stylex.create({
 
 export function OptionsCard({ field, onChange }: PropertyCardProps): ReactNode {
   const rows = field.fieldConfig?.options ?? [];
-  // 行键（仅 React key 不入线格式）：增删 handler 事件回调内 reconcile 对齐（§2-9 处置——
+  // 行键（仅 React key 不入线格式）：增删 handler 事件回调内 reconcile 对齐（
   // 渲染期 setState / effect setState 均废）；外部整表替换 / 换字段的失配帧由确定性
   // 兜底键承载（换字段另有 panel 卡 key 重挂兜底），输入框全受控无状态丢失。
   const [keyState, setKeyState] = useState<string[]>([]);

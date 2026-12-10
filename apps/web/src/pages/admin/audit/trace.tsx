@@ -1,6 +1,6 @@
 // 单据轨迹页（/admin/audit/traces/$traceId——按 traceId 聚合时间线：GET /audit/trace-logs/
-// {traceId} 时间正序不截断；时间线视觉 = 左侧竖线 + 圆点 + 时间 muted + 文案（照设计稿
-// proposal.css .timeline/.tl-* 段形态）；行点击进日志详情。路径参数 = traceId（路由
+// {traceId} 时间正序不截断；时间线视觉 = 左侧竖线 + 圆点 + 时间 muted + 文案（既定
+// 视觉口径）；行点击进日志详情。路径参数 = traceId（路由
 // /admin/audit/traces/$traceId 随 C1 接线）。
 import { Empty, ListRow, PageHeader, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
@@ -21,7 +21,7 @@ const styles = stylex.create({
     boxShadow: "var(--kx-shadow-card)",
     padding: 16,
   },
-  // 时间线（左侧竖线 + 圆点——proposal.css .timeline/.tl-* 形态）
+  // 时间线（左侧竖线 + 圆点——既定视觉口径形态）
   timeline: { display: "grid", gap: 10 },
   tlItem: {
     display: "grid",

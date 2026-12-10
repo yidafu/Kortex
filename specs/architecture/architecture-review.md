@@ -88,6 +88,114 @@
 
 **改进/验收：** 声明“已验证支持／明确拒绝／计划中”。PR 先跑 join、MI、定时与人工竞态、旧版实例跨升级继续运行；标准元素用小语料 Flowable 差分（仅测试依赖）比较任务集、取消与终态，Kortex 审批/分派规则用自身规范与 PG 真实事务断言。F7 先保持不开放；未来必须整体重绑流程/表单版本、任务及定时引用，做真实 dry-run 和换版后续办。TTO、事件字段缺口按已知挂账处理，不把它们算成本轮新发现。
 
+## 追加发现（2026-12-10 第二轮复审核实 + 首次带容器运行时的全量 IT 实跑）
+
+本轮两件事：① 对第一轮结论逐条回到代码复核（不改结论就只登记已证实部分）；② 本机首次具备可用容器运行时（podman 6.2 + `DOCKER_HOST=npipe:////./pipe/podman-machine-default` + PG19），`./gradlew build` **第一次真跑全量 IT**，暴露出一批「从未被执行过」的存量面。编号接续 TD-10；只登记**已用代码或实跑证实**的条目，推测不占号。
+
+### TD-11 · P0 · 已实跑证实并已修复 — 仅任务变更的命令可整段重插实例历史（历史三表 / 存储层）
+
+[装载](../../modules/kortex-flow/src/main/kotlin/dev/yidafu/kortex/flow/infra/ExposedExecutionStore.kt#L60-L80)本就把三张 hi 表整表载入，但截尾依据原先不在快照上：`loadInstance` 另发三条 `COUNT`，塞进 `ThreadLocal`，`apply` 时再用一条五级 elvis **从变更集反推实例锚**与 ThreadLocal 比对；比对落空即回落零计数 ⇒ `drop(0)`。链子里**没有 `updateTasks` 臂、也没有 `updateJobs` 臂**——于是变更集只含任务行或只含作业行的命令恒落空：签收、转办的任务侧、调度器命令的作业租约写，每次把该实例的全部历史重写一遍。hi 三表只有非唯一索引，且 hi 插入不在 `guardUnique` 覆盖内 ⇒ 数据库不报错，只在轨迹读面成倍出现。旁证：该链尾分支本就是 flow 未覆盖分支之一，而 `FlowGateArmsIT` 有一条用例把这个行为当契约钉（断言「链尽 ⇒ 再写一次」）。
+
+**改进/验收：** 已按「装载即知前缀长度」收口——[`HiWatermark`](../../modules/kortex-flow/src/main/kotlin/dev/yidafu/kortex/flow/core/kernel/engine/ExecutionStore.kt#L43) 随聚合承载、随 [`AggregateChangeSet.hiWatermark`](../../modules/kortex-flow/src/main/kotlin/dev/yidafu/kortex/flow/core/kernel/engine/ExecutionStore.kt#L103) 交 store，[截尾直接用变更集自带水位](../../modules/kortex-flow/src/main/kotlin/dev/yidafu/kortex/flow/infra/ExposedExecutionStore.kt#L124-L126)；`ThreadLocal`、三条 `COUNT`、五级反推链整体退场，「load → apply 同事务成对」这条口头纪律不再需要。回归：[`FlowStoreIT` 仅任务变更零重插](../../modules/kortex-flow/src/test/kotlin/dev/yidafu/kortex/flow/it/FlowStoreIT.kt#L147)（真库钉三表行数不变 + 完成只增尾段）与 [`FlowGateArmsIT` 水位两臂](../../modules/kortex-flow/src/test/kotlin/dev/yidafu/kortex/flow/it/FlowGateArmsIT.kt#L205)。提交 `f18570b`。**仍未收口**：给 hi 三表补 `(instance_id, …)` 唯一索引，把「重插」从静默变 23505 硬失败——需迁移号段与逐表数据字典同步，另立批次。
+
+### TD-12 · P0（模块级） · 已实跑证实并修复 — Kotlin 的 final 类**与** final 成员使 UWOC 开关一开即装配失败 / Advice 静默不生效（uwoc 网格 / 人力 / 构建链）
+
+`GridPersistenceIT` 10 条与 `WorkforceProxyServiceIT` 6 条全部 `Failed to load ApplicationContext`，根因链一致：`Cannot subclass final class com.hzwaterit.uwoc.grid.core.GridService`。[`GridService` 是 final 类挂 13 个 `@Transactional`](../../modules/uwoc-grid/src/main/kotlin/com/hzwaterit/uwoc/grid/core/GridService.kt#L73)，而 Spring Boot 缺省 `proxyTargetClass=true` ⇒ **实现接口也逃不掉 CGLIB**：[`WorkforceProxyService : ProxyApi`](../../modules/uwoc-workforce/src/main/kotlin/com/hzwaterit/uwoc/workforce/rosterless/core/WorkforceProxyService.kt#L26) 同样报错即为反证。**含义超出测试**：`uwoc.grid.enabled` / `uwoc.workforce.enabled` 任一置真，应用启动即失败；此前不可见 = 缺省关闸 + 这两族 IT 从未在有容器的机器上执行过。
+
+**根因比「类是 final」深一层**（本批首跑逐层实测，两步都可复现，缺一不可）：Spring 的 CGLIB 子类化对 Kotlin 有**两个独立前提**，缺哪一个的表现完全不同——
+
+- **① 类 final** ⇒ 子类建不出来 ⇒ 装配期 `Cannot subclass final class`（即本条最初的形态）；
+- **② 成员 final** ⇒ 子类建得出来、那个方法覆写不了 ⇒ Advice **静默不织入**。Spring 的 CGLIB 代理由 objenesis 绕过构造器创建，代理实例自己的字段全为 null；final 方法恰好在**代理自身**上执行 ⇒ 运行期第一次调用即 NPE 在「仓库字段为 null」。装配面门禁、启动自检、健康检查一概看不见。
+
+实测轨迹正是这两步：先只给 4 个宿主类补 `open class`，上下文起来了、16 条 IT 第一次真跑，随后整片按 ② 的形态红（`Cannot invoke "GridVersionRepository.insert(String, String)" because "this.versions" is null`，栈里没有任何 AOP 帧）。用一次性探针钉住对象形状：注入对象 = `GridService$$SpringCGLIB$$0`、`AopUtils.isCglibProxy = true`、`getUltimateTargetObject` 拿到的 target 字段齐备，而**代理自身** `versions = null`——Advice 没跑，方法体跑在没被赋过值的代理上。
+
+**开放机制的归属（抽样实测，不靠推断）**：`kotlin.spring` 早已随每个 Kotlin 模块应用，它把**带 stereotype 的类连成员一起**开放——`kortex-design` 抽样 106 个顶层类，无 stereotype 的 30 个**全 final**、带 stereotype 的 76 个 75 个非 final，`kortex-dispatch` 的类级 `@Transactional` 服务 13 个 public 成员零 final。这就是 kortex 侧 80 处方法级 `@Transactional` 宿主从没炸过、本批也不需为它们改任何东西的原因。出事的是 uwoc 的另一种形态：**全开关模块不进组件扫描**，服务由 `@Configuration` 的 `@Bean` 方法登记 ⇒ 类身上一个注解都没有，两个插件都无从触发。
+
+**修法（用户裁定 = 引 allopen）**：`gradle/libs.versions.toml` 加 `kotlin-allopen`（版本随 kotlin），根构建按模块给编译选项，4 个宿主类补**类级** `@Transactional` 作触发点——插件只认类级注解（方法级不是触发点），而「类 + 其成员一起 open」正是手写 `open class` 补不齐的那一半。事务口径零漂移：这 4 个类里每个 `fun` 本来就各带方法级注解（实测 12/12、3/3、1/1 与三面 readOnly），Spring 里方法级恒覆盖类级。
+
+**作用域是刻意的**：编译选项只给 `uwoc-grid` / `uwoc-workforce` / `uwoc-config`（根构建 `springProxyModules` 白名单 + `gradle.projectsEvaluated` 断言「白名单 == 实际命中」，模块改名即红）。KGP 会把 classpath 上的 allopen 当支持插件自动挂到**每一个** Kotlin 模块，所以「哪个模块拿到选项」才是有效收口口径（实测不加收口时 `:kortex-common` 也收到该选项）。不给 `kortex-*` 开 = 有意的范围决定：那侧没有任何启动失败证据，而开选项会把此前被 final 跳过的 `@Transactional` 方法一律变成真事务——运行期行为改动，须独立批次配全量门禁。
+
+**修正原普查**：同形类是 **4 个**，不是 5 个。[`WorkforceProxyRepository`:26](../../modules/uwoc-workforce/src/main/kotlin/com/hzwaterit/uwoc/workforce/rosterless/domain/repository/WorkforceProxyRepository.kt#L26) 没有织入注解（仓不发起事务），final 是它的正确形态，原清单按「长得像」计入；[`GridRepository`:74](../../modules/uwoc-grid/src/main/kotlin/com/hzwaterit/uwoc/grid/domain/repository/GridRepository.kt#L74) 的 `open` 是无容器宿主的测试缝，与代理前提无关——4 处 KDoc 已把「装配前提」与「测试缝」分开写清。
+
+**改进/验收（已闭合）**：4 个宿主类类级 `@Transactional` + allopen 三模块白名单；**防复发** = [`SpringProxyReadinessTest`](../../kortex-app/src/test/kotlin/dev/yidafu/kortex/arch/SpringProxyReadinessTest.kt) 两条规则按**全仓两包根**扫「有织入理由的类不得 final」「被织入方法不得 final」+ vacuity 闸逐名点出这 4 个 @Bean 宿主。它今天在全仓为绿（kortex 侧由 `kotlin.spring` 天然满足）⇒ 规则做成无例外全量，新模块漏配在第一次进类路径时即红，而不是等它的 IT 在无容器宿主上第一次跑通、以 NPE 形态出现。16 条 IT 首跑按真库校准，其中 5 处是夹具自证错误（详见本批进度行），真缺陷 1 处 = TD-13。kover 与 `pnpm kover:ratchet` 随真实覆盖上调。
+
+### TD-13 · P2 · 首次真容器实跑证实 — 经纬度「成对」CHECK 因三值逻辑不成立（uwoc 运营配置 / 迁移）
+
+[V202 约束](../../kortex-app/src/main/resources/migrations/V202__uwoc_repair_site.sql#L37-L41)写作 `(longitude IS NULL AND latitude IS NULL) OR (longitude BETWEEN -180 AND 180 AND latitude BETWEEN -90 AND 90)`。只写经度、纬度取缺省 NULL 时：第一支 FALSE，第二支 `TRUE AND NULL = NULL`，整体 `FALSE OR NULL = **NULL**`；**PG 的 CHECK 只在结果为 FALSE 时拒绝** ⇒ 放行为。[该用例](../../modules/uwoc-config/src/test/kotlin/com/hzwaterit/uwoc/config/UwocConfigSchemaIT.kt#L82)（含只写纬度的对称臂）期望被拒，实跑未拒。成对语义实际上从未被约束保护，而[表声明注释](../../modules/uwoc-config/src/main/kotlin/com/hzwaterit/uwoc/config/site/domain/table/RepairSiteTables.kt#L21-L22)写着 CHECK 是「绕过入口的写入也进不来」的最后一道。
+
+**改进/验收（已闭合，2026-12-10）**：首版迁移已进历史表并按 sha256 校验（改动即启动失败）⇒ **不回改 V202**，改由 [`V205__uwoc_repair_site_lonlat_pairwise.sql`](../../kortex-app/src/main/resources/migrations/V205__uwoc_repair_site_lonlat_pairwise.sql) 以同名约束重定义：成对臂补显式 `IS NOT NULL` 合取，整支不再含 NULL 操作数。约束重定义会校验存量，而旧洞放进来的行正等着它 ⇒ 迁移先按 `(longitude IS NULL) <> (latitude IS NULL)` 把半对行**双双归一为 NULL**（= 回到「未填坐标」这一合法态；单侧值对下游地图定位 / 距离 / 站点匹配本就不可用，留着比清掉更坏），值域越界的成对行旧约束本就拦得住、库内不存在，故无需人工裁决。用例面按两件事分开钉：[原用例补四象限](../../modules/uwoc-config/src/test/kotlin/com/hzwaterit/uwoc/config/UwocConfigSchemaIT.kt#L80)（只经 / 只纬 / 经越界 / 纬越界各拒 + 两列皆空与合法成对各放行），另加 [`UwocRepairSiteLonlatPairwiseMigrationIT`](../../modules/uwoc-config/src/test/kotlin/com/hzwaterit/uwoc/config/UwocRepairSiteLonlatPairwiseMigrationIT.kt) 按序跑迁移——先把 schema 停在只有建表迁移的状态、**逐字复现旧洞**（只给经度落库成功），再应用 V205、断言脏行归一 + 两臂皆拦 + 合法成对仍放行。没有后者，「补洞」只是读一遍 SQL 的信念，也没东西能阻止有人把修复回退成原式（原式看着没错，破口在 CHECK 不拒 NULL）。同步面：逐列数据字典两行、V204/V205 进迁移登记表、[表声明注释](../../modules/uwoc-config/src/main/kotlin/com/hzwaterit/uwoc/config/site/domain/table/RepairSiteTables.kt#L21-L22) 的「最后一道」口径此前是空的承诺，现已名副其实。
+
+### TD-14 · P2 · 已闭合 — 消息未读阳性对照写「本用例已把未读清零」之后（消息投递）
+
+[`N3DeliveryPipelineIT`:976](../../modules/kortex-message/src/test/kotlin/dev/yidafu/kortex/message/delivery/N3DeliveryPipelineIT.kt#L976) 的自有阳性对照实跑为 0（隔离单跑同样红 ⇒ 非并发或串扰）。登记时留的两条候选，实跑后各归一位：**① `readAll` 作用域越界 = 排除**——`markAllRead` 与 `unreadCount` 两条 SQL 的谓词都是 `recipient_id ∧ read_status='UNREAD'`（`NotificationRepository.kt:127-133 / :181-191`），没有跨收件人面。**② 隔离边界缺失 = 命中，但位置不在用例之间，而在同一条用例内部**：第⑨条用例开头按「数据视角自清」调 `readAll()`（`:872`），投 3 条后在 `:894`–`:907` 依次单条已读 → 批量已读 → 再投 1 条后 `readAll()`，并**逐条断言 `unreadCount() == 0`**；随后 `:976` 的对照却写着「已投 ≥3 条且仅推进少量已读 ⇒ 未读非空」——前提被同用例上方推翻，故确定性红，被测的生产行为没有错。
+
+**改进/验收（已闭合）：** 对照本身写得对，缺的是它所依赖的状态。在 wire 段之前经同一条 `matcher → pipeline` 投递链补投 1 条（不用裸 INSERT——裸插只测夹具，测不到消费面读的正是这条链写下的行），并把对照从 `count > 0` 加强为 **`count == 1`**：「> 0」放不住两路**同向**偏差（分组少算一档、flat 多算已读行，等式照样成立而值已错）。连带救活同段两处空转断言——`markAllNotificationsRead` 的前后对原为 `0 == 0` 与 `0 == 0`，现为「推进条数 == 调用前角标 1」与「置读后归零」。同族扫描（本模块测试面全部 `> 0` 写法）另见 `N4AdminRetentionIT:1118` 一处，但其前置刚插窗外行、后随逐段 `>= 1`，不空转 ⇒ 阴性。验收 = `:kortex-message:cleanTest test koverXmlReport koverVerify` 实测 20 类 149 用例 **0 失败 0 跳过**（`N3DeliveryPipelineIT` 19/19），模块 kover 仍 **100/100**。
+
+### TD-15 · P2 · 已核实 · 余量收窄到 0.10 / 0.23pt — flow 覆盖率贴线仍未达 ≥1pt（流程域 / QA 门禁）
+
+TD-11 修复后 flow 实测 [INSTRUCTION 99.14 / BRANCH **97.02**](../../modules/kortex-flow/build.gradle.kts#L143-L168)，门槛 99/97 ⇒ 分支余量 0.02pt。这不是新引入的（修前是反向 0.02pt，即 96.98 **红灯**），但门禁已事实上贴线，而红线明写「严禁贴着实测值钉门槛（留 ≥1pt 余量）」。未覆盖分支集中：`FlowDefinitionService` 13、`ApprovalConclusion` 7、`FlowJobScheduler` 4，其余散在 store 可选列非空臂族；构建脚本注释已按族登记哪些属结构性不可达。（任务写面收口批并入后复测 = 99.17 / 97.09；TD-16 批开工前再测 = **99.088 / 97.171**，与构建脚本登记的 99.087 / 97.170 差 ±0.001 ⇒ flow 这个数在 `cleanTest` 隔离跑下稳定，不属 TD-17 那种随负载翻转的数。）
+
+**本批推进后的行级残差账（TD-16 批实测 99.105 / 97.230，缺 205 指令 / 47 分支）**——按 kover 行级明细逐条核到位，余下三族的可达性判断如下：
+
+- [`ApprovalConclusion.kt`](../../modules/kortex-flow/src/main/kotlin/dev/yidafu/kortex/flow/core/kernel/engine/ApprovalConclusion.kt) 行 29 / 30 / 31 / 37 / 40 / 45 各缺 1–2 臂。**先更正本台账上一条误判**（写于本批同日）：行 37 的「9 条指令全未执行」当时被解读成「`M_OF_N` 父行臂从没被测到」——**错**。带输出的诊断跑实测（`miIr(approvalM(2))` + REJECT/APPROVE/APPROVE）给出父行 `state=COMPLETED miCompleted=2 miReject=1`，而完成事件载荷里的 `decidedBy=u3` 只可能来自父行的 `tasksByMultiInstance` 路线 ⇒ 该臂走得到、也被现有用例测到。行级那 9 条指令是 `requireNotNull(approval.m)` 的 **inline 抛出侧**记在本行（`m` 非空由发布面校验保证），属 ① 族防御残差。⇒ 口径教训：**kover 行级 `mi>0` ≠ 整臂未执行**——inline 展开（`requireNotNull`、`?.let` 的抛出与回落）都记在同一行；判可达性要看该行的分支计数并以实跑复核，不能只看指令数。同一条诊断路径顺带验掉另一候选：跳步后的活动实例状态是 `CANCELLED_BY_SKIP` 而非 `COMPLETED`，被行 20 过滤 ⇒ 行 31 的「非 PARENT 活动已完成但该活动无带票任务」臂**不可达**。⇒ 本类剩余残差经实测判定为结构性，不补。
+- `FlowDefinitionService.kt` 行 197 / 208-209 / 289 / 310-319 / 339 / 350 / 354 / 377 / 388 = 构建脚本登记的 ① 族（定义面单事务 CAS 冲突抛臂 + `requireDef` 现读现传臂）。
+- `FlowJobScheduler.kt` 行 68 / 103-106 / 145 / 153 / 160 = ④ 族（线程循环体、认领-装载微窗口）。
+- 本批清掉一条**确认可达**的臂：`SchedulerHandlers.kt:144` 租约失配返回 `STALE_LEASE` 那半边（原缺 4 指令 / 1 臂）补测后归零——它是「持锁人被回收后旧 worker 的命令才到」这条真实竞态出口的守卫，一直没人测过。
+
+**改进/验收：** 二选一，禁止降阈值或扩 `excludes` 消化——① 真补上述三族的分支覆盖（含 `ApprovalConclusion` 的收敛组合，属高价值行为面）；② 对逐条证实「现读现传/恒非空」等结构性不可达的臂，以最小单位登记并写理由，同步 `pnpm kover:ratchet`。目标 = 余量回到 ≥1pt。现状：指令余量 0.105pt、分支余量 0.230pt（本批 +0.017 / +0.059），距目标仍远；② 对本模块基本走不通——三族所在类都有大量真行为面，按类排除等于把行为面缺口一起藏掉，而 kover 没有臂级排除粒度。
+
+### TD-16 · P2 · 已闭合 — 超时动作按裸串分派，词表外动作走「放行」兜底（内核 / 调度）
+
+[超时动作分派（改前位置）](../../modules/kortex-flow/src/main/kotlin/dev/yidafu/kortex/flow/core/kernel/command/handlers/SchedulerHandlers.kt#L147-L174) `when (payload.action)` 按字符串匹配 `AUTO_APPROVE` / `AUTO_REJECT` 两个引擎突变臂，[`else` 分支把作业置 DONE 并只发一条事件（改前位置）](../../modules/kortex-flow/src/main/kotlin/dev/yidafu/kortex/flow/core/kernel/command/handlers/SchedulerHandlers.kt#L170-L173)。词表唯一出处是 [`TimeoutActionIr` 六值](../../modules/kortex-flow/src/main/kotlin/dev/yidafu/kortex/flow/core/definition/ir/ProcessIr.kt#L181)（REMIND / AUTO_APPROVE / AUTO_REJECT / URGE / ESCALATE / TRANSFER），二者之间无编译期联系：给枚举加第七个动作、或 payload 文案带空白/大小写漂移，都会**静默落入事件臂**——作业 DONE、留痕记成「已处理」、引擎零动作、无错误。同类问题在调度器认领分派处已按枚举收口，此处尚未。
+
+**改进/验收（已闭合）：** 分派改走 `TimeoutActionIr` 本体——`TimeoutActionIr.entries.firstOrNull { it.name == payload.action }`，取不到即 `KERNEL_DEFENSIVE` 显式失败（随调度重试到死信），**不落事件臂**；`when` 对枚举穷尽，四个非引擎动作逐值列臂（动作同为 outbox 事件，但每值有自己那条臂）⇒ 新增第七个动作编译期即拦，未登记动作无处可落。匹配取**严格等值**，不 `trim` 不 `ignoreCase`：写方恒 `TimeoutActionIr.name`（[`NodeBehaviors.kt`:446](../../modules/kortex-flow/src/main/kotlin/dev/yidafu/kortex/flow/core/kernel/engine/NodeBehaviors.kt#L446)），宽容匹配只会把生产者缺陷咽进运行时。
+
+三条新用例（[`KernelSchedulerHandlersTest`](../../modules/kortex-flow/src/test/kotlin/dev/yidafu/kortex/flow/core/KernelSchedulerHandlersTest.kt)）：① 四臂逐值走一遍，回执 / 作业终态 / 历史留痕 / outbox 事件四面同锚动作名（兜底位时代三处写的是同一条通配文本，词表外动作混进来看不出发生过什么）；② 词表外三形态（新词 / 大小写漂移 / 尾部空白）一律显式失败且**零副作用**——作业停在 LOCKED、历史表零行、事件零发；③ 顺带补上一直没人测的租约失配臂 `STALE_LEASE`。
+
+验收实测：`:kortex-flow:cleanTest test koverXmlReport koverVerify`（含 IT，448 用例 0 失败 0 跳过）= 指令 **99.105** / 分支 **97.230**，`koverVerify` 绿。登记时预言「改法新增分支 ⇒ 不同批补覆盖即红」**没有成立**：新增臂全部被新用例覆盖，净 +25 指令 / +1 臂，余量反而由 0.088/0.171 涨到 0.105/0.230——所以本条与 TD-15 不必绑死，TD-15 仍是独立挂账（见上）。
+
+### TD-17 · P2 · 部分闭合 — 分支轴余量已回到 ≥1pt，指令轴仍短（门禁可信度）
+
+单模块隔离跑 `cleanTest test koverXmlReport koverVerify` 实测指令 **97.08%** / 分支 **89.19%**，对 97 / 89 的钉版各留 0.08pt / 0.19pt；同一次改动放进 `./gradlew build`（多模块并发 + 容器争抢 CPU）后指令掉到 **96.91%** —— **红线以下，构建红**。这不是测试失败而是**覆盖数本身随负载浮动**：SLA 域的双时钟、扫描器与催办链上有多条时间/竞态分支，宿主繁忙时某些臂被走到的次数变了，指令数随之抖动零点几个百分点。
+
+根因是**钉版贴着实测值**：0.08pt 的余量小于该模块覆盖数的自然抖动幅度，等于把随机性写进了退出码。同一形态在流程域已挂账（TD-15，余量 0.09pt），两处都是「严禁贴着实测值钉门槛」这条纪律的欠账。
+
+**本批推进（脏词表行三态，真语义而非补分母）：** 缺臂最集中的可补点在 `DeadlineService.deadlineFor`——TTR 三型口径此前**只有两型有测，AT 臂整段未执行过**。而写面校验禁 `TTR=AT`（[`SlaSpecValidator.validateTtr`](../../modules/kortex-sla/src/main/kotlin/dev/yidafu/kortex/sla/policy/core/SlaPolicyModels.kt) 「AT 为 TTO 专属」）⇒ 该臂的唯一入口是存量迁移 / 手工改库留下的脏词表行（`resolveEnabled` 是裸读、不复校）。新用例钉脏行三态：AT 有时刻 = 落起算当日该时点、AT 缺时刻 = null、DURATION 坏时长 = null（实测确认读面**降级不炸**，不猜时点也不抛穿）。`DeadlineService` 缺臂 13 → 4。
+
+实测：`:kortex-sla:cleanTest test koverXmlReport koverVerify`（含 IT，151 用例 0 失败 0 跳过）= 指令 97.078 → **97.430**、分支 89.194 → **90.079** ⇒ 对 97 / 89 的余量 = **0.430pt / 1.079pt**。分支轴已达红线要求的 ≥1pt，指令轴仍差 0.57pt（≈57 条指令）。**阈值与 `excludes` 一字未动。**
+
+**逐族判定（本批新立，后续批次不必重复排查）：**
+
+- [`TtoBreachActionListener`:170](../../modules/kortex-sla/src/main/kotlin/dev/yidafu/kortex/sla/infra/TtoBreachActionListener.kt#L159-L172) 的 `else -> Skipped("非程序动作键")` = **可论证的死臂**：入口 `:60` 已有 `if (action !in DIRECT_ACTIONS) return`，而 `DIRECT_ACTIONS` 两值与 `when` 的两条实臂一一对应 ⇒ else 无入口。判定 = 结构性；不改生产码（动它 = 动守卫语义），只登记。
+- `EscalationScanScheduler`:143 / :181 的「达游标页上限（50 页）本轮截断」warn ≈ 11 指令。可达，但要 51+ 行夹具（批 1 跑满 50 页）× DOC / TASK 两轮才触发——语义（本轮截断、下轮继续）值得钉，成本留作后续批次。
+- `EscalationScanScheduler`:283-303 的 catch 兜底（档内动作抛错 ⇒ 落 `FAILED` 行留痕；落库再失败只 log 不吞）≈ 22 指令 + 4 臂，需要一个「动作执行抛错」的注入缝。
+- 两个扫描器其余缺臂（合计 51 条）主要是 CAS 返回 0 的幂等臂、`logOnce` 二次调用臂与缺位端口组合臂——既有 3950 行 IT 已把这些族逐条扫过一遍，剩下的是**要注入缝、不是再加断言**的那一类。
+
+**改进/验收：** 补覆盖把指令余量拉到 ≥1pt（优先双时钟与扫描器的时间臂，或按结构性不可达逐条登记残差并写进构建注释），验收 = 连续两次 `./gradlew build` 与一次隔离单跑三条路径同绿。**不得**以下调阈值或扩大 `excludes` 消红——那是把不确定性从退出码搬进盲区。现状：分支轴达标、指令轴差 0.57pt；且本批只在**隔离单跑**下验过（38s 全绿），全量并发下的翻转复核尚未做——本仓同 checkout 此刻有另一会话未提交的 `uwoc-workforce` 半成品改动，全树 `build` 的结果不可归因，故按纪律显式留口，不提前算作已过。
+
+### TD-18 · P2 · 已复现（本批已修）— 收紧断言时把「唯一调用者」一起删掉，双 100 模块的钉版随即失守
+
+`:kortex-dispatch` 钉的是双 100%。2026-12-10 首次「IT 真跑 + koverVerify 同跑」后指令覆盖掉到 **99.95**，漏的 6 条指令 = `SandboxRunReport.getHitChain()` 与 `getDurationMs()` 两个属性访问器（kover 报告逐方法可读）。根因不在被测代码，而在测试强化批：该批把两条**恒真**断言删成两条注释（`DispatchDomainIT` 里「report.hitChain 面无可断言可钉」「durationMs >=0 恒真已删、无可断面」），而这两次读取正是那两个 getter 在本模块测试面上的**唯一调用点**——断言删了，getter 就再没人调用。
+
+该批当期跑的是 `test --tests "*Test"`（只单测面）且**不含 koverVerify**，所以这个连带损失当场看不见；它同时留下了「IT 面从未真跑」的空档（AGENTS 已记）。这不构成「不该删恒真断言」的理由——恒真断言是假信心，该删；缺的是**同位的替代**。
+
+**改进/验收（已闭合）：** 保留删除的判断，把两条注释换成两条**有内容**的断言：① `report.hitChain` 大小恒 0（钉「沙箱 dry-run 不留命中链，命中链唯一留痕面 = 决策行 `ruleHitChain`」这套双留痕分叉点）；② `report.durationMs` 落在本次调用的挂钟窗口 `[0, wallMs+50]`（钉它是**内层管道**实测耗时，而不是外层墙钟 / 固定值 / 随机数——「>= 0」抓不到这类漂移）。阈值与 `excludes` 一字未动；验收 = `cleanTest test koverXmlReport koverVerify` 回到双 100。
+
+### 本批进度（2026-12-10）
+
+| 编号  | 状态                       | 落点与证据                                                                                                                                                                                                                                                                                                                                        |
+| ----- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TD-11 | **已修**（含回归）         | `f18570b`：水位随聚合承载，猜锚链退场。回归 `FlowStoreIT`（真库钉三表行数）+ `FlowGateArmsIT` 水位两臂；kover 96.98 红 → **97.02** 绿，阈值与排除未动                                                                                                                                                                                             |
+| TD-12 | **已修**                   | 根插件 = allopen（选项落点见根 `build.gradle.kts`）。首跑炸类半（`Cannot subclass final class`）与成员半（Advice 静默缺席 → 运行期 NPE）各一次并留证；4 个 `@Bean` 宿主补**类级**注解作触发点，产物字节码 javap 复核（20 public 方法 0 final）。守卫 `SpringProxyReadinessTest` 3 条随 `:kortex-app:test` 进 check 链。详见 TD-12 节「改进/验收」 |
+| TD-13 | **已修**                   | V205 重定义 `ck_uwoc_repair_site_lonlat_pairwise`（显式非空合取）并归一存量半对行；`UwocConfigSchemaIT` 四象限 + `UwocRepairSiteLonlatPairwiseMigrationIT` 在 V202-only 库上复现旧洞再证补钉。详见 TD-13 节                                                                                                                                       |
+| TD-14 | **已修**（本批闭合）       | 根因 = 同一条用例内部先把未读推到 0，再要求未读非空；`readAll` 越界候选经谓词实测排除。补投 1 条 + 对照钉 `== 1`，连带救活两处 `0 == 0` 空转。见 TD-14 节                                                                                                                                                                                         |
+| TD-15 | **部分推进**（本批）       | 余量 0.088/0.171 → **0.105/0.230**；行级残差逐条定位并判定（`ApprovalConclusion` 属结构性）。同时更正本台账一条误读：inline 抛出侧记在本行 ≠ 整臂未测。见 TD-15 节                                                                                                                                                                                |
+| TD-16 | **已修**（本批闭合）       | 分派改 `TimeoutActionIr` 穷尽 + 词表外动作显式失败（不落事件臂）；3 条新用例。原记「须与 TD-15 同批否则即红」实测未成立。见 TD-16 节                                                                                                                                                                                                              |
+| TD-17 | **部分闭合**（本批）       | 分支余量 0.194 → **1.079pt**（达红线）、指令余量 0.078 → 0.430pt（未达标）；补脏词表行三态用例，扫描器残差逐族判定含一条可论证死臂。见 TD-17 节                                                                                                                                                                                                   |
+| TD-18 | **已修**（本批新增并闭合） | dispatch 双 100 钉版被「删恒真断言」连带击穿（99.95，漏 `SandboxRunReport` 两个 getter）。两条注释换成两条有内容的断言，阈值 / 排除未动。见 TD-18 节                                                                                                                                                                                              |
+
+不占 TD 号的机械面（已随本批 `ab59849` 修掉）：`FlowDefinitionService` 三处内联 `ErrorCode(40901, "STATE_CONFLICT")` 改回中心码表 `ErrorCodes.STATE_CONFLICT`；`FlowSchedulerConfig.commandRetryMax` 死字段删除（真读的那份在 `KernelConfig`，装配根把同一属性喂给两份配置）；`任务行缺失v2` 去探活残留串并与兄弟守卫文案同构；调度器作业类型分派由裸串改 `JobType` 枚举。
+
 ## 整改进度（2026-12-07 批次）
 
 | 编号  | 状态                     | 落点与证据                                                                                                                                                                                        |

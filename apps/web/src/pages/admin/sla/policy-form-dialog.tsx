@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { errText, useEscalations, useSlaPolicyMutations } from "./api";
 import type { SlaPolicy, SlaPolicyUpsert, TtoBreachAction } from "./api-types";
 
-// SLA 策略新建/编辑弹框（TanStack Form——表单状态机唯一选型，AGENTS 规则 8）。
+// SLA 策略新建/编辑弹框（TanStack Form——表单状态机唯一选型）。
 // slaKey 创建后不可改（编辑态禁输）；TTO 值域 DURATION/AT（拒 ABSOLUTE——后端 SlaSpecValidator
 // 分侧值域前端同口径预检）；TTR 值域 ABSOLUTE/DURATION（拒 AT）；pause.suspended 恒 true
 // （false 资产毒化 422 拒——前端不出开关只出注记）。40993 键冲突 / 40994 版本冲突回显弹框内。

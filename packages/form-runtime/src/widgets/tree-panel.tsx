@@ -1,7 +1,7 @@
 /**
  * 树形选择面板（tree-select / multi-tree-select / org-picker / region-cascader 共用
  * 渲染内核）：缩进层级 + 展开折叠 + 单选/多选；leafOnly=true 时非叶子
- * 节点仅作展开路径不可选中（级联字典"默认仅限末级可选"，M03 §2.3 规则 5）。
+ * 节点仅作展开路径不可选中（级联字典"默认仅限末级可选"，M03 规则 5）。
  * 行项 = @kortex/ui ListRow（缩进 / 选中态 / 焦点环由 ui 承载）。
  *
  * ARIA（FE-PKG-03）：单选 = tree/treeitem（aria-selected/aria-expanded，行 div 以

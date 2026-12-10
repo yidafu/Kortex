@@ -11,7 +11,7 @@ import { ensureAdminStrings } from "../strings";
 import { isE2eName } from "../../../lib/fmt";
 
 // 组织架构页（/admin/org/units——列表 → 详情纪律：树项选中即进 /admin/org/units/$orgId
-// 独立详情页（unit-detail.tsx），本页不再承载右栏详情（禁则 §7.10-3：详情留本地 state）。
+// 独立详情页（unit-detail.tsx），本页不再承载右栏详情（禁则：详情留本地 state）。
 // 保留写对话框入口：新建根组织（PageHeader 主操作）；子组织/编辑/移动/停用随详情页动作区。
 // 树 = 懒加载（逐层取数）+ 搜索（名称/org_key 包含）+ E2E 命名空间过滤（?showE2E=1 放行）。
 

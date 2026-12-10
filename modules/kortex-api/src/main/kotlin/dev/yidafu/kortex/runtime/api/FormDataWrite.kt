@@ -3,7 +3,7 @@ package dev.yidafu.kortex.runtime.api
 import kotlinx.serialization.json.JsonObject
 
 /*
- * 写接管载体 A 契约（表单域核心设计 §4.3-20/21/22；语义承原仓 workorder.api FormDataWrite.kt，
+ * 写接管载体 A 契约（语义承原仓 workorder.api FormDataWrite.kt，
  * 换轨：Jackson ObjectNode → kotlinx JsonObject、nodeKey/defKey/processVersion 收敛 documentSource、
  * trigger 两值 = 创建/更新——去流程化）。
  */
@@ -33,7 +33,7 @@ data class PortRow(
 
 /**
  * 工单总表行投影（单据维度权威快照——FormDataWriteContext.orderRow 载体；创建时点 = 平台壳
- * 骨架行写毕后的现态，更新时点 = 库内现态）。列集 = §4.9.1 主表列集（去流程列）。
+ * 骨架行写毕后的现态，更新时点 = 库内现态）。列集 = 主表列集（去流程列）。
  */
 data class OrderRowSnapshot(
     val id: Long,
@@ -54,7 +54,7 @@ data class OrderRowSnapshot(
     val longitude: Double? = null,
     val latitude: Double? = null,
     val coordSystem: String? = null,
-    /** 当前处理人（R11 办理面——工单工作台读面 §2-4 order 段既定字段，切片 D 补列） */
+    /** 当前处理人（R11 办理面——工单工作台读面 order 段既定字段，切片 D 补列）*/
     val handlerActor: String? = null,
     /** 当前工单池（落池未指派态可见） */
     val poolKey: String? = null,
@@ -156,7 +156,7 @@ data class ActorInfo(
  * handler 异常原样透出随编排事务整体回滚（创建 = 单据骨架/编号一并回滚，更新 = 单据不变）。
  *
  * 实现纪律：只经 BusinessDataWritePort 读写业务数据（禁直连业务动态表、禁写平台壳——发号/
- * 总表骨架/幂等/审计壳/发件箱事件对代码不可达，§4.6）。
+ * 总表骨架/幂等/审计壳/发件箱事件对代码不可达）。
  */
 interface FormDataWriteHandler {
     /** 写接管键（内置 = `域.业务` 命名；插件同） */

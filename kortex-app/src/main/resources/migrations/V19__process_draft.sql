@@ -1,4 +1,4 @@
--- V19: 流程定义最小草稿轴（R15-3——流程表单设计核心设计 §5/§11.4：流程图草稿走
+-- V19: 流程定义最小草稿轴（R15-3——流程图草稿走
 --       PUT /process-definitions/{defKey}/draft，节点绑定/分派 kortex:formBinding·kortex:dispatch
 --       moddle 扩展的唯一草稿源；发布读通道草稿优先、回落最新已发布版本 bpmn_xml）。
 -- 增列：kx_process_def.draft_xml（草稿 BPMN XML 全文，NULL = 无草稿——回落已发布版本）/

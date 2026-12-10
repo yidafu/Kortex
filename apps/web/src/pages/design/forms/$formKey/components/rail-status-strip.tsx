@@ -1,4 +1,4 @@
-// 属性轨状态条（表单设计器核心设计 §2-10 面板三段第三段——属性轨 footer，flex-shrink:0）：
+// 属性轨状态条（面板三段第三段——属性轨 footer，flex-shrink:0）：
 // 语义标记 / 定稿 / 就绪三卡收进可展开条，默认一行摘要（就绪 · 绑定 n/m · 定稿态——
 // 13 稿状态条形态）；展开后三卡纵向呈现，max-height 40vh 内滚（保存/发布动作全程可见，
 // 三卡不再常驻挤压属性卡区）。展开态本地持有（会话态，不持久化——折叠记忆只属分节）。
@@ -22,7 +22,7 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  /** 展开体：三卡纵向 + max-height 40vh 内滚（§2-10 状态条展开口径） */
+  /** 展开体：三卡纵向 + max-height 40vh 内滚（状态条展开口径）*/
   body: {
     display: "flex",
     flexDirection: "column",

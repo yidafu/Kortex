@@ -12,7 +12,7 @@ import kotlinx.serialization.json.jsonObject
 
 /*
  * 节点分派绑定查询实现（S1 候选直取接线——dispatch_refs 运行期消费单点，三域交互 G1 缺口收口）：
- * releaseId 直查（实例钉版臂，R15 §9.2）∥ (formKey × defKey) 组合最新台账行回落（存量实例——
+ * releaseId 直查（实例钉版臂）∥ (formKey × defKey) 组合最新台账行回落（存量实例
  * 复用发起入口同款解析，不静默）。发布台账 INSERT-only 不可变 → 按 release_id 进程内缓存
  * （refs 解析一次）。只读消费——无写面；注册于 FlowWiring（域核心类零 Spring 注解口径）。
  */
@@ -55,7 +55,7 @@ class FlowDispatchBindingService(
         return releaseId
     }
 
-    /** dispatch_refs jsonb 解析（§7.3 CompiledRuleRef 投影数组——逐条目兜：单条脏数据只废该条不废整面） */
+    /** dispatch_refs jsonb 解析（CompiledRuleRef 投影数组——逐条目兜：单条脏数据只废该条不废整面）*/
     private fun parseRefs(json: JsonElement): Map<String, NodeRuleRef> =
         runCatching {
             json.jsonArray

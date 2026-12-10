@@ -78,11 +78,11 @@ const styles = stylex.create({
 });
 
 /**
- * 应用骨架（AppShell——UI 规范 §3 + 路由布局方案 §2.1）：
+ * 应用骨架（AppShell）：
  * 顶栏 48px = 品牌 + 三分区切换钮（工作台/设计中心/系统管理，分区落点 = nav-manifest landing）
  * + 铃铛（通知中心 /messages，未读角标 30s 轮询）+ 头像（身份弹框）。
  * 分区高亮唯一数据源 = 路由 staticData.nav（useMatches；分区布局由 ZoneLayout 承载，
- * 本壳不再用 pathname 正则推断——路由布局方案 §7.2 禁则）。
+ * 本壳不再用 pathname 正则推断）。
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const { t } = useTranslation();

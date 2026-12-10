@@ -1,4 +1,4 @@
-// 数据查询 Query 组合（§4-1 键族：["data-tables"] / ["data-schema", table] /
+// 数据查询 Query 组合（键族：["data-tables"] / ["data-schema", table] /
 // ["data-rows", table, applied, page]——applied/page 变更自然换键不主动失效）。
 // 表清单走 design 客户端 /tables（kx_table_registry 清单读面）；schema / rows 走
 // runtime 门面（runtime-client）。

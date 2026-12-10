@@ -1,4 +1,4 @@
-// 工单详情 · 审批与闸页签（路由布局方案 §4.1——transitions 状态轨迹表 + gates 闸位记录表；
+// 工单详情 · 审批与闸页签（transitions 状态轨迹表 + gates 闸位记录表；
 // 数据 = GET /form-data/{businessKey}/transitions 与 /gates（runtime-client 单点）。
 // 子路由组件由主会话接线（C1）：/workbench/orders/$businessKey/approvals。
 import { useQuery } from "@tanstack/react-query";

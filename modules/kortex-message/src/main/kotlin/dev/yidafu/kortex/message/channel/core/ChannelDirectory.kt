@@ -8,7 +8,7 @@ import dev.yidafu.kortex.message.outbox.core.MessageClock
 import org.springframework.stereotype.Component
 
 /*
- * 渠道目录（消息通知域核心设计 §2.7 channel:{key} 缓存口径——TTL 60s + 变更失效；「同名键同载体」
+ * 渠道目录（channel:{key} 缓存口径——TTL 60s + 变更失效；「同名键同载体」
  * 坑④纪律：渲染回退键（N2）/ 投递守卫限速重试超时（N3）/ 渠道投影（N4 管理面）共用本缓存载体）。
  * 无配置行 → 缺省 ChannelSendConfig.DEFAULT（ChannelConfigStore.kt:137-147 口径——缺省行语义：
  * ENABLED / 不限速 / retry 5 / 超时 60s）。
@@ -32,7 +32,7 @@ class ChannelDirectory(
      */
     fun defaultTemplateKey(channelKey: String): String? = cache.get()[channelKey]?.takeIf { it.enabled }?.defaultTemplateKey
 
-    /** 投递守卫配置投影（限速/重试/超时/启停——无配置行缺省 DEFAULT，§2.5.3） */
+    /** 投递守卫配置投影（限速/重试/超时/启停——无配置行缺省 DEFAULT）*/
     fun sendConfig(channelKey: String): ChannelSendConfig =
         cache.get()[channelKey]?.let {
             ChannelSendConfig(

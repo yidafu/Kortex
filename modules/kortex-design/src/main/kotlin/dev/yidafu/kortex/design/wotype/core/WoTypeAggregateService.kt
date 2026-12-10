@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.design.wotype.core
 
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.design.modeling.form.core.FormErrorCodes
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
 import dev.yidafu.kortex.design.wotype.domain.repository.WoTypeRepository
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
@@ -58,7 +59,7 @@ class WoTypeAggregateService(
     @Transactional(readOnly = true)
     fun boundForm(typeCode: String): WoTypeBoundFormDto? {
         repository.findByCode(typeCode)
-            ?: throw KortexException(dev.yidafu.kortex.design.modeling.form.core.FormErrorCodes.WOTYPE_NOT_FOUND, "工单类型不存在：$typeCode")
+            ?: throw KortexException(FormErrorCodes.WOTYPE_NOT_FOUND, "工单类型不存在：$typeCode")
         return formDefRepository.findByWoTypeCode(typeCode)?.let { form ->
             WoTypeBoundFormDto(formKey = form.formKey, formName = form.name, status = form.status.name)
         }

@@ -1,4 +1,4 @@
-// 轻量 toast（保存/发布动作反馈位——UI 规范 §7 空态/加载行错误态同族：soft 底横幅 + 语义色）。
+// 轻量 toast（保存/发布动作反馈位——空态/加载行错误态同族：soft 底横幅 + 语义色）。
 // 模块级事件 + Host 订阅形态：调用方零 props 接线（toast(msg) 即达），状态不入 React 树。
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useState } from "react";

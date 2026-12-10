@@ -1,6 +1,6 @@
-// BPMN 2.0 XML → IR 编译器（流程引擎核心设计 §2.4 两段式之独立编译期模块，FL9）：
+// BPMN 2.0 XML → IR 编译器（两段式之独立编译期模块，FL9）：
 // 仅发布路径装配（publish 路径经 kortex-flow 的 ProcessCompilerPort 接入，app 组装）；
-// kortex-flow 内核零 parser 依赖（依赖审计双断言口径 §2.11）。
+// kortex-flow 内核零 parser 依赖（依赖审计双断言口径）。
 // 解析路线 = 自写 DOM 解析器（JDK javax.xml，零第三方 parser 依赖——待裁定②「converter 库 vs 自写」
 // 按本实现落定自写档：T0 子集 11 元素自写成本低于引 flowable-bpmn-model 组合重验）；
 // 解析安全基线 = DOCTYPE 禁收（disallow-doctype-decl）+ 外部实体禁用 + secure processing。
@@ -20,8 +20,13 @@ dependencies {
     implementation(project(":kortex-flow"))
     implementation(libs.kotlinx.serialization.json)
 
-    testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
+    // 单测框架迁移批（2026-12-08）：Kotest 以引擎身份接入 JUnit Platform（kotest-runner-junit6，
+    // 对齐 boot BOM 供版 junit-platform 6.0.3）；JUnit Platform 与 Jupiter 引擎保留——@SpringBootTest 的
+    // IT 仍按 Testcontainers 的 Jupiter 扩展装配（kotest-extensions-spring 与 spring 7 不同源，不可用），
+    // Gradle test 任务本身也按 JUnit Platform 发现。断言统一 kotest-assertions-core。
+    testImplementation(libs.kotest.runner.junit6)
+    testImplementation(libs.kotest.assertions.core)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

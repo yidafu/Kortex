@@ -1,5 +1,5 @@
 /**
- * DataTypeBehavior 策略族（§3.2-2 Strategy——一 dataType 一对象）。
+ * DataTypeBehavior 策略族（Strategy——一 dataType 一对象）。
  *
  * 原仓 ≥6 处 dataType switch（normalize.ts / validate.ts / condition.ts 空值 /
  * render-package.ts 默认值 / designer 属性卡分组）收敛为 1 处注册表查表；
@@ -67,7 +67,7 @@ function toDateParts(value: unknown): { date: Date | null; iso: string | null } 
   return { date: null, iso: null };
 }
 
-/** 精度默认（M03 §2.3：money 默认 2 位，decimal 存储标度 decimal(20,6)） */
+/** 精度默认（M03：money 默认 2 位，decimal 存储标度 decimal(20,6)）*/
 export function precisionOf(field: FormFieldDef): number {
   const explicit = field.fieldConfig?.precision;
   if (typeof explicit === "number") return explicit;
@@ -469,7 +469,7 @@ function normalizeRow(row: unknown, children: readonly FormFieldDef[]): Record<s
   if (row === null || typeof row !== "object") return {};
   const source = row as Record<string, unknown>;
   const out: Record<string, unknown> = {};
-  // 行身份键先置（行携 rowId = 更新、缺省 = 新增——M05 §4.2 行约定）：
+  // 行身份键先置（行携 rowId = 更新、缺省 = 新增——M05 行约定）：
   // 字段列不遮蔽身份键（服务端 cells 组装同样剔除 rowId 列）
   if (source.rowId !== undefined) out.rowId = source.rowId;
   for (const child of children) {
@@ -522,7 +522,7 @@ export function validateFieldFormat(field: FormFieldDef, value: unknown): string
   return behaviorOf(field).validateFormat?.(field, value) ?? null;
 }
 
-/** 静态默认值形态归一（M03 §2.2；无形态字段与非法值返回 undefined 不造默认） */
+/** 静态默认值形态归一（无形态字段与非法值返回 undefined 不造默认）*/
 export function defaultValueFor(field: FormFieldDef): unknown {
   const raw: unknown = field.fieldConfig?.defaultValue;
   if (raw === undefined || raw === null || raw === "") return undefined;

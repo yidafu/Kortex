@@ -1,9 +1,9 @@
 /**
- * 属性卡 / 面板族共享样式基座（原仓 styles.ts 44 行承接换 token——§2-10-1 shared/styles 行）：
+ * 属性卡 / 面板族共享样式基座（原仓 styles.ts 44 行承接换 token——shared/styles 行）：
  * panelStyles（面板头 / 头部提示 / 空态，被 PropertyPanel / WidgetPanel 复用）+
  * propertyCardStyles（属性卡同构分组壳：组容器 / 组标题 / 行 / 固定宽标签 / 提示行）。
  * 各组件私有键留在对应组件文件内的局部 stylex.create，经 stylex.props 与基座合并。
- * 消费 packages/ui tokens.css 设计变量（UI 规范 §1 唯一值表；stylex 值一律字面量内联）。
+ * 消费 packages/ui tokens.css 设计变量（唯一值表；stylex 值一律字面量内联）。
  */
 
 import * as stylex from "@stylexjs/stylex";
@@ -29,7 +29,7 @@ export const panelStyles = stylex.create({
     fontSize: 12,
     padding: "16px 8px",
   },
-  /* ---------- 面板三段（§2-10：面板头常驻 + 身份行 + 滚动卡区；§2-10 落码批 T0.4/T0.5） ---------- */
+  /* ---------- 面板三段（面板头常驻 + 身份行 + 滚动卡区；落码批 T0.4/T0.5）---------- */
   /** 面板根 = 属性卡壳（属性轨 flex:1 段——surface + 1px border + 圆角 10，内 overflow 收口） */
   root: {
     backgroundColor: "var(--kx-surface)",
@@ -108,7 +108,7 @@ export const propertyCardStyles = stylex.create({
     lineHeight: 1.55,
     marginTop: 4,
   },
-  /* ---------- 分节卡壳（§2-10 T1.4：13 稿卡壳视觉——surface/border/圆角 10/头高 32/body padding 10；
+  /* ---------- 分节卡壳（T1.4：13 稿卡壳视觉——surface/border/圆角 10/头高 32/body padding 10；
    * 节间距由面板滚动容器 gap 12 承载，section 覆写 group 的 marginBottom:16） ---------- */
   section: {
     backgroundColor: "var(--kx-surface)",

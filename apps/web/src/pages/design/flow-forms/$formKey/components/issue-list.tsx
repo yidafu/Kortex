@@ -1,4 +1,4 @@
-// issue 分组呈现（R15 §12.2 FlowFormIssue 通用渲染——checkId/severity/step/定位键/message；
+// issue 分组呈现（R15 FlowFormIssue 通用渲染——checkId/severity/step/定位键/message；
 // 校验端点（#10/#11 issues 载荷）就绪后零改动接真：本组件只认数据面，不认端点）。
 import { KeyCap, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";

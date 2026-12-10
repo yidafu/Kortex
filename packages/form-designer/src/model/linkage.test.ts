@@ -1,7 +1,7 @@
 /**
  * 联动规则 parse/serialize 测试（U10 critical-10：条件值按 dataType 类型化——布尔保持布尔、
  * 数值家族数值、集合类操作符逗号/顿号分隔数组；wire 回读（parseCondition）反序列化为草稿串。
- * 语义对照原仓 property-linkage-rule.test 10 用例 + §2-6 矩阵 linkage 行全锚点）。
+ * 语义对照原仓 property-linkage-rule.test 10 用例 + 矩阵 linkage 行全锚点）。
  */
 import { describe, expect, test } from "vitest";
 import type { DataType } from "@kortex/form-runtime";

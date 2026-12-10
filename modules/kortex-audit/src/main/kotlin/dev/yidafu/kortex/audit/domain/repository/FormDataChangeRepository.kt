@@ -3,13 +3,14 @@ package dev.yidafu.kortex.audit.domain.repository
 import dev.yidafu.kortex.audit.domain.table.FormDataChangeRow
 import dev.yidafu.kortex.common.db.table.FormDataChangeTable
 import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Component
 
 /*
- * kx_form_data_change 仓（只追加；仓不发起新事务）。批量插入 batch 50 分片（§2-1-3）；
+ * kx_form_data_change 仓（只追加；仓不发起新事务）。批量插入 batch 50 分片；
  * 查询面（pageDataChanges / listDataChanges / countDataChanges——时间线与字段变更页签源族）
  * 随 A4/A5 批落码。
  */
@@ -39,7 +40,7 @@ class FormDataChangeRepository {
         FormDataChangeTable
             .selectAll()
             .where { FormDataChangeTable.opLogId eq opLogId }
-            .orderBy(FormDataChangeTable.id to org.jetbrains.exposed.v1.core.SortOrder.ASC)
+            .orderBy(FormDataChangeTable.id to SortOrder.ASC)
             .map(FormDataChangeRow::of)
 
     /** 批量 INSERT（batch 50 分片，[OpDetailRepository.BATCH_SIZE] 同值单源） */

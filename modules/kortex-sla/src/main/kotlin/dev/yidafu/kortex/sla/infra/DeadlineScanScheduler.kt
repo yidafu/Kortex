@@ -2,8 +2,10 @@ package dev.yidafu.kortex.sla.infra
 
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
+import dev.yidafu.kortex.sla.api.DocumentDimensions
 import dev.yidafu.kortex.sla.api.SlaDocumentReadPort
 import dev.yidafu.kortex.sla.api.TaskQueryPort
+import dev.yidafu.kortex.sla.clock.core.BusinessCalendar
 import dev.yidafu.kortex.sla.clock.core.TaskClockService
 import dev.yidafu.kortex.sla.clock.domain.repository.TaskDeadlineRepository
 import dev.yidafu.kortex.sla.clock.domain.repository.WoDeadlineRepository
@@ -15,7 +17,9 @@ import dev.yidafu.kortex.sla.core.SlaEventPublisher
 import dev.yidafu.kortex.sla.core.SlaEvents
 import dev.yidafu.kortex.sla.policy.domain.repository.SlaPolicyRepository
 import dev.yidafu.kortex.sla.policy.domain.table.ClockType
+import dev.yidafu.kortex.sla.policy.domain.table.SlaPolicyRow
 import java.time.Clock
+import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
@@ -41,13 +45,13 @@ fun interface SegmentFailureHook {
 }
 
 /*
- * 单据时钟扫描器（§2.5.1 四段前三——① 催办 / ② 超期 / ③ TTR 越限两分支；④ TTO 随 S6、
+ * 单据时钟扫描器（四段前三——① 催办 / ② 超期 / ③ TTR 越限两分支；④ TTO 随 S6、
  * ⑤ 首响随 C9 P6.6）。段间独立 runCatching（单段失败不拖整轮——原仓 DeadlineScanner.scanOnce
  * 两段 + SlaScanScheduler.scanOnce 三段语义的合并保留）；逐行独立短事务 REQUIRES_NEW（单行失败
  * 不阻塞整轮）；幂等主闸 = CAS 落标（markUrged 列间原子占用 / markOverdue / markTtrEscalated，
  * 0 行不发事件不记审计——scanEmit CAS 计数闸）；游标 id 分页每轮复位（批 200 / 50 页上限）。
  * 就绪门 = ApplicationReadyEvent 后开扫（@Scheduled 先于迁移 runner 防护——IdempotencyCleanupJob 先例）。
- * ③B DURATION 分支页内权威判定需单据维度读端口（§7-15 裁定②）——端口缺位期分支跳过
+ * ③B DURATION 分支页内权威判定需单据维度读端口——端口缺位期分支跳过
  * （预滤上界仍在，接线批生效），挂账 C9 P6.4。
  */
 @Component
@@ -55,7 +59,7 @@ fun interface SegmentFailureHook {
 class DeadlineScanScheduler(
     private val repository: WoDeadlineRepository,
     private val policyRepository: SlaPolicyRepository,
-    private val calendar: dev.yidafu.kortex.sla.clock.core.BusinessCalendar,
+    private val calendar: BusinessCalendar,
     private val taskDeadlineRepository: TaskDeadlineRepository,
     private val taskClockService: TaskClockService,
     private val publisher: SlaEventPublisher,
@@ -107,7 +111,7 @@ class DeadlineScanScheduler(
     }
 
     /**
-     * 段级执行（段间独立 runCatching——单段失败不拖整轮，§2.5.1 合并保留语义）。
+     * 段级执行（段间独立 runCatching——单段失败不拖整轮，合并保留语义）。
      * [segmentFailureHookProvider] = 构造器注入的段失败端口（生产无 bean → 恒 null）；
      * 段间隔离语义（前段失败后段照扫）由 IT 注入钩子直测，生产面不暴露任何可写状态。
      */
@@ -222,7 +226,7 @@ class DeadlineScanScheduler(
     /** 分支 A 页内判定（挂起跳过 / 策略停用缺位跳过 / 非 ABSOLUTE 交分支 B） */
     private fun markIfAbsoluteBreach(
         row: WoDeadlineRow,
-        policies: Map<String, dev.yidafu.kortex.sla.policy.domain.table.SlaPolicyRow>,
+        policies: Map<String, SlaPolicyRow>,
         now: OffsetDateTime,
     ) {
         if (row.suspended) return
@@ -233,8 +237,8 @@ class DeadlineScanScheduler(
     /** 分支 B 页内判定（口径可计算性 + 单据维度读缺值降级 + 挂起跳过；预滤仅候选上界，权威判定在页内） */
     private fun markIfDurationBreach(
         row: WoDeadlineRow,
-        dims: Map<String, dev.yidafu.kortex.sla.api.DocumentDimensions>,
-        policies: Map<String, dev.yidafu.kortex.sla.policy.domain.table.SlaPolicyRow>,
+        dims: Map<String, DocumentDimensions>,
+        policies: Map<String, SlaPolicyRow>,
         now: OffsetDateTime,
     ) {
         if (row.suspended) return
@@ -317,7 +321,7 @@ class DeadlineScanScheduler(
             val page = read { taskDeadlineRepository.listRunningAfter(cursor, properties.scanBatchSize) }
             if (page.isEmpty()) break
             for (row in page) {
-                if (!policies.containsKey(row.slaKey)) continue // 策略停用/缺位——在途保留不推进越限（§2.5.5 段③注记对齐）
+                if (!policies.containsKey(row.slaKey)) continue // 策略停用/缺位——在途保留不推进越限（段③注记对齐）
                 short {
                     if (!taskClockService.breached(row, now)) return@short
                     if (taskDeadlineRepository.markEscalated(row.taskId, now) > 0) {
@@ -336,7 +340,7 @@ class DeadlineScanScheduler(
     /** sla.tto.breach 载荷（携 policy tto_breach_action——TtoBreachActionListener 程序动作分发面） */
     private fun ttoBreachEvent(
         row: TaskDeadlineRow,
-        policy: dev.yidafu.kortex.sla.policy.domain.table.SlaPolicyRow?,
+        policy: SlaPolicyRow?,
         now: OffsetDateTime,
     ): SlaEvent =
         SlaEvent(
@@ -408,17 +412,17 @@ class DeadlineScanScheduler(
     private fun logOnceDocumentReadAbsent() {
         if (documentReadAbsentLogged) return
         documentReadAbsentLogged = true
-        log.info("SlaDocumentReadPort 缺位——③B DURATION 分支降级跳过（接线批 C9 生效，§7-15 裁定②）")
+        log.info("SlaDocumentReadPort 缺位——③B DURATION 分支降级跳过（接线批 C9 生效）")
     }
 
     private fun nowOf(): OffsetDateTime = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
 
-    private fun parseOf(raw: String): java.time.Instant = OffsetDateTime.parse(raw).toInstant()
+    private fun parseOf(raw: String): Instant = OffsetDateTime.parse(raw).toInstant()
 
     private fun WoDeadlineRow.deadlineAtInstantMillis(): Long = deadlineAt?.toInstant()?.toEpochMilli() ?: 0L
 
     companion object {
-        /** 游标页上限常量（非配置键——达上限 warn 留痕本轮截断下轮继续，§2.5.7-④） */
+        /** 游标页上限常量（非配置键——达上限 warn 留痕本轮截断下轮继续）*/
         const val MAX_SCAN_PAGES = 50
 
         const val URGE_SEGMENT = 1

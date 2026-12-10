@@ -1,25 +1,29 @@
 package dev.yidafu.kortex.sla.clock.core
 
+import dev.yidafu.kortex.sla.api.TaskLifecycleEvent
 import dev.yidafu.kortex.sla.clock.domain.repository.TaskDeadlineInsert
 import dev.yidafu.kortex.sla.clock.domain.repository.TaskDeadlineRepository
 import dev.yidafu.kortex.sla.clock.domain.table.SlaConclusion
 import dev.yidafu.kortex.sla.clock.domain.table.TaskClockType
+import dev.yidafu.kortex.sla.clock.domain.table.TaskDeadlineRow
 import dev.yidafu.kortex.sla.infra.SlaProperties
 import dev.yidafu.kortex.sla.policy.domain.repository.SlaPolicyRepository
 import dev.yidafu.kortex.sla.policy.domain.table.ClockType
+import dev.yidafu.kortex.sla.policy.domain.table.SlaClockSpec
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * TTO 任务时钟服务（§2.4.1 TTO 表 / §2.5.6 kx_task_deadline 行状态机——随 S6）：
+ * TTO 任务时钟服务（TTO 表 / kx_task_deadline 行状态机——随 S6）：
  * 起算复核（创建即指派 / 加签子任务不起算由事件供给面过滤）→ 绑定解析（slaKey 缺省空 = 不起算；
  * 策略停用/口径解析失败不起算）→ 口径快照落行（D26④）→ insertStart 幂等；
  * 止表族（签收置位 + 完成/取消 conclude）+ 暂停折算（pause CAS / resume workingMillisBetween 累计归位）。
- * 事件供给 = 流程域任务命令经平台 outbox（§7-12 联裁——供给面挂账，本服务为消费缝真实现）。
+ * 事件供给 = 流程域任务命令经平台 outbox（供给面挂账，本服务为消费缝真实现）。
  */
 @Service
 class TaskClockService(
@@ -31,7 +35,7 @@ class TaskClockService(
 ) {
     /** 起算（task.created 事件——复核通过才建行；插入即 RUNNING） */
     @Transactional(rollbackFor = [Exception::class])
-    fun startClock(event: dev.yidafu.kortex.sla.api.TaskLifecycleEvent.Created) {
+    fun startClock(event: TaskLifecycleEvent.Created) {
         if (event.claimed) return // 创建即指派：从未进入待签收，不起算（D26④ 起算排除项）
         val slaKey = event.slaKey?.takeIf { it.isNotBlank() } ?: return // 无 SLA 不起算
         val policy = policyRepository.findByKey(slaKey) ?: return // 资产缺位 = 不起算（无 SLA 退化）
@@ -49,14 +53,14 @@ class TaskClockService(
                 ttoValue = tto.second,
             ),
         )
-        // ⑤ 节点停留 dwell 快照落值挂账节点绑定批（kx_sla_node_binding CRUD 未落——§2.3.10 快照锁定语义随批接线）
+        // ⑤ 节点停留 dwell 快照落值挂账节点绑定批（kx_sla_node_binding CRUD 未落——快照锁定语义随批接线）
     }
 
     /**
      * TTO 口径快照解析（起算面——D26④）：DURATION 缺时长回落平台键 PT2H（:260-262）；AT 缺时刻 =
      * 口径解析失败不起算；ABSOLUTE 不适用 TTO（资产层 422 拒——防御位）。
      */
-    private fun ttoSpecOf(spec: dev.yidafu.kortex.sla.policy.domain.table.SlaClockSpec): Pair<TaskClockType, String>? =
+    private fun ttoSpecOf(spec: SlaClockSpec): Pair<TaskClockType, String>? =
         when (spec.type) {
             ClockType.DURATION -> TaskClockType.DURATION to (spec.duration ?: properties.ttoDefaultDuration)
             ClockType.AT -> spec.at?.let { TaskClockType.AT to it }
@@ -104,11 +108,11 @@ class TaskClockService(
     }
 
     /**
-     * 结论判定（§2.4.1 TTO 表 conclude——TaskDeadlineClockConsumer.kt:237-258 行为锚）：
+     * 结论判定（TTO 表 conclude——TaskDeadlineClockConsumer.kt:237-258 行为锚）：
      * escalated_at 非空恒 OVERDUE → 口径解析失败 NONE → breached ? OVERDUE : ON_TIME。
      * 供止表与兜底扫描共用（concludeSweep 同式）。
      */
-    fun conclude(row: dev.yidafu.kortex.sla.clock.domain.table.TaskDeadlineRow): String {
+    fun conclude(row: TaskDeadlineRow): String {
         if (row.escalatedAt != null) return SlaConclusion.OVERDUE.name
         val policy = policyRepository.findByKey(row.slaKey)
         val spec = policy?.ttoConfig?.takeIf { policy.enabled }
@@ -134,7 +138,7 @@ class TaskClockService(
 
     /** 越限判定（④ 段页内权威判定——口径快照值 + 暂停累计；口径快照锁定 = 用行值非策略现值） */
     fun breached(
-        row: dev.yidafu.kortex.sla.clock.domain.table.TaskDeadlineRow,
+        row: TaskDeadlineRow,
         now: OffsetDateTime,
     ): Boolean {
         if (row.pausedAt != null) return false // 暂停行跳过判定不落标（挂起恒暂停语义）
@@ -151,7 +155,7 @@ class TaskClockService(
         }
     }
 
-    private fun offsetOf(instant: java.time.Instant): OffsetDateTime = OffsetDateTime.ofInstant(instant, ZoneOffset.UTC)
+    private fun offsetOf(instant: Instant): OffsetDateTime = OffsetDateTime.ofInstant(instant, ZoneOffset.UTC)
 
     private fun nowOf(): OffsetDateTime = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
 }

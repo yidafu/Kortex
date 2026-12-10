@@ -4,16 +4,18 @@ import dev.yidafu.kortex.sla.api.TaskLifecycleEvent
 import dev.yidafu.kortex.sla.api.TaskLifecycleEventPort
 import dev.yidafu.kortex.sla.clock.core.TaskClockService
 import java.time.Clock
+import java.time.Instant
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
 /*
- * 任务生命周期事件消费缝（§2.5.4 infra/TaskClockEventConsumer——S6 TTO 起算/止表/暂停折算消费面；
- * 供给 = 流程域任务命令经平台 outbox 发布〔§7-12 联裁〕，app 装配桥转换后直调本端口）。
+ * 任务生命周期事件消费缝（infra/TaskClockEventConsumer——S6 TTO 起算/止表/暂停折算消费面；
+ * 供给 = 流程域任务命令经平台 outbox 发布，app 装配桥转换后直调本端口）。
  * **供给面挂账**：flow.task.created 当前不发射（任务行经分派写回通道创建，非内核命令）、
  * claimed/completed 载荷缺 taskId——流程域事件发射补批后本缝即通；缺位期 = TTO 时钟缺位降级
- * （仅 TTR 主时钟不受影响，§7-2 裁定语义）。异常吞噬 = 单事件失败不拖垮供给桥（日志留痕）。
+ * （仅 TTR 主时钟不受影响，裁定语义）。异常吞噬 = 单事件失败不拖垮供给桥（日志留痕）。
  */
 @Component
 class TaskClockEventConsumer(
@@ -39,7 +41,7 @@ class TaskClockEventConsumer(
         }
     }
 
-    private fun utcOf(instant: java.time.Instant) = java.time.OffsetDateTime.ofInstant(instant, ZoneOffset.UTC)
+    private fun utcOf(instant: Instant) = OffsetDateTime.ofInstant(instant, ZoneOffset.UTC)
 
-    private fun utcNow() = java.time.OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
+    private fun utcNow() = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
 }

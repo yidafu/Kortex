@@ -2,13 +2,14 @@ package dev.yidafu.kortex.runtime.formdata.infra.gateway
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /*
- * 边驱动文档树组装（§4.3-23 三分之三；M07 §12.4 readTree 语义的 K2 两层形态）：
+ * 边驱动文档树组装（三分之三；M07 readTree 语义的 K2 两层形态）：
  * 主字段 ← 主表行（按 business_key 单行）按字段→列反向投影；子表容器 ← 子表行集。
- * 根恒 JSON 对象（§4.5）；businessKey 无业务表行 → 主段空对象（主表行缺失不 404——
+ * 根恒 JSON 对象；businessKey 无业务表行 → 主段空对象（主表行缺失不 404
  * 详情读主表投影恒有，表单数据段随行存在性）。
  */
 object DocumentTreeAssembler {
@@ -41,7 +42,7 @@ object DocumentTreeAssembler {
                 val rows =
                     gateway.queryRows(member, businessKey, emptyList(), emptyList(), 200).map { (rowId, cells) ->
                         buildJsonObject {
-                            put("\$rowId", kotlinx.serialization.json.JsonPrimitive(rowId))
+                            put("\$rowId", JsonPrimitive(rowId))
                             cells.forEach { (column, value) ->
                                 val field = children.firstOrNull { c -> schema.fieldColumns[c] == table to column }
                                 if (field != null) put(field, value)

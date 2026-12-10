@@ -9,13 +9,13 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * kx_msg_rule 规则资产（消息通知域核心设计 §2.3.1 列集 1:1——建表 = kortex-app V22，本对象仅
- * 运行时映射声明 D21 零建表职责）。规则状态机双轴（§2.5.9）：status × locked_template_version
+ * kx_msg_rule 规则资产（列集 1:1——建表 = kortex-app V22，本对象仅
+ * 运行时映射声明 D21 零建表职责）。规则状态机双轴：status × locked_template_version
  * 正交——新建初始 DISABLED；编辑置回 DISABLED 待发布且 locked 不清空；publish 不翻转 status。
- * 无逻辑删除列（§2.3.1 通用纪律②——停用 = status 可逆切换）；乐观锁 version_no（管理端实体）。
+ * 无逻辑删除列（通用纪律②——停用 = status 可逆切换）；乐观锁 version_no（管理端实体）。
  */
 
-/** 规则启停（可逆；ENABLED = 匹配参与判据——活跃规则缓存装载面，§2.7） */
+/** 规则启停（可逆；ENABLED = 匹配参与判据——活跃规则缓存装载面）*/
 enum class RuleStatus(
     val wire: String,
 ) {
@@ -28,7 +28,7 @@ enum class RuleStatus(
     }
 }
 
-/** 发送模式（IMMEDIATE / MERGE——merge_window_sec > 0 且 MERGE 才走合并路径，§2.5.10④） */
+/** 发送模式（IMMEDIATE / MERGE——merge_window_sec > 0 且 MERGE 才走合并路径）*/
 enum class SendMode(
     val wire: String,
 ) {
@@ -64,7 +64,7 @@ object MsgRuleTable : LongIdTable("kx_msg_rule"), AuditColumns {
     val lockedTemplateVersion = integer("locked_template_version").nullable()
     val recipientRules = jsonb("recipient_rules", RecipientRulesCarrier::serialize, RecipientRulesCarrier::deserialize)
 
-    /** 抄送独立配置块（独立接收人；独立消息行 recipient_type=CC——可配独立模板面随 §7 批） */
+    /** 抄送独立配置块（独立接收人；独立消息行 recipient_type=CC——可配独立模板面随批）*/
     val ccRules = jsonb("cc_rules", RecipientRulesCarrier::serialize, RecipientRulesCarrier::deserialize).nullable()
     val sendMode = varchar("send_mode", 16).default(SendMode.IMMEDIATE.wire)
     val mergeWindowSec = integer("merge_window_sec").nullable()

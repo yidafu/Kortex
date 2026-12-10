@@ -32,10 +32,12 @@ import dev.yidafu.kortex.design.modeling.table.domain.table.IndexDef
 import dev.yidafu.kortex.design.modeling.table.domain.table.SchemaPlanRow
 import dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryRow
 import dev.yidafu.kortex.design.modeling.table.domain.table.TableStructure
+import java.time.Instant
+import java.time.OffsetDateTime
 import kotlinx.datetime.Instant as KxInstant
 
 /** java.time.OffsetDateTime → kotlinx.datetime.Instant（0.7+ 移除 java 互转扩展——毫秒精度足够展示面） */
-private fun java.time.OffsetDateTime.toKt(): KxInstant = KxInstant.fromEpochMilliseconds(toInstant().toEpochMilli())
+private fun OffsetDateTime.toKt(): KxInstant = KxInstant.fromEpochMilliseconds(toInstant().toEpochMilli())
 
 /*
  * 表建模端点族映射器（架构规则 5/6：mapper 收口 DTO 映射；wire ↔ domain 命名经 import 别名区分）。
@@ -95,7 +97,7 @@ fun DomainDriftReport.toWire(
         driftStatus = driftStatus,
         checkedAt =
             KxInstant.fromEpochMilliseconds(
-                java.time.Instant
+                Instant
                     .parse(checkedAt)
                     .toEpochMilli(),
             ),
@@ -157,7 +159,7 @@ fun compatMatrixOf(): CompatMatrix =
             },
     )
 
-// CompatMatrix.entries 键 = 小写 wire 词表（§4.10.2 封闭集），须按生成枚举的 @SerialName value
+// CompatMatrix.entries 键 = 小写 wire 词表，须按生成枚举的 @SerialName value
 // 匹配——按常量名（大写）比对永不命中（2026-11-16 枚举 wire 值坑同族，compat-matrix 端点 500 实证）。
 private fun dataTypeOf(wireName: String): DataType = DataType.entries.first { it.value == wireName }
 

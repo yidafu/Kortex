@@ -1,4 +1,4 @@
-// 我的待办列表页测试（路由布局方案 M2——待办/已办分段进 URL（search.tab）、任务列集渲染、
+// 我的待办列表页测试（待办/已办分段进 URL（search.tab）、任务列集渲染、
 // E2E 数据卫生过滤、行点击进任务处理页、加载失败横幅。
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

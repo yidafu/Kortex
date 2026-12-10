@@ -1,6 +1,6 @@
 /**
- * 属性卡契约类型 + CardShell 卡壳（表单域核心设计 §3.6 契约输出；权威 =
- * 表单设计器核心设计 §2-10-1 property-card 行 + §2-10-3 类型契约）。
+ * 属性卡契约类型 + CardShell 卡壳（契约输出；权威
+ *  property-card 行 + 类型契约）。
  *
  * onChange(patch) 键级 patch 唯一语义（终结原仓整字段替换 / 键级 patch / 混合三种
  * 语义分裂）：patch 可携顶层键（label / key / required / semanticRole…）与 fieldConfig
@@ -9,7 +9,7 @@
  *
  * FormDesignContext = 受控注入口（包内组件零 HTTP 请求——数据经 apps 层 hook 装配）；
  * storage 卡三分段数据（表清单 / 列清单 / 相容矩阵 / 绑定清单）同经此注入，绑定态
- * 独立暂存、非 fieldConfig 通道（§2-4）。
+ * 独立暂存、非 fieldConfig 通道。
  */
 
 import * as stylex from "@stylexjs/stylex";
@@ -80,7 +80,7 @@ export interface FormDesignContext {
   /**
    * 字段↔列绑定清单（kx_form_field_binding 前端投影——storage 卡回显 + 完备性求值输入；
    * 绑定态独立暂存、非 fieldConfig 通道）。容器声明行约定：subtable 容器 fieldKey 携
-   * columnName = ""（表组拓扑声明位——§7-8 契约联裁前提案形态，见 storage-card 待裁点）。
+   * columnName = ""（表组拓扑声明位——契约联裁前提案形态，见 storage-card 待裁点）。
    */
   bindings?: readonly FieldBinding[];
   /** 绑定写通道（选表 / 选列 / 拓扑声明回传；apps 层暂存并入 meta-bar 保存编排 bindings PUT） */
@@ -109,7 +109,7 @@ export interface FormDesignContext {
 
 /** 发布声明草稿（PublishConfigView 声明位——dataWrite 键组 / dataRead 键组 / approvalKey 由宿主
  * 从库现值透传，设计器不触碰非本批声明键；completionGateKey = approvalGates[COMPLETION]
- * 闸位声明（§4.11.13 中后置审批闸）——发布时宿主重建 approvalGates 数组下发） */
+ * 闸位声明（中后置审批闸）——发布时宿主重建 approvalGates 数组下发）*/
 export interface PublishConfigDraft {
   slaKey: string | null;
   escalationKey: string | null;
@@ -117,14 +117,14 @@ export interface PublishConfigDraft {
   completionGateKey: string | null;
 }
 
-/** 属性卡统一契约（表单域 §3.6）：field = 当前编辑字段；onChange = 键级 patch 唯一语义 */
+/** 属性卡统一契约：field = 当前编辑字段；onChange = 键级 patch 唯一语义 */
 export interface PropertyCardProps {
   field: FormFieldDef;
   context: FormDesignContext;
   onChange: (patch: Partial<FormFieldDef>) => void;
 }
 
-/** 分节折叠通道（PropertyPanel 供给——折叠态唯一持有点，§2-10）；null = 无供给即常开，
+/** 分节折叠通道（PropertyPanel 供给——折叠态唯一持有点）；null = 无供给即常开，
  * 独立卡渲染（卡级单测 / 旧用法）零改动 */
 export interface SectionFoldChannel {
   isOpen: (key: string) => boolean;
@@ -138,7 +138,7 @@ export const SectionFoldProvider = SectionFoldContext.Provider;
 
 /**
  * 卡壳：组容器 + 组标题（标题可省——多段卡自拼多组）+ 卡体行集。
- * 双形态（§2-10 分节折叠）：带 sectionKey = 折叠头形态（button aria-expanded/aria-controls +
+ * 双形态（分节折叠）：带 sectionKey = 折叠头形态（button aria-expanded/aria-controls +
  * chevron + 折叠头摘要，body hidden——折叠不改变挂载矩阵，只改展开态；无供给通道即常开）；
  * 无 sectionKey = 原静态标题形态（既有测试与外部用法零改动）。
  * 摘要只在折叠态呈现（展开态内容自证）；summaryTone = danger 承载「未绑定」红字摘要。
@@ -232,5 +232,5 @@ export function CardHint(props: { tone?: "muted" | "danger"; children: ReactNode
   );
 }
 
-/** 卡组件类型（注册表 component 位——新增卡零 panel 改动，§6-7） */
+/** 卡组件类型（注册表 component 位——新增卡零 panel 改动）*/
 export type PropertyCardComponent = ComponentType<PropertyCardProps>;

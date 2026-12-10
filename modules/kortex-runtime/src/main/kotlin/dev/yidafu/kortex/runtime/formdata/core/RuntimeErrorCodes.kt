@@ -3,7 +3,7 @@ package dev.yidafu.kortex.runtime.formdata.core
 import dev.yidafu.kortex.common.api.ErrorCode
 
 /*
- * 运行态错误码（表单域 §4.3/§4.11 面；码值先查 docs/design/错误码占用表.md——本面全部为
+ * 运行态错误码（表单域面；码值先核对既有段位再取号——本面全部为
  * 表单域预留位复用 + 平台公共段，零新码：40901/40902/40302/42201/40490 平台公共段同义复用，
  * 40956-40959 写读接管族、40311/40312 提交管线步 90/100、42291-42296 九规则族、
  * 42264/42265/42268 截止/延期/坐标、40991 延期状态冲突——表单域段既有占用）。
@@ -21,7 +21,7 @@ object RuntimeErrorCodes {
     /** 读接管键未备案 */
     val READ_KEY_UNKNOWN = ErrorCode(40959, "FORM_DATA_READ_KEY_UNKNOWN")
 
-    /** 草稿不存在或不属于当前操作人（deleted ∨ actor 不符同码——防枚举；工作台读面 §2-2-3） */
+    /** 草稿不存在或不属于当前操作人（deleted ∨ actor 不符同码——防枚举；工作台读面）*/
     val WO_DRAFT_NOT_FOUND = ErrorCode(40491, "WO_DRAFT_NOT_FOUND")
 
     /** 篡改检测（仅严格模式按 dataType 规范化比对——提交管线步 90） */
@@ -51,16 +51,16 @@ object RuntimeErrorCodes {
     /** 截止早于当前（onCreated 同事务拒——SLA 域移交表单域消费位） */
     val WO_DEADLINE_PAST = ErrorCode(42264, "WO_DEADLINE_PAST")
 
-    /** 延期时间无效（新截止须晚于原截止；已超期须晚于当前——§4.9.2） */
+    /** 延期时间无效（新截止须晚于原截止；已超期须晚于当前）*/
     val WO_EXTENSION_TIME_INVALID = ErrorCode(42265, "WO_EXTENSION_TIME_INVALID")
 
     /** 坐标值域越界（longitude ±180 / latitude ±90——D45 坐标三列） */
     val WO_COORD_INVALID = ErrorCode(42268, "WO_COORD_INVALID")
 
-    /** 延期状态冲突（在途申请已存在 / 非申请人撤回 / 非审批人操作——§4.9.2） */
+    /** 延期状态冲突（在途申请已存在 / 非申请人撤回 / 非审批人操作）*/
     val WO_EXTENSION_STATE_CONFLICT = ErrorCode(40991, "WO_EXTENSION_STATE_CONFLICT")
 
-    // ---- 中后置审批闸（§4.11.13——todo 11 P0-1 批；占用表表单域段顺延取号 2026-11-19） ----
+    // ---- 中后置审批闸（P0-1 批；表单域段顺延取号 2026-11-19）----
 
     /** 办结闸在途互斥（裁定④：COMPLETION 在途禁 CANCEL 与异闸发起——命令入口判据 = 在途行存在性） */
     val WO_GATE_COMPLETION_IN_FLIGHT = ErrorCode(40928, "WO_GATE_COMPLETION_IN_FLIGHT")

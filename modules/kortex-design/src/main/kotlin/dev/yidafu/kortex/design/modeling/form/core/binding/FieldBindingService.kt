@@ -16,9 +16,11 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FieldBindingRepo
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormFieldRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FieldBindingRow
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow
 import dev.yidafu.kortex.design.modeling.table.core.CompatMatrix
 import dev.yidafu.kortex.design.modeling.table.core.TableErrorCodes
 import dev.yidafu.kortex.design.modeling.table.core.TableRegistryService
+import dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryRow
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import kotlinx.serialization.json.buildJsonObject
@@ -27,7 +29,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 字段↔列绑定服务（R6 换轨 kx_form_field_binding；表单域 §2.7.2/§4.10.2）：
+ * 字段↔列绑定服务（R6 换轨 kx_form_field_binding）：
  * saveBindings = 全量替换 + 强校验（字段存在/表 ACTIVE/列存在/类型相容/owner 首绑锁定）；
  * subtable 字段整表绑定形态随绑定编辑器批（P5.4/C6）定案——本面暂拒列绑定。
  */
@@ -109,8 +111,8 @@ class FieldBindingService(
     private fun bindingIssues(
         formKey: String,
         cmds: List<BindingCmd>,
-        rowByField: Map<String, dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow>,
-        entries: Map<String, dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryRow>,
+        rowByField: Map<String, FormFieldRow>,
+        entries: Map<String, TableRegistryRow>,
     ): List<FieldIssue> {
         val issues = mutableListOf<FieldIssue>()
         val seen = HashSet<String>()

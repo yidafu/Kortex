@@ -1,6 +1,6 @@
 /**
  * 附件字段（attachment 默认组件）：注入 fileTransfer 端口时提供文件选取 → 上传
- * （约束取 fieldConfig 的 maxCount / maxSizeMB / allowedExtensions，M11 §4.4 声明）；
+ * （约束取 fieldConfig 的 maxCount / maxSizeMB / allowedExtensions，M11 声明）；
  * 未注入或只读视角退化为纯附件清单，不白屏。
  */
 

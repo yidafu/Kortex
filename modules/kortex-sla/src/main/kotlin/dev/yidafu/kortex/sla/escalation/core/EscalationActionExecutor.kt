@@ -9,13 +9,15 @@ import dev.yidafu.kortex.sla.escalation.domain.table.EscalationObjectType
 import dev.yidafu.kortex.sla.policy.domain.table.EscalationTierSpec
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Component
 
-/** 档位动作执行结果（§2.5.6 TierOutcome——FAILED 由扫描器异常支路落行，本面不返回） */
+/** 档位动作执行结果（TierOutcome——FAILED 由扫描器异常支路落行，本面不返回）*/
 sealed interface TierOutcome {
     data class Success(
         val targets: List<String>,
@@ -43,17 +45,17 @@ data class EscalationActionContext(
 )
 
 /*
- * 档位动作路由（§2.5.3 动作表 / §2.5.4 escalation/core/EscalationActionExecutor——内置七键
+ * 档位动作路由（动作表 / escalation/core/EscalationActionExecutor——内置七键
  * ∪ 插件键；未知/停用键按 REMIND 兜底 + 告警〔D16 同口径——:253-271〕）：
  * - REMIND / NOTIFY / MANUAL_QUEUE：escalation.tier.fired 事件入站（payload 携 tierIndex/action/
  *   targets——消费方 = 消息域预置规则 default-escalation-fired；MANUAL_QUEUE 决策行落位随分派域
- *   调度中心批〔§7-6 待裁定〕，本批 = 事件面 + 执行记录如实留痕）
+ *   调度中心批，本批 = 事件面 + 执行记录如实留痕）
  * - AUTO_ASSIGN：SlaDocumentActionPort.autoAssign（已签收 SKIPPED 不自动改派；管道空结果 =
  *   SUCCESS「未分配进池」不落 assignee——EscalationActionExecutor.kt:127-156 行为锚）
  * - RECALL_REDISPATCH：重走管道刷新候选，不落 assignee（:158-182）
  * - CHANGE_PRIORITY：DocumentPriorityPort 端口写回（R18 整改端口化）；priority 缺省 URGENT、
  *   超长 ≤16 校验（:213-230）
- * - AUTO_APPROVE / AUTO_REJECT：执行器缺位供给恒 SKIPPED + detail 注记（§7-5 裁定——流程域
+ * - AUTO_APPROVE / AUTO_REJECT：执行器缺位供给恒 SKIPPED + detail 注记（流程域
  *   SYSTEM 通道语义保留）
  * - 插件键（小写连字符）：REMIND 兜底 + 告警（D16 同口径）
  */
@@ -89,7 +91,7 @@ class EscalationActionExecutor(
             }
 
             Actions.AUTO_APPROVE, Actions.AUTO_REJECT -> {
-                // 执行器缺位供给恒 SKIPPED + detail 注记（§7-5 裁定——流程域 SYSTEM 通道语义保留）
+                // 执行器缺位供给恒 SKIPPED + detail 注记（流程域 SYSTEM 通道语义保留）
                 TierOutcome.Skipped("AUTO_${ctx.tier.action.substring(5)} 执行器缺位（流程域 SYSTEM 通道随批接入）")
             }
 
@@ -130,7 +132,7 @@ class EscalationActionExecutor(
         return runDocAction { port -> port.changePriority(objectKeyOf(ctx), priority, actor) }
     }
 
-    /** escalation.tier.fired 事件发射（幂等锚 = 执行记录行——防重不在事件侧，§2.5.4 词表） */
+    /** escalation.tier.fired 事件发射（幂等锚 = 执行记录行——防重不在事件侧）*/
     private fun publishTierEvent(
         ctx: EscalationActionContext,
         action: String,
@@ -157,7 +159,7 @@ class EscalationActionExecutor(
                         put("triggerType", ctx.tier.triggerType.name)
                         put(
                             "targets",
-                            kotlinx.serialization.json.JsonArray(ctx.targets.map { kotlinx.serialization.json.JsonPrimitive(it) }),
+                            JsonArray(ctx.targets.map { JsonPrimitive(it) }),
                         )
                         ctx.subject?.let { put("subject", it) }
                         put("occurredAt", occurredAt.toString())
@@ -181,10 +183,10 @@ class EscalationActionExecutor(
         /** CHANGE_PRIORITY 缺省（actionParams.priority 缺省 URGENT——:213-230） */
         const val DEFAULT_PRIORITY = "URGENT"
 
-        /** 目标解析类动作（仅此族付费读契约——§2.5.3 :624-631） */
+        /** 目标解析类动作（仅此族付费读契约——:624-631）*/
         val TARGETED_ACTIONS: Set<String> = setOf(REMIND, NOTIFY, AUTO_ASSIGN, MANUAL_QUEUE)
 
-        /** 提醒类动作（repeat 窗口适用族——其余动作恒幂等一次，§2.5.7-②） */
+        /** 提醒类动作（repeat 窗口适用族——其余动作恒幂等一次）*/
         val REMINDER_LIKE: Set<String> = setOf(REMIND, NOTIFY)
     }
 

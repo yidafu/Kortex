@@ -15,11 +15,12 @@ import dev.yidafu.kortex.dispatch.pipeline.core.DispatchPipeline
 import dev.yidafu.kortex.dispatch.pipeline.core.FallbackResult
 import dev.yidafu.kortex.dispatch.pipeline.core.PipelineResult
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.math.min
 import org.springframework.stereotype.Component
 
 /*
- * 进程内唯一入口（§2.4.6 Facade 主入口）：命令线程 Future.get(总预算) + cancel(true)——
+ * 进程内唯一入口（Facade 主入口）：命令线程 Future.get(总预算) + cancel(true)
  * 总预算 = 策略预算 + 解析余量 500ms，钳 ≤3s（DispatchFacade.kt:150-160 预算语义原仓不变）。
  * VT per-task 执行器承载 worker 段（ContextCapture 显式装饰）。失败语义：超时/异常 =
  * 降级空产物收口（RULE_TIMEOUT/RULE_ERROR）——不向命令事务传播（PRD 硬约束 3）。
@@ -37,7 +38,7 @@ class DispatchFacade(
         val result =
             try {
                 future.get(totalBudgetMs(trigger.candidateOnly), TimeUnit.MILLISECONDS)
-            } catch (ex: java.util.concurrent.TimeoutException) {
+            } catch (ex: TimeoutException) {
                 future.cancel(true) // 中断 worker 段——单次不重试，降级路径照常留痕
                 ctx.note("预算超时中断：${ex.message}")
                 ctx.abnormal =

@@ -20,14 +20,14 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Repository
 
 /*
- * 发送日志仓（消息通知域核心设计 §2.5.7 delivery/domain/repository 行为面：append 仅生效尝试
- * ——attempt_no = max(attempt_no)+1 对消息单调〔§2.5.10⑦，同事务内取号防并发双 1〕；
- * 审计尝试链读面；stats 24h 成功率与渠道分布计数源；留存清理批删 §6-2）。仓不发起新事务。
+ * 发送日志仓（delivery/domain/repository 行为面：append 仅生效尝试
+ * attempt_no = max(attempt_no)+1 对消息单调〔同事务内取号防并发双 1〕；
+ * 审计尝试链读面；stats 24h 成功率与渠道分布计数源；留存清理批删）。仓不发起新事务。
  */
 @Repository
 class SendLogRepository {
     /**
-     * 追加一条生效尝试日志（§2.5.5——SUCCESS/FAIL 各一式；attempt_no 同事务 max+1 单调取号）。
+     * 追加一条生效尝试日志（SUCCESS/FAIL 各一式；attempt_no 同事务 max+1 单调取号）。
      * 作废尝试（回写被拒/续期失败）不进本方法（调用方 applied>0 守卫）。
      */
     fun append(
@@ -56,7 +56,7 @@ class SendLogRepository {
         }
     }
 
-    /** 尝试链升序（审计详情 attempts 升序，§2.6.1 #17） */
+    /** 尝试链升序（审计详情 attempts 升序）*/
     fun listByMessageId(messageId: Long): List<SendLogRow> =
         SendLogTable
             .selectAll()
@@ -64,7 +64,7 @@ class SendLogRepository {
             .orderBy(SendLogTable.attemptNo to SortOrder.ASC, SendLogTable.id to SortOrder.ASC)
             .map(SendLogRow::of)
 
-    /** 24h 窗口尝试计数（成功/失败对——successRate24h 口径，§2.6.1 #10） */
+    /** 24h 窗口尝试计数（成功/失败对——successRate24h 口径）*/
     fun countAttemptsSince(since: OffsetDateTime): Pair<Long, Long> {
         val countExpr = SendLogTable.id.count()
         val rows =
@@ -81,7 +81,7 @@ class SendLogRepository {
         return success to failed
     }
 
-    /** 今日按渠道发送分布（sentTodayByChannel——SENT 结果行按渠道计数，§2.6.1 #10） */
+    /** 今日按渠道发送分布（sentTodayByChannel——SENT 结果行按渠道计数）*/
     fun countSentSinceByChannel(since: OffsetDateTime): Map<String, Long> {
         val countExpr = SendLogTable.id.count()
         return SendLogTable
@@ -92,7 +92,7 @@ class SendLogRepository {
             .associate { it[SendLogTable.channelKey] to it[countExpr] }
     }
 
-    /** 单渠道 24h 窗口尝试计数（渠道 usage deliveryLast24h{sent,failed}——§2.6.1 #14） */
+    /** 单渠道 24h 窗口尝试计数（渠道 usage deliveryLast24h{sent,failed}）*/
     fun countAttemptsByChannelSince(
         channelKey: String,
         since: OffsetDateTime,
@@ -113,7 +113,7 @@ class SendLogRepository {
         return success to failed
     }
 
-    /** 留存清理批删（§6-2——审计三段同批时间窗，断链防护） */
+    /** 留存清理批删（审计三段同批时间窗，断链防护）*/
     fun purgeCreatedBefore(
         cut: OffsetDateTime,
         batch: Int,

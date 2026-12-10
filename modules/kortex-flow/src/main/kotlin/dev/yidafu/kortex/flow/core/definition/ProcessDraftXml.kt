@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.flow.core.definition
 
 import dev.yidafu.kortex.flow.api.ProcessNodeRef
+import java.io.StringWriter
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.transform.OutputKeys
@@ -10,10 +11,11 @@ import javax.xml.transform.stream.StreamResult
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.w3c.dom.Node
+import org.w3c.dom.NodeList
 
 /*
- * 流程图草稿 XML 纯函数族（R15-3——§6.3「设计态：kortex:formBinding/kortex:dispatch moddle 扩展随
- * 流程草稿 XML 保存（唯一草稿源）」；kortex-flow-compiler 自写 parser 的安全口径先例：DOCTYPE 禁收
+ * 流程图草稿 XML 纯函数族（R15-3——设计态 kortex:formBinding/kortex:dispatch moddle 扩展随
+ * 流程草稿 XML 保存（唯一草稿源）；kortex-flow-compiler 自写 parser 的安全口径先例：DOCTYPE 禁收
  * + secure processing + 外部实体禁用。零 Spring 依赖——单测纯 JVM 直测； orchestration 归
  * [ProcessDraftService]（事务面）。
  *
@@ -21,8 +23,8 @@ import org.w3c.dom.Node
  * - kortex:formBinding 属性形态 = formKey / formVersion / blocks（展示态 CSV ∪ 编辑态）/
  *   editableBlocks（编辑态 CSV）——VIEW 块仅进 blocks；EDIT 块进 editableBlocks（编辑蕴含展示，
  *   展示集并集写 blocks 保持投影对称）；
- * - kortex:dispatch 元素文本 = §7.2 DSL JSON 原文（free payload——R15-4 联合发布编译消费）。
- * 合并语义 = 族全量替换（§12.1#7/#9「全量替换」的 XML 级承载）：清单 = 该族全貌——全文档剥除该族
+ * - kortex:dispatch 元素文本 = DSL JSON 原文（free payload——R15-4 联合发布编译消费）。
+ * 合并语义 = 族全量替换（整族全量替换的 XML 级承载）：清单 = 该族全貌——全文档剥除该族
  * 既有扩展后按清单重写（未提及节点旧扩展剥除 = 绑定删除语义；空清单 = 整族清空）；另一族零扰动。
  * PUT 绑定/分派的跨族保存（另一族原文保留）由调用方「读-改-写」承载——NodeBinding/NodeDispatchService
  * 保存时携带另一族现态清单。
@@ -219,12 +221,12 @@ object ProcessDraftXml {
         factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
         val transformer = factory.newTransformer()
         transformer.setOutputProperty(OutputKeys.METHOD, "xml")
-        val sw = java.io.StringWriter()
+        val sw = StringWriter()
         transformer.transform(DOMSource(doc), StreamResult(sw))
         return sw.toString()
     }
 
     private fun Element.attrOf(name: String): String? = getAttributeNode(name)?.value
 
-    private fun org.w3c.dom.NodeList.toList(): List<Node> = List(length) { index -> item(index) }
+    private fun NodeList.toList(): List<Node> = List(length) { index -> item(index) }
 }

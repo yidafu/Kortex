@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { defineConfig } from "vite";
 
 // Vite 8（rolldown + oxc 内核）；dev server proxy → 本地后端（bootRun）——前端联调直连真实后端，
-// 不经 mock 接口（AGENTS 前端红线，承原仓口径）。
+// 不经 mock 接口（前端红线，承原仓口径）。
 //
 // StyleX：编译期原子样式抽取（dev full = 自动注入 /virtual:stylex.css；build 追加进产物 CSS 资产）。
 //

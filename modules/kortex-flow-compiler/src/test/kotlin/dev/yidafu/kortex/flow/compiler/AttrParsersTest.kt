@@ -5,77 +5,73 @@ import dev.yidafu.kortex.flow.core.definition.ir.RejectModeIr
 import dev.yidafu.kortex.flow.core.definition.ir.TimeoutActionIr
 import dev.yidafu.kortex.flow.core.definition.ir.TransferredHandlerVisibilityIr
 import dev.yidafu.kortex.flow.core.definition.ir.VersionPolicyIr
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import io.kotest.core.spec.IsolationMode
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.shouldBe
 
 /** 值域解析单源全分支（校验与 IR 映射共用——本类分支即两消费面分支） */
-class AttrParsersTest {
-    @Test
-    fun `approval policy 值域`() {
-        assertEquals(ApprovalPolicyIr.ALL, AttrParsers.parseApprovalPolicy("ALL"))
-        assertEquals(ApprovalPolicyIr.ANY, AttrParsers.parseApprovalPolicy("ANY"))
-        assertEquals(ApprovalPolicyIr.M_OF_N, AttrParsers.parseApprovalPolicy("M_OF_N"))
-        assertNull(AttrParsers.parseApprovalPolicy("MAJORITY"))
-        assertNull(AttrParsers.parseApprovalPolicy(null))
-    }
+class AttrParsersTest :
+    FunSpec({
+        isolationMode = IsolationMode.InstancePerTest
 
-    @Test
-    fun `rejectMode 值域`() {
-        assertEquals(RejectModeIr.JUMP, AttrParsers.parseRejectMode("JUMP"))
-        assertEquals(RejectModeIr.TERMINATE, AttrParsers.parseRejectMode("TERMINATE"))
-        assertNull(AttrParsers.parseRejectMode("BACK"))
-        assertNull(AttrParsers.parseRejectMode(null))
-    }
+        test("approval policy 值域") {
+            AttrParsers.parseApprovalPolicy("ALL") shouldBe ApprovalPolicyIr.ALL
+            AttrParsers.parseApprovalPolicy("ANY") shouldBe ApprovalPolicyIr.ANY
+            AttrParsers.parseApprovalPolicy("M_OF_N") shouldBe ApprovalPolicyIr.M_OF_N
+            AttrParsers.parseApprovalPolicy("MAJORITY").shouldBeNull()
+            AttrParsers.parseApprovalPolicy(null).shouldBeNull()
+        }
 
-    @Test
-    fun `timeoutActions 全段合法才采纳`() {
-        assertEquals(
-            listOf(TimeoutActionIr.REMIND, TimeoutActionIr.URGE),
-            AttrParsers.parseTimeoutActions("REMIND, URGE"),
-        )
-        assertEquals(listOf(TimeoutActionIr.AUTO_REJECT), AttrParsers.parseTimeoutActions("AUTO_REJECT"))
-        assertNull(AttrParsers.parseTimeoutActions("REMIND,NOPE"))
-        assertNull(AttrParsers.parseTimeoutActions(""))
-        assertNull(AttrParsers.parseTimeoutActions(null))
-    }
+        test("rejectMode 值域") {
+            AttrParsers.parseRejectMode("JUMP") shouldBe RejectModeIr.JUMP
+            AttrParsers.parseRejectMode("TERMINATE") shouldBe RejectModeIr.TERMINATE
+            AttrParsers.parseRejectMode("BACK").shouldBeNull()
+            AttrParsers.parseRejectMode(null).shouldBeNull()
+        }
 
-    @Test
-    fun `versionPolicy 与 visibility 值域`() {
-        assertEquals(VersionPolicyIr.FIXED, AttrParsers.parseVersionPolicy("FIXED"))
-        assertEquals(VersionPolicyIr.FOLLOW_LATEST, AttrParsers.parseVersionPolicy("FOLLOW_LATEST"))
-        assertNull(AttrParsers.parseVersionPolicy("PIN"))
-        assertNull(AttrParsers.parseVersionPolicy(null))
-        assertEquals(TransferredHandlerVisibilityIr.ALL, AttrParsers.parseVisibility("ALL"))
-        assertEquals(TransferredHandlerVisibilityIr.CURRENT, AttrParsers.parseVisibility("CURRENT"))
-        assertNull(AttrParsers.parseVisibility("REMOVED"))
-        assertNull(AttrParsers.parseVisibility(null))
-    }
+        test("timeoutActions 全段合法才采纳") {
+            AttrParsers.parseTimeoutActions("REMIND, URGE") shouldBe
+                listOf(
+                    TimeoutActionIr.REMIND,
+                    TimeoutActionIr.URGE,
+                )
+            AttrParsers.parseTimeoutActions("AUTO_REJECT") shouldBe listOf(TimeoutActionIr.AUTO_REJECT)
+            AttrParsers.parseTimeoutActions("REMIND,NOPE").shouldBeNull()
+            AttrParsers.parseTimeoutActions("").shouldBeNull()
+            AttrParsers.parseTimeoutActions(null).shouldBeNull()
+        }
 
-    @Test
-    fun `整数与严格布尔`() {
-        assertEquals(3, AttrParsers.parseInt("3"))
-        assertNull(AttrParsers.parseInt("x"))
-        assertEquals(true, AttrParsers.parseBoolStrict("true"))
-        assertEquals(false, AttrParsers.parseBoolStrict("false"))
-        assertNull(AttrParsers.parseBoolStrict("yes"))
-    }
+        test("versionPolicy 与 visibility 值域") {
+            AttrParsers.parseVersionPolicy("FIXED") shouldBe VersionPolicyIr.FIXED
+            AttrParsers.parseVersionPolicy("FOLLOW_LATEST") shouldBe VersionPolicyIr.FOLLOW_LATEST
+            AttrParsers.parseVersionPolicy("PIN").shouldBeNull()
+            AttrParsers.parseVersionPolicy(null).shouldBeNull()
+            AttrParsers.parseVisibility("ALL") shouldBe TransferredHandlerVisibilityIr.ALL
+            AttrParsers.parseVisibility("CURRENT") shouldBe TransferredHandlerVisibilityIr.CURRENT
+            AttrParsers.parseVisibility("REMOVED").shouldBeNull()
+            AttrParsers.parseVisibility(null).shouldBeNull()
+        }
 
-    @Test
-    fun `逗号线拆分 trim 去空段`() {
-        assertEquals(listOf("a", "b", "c"), AttrParsers.splitCsv("a, b ,,c"))
-        assertEquals(emptyList(), AttrParsers.splitCsv(null))
-        assertEquals(emptyList(), AttrParsers.splitCsv("  "))
-        assertEquals(listOf("solo"), AttrParsers.splitCsv("solo"))
-    }
+        test("整数与严格布尔") {
+            AttrParsers.parseInt("3") shouldBe 3
+            AttrParsers.parseInt("x").shouldBeNull()
+            AttrParsers.parseBoolStrict("true") shouldBe true
+            AttrParsers.parseBoolStrict("false") shouldBe false
+            AttrParsers.parseBoolStrict("yes").shouldBeNull()
+        }
 
-    @Test
-    fun `空段探测`() {
-        assertTrue(AttrParsers.hasBlankSegment("a,,b"))
-        assertTrue(AttrParsers.hasBlankSegment("a, ,b"))
-        assertFalse(AttrParsers.hasBlankSegment("a,b"))
-        assertFalse(AttrParsers.hasBlankSegment(null))
-    }
-}
+        test("逗号线拆分 trim 去空段") {
+            AttrParsers.splitCsv("a, b ,,c") shouldBe listOf("a", "b", "c")
+            AttrParsers.splitCsv(null) shouldBe emptyList()
+            AttrParsers.splitCsv("  ") shouldBe emptyList()
+            AttrParsers.splitCsv("solo") shouldBe listOf("solo")
+        }
+
+        test("空段探测") {
+            AttrParsers.hasBlankSegment("a,,b") shouldBe true
+            AttrParsers.hasBlankSegment("a, ,b") shouldBe true
+            AttrParsers.hasBlankSegment("a,b") shouldBe false
+            AttrParsers.hasBlankSegment(null) shouldBe false
+        }
+    })

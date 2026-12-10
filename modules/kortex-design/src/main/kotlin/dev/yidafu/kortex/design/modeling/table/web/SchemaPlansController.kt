@@ -13,6 +13,7 @@ import dev.yidafu.kortex.design.modeling.table.core.SchemaExecutionService
 import dev.yidafu.kortex.design.modeling.table.core.SchemaPlanService
 import dev.yidafu.kortex.design.modeling.table.core.SchemaReviewService
 import dev.yidafu.kortex.design.modeling.table.domain.repository.SchemaVersionRepository
+import dev.yidafu.kortex.design.modeling.table.domain.table.TableStructure
 import dev.yidafu.kortex.design.modeling.table.web.mapper.schemaPlanPage
 import dev.yidafu.kortex.design.modeling.table.web.mapper.toWire
 import kotlinx.serialization.json.JsonElement
@@ -67,7 +68,7 @@ class SchemaPlansController(
                                     put(
                                         "structure",
                                         KJson.default.encodeToJsonElement(
-                                            dev.yidafu.kortex.design.modeling.table.domain.table.TableStructure
+                                            TableStructure
                                                 .serializer(),
                                             v.structureSnapshot,
                                         ),

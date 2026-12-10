@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 执行记录查询服务（§2.5.4 escalation/core/EscalationQueryService——幂等查询 + 报表聚合面；
+ * 执行记录查询服务（escalation/core/EscalationQueryService——幂等查询 + 报表聚合面；
  * businessKey/escalationKey 至少其一〔原仓口径——40001 通用校验段〕；page ≥1 / size 1..200 钳制）。
  */
 @Service

@@ -1,4 +1,4 @@
-// 动态列数据网格（§2-11-⑪ 列生成单点：columns = schema.columns.map(toColumnDef)；
+// 动态列数据网格（列生成单点：columns = schema.columns.map(toColumnDef)；
 // cells 按 dataType 格式化——布尔本地化 / 时间截断 / 多值逗号拆解转标签；
 // 字典列 dictLabelsOf 解析挂账——现阶段原值直显）。
 import type { DataRowsPage, DataSchemaColumn, DataRow } from "../runtime-client";
@@ -68,7 +68,7 @@ export function DataGrid(props: {
   /** WB5 入口接线：行「详情」跳转 /workbench/orders/$businessKey（businessKey 在场行渲染）；
    *  未传入不渲染操作列（主表行才携 businessKey——子 / 孙行走 mainRowId 归属） */
   onOpenDetail?: (businessKey: string) => void;
-  /** 行点击只读详情抽屉（路由布局方案 §6.1——全字段弹框，临时任务浮层承载） */
+  /** 行点击只读详情抽屉（全字段弹框，临时任务浮层承载）*/
   onRowInspect?: (row: DataRow) => void;
 }) {
   const { t } = useTranslation();

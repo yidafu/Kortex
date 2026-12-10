@@ -12,10 +12,10 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
 /**
- * 幂等记录过期清理（核心设计 §2-4-2 清理 Job——承原仓 IdempotencyCleanupJob 全语义）：
+ * 幂等记录过期清理（清理 Job——承原仓 IdempotencyCleanupJob 全语义）：
  * 记录保留 24h（expire_at = 创建 + 24h），@Scheduled fixedDelay 10 分钟
  * （kortex.intake.idempotency.cleanup-interval-ms）REQUIRES_NEW 短事务物理删除过期行
- * （含崩溃滞留 PROCESSING 行——§2-12 崩溃窗口收尾）。
+ * （含崩溃滞留 PROCESSING 行——崩溃窗口收尾）。
  *
  * 就绪门 = ApplicationReadyEvent 后才扫（@Scheduled 先于迁移 runner，未就绪期表可能不存在）；
  * 测试关停键 kortex.intake.idempotency.cleanup-enabled=false（IT 直调仓储断言，避免调度竞态）。

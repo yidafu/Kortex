@@ -1,4 +1,4 @@
-// 表单运行态模块（M07 §12 自由表组运行态读写链 + R11 工单状态机执行器的落位，表单域核心设计 §4）：
+// 表单运行态模块（M07 自由表组运行态读写链 + R11 工单状态机执行器的落位）：
 // 包基 dev.yidafu.kortex.runtime.formdata，core/domain/infra/web 四层镜像（架构规则 5）。
 // 与 kortex-design 域间零依赖（模块解耦裁定）：快照/结构投影读取经 kortex-api 契约接口。
 import kotlinx.kover.gradle.plugin.dsl.AggregationType
@@ -31,8 +31,17 @@ dependencies {
     // PGobject（jsonb 值过界）+ 测试侧 PGSimpleDataSource——驱动运行时由 app 供给
     implementation("org.postgresql:postgresql")
 
-    testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
+    // 单测框架迁移批（2026-12-08）：Kotest 以引擎身份接入 JUnit Platform（kotest-runner-junit6，
+    // 对齐 boot BOM 供版 junit-platform 6.0.3）；JUnit Platform 与 Jupiter 引擎保留——@SpringBootTest 的
+    // IT 仍按 Testcontainers 的 Jupiter 扩展装配（kotest-extensions-spring 与 spring 7 不同源，不可用），
+    // Gradle test 任务本身也按 JUnit Platform 发现。断言统一 kotest-assertions-core。
+    // kotlin-test-junit5 已随本批单测面 Kotest 化摘除（2026-12-09）：全模块 main + test grep `kotlin.test`
+    // 零命中，6 个 *IT.kt（DataQuery / OpenFace / RuntimeCoverage / RuntimeFormdata / WoGate / WorkbenchRead，
+    // 116 例）断言入口全是 org.junit.jupiter.*（35 处 import）⇒ 该依赖在本模块已无消费方。
+    // 上一行的 junit-jupiter 与 junit-platform **不摘**：那是 IT 的 Jupiter 扩展与 Gradle test 发现面。
+    testImplementation(libs.kotest.runner.junit6)
+    testImplementation(libs.kotest.assertions.core)
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     // 幂等契约（intake.api）真实现装配替位（C2 收编）——正式装配在 app 层；test 依赖非域间编译期边
     testImplementation(project(":kortex-intake"))

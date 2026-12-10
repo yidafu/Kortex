@@ -6,12 +6,14 @@ import dev.yidafu.kortex.dispatch.api.ProxyApi
 import dev.yidafu.kortex.dispatch.api.ScoredTarget
 import dev.yidafu.kortex.dispatch.decision.domain.table.FilterRemovedTarget
 import dev.yidafu.kortex.dispatch.decision.domain.table.FilterStepTrace
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import kotlinx.datetime.Instant
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Component
 
 /*
- * 强制在职安全网（§2.4.1 步 6③；§2.4.3 ACTIVE 行）：不可 off——离职（RESIGNED）与画像缺失
+ * 强制在职安全网（ACTIVE 行）：不可 off——离职（RESIGNED）与画像缺失
  * 硬过滤；LEAVE 按 PROXY_POLICY：REPLACE 代理人替换（reason 注记「代理:xx」）/ FILTER 及
  * 缺省过滤。画像批量一次禁 N+1；异常/注册表缺失降级保留全量 + trace 注记（不 fail-closed，
  * U4-8）。dimension = "active"（安全网段留痕键）。
@@ -43,7 +45,7 @@ class ActiveSafetyNet(
         val proxyApi = proxyProvider.ifAvailable
         val kept = mutableListOf<ScoredTarget>()
         val removed = mutableListOf<FilterRemovedTarget>()
-        val moment = java.time.OffsetDateTime.now(ZoneOffset.UTC)
+        val moment = OffsetDateTime.now(ZoneOffset.UTC)
         for (target in keys) {
             val profile = profiles[target.username]
             when {
@@ -59,7 +61,7 @@ class ActiveSafetyNet(
                     val proxy =
                         proxyApi?.findActiveProxy(
                             target.username,
-                            kotlinx.datetime.Instant.fromEpochMilliseconds(moment.toInstant().toEpochMilli()),
+                            Instant.fromEpochMilliseconds(moment.toInstant().toEpochMilli()),
                         )
                     if (proxy == null) {
                         removed += FilterRemovedTarget(target.username, "长期请假（无代理策略=过滤）")

@@ -30,14 +30,19 @@ dependencies {
 
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
-    // §3.2/§3.4/§5.1/§5.4 单元级用例化（2026-11-14 P3 收口批）：MockHttpServletRequest/Response
+    // 单测框架迁移批（2026-12-08）：Kotest 以引擎身份接入 JUnit Platform（kotest-runner-junit6），
+    // JUnit 5 平台与 Jupiter 引擎保留——本模块 Testcontainers 真 PG 的 MigrationRunnerOrderIT 走
+    // Jupiter 扩展；Gradle test 任务本身也按 JUnit Platform 发现。断言统一 kotest-assertions-core。
+    testImplementation(libs.kotest.runner.junit6)
+    testImplementation(libs.kotest.assertions.core)
+    //  单元级用例化（2026-11-14 P3 收口批）：MockHttpServletRequest/Response
     // （filter 面）+ ApplicationContextRunner（@ConditionalOnMissingBean 缺省/顶替面）
     testImplementation("org.springframework:spring-test")
     testImplementation("org.springframework.boot:spring-boot-test")
     // ApplicationContextRunner 断言载体（AssertableApplicationContext 的 AssertProvider 超型需在 classpath）
     testImplementation("org.assertj:assertj-core")
-    // IT：Testcontainers 真 PG（迁移执行序回归锚——测试用例-平台底座.md §6.3/§12.4 挂账收口；
-    // podman 口径承 AGENTS.md 环境坑）
+    // IT：Testcontainers 真 PG（迁移执行序回归锚——挂账收口；
+    // podman 口径承环境坑）
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.postgresql:postgresql")
@@ -53,7 +58,7 @@ kover {
         filters {
             excludes {
                 packages(
-                    // CryptoBox——底座语义用例承载 = kortex-intake IntakeAuthPureTest（§5.5 勾稽；
+                    // CryptoBox——底座语义用例承载 = kortex-intake IntakeAuthPureTest（
                     // sha256Hex 负字节行经 CryptoBoxPureTest 常驻锚——算法族双实现一致性）
                     "dev.yidafu.kortex.common.crypto",
                 )
@@ -61,13 +66,13 @@ kover {
                     // 传输胶水剩余臂（P3 收口批后回归排除口径——单元级五例已落覆盖主写路径，余臂 =
                     // app 传输面专有：canWrite Unit 门（ResponseEntity<Unit> 族选择路径）+ 信封透传
                     // walker 非 null 臂（错误信封 FieldIssue 形态）+ customizer Builder 消费臂——
-                    // 承载 = kortex-app EnvelopeWireIT / DevSeedBootIT，§3.1/§3.2/§9 勾稽）
+                    // 承载 = kortex-app EnvelopeWireIT / DevSeedBootIT）
                     "dev.yidafu.kortex.common.web.EnvelopeKotlinSerializationHttpMessageConverter",
                     "dev.yidafu.kortex.common.web.KortexWebConfiguration",
                     // PG 执行面缺省值 lambda（default(...) 值函数仅 INSERT 执行时调用——各域 IT 承载）
                     "dev.yidafu.kortex.common.db.table.FormDataChangeTable",
                     // 健康探针端点类（纯函数面 HealthControllerKt 直测在测；端点 bean 面 = app 探针
-                    // ScaffoldBootIT /api/health 全链承载，§3.5/§9 勾稽）
+                    // ScaffoldBootIT /api/health 全链承载）
                     "dev.yidafu.kortex.common.web.HealthController",
                     "dev.yidafu.kortex.common.web.HealthController*",
                     "dev.yidafu.kortex.common.web.HealthStatus",
@@ -80,6 +85,10 @@ kover {
                     "dev.yidafu.kortex.common.api.ErrorCode",
                     "dev.yidafu.kortex.common.api.ErrorCodes",
                     "dev.yidafu.kortex.common.api.KortexException*",
+                    // 登录态投影（2026-12-08 公司登录态接入批）：12 字段纯数据载体，合成成员
+                    // （equals/hashCode/copy/componentN×12）无行为面——端口默认方法 require() 不在此列，
+                    // 由 CurrentUserPortTest 两臂直测；消费面承载 = kortex-app assembly.auth 用例
+                    "dev.yidafu.kortex.common.actor.LoginUser",
                 )
             }
         }
@@ -89,7 +98,7 @@ kover {
                 bound {
                     coverageUnits = CoverageUnit.INSTRUCTION
                     aggregationForGroup = AggregationType.COVERED_PERCENTAGE
-                    // P3 收口批（2026-11-14 残余修复批——§12.4 单元级全数落位后重实测钉版 95/85；
+                    // P3 收口批（2026-11-14 残余修复批——单元级全数落位后重实测钉版 95/85；
                     // 2026-11-15 复核：实测 95.66/86.05，BRANCH 余量仅 1.05pt 故不上调，原注「95/86」是笔误）：
                     // 行为面 = KJson 三开关与 carrier 往返 + GlobalExceptionHandler 七 handler 矩阵
                     // + MigrationRunner（数值序回归锚 IT 七例 / 版本号纯函数）+ 健康探针纯函数面

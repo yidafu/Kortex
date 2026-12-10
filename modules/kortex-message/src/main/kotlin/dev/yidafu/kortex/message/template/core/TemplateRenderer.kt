@@ -1,7 +1,7 @@
 package dev.yidafu.kortex.message.template.core
 
 /*
- * 模板渲染纯函数（消息通知域核心设计 §2.5.2——原仓 TemplateRenderer.kt:33-89 签名不动；
+ * 模板渲染纯函数（原仓 TemplateRenderer.kt:33-89 签名不动；
  * 无状态 object）。占位符 `{{key}}`；双模式：render 宽松（已知键替换、未知键保留原样可排查
  * ——预览 / C-36 第三级原文兜底态消费）/ renderStrict 严格（宽松替换后产物仍含 `{{...}}` 残留
  * = 上下文缺键即抛 TemplateRenderException〔missingKeys 去重保序〕——投递面唯一消费方，C-36

@@ -1,10 +1,10 @@
-// 审批任务处理页（路由布局方案 §4.1 / §5.2 模板 B / §6.1——W2 批整文件替换占位件）。
+// 审批任务处理页（W2 批整文件替换占位件）。
 // 契约缺 GET /flow/tasks/{taskId}（单任务读端点）——降级口径：从待办 + 已办两列表查询缓存
 // 按 taskId 找行；两列表都不在场（翻页窗口外）渲染 Empty + 返回钮（报告已登记契约缺口）。
 // 主区 = 任务信息卡 + 审批意见；rail = 工单上下文（标题/类型/部门/截止）；
 // 底部操作条 = 认领(claim) / 同意(complete APPROVE) / 驳回(complete REJECT·意见必填) /
 // 转办(transfer) / 加签(add-sign)——动作可用性由任务状态机决定：禁用给 title 原因不隐藏
-// （§7.3）；操作成功失效列表查询并返回待办列表。
+// 操作成功失效列表查询并返回待办列表。
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";

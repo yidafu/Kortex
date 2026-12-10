@@ -10,13 +10,13 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * kx_escalation_execution 档位执行记录（§2.3.6——只追加，幂等判定输入 + 报表聚合面；
- * 无 version_no〔只追加豁免 §2.3.1〕；分区/归档后置随量触发——§2 容量注记）。
- * object_type 收窄 DOC/TASK 为原仓即有值域（Kortex2 不扩）；TTO 越限直接动作行 tier_index 恒 0。
+ * kx_escalation_execution 档位执行记录（只追加，幂等判定输入 + 报表聚合面；
+ * 无 version_no〔只追加豁免〕；分区/归档后置随量触发——容量注记）。
+ * object_type 收窄 DOC/TASK 为原仓即有值域（本仓不扩）；TTO 越限直接动作行 tier_index 恒 0。
  */
 
 object EscalationExecutionTable : LongIdTable("kx_escalation_execution"), AuditColumns {
-    /** 链锚（幂等谓词首列；TTO 直接动作 = 时钟行 slaKey ∣ "sla-direct"——§2.5.3） */
+    /** 链锚（幂等谓词首列；TTO 直接动作 = 时钟行 slaKey ∣ "sla-direct"）*/
     val escalationKey = varchar("escalation_key", 64)
     val objectType = varchar("object_type", 16)
 
@@ -30,7 +30,7 @@ object EscalationExecutionTable : LongIdTable("kx_escalation_execution"), AuditC
     val tierIndex = integer("tier_index")
     val triggerType = varchar("trigger_type", 32)
 
-    /** 内置七键 ∪ 插件键（开放集 String 形态——§2.3.9 载体纪律） */
+    /** 内置七键 ∪ 插件键（开放集 String 形态——载体纪律）*/
     val action = varchar("action", 64)
 
     /** 目标解析结果（FAILED 行 null——StringListCarrier） */
@@ -60,13 +60,13 @@ object EscalationExecutionTable : LongIdTable("kx_escalation_execution"), AuditC
     }
 }
 
-/** 目标集载体（targets_json——StringListCarrier 同构 §2.3.9；非空元素约束由解析面保证） */
+/** 目标集载体（targets_json——StringListCarrier 同构；非空元素约束由解析面保证）*/
 @Serializable
 data class StringListCarrier(
     val values: List<String>,
 )
 
-/** 档位执行状态词表（EscalationExecution.status 值域——§2.5.3 三态封闭集） */
+/** 档位执行状态词表（EscalationExecution.status 值域——三态封闭集）*/
 enum class EscalationExecutionStatus {
     SUCCESS,
     FAILED,
@@ -78,7 +78,7 @@ enum class EscalationExecutionStatus {
     }
 }
 
-/** 执行对象类型词表（object_type 收窄 DOC/TASK——原仓即有值域，Kortex2 不扩） */
+/** 执行对象类型词表（object_type 收窄 DOC/TASK——原仓即有值域，本仓不扩）*/
 enum class EscalationObjectType {
     DOC,
     TASK,

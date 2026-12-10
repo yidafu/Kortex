@@ -1,11 +1,12 @@
 package dev.yidafu.kortex.runtime.api
 
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /*
  * 提交包与规范化提交数据集（K2 运行态契约；语义承原仓 binding.api BindingSubmitModels，
  * 换轨：Jackson ObjectNode → kotlinx JsonObject、variableWrites 随去流程化裁、孙表嵌套随
- * 发布校验 #7 两层上限裁——表单域核心设计 §4.3-21/§4.8 取材覆盖矩阵）。
+ * 发布校验两层上限裁——取材覆盖矩阵）。
  *
  * SubmitPackage = 前端提交线格式（对齐 form-runtime SubmitPayload main/subtables/clearedKeys
  * + rowOperations 显式行操作声明）；NormalizedSubmitSet = 按发布快照绑定解析后的产出物
@@ -63,7 +64,7 @@ data class NormalizedSubmitSet(
 data class ColumnWrite(
     val table: String,
     val column: String,
-    val value: kotlinx.serialization.json.JsonElement,
+    val value: JsonElement,
 )
 
 /** 子表写集（行 upsert + 行删除；表 = 子表字段绑定表） */

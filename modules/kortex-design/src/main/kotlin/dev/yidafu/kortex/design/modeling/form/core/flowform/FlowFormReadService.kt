@@ -21,10 +21,10 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 流程表单聚合读服务（R15-1 起底、R15-3 换真——流程表单设计核心设计 §14.1「readiness 聚合读归
- * kortex-design」；GET /flow-forms/{formKey} 与 GET /flow-forms/{formKey}/table-group 两端点的 core 面）。
+ * 流程表单聚合读服务（R15-1 起底、R15-3 换真——聚合读归
+ * kortex-design；GET /flow-forms/{formKey} 与 GET /flow-forms/{formKey}/table-group 两端点的 core 面）。
  *
- * 聚合口径（R15 §12.2 + 本批诚实推导）：
+ * 聚合口径（R15 + 本批诚实推导）：
  * - summary.processDefKey = kx_form_def.publish_config.approvalKey（R11-f 单值绑定声明投影）；
  * - latestReleaseVersion = kx_flow_form_release max(release_version) 经 FlowFormAssetReadPort 取
  *   （flow 模块缺位 = null 降级——@Autowired(required=false)，RuntimeApiBridge relApi 同款空防）；

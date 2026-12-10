@@ -1,4 +1,4 @@
-// 图标钮基线（UI 规范 §7 按钮族——钮内仅图标：方形无文案，可达名必填；ghost 缺省 = 透明底
+// 图标钮基线（钮内仅图标：方形无文案，可达名必填；ghost 缺省 = 透明底
 // hover 浅底，secondary = 描边档，danger = 危险操作悬停红）。原生属性全透传（同 Button）。
 import * as stylex from "@stylexjs/stylex";
 import type { ButtonHTMLAttributes, CSSProperties } from "react";

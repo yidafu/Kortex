@@ -31,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.client.RestClient
 
 /*
- * I1 凭证管理面 IT（核心设计 §2-10 测试面矩阵行 2）：明文 secret 仅签发/轮换响应一次（落库行
+ * I1 凭证管理面 IT（测试面矩阵行 2）：明文 secret 仅签发/轮换响应一次（落库行
  * 密文 enc 前缀、列表端点零回显、审计明细零明文）；状态机非法迁移 40944（REVOKED 零出边）；
  * CAS 竞态（并发 disable 同行一成功一 40944）；CONFIG 留痕（opType = INTAKE_CREDENTIAL_* 五值）；
  * 签发校验 42201 四态（人工二值 channel / 缺 payload_mapping / 开窗缺 fingerprint_fields /

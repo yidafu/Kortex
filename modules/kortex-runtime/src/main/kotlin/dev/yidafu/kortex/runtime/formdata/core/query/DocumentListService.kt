@@ -6,6 +6,7 @@ import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.runtime.api.SlaProjectionPort
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
+import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable
 import dev.yidafu.kortex.workforce.api.OrgQueryApi
 import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -14,9 +15,9 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 列表查询编排（工单工作台读面核心设计 §2-9 列表管线；单 readOnly 事务）：全参数族主表谓词下推
- * （§2-3-1 逐参语义 + §2-11-① 装配序）+ deadlineFilter 三档（BREACHED 走 SlaProjectionPort 投影交集，
- * 缺位降级空集 + slaDegraded）+ 行富化 deadlineMark（两 IN + 端口一次，§2-3-4）。
+ * 列表查询编排（列表管线；单 readOnly 事务）：全参数族主表谓词下推
+ * （逐参语义 + 装配序）+ deadlineFilter 三档（BREACHED 走 SlaProjectionPort 投影交集，
+ * 缺位降级空集 + slaDegraded）+ 行富化 deadlineMark（两 IN + 端口一次）。
  * deptCode 子树展开走 workforce OrgQueryApi.listSubtree（kortex-api 契约接口——域间零编译依赖），
  * 端口缺位 = 恒空集不退化全表（fail-closed 同「子树为空」语义）。
  */
@@ -45,7 +46,7 @@ class DocumentListService(
         val page = q.page.coerceAtLeast(1)
         val size = q.size.coerceIn(1, 200)
         val scopeOp = visibility.resolveScope(q.scope, q.actor)
-        // BREACHED：投影键集先行（§2-11-③——空集短路返回空页不触主表；缺位/异常 = null 降级恒空谓词）
+        // BREACHED：投影键集先行（空集短路返回空页不触主表；缺位/异常 = null 降级恒空谓词）
         val breached = resolveBreachedKeys(q)
         if (breached.shortCircuit) {
             return ListPage(emptyList(), DeadlineMarkEnricher.Marks(emptyMap(), emptySet(), breached.degraded), 0)
@@ -86,9 +87,9 @@ class DocumentListService(
     }
 
     /** sort 枚举 → 主表序（DEFAULT = started_at DESC / DEADLINE = deadline_at ASC NULLS LAST——沉底口径
-     *  §2-3-1；恒追加 id tiebreaker 分页稳定——§2-6-2 缺省序同族纪律） */
+     *  恒追加 id tiebreaker 分页稳定——缺省序同族纪律）*/
     private fun orderOf(sort: String?): List<Pair<Column<*>, SortOrder>> {
-        val t = dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderTable
+        val t = WorkOrderTable
         return if (sort == "DEADLINE") {
             listOf(t.deadlineAt to SortOrder.ASC_NULLS_LAST, t.id to SortOrder.DESC)
         } else {

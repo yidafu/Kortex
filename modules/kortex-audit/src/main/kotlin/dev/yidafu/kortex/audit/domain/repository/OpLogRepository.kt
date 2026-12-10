@@ -17,8 +17,8 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Component
 
 /*
- * kx_op_log 仓（只追加——无任何 update/delete 方法，ArchUnit 命名守卫 §2-1-1 规则②；
- * 仓不发起新事务——@Transactional 在 core 服务层）。记录路径零回查 + 序列发号（P99 手段 §2-1-3）。
+ * kx_op_log 仓（只追加——无任何 update/delete 方法，ArchUnit 命名守卫规则②；
+ * 仓不发起新事务——@Transactional 在 core 服务层）。记录路径零回查 + 序列发号（P99 手段）。
  */
 
 /** 主日志单行插入载体（core record 管线掩码/截断/环境装配后落位；审计四件套由 stampCreated 盖戳） */
@@ -76,7 +76,7 @@ class OpLogRepository {
     }
 }
 
-/** 操作日志查询过滤（A1 三读端点 §2-8——九承接项；participantActor 非空 = 参与视角收敛 actor_key） */
+/** 操作日志查询过滤（A1 三读端点 ——九承接项；participantActor 非空 = 参与视角收敛 actor_key）*/
 data class OpLogQueryFilter(
     val keyword: String? = null,
     val businessKey: String? = null,

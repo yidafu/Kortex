@@ -10,11 +10,15 @@ import dev.yidafu.kortex.design.modeling.form.core.port.WoTypeQueryPort
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.BindingEntry
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.FieldNode
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.FormSnapshot
+import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FieldBindingRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormFieldRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormLayoutRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.Objects
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -24,10 +28,10 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 表单交换面（表单域 §2.7.2 FormVersionService 交换方法族 + M03 §4.9 语义；C6 设计器消费批）：
- * 另存（copy）= 新 form_key 草稿——**不继承** wo_type 绑定 / 字段绑定 / 版本快照（M03 §4.9）；
+ * 表单交换面（表单域 FormVersionService 交换方法族 + M03 语义；C6 设计器消费批）：
+ * 另存（copy）= 新 form_key 草稿——**不继承** wo_type 绑定 / 字段绑定 / 版本快照；
  * 导出（export）= 当前草稿结构化快照 JSON（R6 增补：固化携带绑定清单 + 每引用表结构版本号——
- * §4.10.3 快照二元锁定形态；R13 增补：块目录 blocks 同体携带）；导入（import）= 新 form_key 草稿——
+ *  快照二元锁定形态；R13 增补：块目录 blocks 同体携带）；导入（import）= 新 form_key 草稿
  * **剥离绑定与前缀语义**（绑定不继承、导入后重新绑定；bizPrefix 随重新绑定类型派生——woTypeCode 置空），
  * 布局与块目录随载荷落新键（R13-c 剥绑定不剥块）。
  */
@@ -76,14 +80,14 @@ class FormExchangeService(
     private val woTypePort: WoTypeQueryPort,
     private val tableRegistry: TableRegistryReadPort,
 ) {
-    /** schemaVersion 交换格式版本（M03 §4.9 快照骨架；R6 增补成员随 v1 同体携带） */
+    /** schemaVersion 交换格式版本（M03 快照骨架；R6 增补成员随 v1 同体携带）*/
     internal val schemaVersion = 1
 
     /** 查重含已废弃行——废弃 key 不复用（C-04） */
     @Transactional
     fun copy(formKey: String): FormDefRow {
         val actor = ActorContext.require().username
-        val now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC)
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
         val source = defRepo.findByKey(formKey) ?: throw KortexException(FormErrorCodes.FORM_DEF_NOT_FOUND, "表单不存在：$formKey")
         val targetKey = nextCopyKey(formKey)
         defRepo.insert(targetKey, copyName(source.name), source.category, source.description, woTypeCode = null, actor, now)
@@ -134,7 +138,7 @@ class FormExchangeService(
 
     /**
      * 快照导入（新 form_key 草稿）：payload 剥离 = bindings/tableVersions 丢弃、woTypeCode/bizPrefix
-     * 置空（绑定不继承、前缀随重新绑定派生——M03 §4.9）；字段树重建为草稿行（sortNo = 同级序）；
+     * 置空（绑定不继承、前缀随重新绑定派生）；字段树重建为草稿行（sortNo = 同级序）；
      * 布局（含块目录）随载荷落新键——R13-c 剥绑定不剥块（块目录缺失则导入表单不可发布，Check13 拦）。
      */
     @Transactional
@@ -143,7 +147,7 @@ class FormExchangeService(
         formKey: String?,
     ): FormDefRow {
         val actor = ActorContext.require().username
-        val now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC)
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
         val payload = decodeExchangePayload(body)
         val targetKey = requireExchangeKey(formKey ?: payload.formKey)
         // 查重含已废弃行——废弃 key 不复用（与 create 同口径）
@@ -176,10 +180,10 @@ class FormExchangeService(
 
     private fun insertFieldTree(
         formKey: String,
-        fields: List<dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField>,
+        fields: List<SnapshotField>,
         parentKey: String?,
         actor: String,
-        now: java.time.OffsetDateTime,
+        now: OffsetDateTime,
     ) {
         fields.forEachIndexed { index, field ->
             fieldRepo.insert(
@@ -208,7 +212,7 @@ class FormExchangeService(
 
     private fun buildSnapshot(
         def: FormDefRow,
-        rows: List<dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow>,
+        rows: List<FormFieldRow>,
         layout: JsonElement?,
         bindings: List<BindingEntry>,
         tableVersions: Map<String, Int>,

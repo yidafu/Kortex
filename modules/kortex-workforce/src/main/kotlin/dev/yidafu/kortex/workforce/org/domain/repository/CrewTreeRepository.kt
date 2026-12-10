@@ -5,6 +5,7 @@ import dev.yidafu.kortex.common.db.stampUpdated
 import dev.yidafu.kortex.workforce.org.domain.table.CrewTreeRow
 import dev.yidafu.kortex.workforce.org.domain.table.CrewTreeTable
 import dev.yidafu.kortex.workforce.org.domain.table.OrgStatus
+import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -15,7 +16,7 @@ import org.springframework.stereotype.Component
 
 /*
  * kx_crew_tree 仓（原仓 CrewTreeRepository 行为对齐）：逻辑删 deleted 列存在但 W1 面无软删读取分支
- * （删除前置 = 树内无班组后直接物理删行——原仓 deleteById 同构）；软删键占用复活守卫随同步族 §7-4。
+ * （删除前置 = 树内无班组后直接物理删行——原仓 deleteById 同构）；软删键占用复活守卫随同步族。
  * 仓不发起新事务（规则 7）；CAS 更新（0 行交 core 抛 40902）。
  */
 
@@ -33,7 +34,7 @@ class CrewTreeRepository {
         CrewTreeTable
             .selectAll()
             .where { CrewTreeTable.deleted eq false }
-            .orderBy(CrewTreeTable.id to org.jetbrains.exposed.v1.core.SortOrder.ASC)
+            .orderBy(CrewTreeTable.id to SortOrder.ASC)
             .map(CrewTreeRow::of)
 
     fun insert(

@@ -1,17 +1,17 @@
-# Kortex2 契约（spec-first，前后端唯一接口来源）。
-# 消息通知域携带面（消息通知域核心设计 §2.6/§2.6.1——29 path 全携带）：
+# Kortex 契约（spec-first，前后端唯一接口来源）。
+# 消息通知域携带面（29 path 全携带）：
 # N2 批 = rules 5 + templates 3（规则/模板 CRUD + 发布锁版本 + 启停）；
 # N3/N4 批 = templates test-send（#9）+ stats 1 + channels 5 + audit 2 + dead-letters 4 +
 # notifications 8（消费面 + 管理面全量收口）。
-# 错误码权威 = §2.6.2 清单（40403-40408 / 40970-40973 / 42220；运行态渠道失败 errorCode 字符串
+# 错误码权威 = ErrorCodes 码表（40403-40408 / 40970-40973 / 42220；运行态渠道失败 errorCode 字符串
 # 不占码段——CHANNEL_DISABLED / SEND_TIMEOUT 等走重试链路）。
 # RecipientRule oneOf 七分支 = 后端手写密封族贯穿（kortex-api message.api.RecipientRuleDef，
 # jsonb 载体同源——ConditionNode/SchemaPlanChange 同款口径，spec 供前端类型生成与文档）。
-# 改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁
+# 改接口先改本文件再生成（契约优先）；破坏性变更过 oasdiff 门禁
 # （message.yaml 不在基线 tag 内——check-breaking.sh 跳过新文件）。
 openapi: 3.1.0
 info:
-  title: Kortex2 消息通知域 API
+  title: Kortex 消息通知域 API
   version: 0.2.0
 tags:
   - name: MessageRules
@@ -781,7 +781,7 @@ components:
           org_role: "#/components/schemas/RecipientRuleOrgRole"
           expression: "#/components/schemas/RecipientRuleExpression"
       description: >
-        接收人规则六类口径七分支（§1.2-4 / §2.5.1——TASK_ASSIGNEE/TASK_CANDIDATES 归并「当前任务
+        接收人规则六类口径七分支（TASK_ASSIGNEE/TASK_CANDIDATES 归并「当前任务
         处理人与候选集」一类）；后端手写密封族 RecipientRuleDef 贯穿 wire → 领域 → jsonb，
         携带字段缺位构造期 fail-fast（42220）
     RecipientRuleInitiator:
@@ -992,7 +992,7 @@ components:
           { type: string, nullable: true, description: 运行态失败 errorCode 字符串（不占五位码段） }
     MessageStatsSummary:
       type: object
-      description: 管理端统计摘要（KPI 条 + 发件箱状态分布条——11 字段口径 §2.6.1 #10）
+      description: 管理端统计摘要（KPI 条 + 发件箱状态分布条——11 字段口径）
       required:
         [
           total,

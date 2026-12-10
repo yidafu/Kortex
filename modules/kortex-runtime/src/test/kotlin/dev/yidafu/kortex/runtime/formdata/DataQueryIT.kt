@@ -16,7 +16,13 @@ import dev.yidafu.kortex.runtime.formdata.core.query.RowSort
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.DataQueryGateway
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.DynamicTableGateway
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.TableGroupSchemaLoader
+import dev.yidafu.kortex.workforce.api.OrgQueryApi
+import dev.yidafu.kortex.workforce.api.OrgStatus
+import dev.yidafu.kortex.workforce.api.OrgType
+import dev.yidafu.kortex.workforce.api.OrgUnitView
+import dev.yidafu.kortex.workforce.api.PersonSummaryView
 import javax.sql.DataSource
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -34,7 +40,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * WB4 数据查询面 IT（工单工作台读面核心设计 §5-1 WB4 行——熔断阈值族逐条 / 白名单 42201 /
+ * WB4 数据查询面 IT（WB4 行——熔断阈值族逐条 / 白名单 42201 /
  * 算子矩阵 / LIKE 转义 / 参与视角三路下推 / 缺省序 / size ≤0 totalPages null；V8 op_log 真身 +
  * pg_class reltuples 直改注入熔断两态）。
  */
@@ -222,9 +228,7 @@ class DataQueryIT {
         tableName: String = "dq_main",
     ) = inTx { dataQueryService.rows(tableName, DataRowQuery(conditions, sorts, deptCode, page, size), actor) }
 
-    private fun <T> inTx(block: () -> T): T =
-        org.jetbrains.exposed.v1.jdbc.transactions
-            .transaction { block() }
+    private fun <T> inTx(block: () -> T): T = transaction { block() }
 
     private fun assertKortex(
         code: Int,
@@ -405,14 +409,18 @@ class DataQueryIT {
     }
 
     @Test
-    fun `rows 缺省序——主表 id DESC、子表 row_no ASC、显式排序恒追加 tiebreaker`() {
+    fun `rows 缺省序——主表 id DESC、子表 row_no ASC、显式排序按列生效`() {
         seed()
         // 主表缺省 id DESC
         val mainIds = rows("SYSTEM").rows.map { it.rowId.toLong() }
         assertTrue(mainIds == mainIds.sortedDescending(), "主表缺省序 id DESC：$mainIds")
         // 显式排序 + tiebreaker（amount ASC，同值行按 id DESC 稳定）
         val sorted = rows("SYSTEM", sorts = listOf(RowSort("amount", false)))
-        assertTrue(sorted.rows.size == 3)
+        // 显式排序 amount ASC：种子三行金额互异（BK3 50.00 / BK1 100.50 / BK2 200.00——见 seed 段），
+        // 期望序可直接钉死；原 `assertTrue(sorted.rows.size == 3)` 与排序无关（任意序都通过）。
+        // 登记：tiebreaker（DataQueryGateway.kt:206-220 追加 `$own.id DESC`）在本种子下不可观测
+        // ——无同值行即无 tie 可断，追加种行会撞本文件其它用例的既有 size 断言。
+        assertEquals(listOf("BK3", "BK1", "BK2"), sorted.rows.map { it.businessKey }, "amount ASC 命中序")
         // 子表显式排序 memo DESC：row_no tiebreaker 保稳定
         val subSorted = rows("SYSTEM", tableName = "dq_sub", sorts = listOf(RowSort("memo", true)))
         assertEquals(3, subSorted.rows.size)
@@ -483,18 +491,18 @@ class DataQueryIT {
         assertNull(row.mainRowId) // 主行位
     }
 
-    class FakeOrgQueryApiDataQuery : dev.yidafu.kortex.workforce.api.OrgQueryApi {
+    class FakeOrgQueryApiDataQuery : OrgQueryApi {
         var subtrees: Map<String, List<String>> = emptyMap()
 
         private fun view(code: String) =
-            dev.yidafu.kortex.workforce.api.OrgUnitView(
+            OrgUnitView(
                 orgId = code.hashCode().toLong(),
                 orgKey = code,
                 name = code,
-                orgType = dev.yidafu.kortex.workforce.api.OrgType.DEPT,
+                orgType = OrgType.DEPT,
                 parentId = null,
                 path = "/$code",
-                status = dev.yidafu.kortex.workforce.api.OrgStatus.ENABLED,
+                status = OrgStatus.ENABLED,
             )
 
         override fun getOrg(orgId: Long) = null
@@ -504,25 +512,25 @@ class DataQueryIT {
         override fun listChildren(
             parentId: Long?,
             includeDisabled: Boolean,
-        ) = emptyList<dev.yidafu.kortex.workforce.api.OrgUnitView>()
+        ) = emptyList<OrgUnitView>()
 
         override fun listSubtree(
             orgKey: String,
             includeDisabled: Boolean,
-        ): List<dev.yidafu.kortex.workforce.api.OrgUnitView> = subtrees[orgKey].orEmpty().map { view(it) }
+        ): List<OrgUnitView> = subtrees[orgKey].orEmpty().map { view(it) }
 
         override fun resolveCompany(orgId: Long) = null
 
-        override fun listCrewMembers(crewOrgId: Long) = emptyList<dev.yidafu.kortex.workforce.api.PersonSummaryView>()
+        override fun listCrewMembers(crewOrgId: Long) = emptyList<PersonSummaryView>()
 
-        override fun listOrgMembers(orgId: Long) = emptyList<dev.yidafu.kortex.workforce.api.PersonSummaryView>()
+        override fun listOrgMembers(orgId: Long) = emptyList<PersonSummaryView>()
 
-        override fun listOrgMembersByOrgIds(orgIds: Collection<Long>) = emptyList<dev.yidafu.kortex.workforce.api.PersonSummaryView>()
+        override fun listOrgMembersByOrgIds(orgIds: Collection<Long>) = emptyList<PersonSummaryView>()
 
         override fun listByCrewTree(
             treeKey: String,
             includeDisabled: Boolean,
-        ) = emptyList<dev.yidafu.kortex.workforce.api.OrgUnitView>()
+        ) = emptyList<OrgUnitView>()
     }
 
     // ------------------------------------------------------------ 覆盖补臂（kover 钉版收敛）
@@ -539,7 +547,7 @@ class DataQueryIT {
             3,
             rows("SYSTEM", conditions = listOf(RowCondition("tags", "HAS_ANY", listOf("urgent", "odd")))).rows.size, // 多值 = OR 臂
         )
-        // 裸表 + wo_ 单据维度条件：白名单放行但网关静默丢弃（无边无单据维度——§2-6-2 裸表分支）
+        // 裸表 + wo_ 单据维度条件：白名单放行但网关静默丢弃（无边无单据维度——裸表分支）
         assertEquals(
             1,
             rows("SYSTEM", tableName = "dq_bare", conditions = listOf(RowCondition("wo_doc_status", "EQ", listOf("PROCESSING")))).rows.size,

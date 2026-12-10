@@ -2,7 +2,7 @@
  * 字段行（分节表 / 块分节共用行网格——field-list-section 原行标记上提共用）：
  * ListRow containsInteractive 承载行选中（div[role=button] + Enter/Space 键盘可达），
  * 行内操作钮容器 RowActions stopPropagation 防选中误触。
- * 块模式扩展（R13 §4.14.1 呈现面）：assignSlot 渲染「归属」列（八列网格）；unassigned
+ * 块模式扩展（R13 呈现面）：assignSlot 渲染「归属」列（八列网格）；unassigned
  * 标红（Check13 发布预检——前端非权威，后端校验链权威）。
  */
 

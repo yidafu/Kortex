@@ -12,7 +12,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 
 /*
- * 分派器启停仓（§2.3.5）：单行 upsert 无更新竞争（无 version_no）；无行 = 启用缺省语义。
+ * 分派器启停仓：单行 upsert 无更新竞争（无 version_no）；无行 = 启用缺省语义。
  * 停用行集供 DispatchRegistrar 注册表过滤 + 能力清单叠加（条目保留）。
  */
 

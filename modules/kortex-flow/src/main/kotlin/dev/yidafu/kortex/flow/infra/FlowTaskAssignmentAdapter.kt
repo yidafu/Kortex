@@ -28,11 +28,11 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.jetbrains.exposed.v1.jdbc.upsert
 
 /*
- * TaskAssignmentPort 生产适配器（D2 写回真实化——分派域核心设计 §2.1 七方法 / §2.4-6 写回四通道：
+ * TaskAssignmentPort 生产适配器（D2 写回真实化——七方法 / 写回四通道：
  * ①流程变量 = kx_flow_variable ②候选 = kx_flow_task.candidate_users/groups ③④出箱 = DispatchOutboxBridge
- * 〔app 装配〕；§7-8 裁定实现绑定 kx_flow_task = 流程域任务面唯一表，kortex-flow 为任务面所有方）。
+ * 〔app 装配〕；裁定实现绑定 kx_flow_task = 流程域任务面唯一表，kortex-flow 为任务面所有方）。
  *
- * 事务口径（§2.4-6 ⑥a 归调用方事务，实现自理）：调用方有事务（分派管道调用方命令事务 /
+ * 事务口径（⑥a 归调用方事务，实现自理）：调用方有事务（分派管道调用方命令事务 /
  * ManualCorrectionService @Transactional）则原样加入——Exposed Spring 桥同连接语义；无事务上下文
  * （独立 HTTP 触发）自开短事务自动提交，失败走写回失败语义。写回失败不重试不阻塞（管道
  * WRITE_BACK_FAILED 注记侧收口，本适配器只如实抛出）。
@@ -104,7 +104,7 @@ class FlowTaskAssignmentAdapter : TaskAssignmentPort {
             mutateCandidates(taskId) { _, groups -> groups += groupKey }
         }
 
-    /** 收口旧候选（转单 / 交接 / 离职重派）：幂等静默——无此候选 / 任务缺位均不报错（§2.4-6） */
+    /** 收口旧候选（转单 / 交接 / 离职重派）：幂等静默——无此候选 / 任务缺位均不报错 */
     override fun removeCandidateUser(
         taskId: String,
         username: String,
@@ -120,7 +120,7 @@ class FlowTaskAssignmentAdapter : TaskAssignmentPort {
             }
         }
 
-    /** 指派模型原语（转单 / 交接班重派 / AI 改派例外通道，§2.4-4）：纯 assignee 写（状态机归内核命令） */
+    /** 指派模型原语（转单 / 交接班重派 / AI 改派例外通道）：纯 assignee 写（状态机归内核命令）*/
     override fun setAssignee(
         taskId: String,
         username: String,
@@ -208,7 +208,7 @@ class FlowTaskAssignmentAdapter : TaskAssignmentPort {
         }
 
     /**
-     * 事务口径收口（§2.4-6 ⑥a 调用方事务 + 实现自理）：有活动事务原样执行（Exposed Spring 桥
+     * 事务口径收口（⑥a 调用方事务 + 实现自理）：有活动事务原样执行（Exposed Spring 桥
      * 同连接）；无事务自开短事务（独立 HTTP 触发自动提交语义）。
      */
     private fun <T> inTx(block: () -> T): T = if (TransactionManager.currentOrNull() == null) transaction { block() } else block()

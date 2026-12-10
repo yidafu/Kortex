@@ -8,8 +8,10 @@ import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateStatus
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
 import java.util.UUID
 import kotlinx.datetime.Instant
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -25,15 +27,14 @@ internal fun newGateId(): String = UUID.randomUUID().toString().replace("-", "")
 internal fun newGateEventId(): String = UUID.randomUUID().toString().replace("-", "")
 
 /**
- * 中后置闸位引擎键（§4.11.13-九补全一）：`G::{gateId}`——引擎 businessKey / 实例 id / 事件
+ * 中后置闸位引擎键：`G::{gateId}`——引擎 businessKey / 实例 id / 事件
  * scope.businessKey 三同值；恒 35 字符，短于 kx_flow_execution / kx_flow_task.business_key
  * varchar(64) 零长度分支；与 PRE 档（引擎键 = businessKey 原文）恒互异。
  */
 internal fun engineKey(gateId: String): String = "G::$gateId"
 
 /** JsonPrimitive 文本提取（payload 值读——非字符串/缺键 = null 不造值） */
-internal fun JsonObject.textContentOf(key: String): String? =
-    (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content
+internal fun JsonObject.textContentOf(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
 
 /** 可空键写（kotlinx 1.12 builder 无 putOrNull——单点） */
 internal fun JsonObjectBuilder.putNullable(

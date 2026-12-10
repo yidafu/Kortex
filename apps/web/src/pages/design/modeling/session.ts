@@ -1,4 +1,4 @@
-// 建模会话推导（R14 业务建模工作台——表单设计器核心设计 §2-11-1/§2-11-4）。
+// 建模会话推导（R14 业务建模工作台）。
 // 纯函数零请求：页面从 Query 层喂入会话资产快照，推导步骤条四态（一期 ✓/●/○/⛔，warn 随 FR4 二期）
 // 与搭建向导「当前就绪」口径的硬锁解锁位（R14-j：判据 ≠ 步骤条 done 资产态口径）。
 
@@ -40,8 +40,8 @@ const typeReady = (a: ModelingAssets): boolean =>
   a.hasType && a.typeEnabled && a.hasPrefix && a.hasForm;
 
 /**
- * 资产态步骤推导（五步——流程步④随 packages/bpmn 批插回，2026-11-18 todo-list 任务 10）。
- * done 判据 = §2-11-1 资产态口径；current 由页面按活动 tab 叠加（跟随画布）。
+ * 资产态步骤推导（五步——流程步④随 packages/bpmn 批于 2026-11-18 插回）。
+ * done 判据 = 资产态口径；current 由页面按活动 tab 叠加（跟随画布）。
  */
 export function deriveBaseSteps(a: ModelingAssets): DerivedStep[] {
   const tableBlocked = !a.hasForm;

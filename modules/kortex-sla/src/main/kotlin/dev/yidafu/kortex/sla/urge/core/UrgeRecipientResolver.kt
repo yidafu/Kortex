@@ -17,7 +17,7 @@ fun interface UrgeRecipientSpi {
 }
 
 /*
- * 接收人解析并集（§2.5.4 urge/core/UrgeRecipientResolver——UrgeRecipientPort 并集 ∪ SPI；
+ * 接收人解析并集（urge/core/UrgeRecipientResolver——UrgeRecipientPort 并集 ∪ SPI；
  * 异常/空回退内置语义在缺省适配器〔app 装配：分派决策行 final_assignee_keys → handler 回退〕，
  * 本解析器只做并集 + SPI 异常吞噬告警——UrgeService.resolveRecipients :138-184 行为锚）。
  */

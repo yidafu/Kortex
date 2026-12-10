@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component
 
 /*
  * kx_role 仓（原仓 RoleRepository 行为对齐）：读恒过滤逻辑删除位；role_key UQ 创建后不可改
- * （update 面不含 role_key 列）；低频配置表无 version_no（§2.3.6）——update 整行覆盖无 CAS。
+ * （update 面不含 role_key 列）；低频配置表无 version_no——update 整行覆盖无 CAS。
  */
 
 @Component
@@ -147,7 +147,7 @@ class RoleRepository {
     }
 }
 
-/** 角色列表过滤项（解析后形态；白名单 name/status——§2.5.1 #31） */
+/** 角色列表过滤项（解析后形态；白名单 name/status）*/
 data class RoleFilter(
     val field: String,
     val op: RoleFilterOp,

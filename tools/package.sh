@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Kortex2 单 JAR 打包：前端 Vite 产物并入 Spring Boot bootJar——前后端同源单进程部署。
+# Kortex 单 JAR 打包：前端 Vite 产物并入 Spring Boot bootJar——前后端同源单进程部署。
 #
 # 链路：pnpm install → pnpm build（apps/web/dist）→ gradlew :kortex-app:bootJar -Pkortex.webInclude=true
 #       （dist 经 kortex-app processResources 并入 classpath:/static，见 kortex-app/build.gradle.kts）

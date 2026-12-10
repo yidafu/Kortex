@@ -1,7 +1,7 @@
 /**
  * 展示层格式化小工具（apps/web 共用——detail-model fmtTime 同口径上收；
- * 表格时间列统一 `YYYY-MM-DD HH:mm`，§7 数值/时间列 tabular-nums 口径的文本侧）。
- * 路由布局方案 §7.4 文案与格式化纪律的代码侧：时间本地化 / 计数千分位 / 空值「—」/
+ * 表格时间列统一 `YYYY-MM-DD HH:mm`，数值/时间列 tabular-nums 口径的文本侧）。
+ * 文案与格式化纪律的代码侧：时间本地化 / 计数千分位 / 空值「—」/
  * 相对时间用于「剩余 / 超时」。
  */
 
@@ -11,7 +11,7 @@ export function fmtDateTime(value: string | null | undefined): string {
   return value.slice(0, 16).replace("T", " ");
 }
 
-/** 计数千分位（§7.4 计数用千分位；空值 → "—"） */
+/** 计数千分位（计数用千分位；空值 → "—"）*/
 export function fmtCount(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
   return value.toLocaleString("zh-CN");
@@ -30,7 +30,7 @@ export function fmtDurationSeconds(seconds: number | null | undefined): string {
 }
 
 /**
- * 相对当前时刻的剩余/超时文本（§7.4 相对时间用于「剩余 / 超时」）。
+ * 相对当前时刻的剩余/超时文本（相对时间用于「剩余 / 超时」）。
  * now 缺省取当下（测试可注入）；已过期返回「超时 x」。
  */
 export function fmtRemaining(deadline: string | null | undefined, now: Date = new Date()): string {
@@ -43,7 +43,7 @@ export function fmtRemaining(deadline: string | null | undefined, now: Date = ne
 }
 
 /**
- * E2E 测试数据判定（路由布局方案 §10-8：列表默认隐藏 e2e- 与 k2_e2e_ 命名空间前缀）。
+ * E2E 测试数据判定（列表默认隐藏 e2e- 与 k2_e2e_ 命名空间前缀）。
  * 命中即返回 true；E2E 清理脚本纳入收口门禁前，列表侧以此过滤（?showE2E=1 开关由页面接）。
  */
 export function isE2eName(...candidates: (string | null | undefined)[]): boolean {

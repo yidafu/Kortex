@@ -1,4 +1,4 @@
-// 流程定义清单页（P1 列表原型——路由布局方案 §4.2 新增页族；契约无创建端点 =
+// 流程定义清单页（P1 列表原型——新增页族；契约无创建端点
 // 只读列表 + 「导入草稿」占位禁用并注明；设计动作深链 /design/processes/$defKey）。
 import {
   Button,
@@ -29,7 +29,7 @@ const styles = stylex.create({
   paginationRow: { marginTop: 10, paddingInline: 14, paddingBottom: 12 },
 });
 
-/** 状态词表 → 中文 + Tag tone（§6 启停两轴 + 编辑中 muted；DELETED 弱化） */
+/** 状态词表 → 中文 + Tag tone（启停两轴 + 编辑中 muted；DELETED 弱化）*/
 function StatusTag({ status }: { status: string }) {
   const { t } = useTranslation();
   if (status === "PUBLISHED") {
@@ -56,7 +56,7 @@ export function ProcessDefinitionsListPage() {
   ensureDesignStrings();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  // URL 状态（§3.4）：listSearch 槽位读——status / keyword / page / size（strict:false——路由未接线）
+  // URL 状态：listSearch 槽位读——status / keyword / page / size（strict:false——路由未接线）
   const search = useSearch({ strict: false }) as {
     keyword?: string;
     status?: string;

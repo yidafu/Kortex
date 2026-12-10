@@ -16,9 +16,9 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * /intake/credentials 族（I1 管理面六操作——核心设计 §2-3-1；不挂 AK 走角色守卫 §7-6）：
+ * /intake/credentials 族（I1 管理面六操作；不挂 AK 走角色守卫）：
  * 纯协议适配（实现生成接口 + mapper + 单行调服务）；五个写操作挂 @Idempotent(GENERIC)——
- * Idempotency-Key 建议携带（§2-4-3 消费矩阵），secret 永不回显（视图映射零 secret 字段）。
+ * Idempotency-Key 建议携带（消费矩阵），secret 永不回显（视图映射零 secret 字段）。
  */
 @RestController
 class IntakeCredentialController(

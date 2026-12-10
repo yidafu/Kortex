@@ -3,8 +3,7 @@ package dev.yidafu.kortex.dispatch.core
 import dev.yidafu.kortex.common.api.ErrorCode
 
 /*
- * 分派域错误码（分派域核心设计 §2.7.2——段 4043x/4093x/4225x；码值已对
- * docs/design/错误码占用表.md 分派域段逐条核对一致；40901/40902 平台公共段同义复用）。
+ * 分派域错误码（段 4043x/4093x/4225x；码值已与既有段位登记逐条核对一致；40901/40902 平台公共段同义复用）。
  */
 object DispatchErrorCodes {
     /** 区域列表不存在 */

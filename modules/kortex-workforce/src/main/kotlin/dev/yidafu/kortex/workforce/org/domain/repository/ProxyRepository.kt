@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component
 
 /*
  * kx_proxy_config 仓（原仓 ProxyRepository 行为对齐）：区间重叠前置校验查询（'[)' 边界——
- * 与 btree_gist 排他约束同口径，§2.4.8⑧）；区间行整行更新无 version_no；并发兜底 = 23P01 排他约束
+ * 与 btree_gist 排他约束同口径）；区间行整行更新无 version_no；并发兜底 = 23P01 排他约束
  * （服务层收码同文案 42201）。
  */
 

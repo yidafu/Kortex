@@ -10,7 +10,7 @@ import { TableModelingPage } from "./modeling-page";
 import { TablePlansPage } from "./plans-page";
 import { TablesListPage } from "./index";
 
-// 表建模器四页路由化组件测试（stubFetch 只桩 fetch 层，表单设计器核心设计 §2-6 口径）。
+// 表建模器四页路由化组件测试（stubFetch 只桩 fetch 层）。
 // 全部经 renderWithRouter 内存路由挂载——导航断言走 router.state.location；
 // openapi-fetch 0.17 经 Request 对象调 fetch——载荷断言走 stub.calls 记录（C8 实证口径）。
 

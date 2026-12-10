@@ -1,4 +1,4 @@
-// 工单详情壳（WB5 页签化——路由布局方案 §4.1 / §5.2 模板 B / §6.1：PageHeader（返回 / 标题 /
+// 工单详情壳（WB5 页签化——模板 B /：PageHeader（返回 / 标题 /
 // 业务号 badge / 六态 Tag / 操作钮）+ RouteTabs（概览=当前路径，表单数据 / 流程轨迹 / 审批与闸 /
 // 数据版本 = 子路由）+ DetailGrid rail（SLA 时钟摘要 + 人员 + 时间线）。pathname 精确等于
 // /workbench/orders/$businessKey 时渲染概览（order + operations 摘要；deadline 摘要在 rail），
@@ -72,7 +72,7 @@ export function WorkbenchOrderDetailPage() {
   const location = useLocation();
   const { businessKey } = useParams({ from: "/workbench/orders/$businessKey" });
 
-  /* ---------- 详情聚合（§4-1 键族 ["order-detail", businessKey]；页签组件共享缓存） ---------- */
+  /* ---------- 详情聚合（键族 ["order-detail", businessKey]；页签组件共享缓存）---------- */
   const detail = useQuery({
     queryKey: ["order-detail", businessKey],
     queryFn: () => getOrderDetail(businessKey),

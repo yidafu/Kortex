@@ -7,7 +7,7 @@ import dev.yidafu.kortex.design.modeling.table.domain.table.IndexDef
 import dev.yidafu.kortex.design.modeling.table.domain.table.TableStructure
 
 /*
- * 预置登记表目录（§4.10.4 定案⑥）：
+ * 预置登记表目录：
  * ① kx_work_order——ORDER 表组根（平台资产，只读登记展示、不可绑定、结构随平台迁移通道）；
  * ② wo_alarm_record——60100 一网统管告警扩展表示例（绑定编辑器/发布冒烟的常备可选表）。
  * 幂等预置：TableRegistryService.ensureSeeded 启动时按表名缺则插。

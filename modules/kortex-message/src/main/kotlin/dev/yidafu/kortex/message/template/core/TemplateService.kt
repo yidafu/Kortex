@@ -18,13 +18,14 @@ import dev.yidafu.kortex.message.template.domain.repository.TemplateDraftCommand
 import dev.yidafu.kortex.message.template.domain.table.MsgTemplateRow
 import java.util.UUID
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 模板资产服务（消息通知域核心设计 §2.5.7 TemplateService 行——原仓 TemplateAdminService.kt 行为基线；
+ * 模板资产服务（TemplateService 行——原仓 TemplateAdminService.kt 行为基线；
  * @Transactional 挂 core 服务〔core 唯一事务层，规则 5〕）。
  * 版本资产：同键已有版本 = 新草稿版本号自动递增（uk key+version 复合唯一承载）；发布不可变
  * （40971——仅 DRAFT 可编辑，调整 = 同键新草稿版本）；published 装载面带 TTL 缓存（发布同事务失效
@@ -71,7 +72,7 @@ class TemplateService(
         repository.findLatest(templateKey)
             ?: throw KortexException(MSG_TEMPLATE_NOT_FOUND, "消息模板不存在：$templateKey")
 
-    /** 每键最新版投影列表（资产数小全量返回——管理页消费，§2.6.1 #6） */
+    /** 每键最新版投影列表（资产数小全量返回——管理页消费）*/
     @Transactional(rollbackFor = [Exception::class])
     fun listLatest(): List<MsgTemplateRow> = repository.listLatest()
 
@@ -118,7 +119,7 @@ class TemplateService(
 
     // ------------------------------------------------------------------ 匹配段装载面
 
-    /** 发布锁定版精确匹配（§2.5.1 步骤 4——锁定版本不在 = null 由回退链消化） */
+    /** 发布锁定版精确匹配（锁定版本不在 = null 由回退链消化）*/
     fun findPublished(
         templateKey: String,
         version: Int,
@@ -130,10 +131,10 @@ class TemplateService(
     /** 键最高已发布版行（缓存装载——C-36 第二级渠道默认模板 / 第三级原文兜底） */
     fun findLatestPublished(templateKey: String): MsgTemplateRow? = publishedCache.get()[templateKey]
 
-    // ------------------------------------------------------------------ test-send 直投（§2.6.1 #9）
+    // ------------------------------------------------------------------ test-send 直投
 
     /**
-     * 测试发送（样例上下文 + 指定接收人——直投渠道不经发件箱，零状态机写入零业务统计，§2.5.7
+     * 测试发送（样例上下文 + 指定接收人——直投渠道不经发件箱，零状态机写入零业务统计，
      * TemplateService 方法面「test-send 零状态机写入零计数」）。渲染宽松（未知键保留原样可排查
      * ——预览态消费）；渠道适配器缺位 = 失败结果（不抛——errorCode 面向运营诊断）。
      * idempotent_id = test-send 前缀随机锚（直投旁路语义——不发件箱无消息行对应）。
@@ -148,7 +149,7 @@ class TemplateService(
         val context = flattenPayload(sampleContext)
         val title = TemplateRenderer.render(template.title, context)
         val body = TemplateRenderer.render(template.body, context)
-        // 样例上下文 businessKey 透传（站内信通知行 business_key 承载——深链定位面，§2.5.3）
+        // 样例上下文 businessKey 透传（站内信通知行 business_key 承载——深链定位面）
         val adapter =
             registrar.adapterFor(template.channelKey)
                 ?: return TestSendOutcome(
@@ -186,7 +187,7 @@ class TemplateService(
     private inline fun audit(
         action: String,
         templateKey: String,
-        detail: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit,
+        detail: JsonObjectBuilder.() -> Unit,
     ) {
         auditRecorder.record(
             AuditEntry(
@@ -204,16 +205,16 @@ class TemplateService(
         private const val DRAFT = "DRAFT"
         private const val PUBLISHED = "PUBLISHED"
 
-        /** test-send 直投幂等锚前缀（旁路语义——不发件箱无消息行对应，§2.6.1 #9） */
+        /** test-send 直投幂等锚前缀（旁路语义——不发件箱无消息行对应）*/
         const val TEST_SEND_IDEMPOTENT_PREFIX = "test-send-"
         const val TEST_SEND_EVENT_ID = "test-send"
 
-        /** 样例上下文 businessKey 键（载荷键字典同源，§2.4.2） */
+        /** 样例上下文 businessKey 键（载荷键字典同源）*/
         const val CONTEXT_KEY_BUSINESS_KEY = "businessKey"
     }
 }
 
-/** 测试发送结果（§2.6.1 #9 TestSendResult——渲染产物回显 + 渠道 errorCode 诊断面） */
+/** 测试发送结果（TestSendResult——渲染产物回显 + 渠道 errorCode 诊断面）*/
 data class TestSendOutcome(
     val success: Boolean,
     val channelKey: String,

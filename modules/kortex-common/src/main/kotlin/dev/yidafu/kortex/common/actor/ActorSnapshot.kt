@@ -10,7 +10,7 @@ data class ActorSnapshot(
     val username: String,
     val personId: String? = null,
     val name: String? = null,
-    /** 主属组织 org_key（W4 双标识解析回填位，§2.6——快照展示/审计溯源用） */
+    /** 主属组织 org_key（W4 双标识解析回填位，——快照展示/审计溯源用）*/
     val orgId: String? = null,
     /** 触发来源（机器主体 sys:* / 系统内部触发场景标记，R5；人工请求缺省 null） */
     val source: String? = null,

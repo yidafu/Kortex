@@ -1,5 +1,5 @@
 /**
- * WidgetRenderContext 唯一组装点（§3.2-4 Builder）。
+ * WidgetRenderContext 唯一组装点（Builder）。
  *
  * 原仓 16 字段 ctx 在 field-block 与 form-body 手工拼两份（新增强字段需同步 5 处），
  * 收口为单组装函数：主表通道与子表 renderCell 通道参数化，组件实现只消费契约类型。

@@ -1,7 +1,10 @@
 /**
  * KortexRenderer（画布主题）：委托默认 bpmnRenderer 画出标准形后做装饰——
- * 不重写几何（条件流菱形 / 多实例标记等默认能力不丢），只改色、加圆角、追加副标题
- * 与事件装饰。装饰一律走 SVG presentation attributes（非 inline style），
+ * 不重写几何（多实例标记等默认能力不丢），只改色、加圆角、追加副标题与事件装饰。
+ * 条件流例外需自绘：默认渲染器的条件菱形只画在 **Activity 源** 的条件流上
+ * （BpmnRenderer#renderSequenceFlow 的 source 是 Activity 分支），而本引擎只求值
+ * 排他网关出线条件——恰好是默认不画的那一类，故网关出线条件由本渲染器补角标 + 摘要。
+ * 装饰一律走 SVG presentation attributes（非 inline style），
  * 保证 marker 类 CSS 仍可覆盖。
  *
  * 颜色经 .kx-bpmn 容器上的 CSS 自定义变量读取（首绘惰性读一次并缓存，
@@ -96,6 +99,7 @@ export class KortexRenderer extends BaseRenderer {
   ): SVGElement {
     const visual = this.bpmnRenderer.drawConnection(parentGfx, connection, attrs);
     attr(visual, { "stroke-width": 1.6 });
+    this.decorateCondition(parentGfx, connection);
     return visual;
   }
 
@@ -260,6 +264,49 @@ export class KortexRenderer extends BaseRenderer {
     // 选中态经 CSS 命中（.djs-shape.selected .kx-task-card …）
     parentGfx.classList.add("kx-task-card");
   }
+
+  /**
+   * 条件流连线装饰：条件正文摘要（最长线段中点法向偏移，有连线名时下移一行）
+   * + 网关源条件流的菱形角标（默认渲染器只对 Activity 源画，网关出线自绘补上）。
+   * 连接图元的 gfx 组不带 translate（GraphicsFactory 只对 shape 平移），waypoints 即
+   * 绝对坐标，故装饰直接落 waypoint 坐标；pointer-events 关闭，不抢连线点击热区。
+   */
+  private decorateCondition(parentGfx: SVGElement, connection: BpmnConnection): void {
+    const businessObject = connection.businessObject as {
+      name?: string;
+      conditionExpression?: { body?: string };
+    };
+    const body = (businessObject.conditionExpression?.body ?? "").replace(/\s+/g, " ").trim();
+    if (body === "") return;
+
+    const source = connection.source;
+    if (source !== undefined && is(source, "bpmn:Gateway")) {
+      const first = (connection.waypoints ?? [])[0];
+      if (first) {
+        const mark = create("path", {
+          d: `M ${first.x} ${first.y - 5.5} l 5.5 5.5 l -5.5 5.5 l -5.5 -5.5 z`,
+          fill: this.theme("shapeFill"),
+          stroke: this.theme("gateway"),
+          "stroke-width": 1.4,
+          class: "kx-bpmn-cond-mark",
+        });
+        append(parentGfx, withoutPointerEvents(mark));
+      }
+    }
+
+    const anchor = conditionAnchorOf(connection, businessObject.name ?? "");
+    if (anchor === null) return;
+    const text = create("text", {
+      x: anchor.x,
+      y: anchor.y,
+      "text-anchor": "middle",
+      fill: this.theme("muted"),
+      "font-size": 9.5,
+      class: "kx-bpmn-cond",
+    });
+    text.textContent = truncateCondition(body, CONDITION_TEXT_MAX);
+    append(parentGfx, withoutPointerEvents(text));
+  }
 }
 
 /** 装饰渲染器 DI 模块（additionalModules 接线，priority 1500 > 默认 1000） */
@@ -300,6 +347,59 @@ function hasEventDefinitions(element: ShapeLike): boolean {
 /** 形状几何中心（element bounds 为权威，jsdom 下同样成立） */
 function centerOf(element: ShapeLike): { cx: number; cy: number } {
   return { cx: (element.width ?? 0) / 2, cy: (element.height ?? 0) / 2 };
+}
+
+/** 条件摘要最大字符数（超出截断加省略号——画布只作可读提示，正文以属性面板为权威） */
+const CONDITION_TEXT_MAX = 28;
+
+function truncateCondition(body: string, max: number): string {
+  return body.length <= max ? body : `${body.slice(0, max - 1)}…`;
+}
+
+/**
+ * 装饰节点不参与命中（连线的 djs-hit 热区在 djs-visual 子组内，本层节点本不是热区，
+ * 显式关掉避免摘要文字挡住空白点击）。pointer-events 走原生 setAttribute——
+ * tiny-svg 的 attr 把它当 CSS 属性落 inline style（同 fill/stroke），断言与调试都看属性更直观。
+ */
+function withoutPointerEvents<T extends SVGElement>(node: T): T {
+  node.setAttribute("pointer-events", "none");
+  return node;
+}
+
+/**
+ * 条件摘要锚点 = 最长线段中点沿法向偏移（法向取指向下方的一侧，垂直线取右方），
+ * 使摘要落在连线下方而不压线；有连线名时外部标签已占中点，再让一行。
+ */
+function conditionAnchorOf(
+  connection: BpmnConnection,
+  name: string,
+): { x: number; y: number } | null {
+  type Waypoint = { x: number; y: number; original?: { x: number; y: number } };
+  const waypoints = ((connection.waypoints ?? []) as Waypoint[]).map(
+    (point) => point.original ?? point,
+  );
+  let anchor: { x: number; y: number; nx: number; ny: number } | null = null;
+  let longest = 0;
+  for (const [index, to] of waypoints.entries()) {
+    if (index === 0) continue;
+    const from = waypoints[index - 1];
+    if (from === undefined) continue;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.hypot(dx, dy);
+    if (length <= longest) continue;
+    longest = length;
+    let nx = dy / length;
+    let ny = -dx / length;
+    if (ny < 0 || (ny === 0 && nx < 0)) {
+      nx = -nx;
+      ny = -ny;
+    }
+    anchor = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2, nx, ny };
+  }
+  if (anchor === null) return null;
+  const offset = name.trim() === "" ? 13 : 26;
+  return { x: anchor.x + anchor.nx * offset, y: anchor.y + anchor.ny * offset + 3 };
 }
 
 function firstElementChild(parent: SVGElement): SVGElement | null {

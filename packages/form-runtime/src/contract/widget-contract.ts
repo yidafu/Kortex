@@ -5,7 +5,7 @@
  * （WidgetRenderContext / useWidgetRuntime），不回引注册表。
  *
  * K2 口径（2026-12-06 基础组件单源裁定）：内置 widget 直接消费 @kortex/ui 基线组件
- * （C5 批的零样式 headless 形态退役），应用层仍可经叠加注册表整体替换（§3.2-1
+ * （C5 批的零样式 headless 形态退役），应用层仍可经叠加注册表整体替换（
  * E11 通道）；UploadedFileMeta 契约面随本包自带（原仓在 @kortex/ui，K2 未落）。
  */
 

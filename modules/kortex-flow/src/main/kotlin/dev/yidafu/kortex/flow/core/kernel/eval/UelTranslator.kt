@@ -2,7 +2,7 @@ package dev.yidafu.kortex.flow.core.kernel.eval
 
 /**
  * UEL 子集 → JS 单点翻译器（FL2：T0 条件正文 = UEL 比较子集 `${a == true}` 形态——变量引用 +
- * 比较 / 逻辑，无函数调用；求值单栈 QuickJS 经本翻译器进入，§2.3 表达式栈）。
+ * 比较 / 逻辑，无函数调用；求值单栈 QuickJS 经本翻译器进入，表达式栈）。
  *
  * 语法超集在发布期 V4 拦截；运行期残余（防御纵深）抛 [IllegalConditionException] → 50001。
  */

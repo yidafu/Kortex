@@ -4,12 +4,12 @@ import kotlinx.datetime.Instant
 import kotlinx.serialization.json.JsonObject
 
 /*
- * 分派管道进程内唯一入口与触发/产出契约（分派域核心设计 §2.1/§2.4.6；承原仓
+ * 分派管道进程内唯一入口与触发/产出契约（承原仓
  * DispatchPipelineApi 同名同语义——触发收口 v0.22：调用方编排层组装直调，本域不订阅引擎事件）。
  * 失败语义：管道全程 try/catch 兜底收口——不向命令事务传播、不回滚任务创建（PRD 硬约束 3）。
  */
 
-/** 触发类型有效集（K2 收窄集：去废止值 PROCESS_STARTED/BEFORE_TASK_COMPLETE 与 AI 面三值，§1.2-8） */
+/** 触发类型有效集（K2 收窄集：去废止值 PROCESS_STARTED/BEFORE_TASK_COMPLETE 与 AI 面三值）*/
 enum class DispatchTriggerType {
     TASK_CREATED,
     MANUAL_REDISPATCH,
@@ -18,7 +18,7 @@ enum class DispatchTriggerType {
     FIELD_CHANGED,
     ESCALATION,
 
-    /** R11 工单族四值（第 9 步不走任务写回，§2.4.1 R11 段） */
+    /** R11 工单族四值（第 9 步不走任务写回，R11 段）*/
     WO_CREATED,
     WO_MANUAL_DISPATCH,
     WO_TRANSFER,
@@ -43,14 +43,14 @@ data class AbnormalMark(
     val note: String? = null,
 )
 
-/** 管道唯一入口（DispatchFacade 实现面：总预算 Future.get + cancel 守卫，§2.4.5） */
+/** 管道唯一入口（DispatchFacade 实现面：总预算 Future.get + cancel 守卫）*/
 interface DispatchPipelineApi {
     fun resolve(trigger: DispatchTrigger): DispatchOutcome
 }
 
 /**
  * 分派触发（调用方编排层组装）：K2 起步 = 直连规则键调用形态（无 BindingSourcePort 绑定投影，
- * §2.1 N3）——ruleKeys 限定绑定集、ruleInputs = assembleInputs 后投影扁平面（v0.23 formSnapshot
+ * ）——ruleKeys 限定绑定集、ruleInputs = assembleInputs 后投影扁平面（v0.23 formSnapshot
  * 直带语义：表单投影一律触发直带——FormDataPort 已随 S1 批退役）。role = 本次解析的分派角色（D14 执行入参）。
  */
 data class DispatchTrigger(
@@ -79,7 +79,7 @@ data class DispatchTrigger(
     val coordinate: GeoPoint? = null,
     /** 分派时刻（缺省当前时刻；沙箱虚拟时刻覆盖） */
     val dispatchTime: Instant? = null,
-    /** 沙箱隔离（跳写回/落库/入箱，§2.4.1 步 9 三断言） */
+    /** 沙箱隔离（跳写回/落库/入箱，步 9 三断言）*/
     val dryRun: Boolean = false,
     /** 多人策略覆写（> 条目级 > 类型缺省推断，D14） */
     val multiPersonStrategyOverride: String? = null,
@@ -101,7 +101,7 @@ data class DispatchTrigger(
     val candidateOnly: Boolean = false,
 )
 
-/** 分派产出（「人 + 理由 + abnormal」，§2.4.7 产出契约；决策行落库失败时 decisionId 空） */
+/** 分派产出（「人 + 理由 + abnormal」，产出契约；决策行落库失败时 decisionId 空）*/
 data class DispatchOutcome(
     val decisionId: Long?,
     val candidates: List<ScoredTarget>,
@@ -118,19 +118,19 @@ data class DispatchOutcome(
     val gridMode: String? = null,
 )
 
-/** 写回快照（OutcomeWriter 通道组合与结果；§2.3.7 WriteBackCarrier 同构） */
+/** 写回快照（OutcomeWriter 通道组合与结果；WriteBackCarrier 同构）*/
 data class WriteBackSnapshot(
     val plan: List<String>,
     val failures: List<String> = emptyList(),
     val claimedSkip: Boolean = false,
 )
 
-/** R11 工单族出口（⑥a 任务写回不发生——工单执行器落 kx_work_order 主表，§2.4.7） */
+/** R11 工单族出口（⑥a 任务写回不发生——工单执行器落 kx_work_order 主表）*/
 data class WorkOrderDispatchOutcome(
     val decisionId: Long?,
-    /** 指派形态填充位（§2.4-4 指派列）；管道主通道产物恒候选集 */
+    /** 指派形态填充位；管道主通道产物恒候选集 */
     val assigneeKey: String?,
-    /** §2.4.8⑦ 派生；缺位置空 → 执行器落兜底池 + 注记 */
+    /** 派生；缺位置空 → 执行器落兜底池 + 注记 */
     val poolKey: String?,
     val candidates: List<ScoredTarget>,
     val degraded: Boolean,

@@ -13,11 +13,12 @@ import dev.yidafu.kortex.dispatch.api.VarDecl
 import dev.yidafu.kortex.dispatch.geo.core.GeoMatcher
 import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionOrgMappingRepository
 import dev.yidafu.kortex.dispatch.geo.domain.table.GeoRegionRow
+import dev.yidafu.kortex.dispatch.infra.DispatchTransactions
 import kotlinx.serialization.json.JsonObject
 import org.springframework.stereotype.Component
 
 /*
- * REGION_MAPPING 分派器（§2.4.3——RegionMappingDispatcher.kt:14-169 对齐）：直配 regionKey
+ * REGION_MAPPING 分派器（RegionMappingDispatcher.kt:14-169 对齐）：直配 regionKey
  * 跳匹配；否则 region_code 优先 matchByAdminCode、未命中回落坐标匹配（U4-6）→ 命中区域映射
  * 目标展开（角色分工）。收窄 = 匹配区划码 → 保留可服务区域 covers（相等或前缀层级包含，
  * 裁决 R1）者——serviceRegionKeys 经 region_key→admin_code 换算；未配置可服务区域 = 不受限。
@@ -30,7 +31,7 @@ class RegionMappingDispatcher(
     private val mappingRepository: RegionOrgMappingRepository,
     private val targetExpander: TargetExpander,
     private val personProfileApi: PersonProfileApi,
-    private val transactions: dev.yidafu.kortex.dispatch.infra.DispatchTransactions,
+    private val transactions: DispatchTransactions,
 ) : AbstractAtomicDispatcher() {
     override val typeKey: String = BuiltinDispatcherKeys.REGION_MAPPING
     override val title: String = "区域映射圈人"

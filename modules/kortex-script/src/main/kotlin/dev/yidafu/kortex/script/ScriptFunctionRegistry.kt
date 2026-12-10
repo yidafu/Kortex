@@ -2,10 +2,11 @@ package dev.yidafu.kortex.script
 
 import dev.yidafu.kortex.common.spi.SpiRegistry
 import dev.yidafu.kortex.common.spi.SpiTypeKeys
+import java.util.Objects
 import org.springframework.stereotype.Component
 
 /*
- * E17 宿主函数注册面（§4.13.2 注册期校验——启动 fail-fast）：
+ * E17 宿主函数注册面（注册期校验——启动 fail-fast）：
  * Spring bean 收集 ScriptFunctionContributor → 函数面校验（JS 标识符/保留键/命名空间缺省/arity）→
  * SpiRegistry 按**贡献方**整体登记（Plugin 来源贡献方随插件启停守卫整体过滤，归因不散）；
  * 注册键 = 贡献方类名 kebab 归一（SpiRegistry 键格式 = 小写字母/数字/连字符，`.`/`_` → `-`）。
@@ -51,7 +52,7 @@ class ScriptFunctionRegistry(
     private fun keyOf(contributor: ScriptFunctionContributor): String {
         // requireNonNull（JDK 零分支）：贡献方须为具名类（SAM lambda 类名非空——JVM 匿名类 simpleName 为空串也不入此径）
         // requireNonNull 显式类型实参（A2 批同款零分支形态）；SAM lambda 类名恒非空——JVM 匿名类 simpleName 为空串亦不入此径
-        val raw = java.util.Objects.requireNonNull<String>(contributor::class.simpleName, "贡献方须为具名类")
+        val raw = Objects.requireNonNull<String>(contributor::class.simpleName, "贡献方须为具名类")
         val kebab = raw.replace('_', '-').replace("([a-z0-9])([A-Z])".toRegex(), "$1-$2").lowercase()
         return kebab.map { if (it.isLetterOrDigit()) it else '-' }.joinToString("").take(64)
     }

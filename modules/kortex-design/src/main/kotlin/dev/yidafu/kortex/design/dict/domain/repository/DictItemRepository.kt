@@ -7,6 +7,7 @@ import dev.yidafu.kortex.design.dict.domain.table.DictItemTable
 import dev.yidafu.kortex.design.dict.domain.table.DictStatus
 import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonElement
+import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -15,7 +16,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Component
 
 /*
- * 字典项仓（表单域 §5.2/§5.9.1）：树形约束校验在服务层全内存判定（项数量级小），
+ * 字典项仓：树形约束校验在服务层全内存判定（项数量级小），
  * 仓只承载行读写；CAS 更新 = version_no 双条件（0 行交 core 抛 40902）。
  */
 
@@ -44,8 +45,8 @@ class DictItemRepository {
                 } else {
                     (DictItemTable.dictKey eq dictKey) and (DictItemTable.status eq DictStatus.ENABLED.name)
                 }
-            }.orderBy(DictItemTable.sortNo to org.jetbrains.exposed.v1.core.SortOrder.ASC)
-            .orderBy(DictItemTable.itemCode to org.jetbrains.exposed.v1.core.SortOrder.ASC)
+            }.orderBy(DictItemTable.sortNo to SortOrder.ASC)
+            .orderBy(DictItemTable.itemCode to SortOrder.ASC)
             .map(DictItemRow::of)
 
     @Suppress("LongParameterList") // 仓签名 = 业务键平铺 + 审计双尾参（表建模批同款口径）

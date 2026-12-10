@@ -1,4 +1,4 @@
-// 数据查询页测试（§2-6：表族树分组 / schema 动态列生成 / 条件条 applied 分离 / 服务端分页 /
+// 数据查询页测试（表族树分组 / schema 动态列生成 / 条件条 applied 分离 / 服务端分页 /
 // 422 熔断错误呈现；POST 体经 runtimeClient onRequest 中间件捕获——stubFetch 记不到 Request 体）。
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

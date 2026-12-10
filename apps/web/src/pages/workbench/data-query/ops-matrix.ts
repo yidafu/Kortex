@@ -1,4 +1,4 @@
-// 算子矩阵（§2-6-2 前端侧 OPS_BY_DATA_TYPE——与 Gateway requireOpTypeMatch 同口径；
+// 算子矩阵（前端侧 OPS_BY_DATA_TYPE——与 Gateway requireOpTypeMatch 同口径；
 // 后端伪类型映射实装前按 dataType 家族容错分类，WB4 IT 同源校准挂账）。
 // 十算子封闭集：EQ,NE,CONTAINS,GT,GE,LT,LE,BETWEEN,IN,HAS_ANY。
 import type { DataRowCondition } from "../runtime-client";
@@ -58,7 +58,7 @@ export function familyOf(dataType: string): DataTypeFamily {
 }
 
 const FAMILY_OPS: Record<DataTypeFamily, readonly RowOp[]> = {
-  // 序关系须可排序列；文本算子须文本列（§2-6-2 requireOpTypeMatch 同口径）
+  // 序关系须可排序列；文本算子须文本列（requireOpTypeMatch 同口径）
   number: ["EQ", "NE", "GT", "GE", "LT", "LE", "BETWEEN", "IN"],
   temporal: ["EQ", "NE", "GT", "GE", "LT", "LE", "BETWEEN"],
   boolean: ["EQ", "NE"],

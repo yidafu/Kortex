@@ -1,5 +1,5 @@
 /**
- * 计算卡（§2-3 compute 行；原仓 property-compute-card.tsx 89 行承接）：计算字段开关
+ * 计算卡（compute 行；原仓 property-compute-card.tsx 89 行承接）：计算字段开关
  * （semanticRole = computed——与 deadline 单值互斥、同一写入位，onComputedChange 在卡内
  * 归一为 onChange({semanticRole}) patch，panel 统一落字段）+ computeScript（QuickJS
  * 唯一形态 evaluate(ctx)；ctx.<字段key> 读本表单其他字段、ctx.kx.* 平台白名单——前端

@@ -12,7 +12,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * MIGRATE 迁移单单执行体（§2.5.8⑦）：预检（映射存在 / 停靠语义同型 / join 基数一致——dry-run
+ * MIGRATE 迁移单单执行体：预检（映射存在 / 停靠语义同型 / join 基数一致——dry-run
  * 同规则单源，BLOCKING = 42260）→ 执行重挂（activity_id 换目标版节点 + MI / join 记账平移 +
  * 作业节点引用重映射、due 保留）→ 目标版 IR 换钉（store 落绑定）。
  */
@@ -63,7 +63,7 @@ object MigrateHandler : CommandHandler {
         )
     }
 
-    /** 预检（§2.5.9/§2.9：BLOCKING 项硬阻断——映射缺失 / 目标节点不存在 / 停靠语义不同型 / join 基数不一致） */
+    /** 预检（BLOCKING 项硬阻断——映射缺失 / 目标节点不存在 / 停靠语义不同型 / join 基数不一致）*/
     private fun precheck(
         ctx: CommandContext,
         cmd: FlowCommand.Migrate,

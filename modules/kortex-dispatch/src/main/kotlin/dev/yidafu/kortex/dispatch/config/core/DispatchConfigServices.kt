@@ -24,9 +24,9 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 分派器启停 + 沙箱 + 手动重派（§2.4.5 config/core 其余三服务）：
+ * 分派器启停 + 沙箱 + 手动重派（config/core 其余三服务）：
  * - DispatcherStateService：upsert + 注册表失效 + affectedRules 计数；
- * - DispatchSandboxService：dry-run 单入口（决策表零行 + 端口零调用三断言 §5.1 D4）；
+ * - DispatchSandboxService：dry-run 单入口（决策表零行 + 端口零调用三断言 D4）；
  * - DispatchAdminService：手动重派（trigger=MANUAL_REDISPATCH；已签收守卫 TASK_CLAIMED）。
  */
 
@@ -60,7 +60,7 @@ class DispatcherStateService(
                         rule.steps.any { DispatchRegistrar.normalizeKey(it.dispatcher) == typeKey }
                 }
             }.let { firstPage ->
-                // 页上限 200 起步规模内单页即全量（§2 运行规模假设：规则资产百级）
+                // 页上限 200 起步规模内单页即全量（运行规模假设：规则资产百级）
                 firstPage
             }
 }
@@ -165,7 +165,7 @@ class DispatchAdminService(
         val actor = command.actor
         val task = taskAssignment.getTask(taskId)
         if (task?.claimed == true) {
-            // 已签收守卫：不自动改派（§2.4-4 认领列改派守卫——40901 状态冲突面）
+            // 已签收守卫：不自动改派（认领列改派守卫——40901 状态冲突面）
             throw KortexException(ErrorCodes.STATE_CONFLICT, "任务已签收（TASK_CLAIMED）")
         }
         val trigger =

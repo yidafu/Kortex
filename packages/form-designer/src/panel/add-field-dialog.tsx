@@ -1,9 +1,9 @@
 /**
- * 添加字段弹框（§2-7 添加流；原仓 apps/web modeling/add-field-dialog.tsx 294 行上提进包）：
+ * 添加字段弹框（原仓 apps/web modeling/add-field-dialog.tsx 294 行上提进包）：
  * 要素一次填就——dataType × 注册表组件（D20 兼容过滤）× 键预生成可改 × 名称 × 必填 ×
  * 字典键（enum/enum_multi 形态出示——目录经 ctx 注入，K2 无手输降级）× deadline 标记
- * × 块归属（R13 §4.14.1——blocks 供给且非空时主表根级必选，默认 = 添加落点所在块）。
- * 打开即重置全新草稿（open 翻转沿——useEffect 承载，§2-9 渲染期 setState 惯用法改写）。
+ * × 块归属（blocks 供给且非空时主表根级必选，默认 = 添加落点所在块）。
+ * 打开即重置全新草稿（open 翻转沿——useEffect 承载，渲染期 setState 惯用法改写）。
  * D40 禁嵌套：仅主表根出示「子表」（canNestSubtable）；子表列位残留 dataType 越界回落
  * string。确认时三连校验（格式 → SQL 关键字末段 → 全树唯一），与属性面板同一
  * FIELD_KEY_REGEX。计算标记不进新建（属性面板配置）。
@@ -59,7 +59,7 @@ export interface AddFieldDialogProps {
   resolveDictStructure?: (dictKey: string) => DictBinding | undefined;
   /** 字典类型目录（dictKey 下拉——K2 无手输降级分支） */
   dictKeyOptions?: readonly DictKeyOption[];
-  /** 内容块目录（R13 §4.14.1：供给且非空时主表根级出示归属块选择器——必选） */
+  /** 内容块目录（R13：供给且非空时主表根级出示归属块选择器——必选）*/
   blocks?: readonly FormBlockDef[];
   /** 默认归属块（当前添加落点所在块——FieldListCard 节头添加入口回传；非法值回落必选） */
   defaultBlockKey?: string | null;
@@ -70,7 +70,7 @@ export interface AddFieldDialogProps {
 }
 
 export function AddFieldDialog(props: AddFieldDialogProps): ReactNode {
-  // 打开即重置全新草稿：open 翻转沿经 React key 整树重挂（§2-9「key 重挂」处置——
+  // 打开即重置全新草稿：open 翻转沿经 React key 整树重挂（key 重挂处置
   // 零 effect setState；关闭态挂载的空转初始化无副作用）。fields 变化不重置
   // （编辑中键值不被外部刷新覆盖——重挂仅随 open 翻转）。
   return <AddFieldDialogDraft key={props.open ? "open" : "closed"} {...props} />;

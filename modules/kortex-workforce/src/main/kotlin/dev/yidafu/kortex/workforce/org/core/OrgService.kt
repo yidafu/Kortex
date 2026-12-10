@@ -15,9 +15,9 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 组织应用服务（原仓 OrgService 530 行编排对齐；OrgConfigAudit 不携带 §2.4-5——审计四件套承载）：
- * 树双模型（parent_id 直亲 + path 子树）、层级矩阵 + 班组树头例外（§2.4.8④）、班组树字段校验（§2.4.8⑤）、
- * move 五步单事务（§2.4.6）、停用前置清单（§2.4.8⑥）、删除硬校验（42201 字段级——§2.4.1 实码口径）。
+ * 组织应用服务（原仓 OrgService 530 行编排对齐；OrgConfigAudit 不携带 ——审计四件套承载）：
+ * 树双模型（parent_id 直亲 + path 子树）、层级矩阵 + 班组树头例外、班组树字段校验、
+ * move 五步单事务、停用前置清单、删除硬校验（42201 字段级——实码口径）。
  * @Transactional 只挂 core（仓不发起新事务）；CAS 0 行 → 40902。
  */
 
@@ -114,7 +114,7 @@ class OrgService(
             if (parent.id == self.id) {
                 throw fieldError("parentId", "上级不可为自身")
             }
-            // 与 move() 同式守卫：父指自身子孙 → path 自嵌套成环，下游上溯死循环（§2.4.8②）
+            // 与 move 同式守卫：父指自身子孙 → path 自嵌套成环，下游上溯死循环
             if (parent.path.startsWith(self.path)) {
                 throw KortexException(WorkforceErrorCodes.ORG_HIERARCHY_VIOLATION, "上级不可为自身子孙节点")
             }
@@ -148,7 +148,7 @@ class OrgService(
         return get(id)
     }
 
-    /** 移动子树（§2.4.6 五步单事务）：禁移入自身/自身子孙；层级矩阵复校；子树 path 批量改写 */
+    /** 移动子树（五步单事务）：禁移入自身/自身子孙；层级矩阵复校；子树 path 批量改写 */
     @Transactional(rollbackFor = [Exception::class])
     fun move(
         id: Long,
@@ -183,7 +183,7 @@ class OrgService(
         notifier.orgChanged("SORTED")
     }
 
-    /** 停用（§2.4.8⑥）：在册人员（未离职）或启用中子组织任一非零 → 40910 + 双计数 message */
+    /** 停用：在册人员（未离职）或启用中子组织任一非零 → 40910 + 双计数 message */
     @Transactional(rollbackFor = [Exception::class])
     fun disable(
         id: Long,
@@ -282,7 +282,7 @@ class OrgService(
 
     // ------------------------------------------------------------ 校验
 
-    /** 层级矩阵校验（§2.4.8④）+ 班组树头例外：CREW 无行政父且 crew_tree_key 非空时放行 */
+    /** 层级矩阵校验+ 班组树头例外：CREW 无行政父且 crew_tree_key 非空时放行 */
     private fun validateHierarchy(
         child: OrgType,
         parent: OrgUnitRow?,
@@ -297,7 +297,7 @@ class OrgService(
         )
     }
 
-    /** 班组树校验（§2.4.8⑤）：CREW 必选启用树；树内上级须同树 CREW 且不成环；非 CREW 携带班组字段拒绝 */
+    /** 班组树校验：CREW 必选启用树；树内上级须同树 CREW 且不成环；非 CREW 携带班组字段拒绝 */
     private fun validateCrewFields(
         orgType: OrgType,
         crewTreeKey: String?,
@@ -323,7 +323,7 @@ class OrgService(
             if (parent == null || parent.orgType != OrgType.CREW || parent.crewTreeKey != crewTreeKey) {
                 throw KortexException(WorkforceErrorCodes.ORG_CREW_PARENT_MISMATCH, "树内上级须为同树班组：$crewParentId")
             }
-            // 成环校验：沿树内父链上溯（深度有限逐级查库，§2.4.8⑤——班组树链不入 path 故逐级上溯带上界）
+            // 成环校验：沿树内父链上溯（深度有限逐级查库，——班组树链不入 path 故逐级上溯带上界）
             var cursor: Long? = crewParentId
             var depth = 0
             while (cursor != null && depth < MAX_CREW_CHAIN_DEPTH) {
@@ -369,7 +369,7 @@ class OrgService(
     }
 
     /**
-     * 子树路径批量改写（§2.4.8①）：findSubtree 前缀匹配取全子树（含停用节点——path 是存储内扫描键非引用）→
+     * 子树路径批量改写：findSubtree 前缀匹配取全子树（含停用节点——path 是存储内扫描键非引用）→
      * 映射 = newSelfPath + row.path.removePrefix(self.path) → 同事务批量 UPDATE（version_no 自增）。
      */
     private fun rewriteSubtreePaths(

@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 数据查询编排（工单工作台读面核心设计 §2-6 / §2-9 行查询管线 / §2-11-⑨⑩——resolveCtx 三判据 +
+ * 数据查询编排（行查询管线 / ——resolveCtx 三判据 +
  * 列集拼装 + 熔断族前置 + Gateway 直调）：列集权威 = 发布快照绑定清单 ∩ 字段现态（R6 单源）+
  * 总表 JOIN 维度列 + ASSOC/MANAGED 快照列；行级参与视角三路下推（SYSTEM/机器主体不限）；
  * 模糊扫描 200k / 精确 COUNT 1M 深翻页顶替 + 首页恒精确。
@@ -83,11 +83,11 @@ class DataQueryService(
         /** 平台表禁查前缀（kx_ 系统表族——resolveCtx 判据③；R6 后「未关联表单」= 平台表口径保留） */
         const val PLATFORM_TABLE_PREFIX = "kx_"
 
-        /** 不可条件 dataType 家族（§1-2——ATTACHMENT/GEO_POINT/SUBTABLE 复合族仅展示） */
+        /** 不可条件 dataType 家族（ATTACHMENT/GEO_POINT/SUBTABLE 复合族仅展示）*/
         private val NON_QUERYABLE =
             setOf("attachment", "geo_point", "geopoint", "subtable", "ext_json")
 
-        /** JOIN 维度列伪类型（wo_ 别名 → 矩阵判定用物理类型——§2-11-⑨ 伪类型映射承接） */
+        /** JOIN 维度列伪类型（wo_ 别名 → 矩阵判定用物理类型——伪类型映射承接）*/
         private val JOINED_COLUMN_TYPES =
             mapOf(
                 "wo_business_key" to "character varying",
@@ -240,7 +240,7 @@ class DataQueryService(
     // ------------------------------------------------------------ resolveCtx 与视角
 
     /**
-     * 表解析三判据（§2-6-1——登记 / 归档 / 平台表禁查 = 404 族）：平台表前缀直拒；表未登记 /
+     * 表解析三判据（登记 / 归档 / 平台表禁查 = 404 族）：平台表前缀直拒；表未登记 /
      * 已归档 / 未关联发布快照归并「快照反查 null」一闸（snapshotForTable 端口缺省 null——app 桥接挂账）。
      */
     private fun resolveCtx(tableName: String): TableCtx {
@@ -262,7 +262,7 @@ class DataQueryService(
             when {
                 !member.hasBusinessKeyColumn -> "MANAGED"
 
-                // 裸表（无边成员表——无单据维度列，§2-6-2 FROM 裸表分支）
+                // 裸表（无边成员表——无单据维度列，FROM 裸表分支）
                 tableName in group.mainTables -> "MAIN"
 
                 container != null -> "SUB"
@@ -273,7 +273,7 @@ class DataQueryService(
         return TableCtx(snapshot, member, tableType, parentTable, if (tableType == "SUB") 2 else 1)
     }
 
-    /** 行级参与视角（§2-6-2——SYSTEM/机器主体 sys:* 不限；其余按 actor 三路下推；ADMIN 角色闸挂账） */
+    /** 行级参与视角（SYSTEM/机器主体 sys:* 不限；其余按 actor 三路下推；ADMIN 角色闸挂账）*/
     internal fun participantViewer(actor: String): String? = if (actor == "SYSTEM" || actor.startsWith("sys:")) null else actor
 
     /** deptCode 子树展开（OrgQueryApi.listSubtree；>2000 = 42201 拒不静默截断——与列表面同一闸值） */
@@ -292,7 +292,7 @@ class DataQueryService(
         return codes
     }
 
-    // ------------------------------------------------------------ 列集拼装（§2-11-⑨）
+    // ------------------------------------------------------------ 列集拼装
 
     /** 映射列（发布快照绑定清单 ∩ 字段现态——R6 单源；可排序列与可条件列按物理类型判定） */
     private fun bindingColumns(ctx: TableCtx): List<SchemaColumnData> {

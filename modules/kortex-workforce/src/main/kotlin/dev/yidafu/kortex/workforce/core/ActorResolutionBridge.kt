@@ -7,7 +7,7 @@ import dev.yidafu.kortex.workforce.api.ActorResolutionService
 import org.springframework.stereotype.Component
 
 /*
- * actor 横切面桥（双面单实现接驳，§2.6/ActorResolutionPort.kt 注记）：common 侧
+ * actor 横切面桥（双面单实现接驳）：common 侧
  * ActorResolutionPort（过滤器消费，域间零依赖——common 不能反向依赖 workforce）→ 本域
  * ActorResolutionService 契约实现委托，解析逻辑零重复。SYSTEM 键豁免在过滤器侧（不经本桥）。
  */

@@ -15,7 +15,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Repository
 
 /*
- * 升级链资产仓（§2.5.4 同形——40954/40955；listEnabled 装载宽容映射：
+ * 升级链资产仓（40954/40955；listEnabled 装载宽容映射：
  * tiers_json 解析失败行 warn 跳过 = 停用链不装载语义的邻接面——脏载不炸扫描轮）。
  */
 @Repository
@@ -47,7 +47,7 @@ class EscalationPolicyRepository {
                     .getOrNull()
             }
 
-    @Suppress("LongParameterList") // 列集 1:1 对齐 §2.3.3/§2.3.5——命令载体化反增映射层，列直传保持单点映射
+    @Suppress("LongParameterList") // 列集 1:1 对齐——命令载体化反增映射层，列直传保持单点映射
     fun insert(
         escalationKey: String,
         name: String,
@@ -71,7 +71,7 @@ class EscalationPolicyRepository {
     }
 
     /** 内容 CAS 更新（0 行 → null = 40955） */
-    @Suppress("LongParameterList") // 列集 1:1 对齐 §2.3.3/§2.3.5——命令载体化反增映射层，列直传保持单点映射
+    @Suppress("LongParameterList") // 列集 1:1 对齐——命令载体化反增映射层，列直传保持单点映射
     fun update(
         id: Long,
         expectedVersion: Long,

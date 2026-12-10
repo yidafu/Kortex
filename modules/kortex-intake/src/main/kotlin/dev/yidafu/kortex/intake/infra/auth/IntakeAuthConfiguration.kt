@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.transaction.PlatformTransactionManager
 
 /**
- * 接入面装配（核心设计 §2-2/§2-9）：CryptoBox（AES-GCM enc:v1:——密钥配置键 `kortex.crypto.key`
+ * 接入面装配：CryptoBox（AES-GCM enc:v1:——密钥配置键 `kortex.crypto.key`
  *，经环境注入 KORTEX_CRYPTO_KEY，禁止明文配置与入库）+ 验签/摘要两过滤器挂载（app 装配层
  * 按域引入本配置；管理面控制器不挂 AK 走角色守卫）。
  *

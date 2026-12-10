@@ -1,6 +1,6 @@
-// 七步工作台组件测试（R15 §11.2/§11.3——stubFetch 只桩 fetch 层）。
+// 七步工作台组件测试（stubFetch 只桩 fetch 层）。
 // 覆盖：readiness 硬锁推导（步条锁定 + current 自动定位）/ 步②保存载荷形态 + 40902 CAS 横幅 /
-// 步⑤矩阵三态循环 + PUT node-bindings 载荷 + 40980 CAS 横幅 / 「按节点预览」跳独立页路由（§11.5 拆页）。
+// 步⑤矩阵三态循环 + PUT node-bindings 载荷 + 40980 CAS 横幅 / 「按节点预览」跳独立页路由。
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { initLocale } from "@kortex/i18n";
 import { stubFetch } from "@kortex/test-utils/stub-fetch";
@@ -484,7 +484,7 @@ describe("流程表单七步工作台", () => {
     expect((screen.getByRole("button", { name: "添加子表" }) as HTMLButtonElement).disabled).toBe(
       false,
     );
-    // 他族占用表呈现锁定提示（非空 owner 照常禁选）
+    // 他族呈现锁定提示（非空 owner 照常禁选）
     expect(screen.getByText("已被 another-form 占用（发布锁定）")).toBeTruthy();
     const lockedRow = screen.getByText("wo_taken").closest("div") as HTMLElement;
     // 锁定行不渲染操作按钮（设为主表/添加子表 仅非锁定行出现）
@@ -787,7 +787,7 @@ describe("流程表单七步工作台", () => {
     expect(await screen.findByText("ff:test · v2")).toBeTruthy();
   });
 
-  it("「按节点预览」按钮 → navigate 独立预览页路由（§11.5 拆页）", async () => {
+  it("「按节点预览」按钮 → navigate 独立预览页路由（拆页）", async () => {
     await initLocale();
     stub = stubFetch();
     const { router } = mountWorkbench([true, false, false, false, false, false, false]);

@@ -2,7 +2,7 @@
 // 真后端策略：webServer 双进程 = vite preview（4173，/api 代理承 server.proxy 缺省继承）+ bootRun
 // （8080 直连本地 PG——127.0.0.1:5432/kortex2，迁移 V1..V15 随启动自建 runner 应用）。
 // 不 mock /api：主链路语义 = 发布→快照→渲染真全链（E2E 后端策略裁定——mock 违背
-// 「真后端冒烟语义由 IT+全链门禁承载」既定口径）。前置与已知限制见 e2e/README.md。
+// 「真后端冒烟语义由 IT+全链门禁承载」既定口径）。前置与已知限制见。
 import { defineConfig, devices } from "@playwright/test";
 
 // 宿主环境注入的代理/端口变量会让 webServer 就绪探测假阳（2026-11-15 实证）：
@@ -55,7 +55,7 @@ export default defineConfig({
   webServer: [
     {
       command: `KORTEX_API_TARGET=http://127.0.0.1:${E2E_BACKEND_PORT} pnpm --filter @kortex/web build && KORTEX_API_TARGET=http://127.0.0.1:${E2E_BACKEND_PORT} pnpm --filter @kortex/web exec vite preview --port 4173 --strictPort --host 127.0.0.1`,
-      // vite preview 缺省绑 IPv6 localhost——显式 --host 127.0.0.1（AGENTS 产物冒烟同款坑）
+      // vite preview 缺省绑 IPv6 localhost——显式 --host 127.0.0.1（产物冒烟同款坑）
       url: "http://127.0.0.1:4173/",
       reuseExistingServer: !CI,
       timeout: 300_000,

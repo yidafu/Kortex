@@ -1,5 +1,5 @@
 /**
- * 块分节展开单测（R13 §4.14.1 五臂矩阵）：目录缺席 / 空目录 / group 悬空 /
+ * 块分节展开单测（R13 五臂矩阵）：目录缺席 / 空目录 / group 悬空 /
  * 子表容器整块 / 未分组尾节，外加 sortNo 节序与节内定义序。fallback 语义锚 =
  * expandBlockSections → null 时 expandLayout 原样承接（未分块渲染结构零变化）。
  */

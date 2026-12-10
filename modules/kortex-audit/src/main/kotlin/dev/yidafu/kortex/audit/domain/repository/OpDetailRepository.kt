@@ -3,13 +3,14 @@ package dev.yidafu.kortex.audit.domain.repository
 import dev.yidafu.kortex.audit.domain.table.OpDetailRow
 import dev.yidafu.kortex.audit.domain.table.OpDetailTable
 import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Component
 
 /*
- * kx_op_detail 仓（只追加；仓不发起新事务）。批量插入按 batch 50 分片（§2-1-3 P99 < 50ms 手段
+ * kx_op_detail 仓（只追加；仓不发起新事务）。批量插入按 batch 50 分片（P99 < 50ms 手段
  * ——原仓逐行 insert 改写）；意见类投影读族（commentsByLogIds / attachmentsByLogIds）随 A5 时间线批落码。
  */
 
@@ -53,11 +54,11 @@ class OpDetailRepository {
             .selectAll()
             .where { OpDetailTable.opLogId eq opLogId }
             .orderBy(
-                OpDetailTable.id to org.jetbrains.exposed.v1.core.SortOrder.ASC,
+                OpDetailTable.id to SortOrder.ASC,
             ).map(OpDetailRow::of)
 
     companion object {
-        /** 批量插入分片大小（§2-1-3 P99 手段；与 FormDataChangeRepository 同值钉） */
+        /** 批量插入分片大小（P99 手段；与 FormDataChangeRepository 同值钉）*/
         const val BATCH_SIZE = 50
     }
 }

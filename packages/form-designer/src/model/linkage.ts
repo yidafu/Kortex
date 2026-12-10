@@ -1,26 +1,26 @@
 /**
  * 联动规则 parse/serialize 纯函数段（原 property-linkage-rule.io.ts 193 行承接；
- * 权威 = 表单设计器核心设计 §2-3 linkage 行 + §2-10-4⑦，落点 = §2-10-1 model/linkage 行）。
+ * 权威 = linkage 行 +，落点 = model/linkage 行）。
  *
  * 条件形态 = {kind:"group", conjunction, conditions:[leaf]}，与线格式同构；草稿态
  * （RuleDraft）为编辑器中间形态，解析（parseCondition）失败（嵌套组/缺字段行/非法形态）
  * 返回 null 走只读保留（ruleSummary 单行 + 移除钮，不误改）。
  *
  * 线格式偏离注记：本文件 LinkageEffect / ConditionOperator 承原仓大写五效果 / 16 操作符
- * 形态（§2-10-3 类型契约照抄）；form-runtime 运行时引擎同名类型为小写引擎模型
+ * 形态（类型契约照抄）；form-runtime 运行时引擎同名类型为小写引擎模型
  * （hide/show + eq/ne 八算子——K2 收口形态），两者非同一体：设计态 fieldConfig.linkage
  * 存原仓线格式，运行态映射归渲染包组装（服务端权威）。后端发布校验 #8 对联动 DSL 形态
  * 不预设（Check08Conditions 递归收集 field 键），形态随 P5.3 属性卡批联裁定稿。
  *
  * 操作符注册表（operatorsFor）：form-runtime 白名单无每 dataType 操作符表（K2 引擎仅
  * LeafOperator 八算子）——按原仓 form-runtime condition.ts OPERATORS_BY_DATA_TYPE 语义
- * 就近落本包，剔除 BETWEEN（双值形态不提供单值输入面，§2-3 linkage 行）。
+ * 就近落本包，剔除 BETWEEN（双值形态不提供单值输入面，linkage 行）。
  */
 
 import { i18next } from "@kortex/i18n";
 import type { DataType, RowQuantifier } from "@kortex/form-runtime";
 
-/** 联动效果（线格式大写五值——§2-10-3 类型契约；与 form-runtime 引擎小写模型非同一体） */
+/** 联动效果（线格式大写五值——类型契约；与 form-runtime 引擎小写模型非同一体）*/
 export type LinkageEffect = "HIDE" | "SHOW" | "DISABLE" | "ENABLE" | "REQUIRED";
 
 export const EFFECT_OPTIONS: { value: LinkageEffect; labelKey: string }[] = [

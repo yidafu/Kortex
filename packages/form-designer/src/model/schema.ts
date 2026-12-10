@@ -2,8 +2,8 @@
  * 设计态字段构建与组件兼容性（D20）：新增字段的默认组件取 form-meta 默认组件映射
  * （defaultWidgetMapOf 产物——原仓 defaultWidgetKeyFor 静态副本已随 FD4 单源废止，K2
  * 实名适配）；字段可用组件集 = ENABLED ∧ data_types ⊇ dataType ∧ 字典形态过滤
- * （tech M03 §4.2——静态选项字段仅适用 dict_structure 为空的条目）。
- * 权威 = 表单设计器核心设计 §2-10-1 model/schema 行 + §2-10-4④。
+ * （静态选项字段仅适用 dict_structure 为空的条目）。
+ * 权威 = model/schema 行 +。
  */
 
 import { i18next } from "@kortex/i18n";
@@ -16,7 +16,7 @@ import type {
   WidgetMeta,
 } from "@kortex/form-runtime";
 
-/** 字段键格式（M03 §4.2：小写字母开头，小写字母/数字/下划线，2–64 位）——属性面板与添加字段弹框共用 */
+/** 字段键格式（M03：小写字母开头，小写字母/数字/下划线，2–64 位）——属性面板与添加字段弹框共用 */
 export const FIELD_KEY_PATTERN = "^[a-z][a-z0-9_]{1,63}$";
 export const FIELD_KEY_REGEX = new RegExp(FIELD_KEY_PATTERN);
 

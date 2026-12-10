@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
+import dev.yidafu.kortex.flow.api.ApprovalDecisionPort
 import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.ActorInfo
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
@@ -14,6 +15,7 @@ import dev.yidafu.kortex.runtime.api.WorkOrderApprovalPort
 import dev.yidafu.kortex.runtime.formdata.core.RuntimeErrorCodes
 import dev.yidafu.kortex.runtime.formdata.core.event.RuntimeEvents
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WoGateRepository
+import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.table.WoGate
 import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateStatus
@@ -28,7 +30,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 闸位服务（表单域核心设计 §4.11.13——中后置审批闸，todo 11 P0-1 批）：
+ * 闸位服务（中后置审批闸，P0-1 批）：
  * 闸位 = 工单生命周期上的审批闸口，承载 = 按需独立审批实例 + 事件驱动（C-1 全局裁定）。本服务 =
  * 闸位行状态机（声明解析/开闸/撤回/读面）+ 结论路由委托 GateConcluder（2026-12-06 行数预算拆分批
  * ——网桥唯一消费点在结论 bean；载体单源 GateWireSupport）。裁定④跨闸位互斥 + REPORT 申报面 +
@@ -37,17 +39,17 @@ import org.springframework.transaction.annotation.Transactional
  * 三条红线零突破：六态不扩（闸位不是状态）/ 工单不建流程实例（闸位审批 = 流程域 BPMN 模板实例，
  * 引擎只见「又一个审批实例」）/ 不建通用场外审批聚合表（kx_wo_gate_instance = 工单侧域内表）。
  *
- * 引擎键（approvalInstanceId，§4.11.13-九补全一）：PRE 档 = 工单 businessKey（既有形态零回归，
+ * 引擎键（approvalInstanceId）：PRE 档 = 工单 businessKey（既有形态零回归，
  * kx_flow_task.business_key = 工单 businessKey）；中后置档 = `G::{gateId}` 合成键——引擎 T0 实例
  * 身份 = businessKey 同值 + uk_flow_business_key「同键一实例」语义保持且多闸位并存合法（恒 35
  * 字符零长度分支）；闸位任务的工单回链走 seed_json（GateTaskSeedHook）+ 行 approval_instance_id
  * uk 反查双锚。
  */
 @Service
-@Suppress("LongParameterList") // 闸位编排聚合面 = §4.11.13 依赖全集（仓二件 + 端口四 + 结论面 + 命令面 @Lazy 断环）
+@Suppress("LongParameterList") // 闸位编排聚合面 = 依赖全集（仓二件 + 端口四 + 结论面 + 命令面 @Lazy 断环）
 class GateService(
     private val gateRepo: WoGateRepository,
-    private val orderRepo: dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository,
+    private val orderRepo: WorkOrderRepository,
     private val snapshotApi: FormSnapshotApi,
     // @Lazy 断环：FlowApprovalAdapter → dispatcher → eventBridge → 本类（ApprovalDecisionPort 实现）
     // → approvalPort 构造环——开闸在命令事务运行期才触达审批端口（ApprovalDecisionBridge 同款先例）
@@ -56,7 +58,7 @@ class GateService(
     private val audit: AuditRecorder,
     // @Lazy 断环：结论驱动命令在运行期才触达命令服务（ApprovalDecisionBridge 先例——构造环无损）
     @Lazy commands: WorkOrderCommandService,
-) : dev.yidafu.kortex.flow.api.ApprovalDecisionPort {
+) : ApprovalDecisionPort {
     // 结论路由（拆分批——GateService 持有实例非独立 bean：IT 显式 @Import 装配清单零增量；
     // 事务边界在本类委托方法的代理面，结论编排于既有事务内直调）
     private val concluder =
@@ -148,7 +150,7 @@ class GateService(
     /**
      * 命令改道开闸（CLOSE/CANCEL/TRANSFER 绑定在场——同事务：闸位行 insert（IN_FLIGHT + submit_doc_version
      * 固化）+ 审批实例发起（defKey = 声明键，initiator = 提交人，原参暂存 request_payload）+
-     * wo.gate.opened 事件 + 审计；**原命令不执行**——工单状态不变，结论事件驱动（§4.11.13-三）。
+     * wo.gate.opened 事件 + 审计；**原命令不执行**——工单状态不变，结论事件驱动。
      * 同闸位重复发起 = uk_wo_gate_inflight 23505 → 40929（不变式 1 防重）。
      */
     fun openGateForCommand(
@@ -179,7 +181,7 @@ class GateService(
     }
 
     /**
-     * REPORT 申报面（§4.11.13-九补全三-2——actions 词表零新增约束下的报备发起通道；仅受理 REPORT，
+     * REPORT 申报面（actions 词表零新增约束下的报备发起通道；仅受理 REPORT，
      * CLOSE/CANCEL/TRANSFER 闸位随命令改道零新增 actions）。守卫：单据在途 PROCESSING（终态 40901
      * 复用）+ REPORT 声明在场（缺位 42283）+ 裁定④互斥（COMPLETION 在途 40928）+ 不变式 1 防重
      * （在途报备重申报 40929）。
@@ -370,7 +372,7 @@ class GateService(
         )
     }
 
-    /** 发起命令原参暂存（通过后驱动命令实参源——§4.11.13 闸位行载体 request_payload 列） */
+    /** 发起命令原参暂存（通过后驱动命令实参源——闸位行载体 request_payload 列）*/
     private fun requestPayloadOf(
         gate: WoGate,
         cmd: WorkOrderCommand,

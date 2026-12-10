@@ -18,7 +18,7 @@ import kotlinx.serialization.json.put
 import org.springframework.stereotype.Component
 
 /*
- * 由列生成块落库面（R15 §4.1——R15-2 B 交付；计划纯函数见 BlockPlanner）：
+ * 由列生成块落库面（R15-2 B 交付；计划纯函数见 BlockPlanner）：
  * generateIfAbsent = 幂等初始值语义——kx_form_layout 行 blocks 段非空即跳过（已存在块目录不覆盖，
  * 只落表组）；blocks 缺席/空才生成。字段行按绑定来源去重（同源 table.column 已存在 = 跳过不重复生成）
  * + fieldKey 让位（含废弃行），重复保存零重复插。
@@ -55,7 +55,7 @@ class FlowFormBlockGenerator(
         now: OffsetDateTime,
     ) {
         val existingLayout = layoutRepo.findByKey(formKey)
-        if (LayoutBlocks.parse(existingLayout?.layoutTree).isNotEmpty()) return // 已存在块目录不覆盖（§4.1）
+        if (LayoutBlocks.parse(existingLayout?.layoutTree).isNotEmpty()) return // 已存在块目录不覆盖
         val existingKeys = fieldRepo.listByFormKey(formKey, includeDeprecated = true).map { it.fieldKey }.toSet()
         val existingSources = bindingRepo.listByFormKey(formKey).map { "${it.tableName}.${it.columnName}" }.toSet()
         val plan =

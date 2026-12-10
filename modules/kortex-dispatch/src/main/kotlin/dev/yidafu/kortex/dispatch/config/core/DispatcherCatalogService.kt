@@ -1,6 +1,8 @@
 package dev.yidafu.kortex.dispatch.config.core
 
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.dispatch.api.AtomicDispatcher
+import dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys
 import dev.yidafu.kortex.dispatch.api.DispatchRole
 import dev.yidafu.kortex.dispatch.api.StepOp
 import dev.yidafu.kortex.dispatch.api.VarDecl
@@ -104,7 +106,7 @@ class DispatcherCatalogService(
         )
     }
 
-    /** 引用规则扫描（全部非删除规则行 steps_json 含该 typeKey；≤200 单页即全量——规则资产百级 §2） */
+    /** 引用规则扫描（全部非删除规则行 steps_json 含该 typeKey；≤200 单页即全量——规则资产百级）*/
     private fun referencedRules(typeKey: String): List<ReferencedRuleRef> =
         ruleRepository
             .page(null, null, 1, 200)
@@ -125,7 +127,7 @@ class DispatcherCatalogService(
             stepIndex = stepIndex,
         )
 
-    private fun dev.yidafu.kortex.dispatch.api.AtomicDispatcher.toEntry(): DispatcherCatalogEntry =
+    private fun AtomicDispatcher.toEntry(): DispatcherCatalogEntry =
         DispatcherCatalogEntry(
             typeKey = DispatchRegistrar.normalizeKey(typeKey),
             title = title,
@@ -140,7 +142,7 @@ class DispatcherCatalogService(
     companion object {
         /**
          * 分组派生（2026-11-15 目录页三族）：NARROWING = 声明仅 INTERSECT（ACTIVE 安全网）；
-         * SPECIAL = 启停受批闸门控（CAPACITY 停用行 §7-9 / GRID 随批注册 D5）；其余 GENERATING。
+         * SPECIAL = 启停受批闸门控（CAPACITY 停用行 / GRID 随批注册 D5）；其余 GENERATING。
          * 插件类型（未知键）按 op 词表自然归族——零硬编码面。
          */
         fun familyOf(
@@ -150,8 +152,8 @@ class DispatcherCatalogService(
             when {
                 supportedOps == setOf(StepOp.INTERSECT) -> DispatcherFamilyKind.NARROWING
 
-                typeKey == dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys.CAPACITY ||
-                    typeKey == dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys.GRID -> DispatcherFamilyKind.SPECIAL
+                typeKey == BuiltinDispatcherKeys.CAPACITY ||
+                    typeKey == BuiltinDispatcherKeys.GRID -> DispatcherFamilyKind.SPECIAL
 
                 else -> DispatcherFamilyKind.GENERATING
             }

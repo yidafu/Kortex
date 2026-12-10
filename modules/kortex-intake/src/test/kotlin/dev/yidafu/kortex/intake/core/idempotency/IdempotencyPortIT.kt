@@ -8,6 +8,7 @@ import dev.yidafu.kortex.intake.domain.repository.IntakeIdempotencyRepository
 import dev.yidafu.kortex.intake.domain.table.IntakeIdempotencyRecordTable.STATE_DONE
 import dev.yidafu.kortex.intake.domain.table.IntakeIdempotencyRecordTable.STATE_PROCESSING
 import dev.yidafu.kortex.intake.domain.table.IntakeIdempotencyRow
+import java.sql.SQLException
 import java.time.OffsetDateTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -26,7 +27,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
 /*
- * I2 幂等底座 IT（核心设计 §2-10 测试面矩阵行 3）：FirstTime → complete → 同键同摘要 Replay
+ * I2 幂等底座 IT（测试面矩阵行 3）：FirstTime → complete → 同键同摘要 Replay
  * （快照逐字节一致含 httpStatus）；同键异摘要 Conflict（40903 映射由消费方抛出——端口判定型断言）；
  * 并发同键双线程一方 FirstTime 一方 Replay（同摘要确定性）；业务回滚 → abandon → 同键重试成功；
  * PROCESSING 滞留 5s 轮询超时 Conflict；滞留行清理（cleanup-enabled=false 关调度、直调仓储 +
@@ -202,10 +203,14 @@ class IdempotencyPortIT {
         Mockito
             .`when`(
                 repo.insert(anyArg(), anyArg(), anyArg(), anyArg(), anyArg()),
-            ).thenThrow(IllegalStateException("wrap", java.sql.SQLException("connection failure", "08006")))
+            ).thenThrow(IllegalStateException("wrap", SQLException("connection failure", "08006")))
         val localPort = IdempotencyPortImpl(repo, transactionManager)
+        // 登记（作弊审查）：本行 assertThrows<Exception> 面宽是刻意的——抛出型由本用例桩注入（:205
+        // thenThrow(IllegalStateException(cause = SQLException 08006))），非生产抛点且无错误码面；
+        // 真断言面在紧邻的 :212-213（因果链取 SQLException 且 sqlState = 08006），对应生产
+        // IdempotencyPortImpl.kt:50「非 23505 原样 throw ex」——类型收紧属新增期望值，本 IT 本机不可跑，仅登记
         val ex = assertThrows<Exception> { localPort.begin("k", "actor-1", IdempotencyScope.GENERIC, hashA) }
-        val root = generateSequence(ex as Throwable?) { it.cause }.filterIsInstance<java.sql.SQLException>().firstOrNull()
+        val root = generateSequence(ex as Throwable?) { it.cause }.filterIsInstance<SQLException>().firstOrNull()
         assertEquals("08006", root?.sqlState)
     }
 
@@ -213,7 +218,7 @@ class IdempotencyPortIT {
     fun `唯一冲突后行消失重插一次 FirstTime（并发 abandon 支路）`() {
         // 序列：首插撞 23505 → 判定读行已消失（并发 abandon 删行）→ 重插成功 FirstTime
         val repo = Mockito.mock(IntakeIdempotencyRepository::class.java)
-        val duplicate = IllegalStateException("dup", java.sql.SQLException("unique", "23505"))
+        val duplicate = IllegalStateException("dup", SQLException("unique", "23505"))
         Mockito
             .`when`(repo.insert(anyArg(), anyArg(), anyArg(), anyArg(), anyArg()))
             .thenThrow(duplicate)

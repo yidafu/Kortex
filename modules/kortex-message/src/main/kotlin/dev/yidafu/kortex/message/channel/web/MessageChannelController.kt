@@ -13,7 +13,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * 渠道管理端点（消息通知域核心设计 §2.6.1 #11-15——注册资产无新建/删除 D12；更新字段级合并
+ * 渠道管理端点（注册资产无新建/删除 D12；更新字段级合并
  * + version_no CAS；健康检查留痕；用量反查；健康记录倒序分页）。
  */
 @RestController

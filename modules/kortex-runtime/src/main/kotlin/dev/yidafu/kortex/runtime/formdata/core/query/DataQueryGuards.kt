@@ -5,7 +5,7 @@ import dev.yidafu.kortex.common.api.FieldIssue
 import dev.yidafu.kortex.common.api.KortexException
 
 /*
- * 数据查询守卫族（工单工作台读面核心设计 §2-6-2 算子×类型矩阵与熔断阈值——纯函数 WB4 单测对象；
+ * 数据查询守卫族（算子×类型矩阵与熔断阈值——纯函数 WB4 单测对象；
  * 原仓 DynamicTableGateway :1944-1955/:2219-2292 实码口径逐项承接）。
  */
 
@@ -22,7 +22,7 @@ data class RowSort(
     val descending: Boolean,
 )
 
-/** 熔断阈值族（§2-6-2 六项——双闸中 Gateway 侧保守值；spec maxItems 10/值 100 由契约先行收紧） */
+/** 熔断阈值族（双闸中 Gateway 侧保守值；spec maxItems 10/值 100 由契约先行收紧）*/
 object DataQueryLimits {
     const val MAX_CONDITIONS = 20
     const val MAX_IN_VALUES = 100
@@ -32,7 +32,7 @@ object DataQueryLimits {
     const val EXACT_COUNT_ROW_LIMIT = 1_000_000L
 }
 
-/** 算子×类型矩阵与值基数守卫（§2-6-2 逐项——requireWellFormed/requireOpTypeMatch 同口径） */
+/** 算子×类型矩阵与值基数守卫（requireWellFormed/requireOpTypeMatch 同口径）*/
 object DataQueryGuards {
     /** 序关系可排序列族（pg_type——information_schema data_type 值） */
     private val ORDERABLE_TYPES =

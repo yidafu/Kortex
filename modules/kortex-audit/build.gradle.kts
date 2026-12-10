@@ -1,4 +1,4 @@
-// 审计域模块（审计域核心设计 §2：审计日志三表只追加 + 数据视角双档 + 脱敏管道）：
+// 审计域模块（审计日志三表只追加 + 数据视角双档 + 脱敏管道）：
 // 包基 dev.yidafu.kortex.audit，core（record 写入管线 / query 查询面）+ domain + infra 分层。
 // 切片 C2 范围 = A1（契约 audit.yaml + kx_op_log/kx_op_detail 双表首迁移——预分配 V8__audit.sql）
 // + A2（AuditRecorderImpl 写入管线 + 掩码内建三规则 + 明细上限）；A3 查询面端点实现一期顺延。
@@ -35,6 +35,13 @@ dependencies {
     // test 依赖非域间编译期边；正式装配在 app 层
     testImplementation(project(":kortex-message"))
     testImplementation("org.junit.jupiter:junit-jupiter")
+    // 单测框架迁移批（2026-12-09）：Kotest 以引擎身份接入 JUnit Platform（kotest-runner-junit6，
+    // 对齐 boot BOM 供版 junit-platform 6.0.3）；JUnit Platform 与 Jupiter 引擎保留——@SpringBootTest 的
+    // AuditRecorderIT 仍按 Testcontainers 的 Jupiter 扩展装配（kotest-extensions-spring 与 spring 7 不同源，
+    // 不可用），Gradle test 任务本身也按 JUnit Platform 发现。断言统一 kotest-assertions-core。
+    // kotlin-test-junit5 暂留 = AuditRecorderIT（@SpringBootTest 保留族）仍用 kotlin.test 断言。
+    testImplementation(libs.kotest.runner.junit6)
+    testImplementation(libs.kotest.assertions.core)
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")

@@ -1,4 +1,4 @@
-// 单选组基线（UI 规范 §7 表单控件档；行为原语 = 原生 radio + fieldset——互斥与键盘方向键
+// 单选组基线（表单控件档；行为原语 = 原生 radio + fieldset——互斥与键盘方向键
 // 零成本，主题安全同 Checkbox 经 accent-color 取主色）。按钮式单选（分段控件形态）走 Segmented。
 import * as stylex from "@stylexjs/stylex";
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";

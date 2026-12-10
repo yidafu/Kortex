@@ -2,6 +2,7 @@ package dev.yidafu.kortex.design.modeling.form.domain.table
 
 import dev.yidafu.kortex.common.db.AuditColumns
 import dev.yidafu.kortex.common.json.KJson
+import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonElement
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
@@ -74,9 +75,9 @@ data class FormFieldRow(
     val extJson: JsonElement?,
     val versionNo: Long,
     val createBy: String,
-    val createTime: java.time.OffsetDateTime,
+    val createTime: OffsetDateTime,
     val updateBy: String,
-    val updateTime: java.time.OffsetDateTime,
+    val updateTime: OffsetDateTime,
 ) {
     companion object {
         fun of(r: ResultRow): FormFieldRow =

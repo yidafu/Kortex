@@ -185,7 +185,7 @@ class FormWidgetWriteFaceIT {
                 .jsonObject
         val version = registered["versionNo"]!!.jsonPrimitive.content.toLong()
 
-        // BUILTIN 结构列越界 → 40920（结构列锁定，M03 §3.7）
+        // BUILTIN 结构列越界 → 40920（结构列锁定）
         val (lockedCode, lockedKey) =
             errorEnvelope(
                 false,

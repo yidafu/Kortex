@@ -7,14 +7,14 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * kx_outbox_message 待发消息（消息通知域核心设计 §2.3.1 列集 1:1——建表 = kortex-app V23；
- * 本对象零建表职责 D21，运行时映射声明）。两表状态机第二表：四态状态机（§2.5.5）——
+ * kx_outbox_message 待发消息（列集 1:1——建表 = kortex-app V23；
+ * 本对象零建表职责 D21，运行时映射声明）。两表状态机第二表：四态状态机
  * PENDING → SENDING（原子认领 SKIP LOCKED）/ SENDING → SENT / PENDING（失败退避·限速让路·
  * 悬挂回收）/ DEAD（失败超限）；DEAD → PENDING（人工死信重发，unique_id 不变）。
- * merge 行 unique_id = merge_group_key（窗口幂等锚，§2.5.10④）。
+ * merge 行 unique_id = merge_group_key（窗口幂等锚）。
  */
 
-/** 消息四态（§2.5.5 迁移表；wire 即列值——枚举列 varchar 无 CHECK，值域权威 = 本 enum 就近声明） */
+/** 消息四态（wire 即列值——枚举列 varchar 无 CHECK，值域权威 = 本 enum 就近声明）*/
 enum class MessageStatus(
     val wire: String,
 ) {
@@ -26,7 +26,7 @@ enum class MessageStatus(
     ;
 
     companion object {
-        /** 留存清理可清除终态（在途 PENDING/SENDING 不清——在制工作不因时间窗丢失，§6-2） */
+        /** 留存清理可清除终态（在途 PENDING/SENDING 不清——在制工作不因时间窗丢失）*/
         val TERMINAL: List<String> = listOf(SENT.wire, DEAD.wire)
     }
 }
@@ -40,11 +40,11 @@ object OutboxMessageTable : LongIdTable("kx_outbox_message") {
     val businessKey = varchar("business_key", 64).nullable()
     val traceId = varchar("trace_id", 64).nullable()
 
-    /** 命中规则快照（历史追溯冗余，M10 §3.1） */
+    /** 命中规则快照（历史追溯冗余）*/
     val ruleKey = varchar("rule_key", 64)
     val ruleVersion = integer("rule_version")
 
-    /** 实际渲染模板（回退链命中后落回退模板键/版，非规则锁定键——§2.3.1 注记） */
+    /** 实际渲染模板（回退链命中后落回退模板键/版，非规则锁定键）*/
     val templateKey = varchar("template_key", 64)
     val templateVersion = integer("template_version")
 
@@ -67,7 +67,7 @@ object OutboxMessageTable : LongIdTable("kx_outbox_message") {
     val mergedEvents = jsonb("merged_events", MergedEventsCarrier::serialize, MergedEventsCarrier::deserialize).nullable()
     val status = varchar("status", 16).default(MessageStatus.PENDING.wire)
 
-    /** 认领租约锚——心跳续期 CAS 推进（§2.5.4）；悬挂回收判据 < now−5min */
+    /** 认领租约锚——心跳续期 CAS 推进；悬挂回收判据 < now−5min */
     val sendingSince = timestampWithTimeZone("sending_since").nullable()
     val retryCount = integer("retry_count").default(0)
 

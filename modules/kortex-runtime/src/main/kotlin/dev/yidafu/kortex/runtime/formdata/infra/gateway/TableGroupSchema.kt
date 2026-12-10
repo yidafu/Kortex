@@ -6,7 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 
 /*
- * 表组 schema 装载（§4.3-23 三分之二）：成员表集 + 列白名单 + 管控列能力（一次性装载，
+ * 表组 schema 装载（三分之二）：成员表集 + 列白名单 + 管控列能力（一次性装载，
  * 调用方随提交事务持有）。K2 R6 物理现实适配（落地注记）：动态表由表建模器建表——平台仅注入
  * id 主键列，business_key/version_no/deleted 为建模声明列（ wo_alarm_record 形态）；管控列
  * 集按「声明即能力」降级：CAS 与逻辑删仅在表声明对应列时生效，未声明 = 物理删/无 CAS。
@@ -44,7 +44,7 @@ data class TableGroupSchema(
 ) {
     fun memberOf(table: String): MemberTableSchema? = members[table]
 
-    /** 越域即拒（§4.3-22 读写域 = 本表组成员表白名单） */
+    /** 越域即拒（读写域 = 本表组成员表白名单）*/
     fun requireMember(table: String): MemberTableSchema = memberOf(table) ?: throw IllegalArgumentException("越域表：$table（不在本表单绑定表组内）")
 }
 

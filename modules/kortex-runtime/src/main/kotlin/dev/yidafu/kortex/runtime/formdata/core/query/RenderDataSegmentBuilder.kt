@@ -9,6 +9,8 @@ import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
 import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptEvaluationException
 import dev.yidafu.kortex.script.ScriptRejectException
+import kotlin.math.abs
+import kotlin.math.floor
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -22,8 +24,8 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
 /*
- * 渲染回填数据段（工单工作台读面核心设计 §2-4-1 renderPackage 行——P6.3 RenderDataSegmentBuilder；
- * M05 §4 读侧语义承接：viewMode = EDIT/HISTORY、HISTORY 可编辑集 ∅ + deadline 字段剔除、
+ * 渲染回填数据段（renderPackage 行——P6.3 RenderDataSegmentBuilder；
+ * M05 读侧语义承接：viewMode = EDIT/HISTORY、HISTORY 可编辑集 ∅ + deadline 字段剔除、
  * 中/高敏感非处置人掩码出口原值不下发）。与 formData 段解耦各自降级；脚本求值失败 = 字段级
  * 降级原值不阻断整包（对齐审计域「宁掩勿漏」降级方向）。
  */
@@ -35,13 +37,13 @@ class RenderDataSegmentBuilder(
     private val log = LoggerFactory.getLogger(RenderDataSegmentBuilder::class.java)
 
     /**
-     * 视角（M05 §4 :402 两值起点 + R15-6 §10.4 扩四值）：EDIT = 无显式视角的详情既有语义
+     * 视角（M05 :402 两值起点 + R15-6 扩四值）：EDIT = 无显式视角的详情既有语义
      * （handler/发起人自持判定）；START = 发起面全块全编辑；TASK = 任务面按节点绑定块裁剪；
      * HISTORY = 快照只读。
      */
     enum class ViewMode { EDIT, START, TASK, HISTORY }
 
-    /** 块级投影（R15-6 §10.3——流程侧节点视图解析产物；null = 未换轨旧链路，裁剪零执行） */
+    /** 块级投影（R15-6 ——流程侧节点视图解析产物；null = 未换轨旧链路，裁剪零执行）*/
     data class BlockProjection(
         val displayBlocks: List<String>,
         val editableBlocks: List<String>,
@@ -78,7 +80,7 @@ class RenderDataSegmentBuilder(
         viewMode: ViewMode,
         projection: BlockProjection? = null,
     ): RenderPackageData {
-        // R15-6 §10.3 结构裁剪：可见块集非空 → fields 按 groupName 归属收窄（无归属字段恒保留，
+        // R15-6 结构裁剪：可见块集非空 → fields 按 groupName 归属收窄（无归属字段恒保留，
         // 历史无块表单零回归）；projection null = 旧链路，全字段下发（回归护栏）
         val visible = projection?.displayBlocks.orEmpty()
         val narrowed = projection != null && visible.isNotEmpty()
@@ -95,7 +97,7 @@ class RenderDataSegmentBuilder(
             when {
                 viewMode == ViewMode.HISTORY -> emptyList()
 
-                // M05 §4 :417——HISTORY 恒只读
+                // M05 :417——HISTORY 恒只读
                 // R15-6：块投影在场 → 可编辑块展开（替换 E8 缺位的最小白名单判定，收口挂账；
                 // 绑定全 VIEW 时展开为空集 = 只读，不回落 handler 自持臂）
                 narrowed -> visibleFields.filter { it.groupName in editableBlocks }.map { it.fieldKey }
@@ -113,7 +115,7 @@ class RenderDataSegmentBuilder(
                 snapshot.fields
                     .filter { it.semanticRole == "deadline" }
                     .map { it.fieldKey }
-                    .toSet() // M05 §4 :419
+                    .toSet() // M05 :419
             } else {
                 emptySet()
             }
@@ -139,7 +141,7 @@ class RenderDataSegmentBuilder(
     }
 
     /**
-     * 结构段（R15-6 §10.3——fields 已按可见块收窄 + 块目录；wire 形态与 RenderPackage.form 对齐：
+     * 结构段（R15-6 ——fields 已按可见块收窄 + 块目录；wire 形态与 RenderPackage.form 对齐：
      * `{fields:[SnapshotFieldView], blocks:[SnapshotBlockView]}`，前端 coerceRenderPackage 直接消费）。
      */
     private fun structureOf(
@@ -227,7 +229,7 @@ class RenderDataSegmentBuilder(
             }
 
             is Double -> {
-                if (!value.isInfinite() && value == kotlin.math.floor(value) && kotlin.math.abs(value) <= MAX_SAFE_LONG.toDouble()) {
+                if (!value.isInfinite() && value == floor(value) && abs(value) <= MAX_SAFE_LONG.toDouble()) {
                     JsonPrimitive(value.toLong())
                 } else {
                     JsonPrimitive(value)

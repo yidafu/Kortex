@@ -1,4 +1,4 @@
-// 路由页签基线（路由布局方案 §5.2：页签 = 子路由，切页签改 URL；视觉承 Tabs 基线，
+// 路由页签基线（页签 = 子路由，切页签改 URL；视觉承 Tabs 基线，
 // 但每项携带目标路径、由壳层/页面接 router 导航——本包不依赖路由库）。
 import * as stylex from "@stylexjs/stylex";
 

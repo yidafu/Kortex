@@ -28,10 +28,10 @@ import org.springframework.transaction.annotation.Transactional
  * runtime.api 端口生产桥接适配器（切片 C9——app 装配层桥 design 域落位；域间零编译依赖经 kortex-api
  * 手写契约包，@Component 扫描生效即 RuntimePortDefaults 缺席 stub @ConditionalOnMissingBean 让位）。
  * 两端口：
- *  - WoTypeApi.getPrefixByForm：发号前置校验（§4.5 ②——wotype 前缀读面复用 WoTypeQueryService
+ *  - WoTypeApi.getPrefixByForm：发号前置校验（wotype 前缀读面复用 WoTypeQueryService
  *    launchable 同谓词：节点存在 ∧ 二/三级 ∧ 祖先启用 ∧ 有 prefix；缺一 = null → runtime 拒绝发起）。
  *  - FormSnapshotApi：publishedSnapshot（最新发布快照——未发布 42241）/ snapshotOf（businessKey 钉版
- *    ——经 DocumentRelApi 反查 §12.2 rel 链接，runtime 供给）/ snapshotForTable（表名→绑定反查，WB4
+ *    经 DocumentRelApi 反查 rel 链接，runtime 供给）/ snapshotForTable（表名→绑定反查，WB4
  *    数据查询列集权威源）/ snapshotsOf（批量富化 slaKey——rel 批查 + formKey 去重装载）。
  *  跨域数据一律经本域仓储直查（FormDef/FormVersion/FieldBinding/wotype 仓），不触 runtime 表。
  */
@@ -166,7 +166,7 @@ class FormSnapshotApiBridge(
                         extJson = it.extJson,
                     )
                 },
-            // R15-6 §10.3 渲染包结构段——块目录随 form_version 冻结（发布快照 blocks 段投影）
+            // R15-6 渲染包结构段——块目录随 form_version 冻结（发布快照 blocks 段投影）
             blocks = snapshot.blocks.map { SnapshotBlockView(it.blockKey, it.title, it.sortNo) },
             bindings = snapshot.bindings.map { BindingView(it.fieldKey, it.tableName, it.columnName) },
             tableVersions = snapshot.tableVersions,

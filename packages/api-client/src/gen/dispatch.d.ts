@@ -13,7 +13,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 分派解析通用入口（Kortex2 新增，§7-4 已裁定随 D2 落码增补）——触发方编排层组装 DispatchTrigger 直调的 HTTP 镜像；工单域走进程内 WorkOrderDispatchPort，本端点供联调与通用解析 */
+        /** 分派解析通用入口（Kortex 新增，已裁定随 D2 落码增补）——触发方编排层组装 DispatchTrigger 直调的 HTTP 镜像；工单域走进程内 WorkOrderDispatchPort，本端点供联调与通用解析 */
         post: operations["resolveDispatch"];
         delete?: never;
         options?: never;
@@ -268,7 +268,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 人工指派/转单（指派模型例外通道 §2.4-4——setAssignee + 候选收口 + MANUAL_* 决策行单事务； trigger_type = MANUAL_TRANSFER 未签收转单 / MANUAL_ASSIGN 调度中心指派 / MANUAL_REASSIGN 已签收重派） */
+        /** 人工指派/转单（指派模型例外通道 ——setAssignee + 候选收口 + MANUAL_* 决策行单事务； trigger_type = MANUAL_TRANSFER 未签收转单 / MANUAL_ASSIGN 调度中心指派 / MANUAL_REASSIGN 已签收重派） */
         post: operations["assignDispatchTask"];
         delete?: never;
         options?: never;
@@ -744,7 +744,7 @@ export interface components {
             writeBackPlan: string[];
             writeBackFailures?: string[];
         };
-        /** @description 人工指派/转单入参（§2.4-4 指派写回收编——写回 + MANUAL_* 决策行单事务） */
+        /** @description 人工指派/转单入参（指派写回收编——写回 + MANUAL_* 决策行单事务） */
         DispatchTaskAssignRequest: {
             /** @description 指派目标（username 口径 D13） */
             targetUsername: string;
@@ -1002,7 +1002,7 @@ export interface components {
             coordSystem?: components["schemas"]["CoordSystem"];
             /**
              * Format: int32
-             * @description 多区域命中裁决依据（§4.4）
+             * @description 多区域命中裁决依据
              */
             priority: number;
             /** Format: date-time */

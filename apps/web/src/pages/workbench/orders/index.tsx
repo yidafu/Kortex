@@ -1,4 +1,4 @@
-// 工单列表页（路由布局方案 §4.1 / §5.1 模板 A / §6.1——W2 批整文件替换占位件）。
+// 工单列表页（W2 批整文件替换占位件）。
 // 谓词页签（全部/待我处理/我经手/我发起/超期）= 筛选谓词不是路由，进 URL（search.predicate）；
 // 关键词/类型/状态 FilterBar，页码/页大小进 URL（listSearch 已注册位）。
 // 参数下推对照 listFormData 契约：MINE → handlerActor=当前操作人；HANDLED → scope=HANDLED（人员办理
@@ -108,7 +108,7 @@ export function WorkbenchOrdersListPage() {
   const status = statusParamOf(search.status);
   const typeCode = search.tab; // 类型筛选值（listSearch.tab 位承载——报告登记的临时通道）
 
-  // 筛选草稿（编辑态不触发请求；查询事件统一收口进 URL——§3.4）
+  // 筛选草稿（编辑态不触发请求；查询事件统一收口进 URL）
   const [draft, setDraft] = useState(() => ({
     keyword: search.keyword ?? "",
     typeCode: search.tab ?? "",

@@ -27,7 +27,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 字段行服务（表单域 §2.7.2；原仓 saveFields 94 行五职拆小）：
+ * 字段行服务（原仓 saveFields 94 行五职拆小）：
  * saveFields 写序 = 谓词族前置（草稿拦一次）→ casDraftWrite 主锁 CAS（冲突 40922 整体回滚）
  * → 逐行 insert/update → 缺席行 markDeprecated（uk 含废弃行，键永不复用）→ 审计摘要。
  */

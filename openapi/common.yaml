@@ -1,10 +1,10 @@
-# Kortex2 契约（spec-first，前后端唯一接口来源）。
+# Kortex 契约（spec-first，前后端唯一接口来源）。
 # 本文件由原仓 Kortex openapi 机械切片提取（schema $ref 闭包完整，口径见脚本头注），
-# 字段语义注释随域落码逐步回填；改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。
+# 字段语义注释随域落码逐步回填；改接口先改本文件再生成（契约优先）；破坏性变更过 oasdiff 门禁。
 ---
 openapi: 3.1.0
 info:
-  title: Kortex2 共享契约组件（切片 + 平台标准白名单）
+  title: Kortex 共享契约组件（切片 + 平台标准白名单）
   version: 0.1.0
 paths: {}
 components:
@@ -111,7 +111,7 @@ components:
           schema:
             "$ref": "#/components/schemas/ErrorEnvelope"
     Forbidden:
-      description: 数据视角拒绝（403xx，M11 §4.1.2——40301 DATA_VIEW_DENIED 等）
+      description: 数据视角拒绝（403xx，——40301 DATA_VIEW_DENIED 等）
       content:
         application/json:
           schema:

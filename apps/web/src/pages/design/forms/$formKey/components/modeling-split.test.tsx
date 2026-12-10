@@ -1,5 +1,5 @@
-// ModelingSplit 三栏组件测试（P3 左栏组件面板补齐批——表单设计器核心设计 §2-6「§7-12 挂载位」
-// 语义锚 + 路由布局方案 §5.4 模板 D：左 216 WidgetPanel / 中画布 / 右属性轨）。
+// ModelingSplit 三栏组件测试（P3 左栏组件面板补齐批——左栏组件面板挂载位
+// 语义锚 + 模板 D：左 216 WidgetPanel / 中画布 / 右属性轨）。
 // 覆盖：左栏组件面板挂载（搜索置顶 + 分类分组）/ 点击组件 = 与 AddFieldDialog 同链添加（根尾
 // append + 选中）/ blocks 非空时归属块默认首位（Check13 同向）/ 折叠态完全收起 / 兜底弹框仍可用。
 // ModelingSplit 为受控组件——测试经 state 持有壳（onChange 回写 schema）驱动画布呈现。

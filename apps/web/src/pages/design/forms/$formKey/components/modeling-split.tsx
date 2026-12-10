@@ -1,5 +1,5 @@
-// 三栏受控联动枢纽（P3 设计器原型——路由布局方案 §5.4 模板 D：左 216 组件面板 + 中 1fr 画布 +
-// 右 296 属性轨；§2-10-1：selectedPath/addTarget 态 + 增删移编排——全部经 model/ 基元产出新树
+// 三栏受控联动枢纽（P3 设计器原型——模板 D：左 216 组件面板 + 中 1fr 画布 +
+// 右 296 属性轨；：selectedPath/addTarget 态 + 增删移编排——全部经 model/ 基元产出新树
 // → onChange 单写点；添加落点三态 undefined 关 / null 主表根 / FieldPath 容器）。
 // 左栏 WidgetPanel（form-meta 注册表驱动）：点击组件项 = 与 AddFieldDialog 同一添加回调链
 // （createField 编排 → appendAt 主表根尾 → 选中新建行）；面板可折叠 = 完全收起（工具条切换钮）。
@@ -35,7 +35,7 @@ import { useState, type ReactNode } from "react";
 import { Split } from "@kortex/ui";
 
 const styles = stylex.create({
-  /* 左栏满高内滚（§2-10 高度链）：组件面板长清单在栏内滚——页面级不出滚动条 */
+  /* 左栏满高内滚：组件面板长清单在栏内滚——页面级不出滚动条 */
   panelScroll: {
     display: "flex",
     flex: "1 1 0%",
@@ -51,7 +51,7 @@ export interface ModelingSplitProps {
   schema: FormDesignSchema;
   context: FormDesignContext;
   onChange: (next: FormDesignSchema) => void;
-  /** 属性轨 footer（状态条——语义标记/定稿/就绪三卡收进可展开条；§2-10 面板三段第三段） */
+  /** 属性轨 footer（状态条——语义标记/定稿/就绪三卡收进可展开条；面板三段第三段）*/
   railFooter?: ReactNode;
   /** form-meta 默认组件映射（AddFieldDialog / WidgetPanel 预生成键——apps 自 form-meta 装配） */
   defaultWidgets?: DefaultWidgetMap;
@@ -126,7 +126,7 @@ export function ModelingSplit({
             fill
             asideWidth={296}
             aside={
-              /* 属性轨满高（§2-10 高度链）：height:100% 承 Split asideFill；PropertyPanel
+              /* 属性轨满高：height:100% 承 Split asideFill；PropertyPanel
                  flex:1 三段自洽，railFooter（状态条）flex-shrink:0 沉底 */
               <div
                 style={{

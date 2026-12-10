@@ -1,4 +1,4 @@
-// 版本与快照页（P1 列表——路由布局方案 §4.2：抽屉升页；§2-5 键表 versions 列表 + 快照不可变
+// 版本与快照页（P1 列表——：抽屉升页；键表 versions 列表 + 快照不可变
 // staleTime 恒久语义 + diff（服务端结构化 diff——键集增删改 + 投影变更，失败 toast 不阻塞）。
 // 版本表选中 → 右侧快照 JSON 只读；「对比上一版」按选中版本取 base = max(1, v-1)。
 import { createKortexClient } from "@kortex/api-client";

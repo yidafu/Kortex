@@ -1,8 +1,8 @@
 /**
- * 字段清单 · 分节表壳（§2-7；原仓 apps/web modeling/field-list-card.tsx 上提进包）：
+ * 字段清单 · 分节表壳（原仓 apps/web modeling/field-list-card.tsx 上提进包）：
  * tableSections 投影（主表 / 子表 / 孙表三级分节）+ fieldStats 统计标签 + 空态 +
- * 平台列脚注。R6 换轨：「存储类型 / NOT NULL」两列换轨为「绑定列」投影列（§2-4 废止面
- * 明细）。R13 块分节（§4.14.1 呈现面）：blocks 供给时主表区按块目录分节呈现——节头 =
+ * 平台列脚注。R6 换轨：「存储类型 / NOT NULL」两列换轨为「绑定列」投影列（
+ * 明细）。R13 块分节：blocks 供给时主表区按块目录分节呈现——节头
  * 块 title + 块操作（重命名 / 删除〔仅空块〕/ 上移 / 下移）；「未分组」节恒在尾部
  * （无块字段标红提示——Check13 发布预检，前端非权威）；「+ 内容块」入口挂未分组节头
  * （内联小表单）。受控回调词表：onSelect / onAdd / onMove / onRemove / onBlock* /
@@ -68,7 +68,7 @@ export interface FieldListCardProps {
   bindings?: readonly FieldBinding[];
   /** 绑定列 PG 类型文案读取（ACTIVE 结构版本登记列；未供给只回显列名） */
   columnTypeOf?: (tableName: string, columnName: string) => string | null;
-  /** 内容块目录（R13 §4.14.1；未供给 = 未分块模式，渲染结构零变化） */
+  /** 内容块目录（未供给 = 未分块模式，渲染结构零变化）*/
   blocks?: readonly FormBlockDef[];
   /** 行点击选中 / 分节头点击 = 选中容器（Q-TC01-04 容器唯一入口） */
   onSelect: (path: FieldPath) => void;
@@ -180,7 +180,7 @@ export function FieldListCard({
   );
 }
 
-/* ---------- 块分节（主表区；R13 §4.14.1 呈现面——节头块操作 + 行归属列） ---------- */
+/* ---------- 块分节（主表区；R13 呈现面——节头块操作 + 行归属列）---------- */
 
 interface BlockFieldSectionProps {
   group: BlockFieldGroup;
@@ -221,7 +221,7 @@ function BlockFieldSection({
   onFieldAssign,
 }: BlockFieldSectionProps): ReactNode {
   const block = group.block;
-  // 内联微态（重命名 / 增块小表单）——事件沿重置，零 effect setState（§2-9 处置表）
+  // 内联微态（重命名 / 增块小表单）——事件沿重置，零 effect setState
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
   const [adding, setAdding] = useState(false);

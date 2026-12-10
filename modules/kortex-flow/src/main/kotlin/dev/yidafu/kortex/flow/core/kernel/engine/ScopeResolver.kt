@@ -11,8 +11,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * 作用域解析（§2.5.5 ScopeResolver）：打回域级打断的作用域定位（§2.5.8③）+ 作用域收尾与
- * 实例完成判定（§2.5.8⑤）+ 全树终结。
+ * 作用域解析（ScopeResolver）：打回域级打断的作用域定位+ 作用域收尾与
+ * 实例完成判定+ 全树终结。
  */
 object ScopeResolver {
     /** 作用域收尾分发（AdvanceEngine Complete 臂入口） */
@@ -30,7 +30,7 @@ object ScopeResolver {
             }
         }
 
-    /** 根作用域收尾：实例完成判定 = 抵达 end 且根作用域内无其余活跃执行（§2.5.8⑤） */
+    /** 根作用域收尾：实例完成判定 = 抵达 end 且根作用域内无其余活跃执行 */
     fun finishInstance(
         ctx: CommandContext,
         root: ExecutionRow,
@@ -49,7 +49,7 @@ object ScopeResolver {
         return DockResult.InstanceCompleted
     }
 
-    /** 子流程作用域收尾：锚活动完成 → 外层执行继续推进（§2.5.8⑤「内部 end → 作用域收尾」） */
+    /** 子流程作用域收尾：锚活动完成 → 外层执行继续推进（内部 end → 作用域收尾）*/
     fun finishSubprocess(
         ctx: CommandContext,
         scopeExec: ExecutionRow,
@@ -87,7 +87,7 @@ object ScopeResolver {
     }
 
     /**
-     * 全树终结（§2.3 terminate end / FORCE_TERMINATE / REJECT·TERMINATE / AUTO_REJECT 共用）：
+     * 全树终结（terminate end / FORCE_TERMINATE / REJECT·TERMINATE / AUTO_REJECT 共用）：
      * 全活动 / 任务 CANCELLED_BY_TERMINATE + 挂接作业 DONE + 全执行终值 TERMINATED。
      */
     fun terminateInstance(
@@ -108,7 +108,7 @@ object ScopeResolver {
     }
 
     /**
-     * 打回目标作用域定位（§2.5.8③）：目标所在（子）流程作用域执行——沿 parentKey 链自内向外
+     * 打回目标作用域定位：目标所在（子）流程作用域执行——沿 parentKey 链自内向外
      * 找首个活跃作用域执行；根作用域目标 = 根执行。目标作用域已消亡（子流程已收尾且外层已前进）
      * = 40967（作用域重建随 F3 差分批——T0 内核只回退活跃作用域）。
      */

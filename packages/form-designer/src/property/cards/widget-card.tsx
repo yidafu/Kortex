@@ -1,5 +1,5 @@
 /**
- * 组件卡（§2-3 widget 行——原仓 property-panel.tsx:194-212 内联段升独立卡）：
+ * 组件卡（widget 行——原仓 property-panel.tsx:194-212 内联段升独立卡）：
  * compatibleWidgets 三条件兼容集选择（ENABLED ∧ dataTypes ∋ dataType ∧ dictStructure
  * 形态匹配——NULL 通用条目 ∪ 字段字典形态条目；静态选项字段仅 NULL 条目）。
  * dictKey 绑定 / 清空 → dictBinding 重算 → 兼容集即时重滤（形态专用条目进出）；

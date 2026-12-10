@@ -5,6 +5,8 @@ import dev.yidafu.kortex.dispatch.api.*
 import dev.yidafu.kortex.dispatch.config.core.DispatchRuleService
 import dev.yidafu.kortex.dispatch.config.core.RuleDraftPayload
 import dev.yidafu.kortex.dispatch.config.domain.table.DispatchStep
+import java.sql.PreparedStatement
+import java.sql.Types
 import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -14,6 +16,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -23,7 +26,7 @@ import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 
 /*
- * D2 写回真实化全链 E2E IT（全装配真库——四通道端到端断言，分派域核心设计 §2.4-6）：
+ * D2 写回真实化全链 E2E IT（全装配真库——四通道端到端断言）：
  * 分派管道 resolve（调用方事务内）→ FlowTaskAssignmentAdapter 写回 kx_flow_task（②候选/候选组）+
  * kx_flow_variable（①流程变量）→ DispatchOutboxBridge 入箱 kx_outbox_event（③dispatch.completed /
  * ④dispatch.cc 真库行）。桩面 IT（DispatchFlowTaskWriteBackIT）断言端口语义，本类断言真库出箱行
@@ -57,7 +60,7 @@ class DispatchWriteBackE2EIT {
     @Autowired
     lateinit var txManager: PlatformTransactionManager
 
-    @org.springframework.boot.test.web.server.LocalServerPort
+    @LocalServerPort
     var port: Int = 0
 
     private val client: RestClient by lazy {
@@ -71,7 +74,7 @@ class DispatchWriteBackE2EIT {
 
     private fun query(
         sql: String,
-        binder: (java.sql.PreparedStatement) -> Unit = {},
+        binder: (PreparedStatement) -> Unit = {},
     ): List<Map<String, Any?>> =
         dataSource.connection.use { conn ->
             conn.prepareStatement(sql).use { ps ->
@@ -101,7 +104,7 @@ class DispatchWriteBackE2EIT {
                     ps.setLong(1, id)
                     ps.setString(2, instanceId)
                     ps.setString(3, "BK-E2E-$id")
-                    if (assignee == null) ps.setNull(4, java.sql.Types.VARCHAR) else ps.setString(4, assignee)
+                    if (assignee == null) ps.setNull(4, Types.VARCHAR) else ps.setString(4, assignee)
                     ps.executeUpdate()
                 }
         }
@@ -147,7 +150,7 @@ class DispatchWriteBackE2EIT {
     /** 单行 JSONB 文本列 → List<String> 投影（候选/候选组/变量共用读面） */
     private fun jsonArrayOf(
         sql: String,
-        binder: (java.sql.PreparedStatement) -> Unit,
+        binder: (PreparedStatement) -> Unit,
     ): List<String> {
         val rows = query(sql, binder)
         if (rows.isEmpty()) return emptyList()

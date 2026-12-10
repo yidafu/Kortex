@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DATA_TYPE_BEHAVIORS,
+  type DataTypeFamily,
   defaultValueFor,
   isEmptyValue,
   normalizeValue,
@@ -14,6 +15,38 @@ describe("DATA_TYPE_BEHAVIORS 封闭集完备", () => {
   it("20 值全注册（satisfies 编译期 + 运行期双保险）", () => {
     for (const dataType of DATA_TYPES) {
       expect(DATA_TYPE_BEHAVIORS[dataType], `dataType ${dataType} 未注册`).toBeDefined();
+    }
+  });
+
+  it("family 族字面量逐值钉死（属性卡分组的运行时等价物——族漂移即红）", () => {
+    // 原口径为 `expect(...family).toBeDefined()`——family 是静态表字段，恒真不红。
+    // 期望表逐字抄生产 DATA_TYPE_BEHAVIORS（data-type-behavior.ts:181-465），行号=该条 family 所在行。
+    const expectedFamily: Record<(typeof DATA_TYPES)[number], DataTypeFamily> = {
+      string: "textual", // :191
+      text: "textual", // :202
+      integer: "numeric", // :217
+      decimal: "numeric", // :233
+      money: "numeric", // :249
+      boolean: "boolean", // :265
+      date: "temporal", // :292
+      datetime: "temporal", // :311
+      enum: "choice", // :328
+      enum_multi: "choice", // :346
+      attachment: "attachment", // :375
+      richtext: "textual", // :380
+      person: "reference", // :389
+      person_multi: "reference", // :399
+      org: "reference", // :408
+      org_multi: "reference", // :418
+      geo_point: "reference", // :425
+      address: "textual", // :436
+      region: "reference", // :445
+      subtable: "subtable", // :463
+    };
+    for (const dataType of DATA_TYPES) {
+      expect(DATA_TYPE_BEHAVIORS[dataType].family, `dataType ${dataType} 族漂移`).toBe(
+        expectedFamily[dataType],
+      );
     }
   });
 });
@@ -55,7 +88,13 @@ describe("normalizeValue（提交规范化，行为对齐原仓）", () => {
   it("date 裸日期串字面直取（U10 major-4：不做时区换算）", () => {
     const field = fieldOf({ key: "d", dataType: "date" });
     expect(normalizeValue(field, "2026-11-12")).toBe("2026-11-12");
-    expect(normalizeValue(field, "2026-11-12T10:00:00Z")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // 快取分支（data-type-behavior.ts:271-274）= `/^(\d{4}-\d{2}-\d{2})/.exec(value.trim())`
+    // 前缀命中即返回 literal[1]，带时刻的串同样吃得到 → 确切期望取字面前 10 字符；
+    // 原形态断言 toMatch(^\d{4}-\d{2}-\d{2}$) 删掉快取分支后仍绿（回落臂 :275-278 也出 YYYY-MM-DD）。
+    expect(normalizeValue(field, "2026-11-12T10:00:00Z")).toBe("2026-11-12");
+    // 本条唯一锁死快取分支：若走回落臂（:275-278 时区换算），本机 UTC+8 下
+    // 2026-11-12T23:30Z → 本地 2026-11-13T07:30 → 得 "2026-11-13"（正是 U10 major-4 缺陷）。
+    expect(normalizeValue(field, "2026-11-12T23:30:00Z")).toBe("2026-11-12");
   });
 
   it("datetime 统一 ISO Z 串（墙钟按本地解析——期望值同源构造，时区无关）", () => {
@@ -191,7 +230,7 @@ describe("isEmptyValue / defaultValueFor", () => {
     expect(isEmptyValue(fieldOf({ key: "i", dataType: "integer" }), 0)).toBe(false);
   });
 
-  it("静态默认值形态归一（M03 §2.2）", () => {
+  it("静态默认值形态归一", () => {
     expect(
       defaultValueFor(
         fieldOf({ key: "n", dataType: "integer", fieldConfig: { defaultValue: "5" } }),

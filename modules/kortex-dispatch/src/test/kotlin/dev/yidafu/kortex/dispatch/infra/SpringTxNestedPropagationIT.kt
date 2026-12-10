@@ -11,12 +11,14 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.config.BeanPostProcessor
 import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Bean
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.EnableTransactionManagement
+import org.springframework.transaction.support.AbstractPlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
@@ -109,13 +111,13 @@ class SpringTxNestedPropagationIT {
     class Cfg {
         /** 放开 manager 层 NESTED 开关（Exposed 自动装配缺省 false）——savepoint 机制是否真支持由用例实证 */
         @Bean
-        fun nestedAllowedPostProcessor(): org.springframework.beans.factory.config.BeanPostProcessor =
-            object : org.springframework.beans.factory.config.BeanPostProcessor {
+        fun nestedAllowedPostProcessor(): BeanPostProcessor =
+            object : BeanPostProcessor {
                 override fun postProcessAfterInitialization(
                     bean: Any,
                     beanName: String,
                 ): Any {
-                    if (bean is org.springframework.transaction.support.AbstractPlatformTransactionManager) {
+                    if (bean is AbstractPlatformTransactionManager) {
                         bean.setNestedTransactionAllowed(true)
                     }
                     return bean

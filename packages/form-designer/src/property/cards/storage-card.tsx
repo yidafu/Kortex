@@ -1,5 +1,5 @@
 /**
- * storage 卡 = 绑定编辑器（R6 §4.10.2 前端面；权威 = 表单设计器核心设计 §2-4，
+ * storage 卡 = 绑定编辑器（R6 前端面；，
  * 原 property-storage-card.tsx 149 行「列属性采集」废止换轨——物理类型调色板 / 可空 /
  * 列默认值 / 列注释四字段全数不迁移，fieldConfig.column 键位不进 K2 载荷）。
  * 三分段：① 选表段（TableSeedCatalog 预置 + 注册中心 ACTIVE 表；共表守门 = 他族占用
@@ -12,7 +12,7 @@
  * 宿主注入的管理页资产清单 ctx.slaOptions / ctx.escalationOptions，草稿态独立暂存
  * ctx.publishConfigDraft，publish 请求体随宿主下发）。
  * 绑定态独立暂存（ctx.bindings / ctx.onBindingChange），非 fieldConfig 通道。
- * 声明行约定（§7-8 契约联裁前提案形态）：主表声明 = fieldKey "" + columnName ""；
+ * 声明行约定（契约联裁前提案形态）：主表声明 = fieldKey "" + columnName ""；
  * 子表容器声明 = 容器 fieldKey + columnName ""；叶子列绑定 = 叶子 fieldKey + 具体 column。
  */
 
@@ -145,7 +145,7 @@ export function StorageCard({ field, context }: PropertyCardProps): ReactNode {
     label: tableOptionLabel(entry, context.formKey),
     disabled: tableOccupiedByOther(entry.ownerFormKey, context.formKey),
   }));
-  // 选表即落声明行；换表 = 草稿期整卡重绑：已绑字段集解绑重选（含子表声明与列绑定，§2-4①）
+  // 选表即落声明行；换表 = 草稿期整卡重绑：已绑字段集解绑重选（含子表声明与列绑定）
   const changeMainTable = (next: string): void => {
     if (next === "" || next === mainTable) return;
     writeBindings([{ fieldKey: "", tableName: next, columnName: "" }]);
@@ -180,7 +180,7 @@ export function StorageCard({ field, context }: PropertyCardProps): ReactNode {
       (binding) => binding.fieldKey === container.fieldKey && binding.columnName === "",
     )?.tableName;
     if (declared !== undefined) return declared;
-    // 重载推导：容器下首个有绑定叶子的 tableName（§7-8 声明行仅 UI 态——PUT 边界剥除后由此回显）
+    // 重载推导：容器下首个有绑定叶子的 tableName（声明行仅 UI 态——PUT 边界剥除后由此回显）
     const leafKeys = new Set(leavesUnder(leaves, container.path).map((row) => row.field.key));
     return bindings.find((binding) => leafKeys.has(binding.fieldKey))?.tableName ?? null;
   };
@@ -214,7 +214,7 @@ export function StorageCard({ field, context }: PropertyCardProps): ReactNode {
         disabled: false,
       }));
 
-  // 折叠头摘要（§2-10 分节折叠）：本字段列绑定回显 表.列 · PG 类型；未绑定红字自证——
+  // 折叠头摘要（分节折叠）：本字段列绑定回显表.列 · PG 类型；未绑定红字自证
   // 绑定完备性由就绪条/发布校验权威，此处只呈现本字段
   const ownBinding = bindings.find(
     (binding) => binding.fieldKey === field.key && binding.columnName !== "",
@@ -401,7 +401,7 @@ export function StorageCard({ field, context }: PropertyCardProps): ReactNode {
           </div>
           <CardHint>
             发布时声明锁定（publishConfig 随 publish 请求体落库——Check15 键存在性校验）； 清单源 =
-            SLA 管理页资产（含停用标注）。办结闸 = COMPLETION 闸位审批模板（§4.11.13——办结申报
+            SLA 管理页资产（含停用标注）。办结闸 = COMPLETION 闸位审批模板（办结申报
             改道审批，通过后办结 / 驳回退回处理中；清单源 = 已发布流程定义）。
           </CardHint>
         </>

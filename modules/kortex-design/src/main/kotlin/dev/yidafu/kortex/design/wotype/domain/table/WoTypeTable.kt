@@ -1,12 +1,13 @@
 package dev.yidafu.kortex.design.wotype.domain.table
 
 import dev.yidafu.kortex.common.db.AuditColumns
+import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_wo_type 工单类型三级树（行为对齐原仓 0030-form-020；表单域 §5.3）：
+ * kx_wo_type 工单类型三级树（行为对齐原仓 0030-form-020）：
  * AABBCC 三级路径码（编码即层级即路径）；parent_code 哨兵空串非 NULL（规避 NULLS DISTINCT 分支）；
  * prefix = 业务号前缀（一级禁配、二/三级必填、全局 UQ；R10：无 BUILTIN seed——类型树由运营配置）。
  * A2 最小面 = 读面（WoTypeQueryService：get/isLaunchable）+ 前缀承载；管理面 CRUD 随 C1。
@@ -52,9 +53,9 @@ data class WoTypeRow(
     val source: WoTypeSource,
     val versionNo: Long,
     val createBy: String,
-    val createTime: java.time.OffsetDateTime,
+    val createTime: OffsetDateTime,
     val updateBy: String,
-    val updateTime: java.time.OffsetDateTime,
+    val updateTime: OffsetDateTime,
 ) {
     companion object {
         fun of(r: ResultRow): WoTypeRow =

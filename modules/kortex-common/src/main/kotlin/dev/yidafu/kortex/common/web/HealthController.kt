@@ -2,16 +2,17 @@ package dev.yidafu.kortex.common.web
 
 import java.time.OffsetDateTime
 import javax.sql.DataSource
+import kotlinx.serialization.Serializable
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * 自研健康探针（切片 C2 平台底座，rewrite-plan §4.8——待裁定⑩「/api/health 提前随切片 C2」前移项）。
+ * 自研健康探针（切片 C2 平台底座，——待裁定⑩「/api/health 提前随切片 C2」前移项）。
  *
  * 缘由：actuator 无 Jackson 不可用（脚手架期 IT 实证——HealthComponent 非 @Serializable 无 converter
- * 可写 → 500，AGENTS.md 落地实证节）；观测面以本端点自研承载，重估最小 Jackson 面的选项随之关闭。
+ * 可写 → 500，落地实证节）；观测面以本端点自研承载，重估最小 Jackson 面的选项随之关闭。
  *
  * 语义：
  * - GET /api/health（/api 前缀由 [KortexWebConfiguration] 平台包谓词统一挂）→ 信封 data = [HealthStatus]
@@ -44,7 +45,7 @@ class HealthController(
 }
 
 /** 健康载荷（信封 data；字符串时间戳 = OffsetDateTime ISO 格式，观测端点不引 kotlinx-datetime 载体） */
-@kotlinx.serialization.Serializable
+@Serializable
 data class HealthStatus(
     val status: String,
     val db: String,

@@ -1,4 +1,4 @@
-// 流程定义详情 / 只读设计器（/design/processes/$defKey——路由布局方案 §4.2 一期只读档：
+// 流程定义详情 / 只读设计器（/design/processes/$defKey——一期只读档：
 // 只读画布（BpmnViewer lazy mount——bpmn-js 不进首包）+ 版本与发布信息卡 + 发布校验。
 // 校验 = 契约 POST /process-definitions/{defKey}/validate（bpmnXml 必填——对最新已发布版本执行；
 // 无已发布版本给占位说明）。编辑能力随流程定义编辑批（导入/画布编辑二期登记）。

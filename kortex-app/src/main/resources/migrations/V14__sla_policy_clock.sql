@@ -1,12 +1,12 @@
--- V14: SLA 域 S1/S2 三表（策略资产 / 升级链资产 / 单据时钟投影——SLA域核心设计 §2.3.2/§2.3.3/§2.3.5，
--- 列集对齐 + Kortex2 差异注记见该节）。
+-- V14: SLA 域 S1/S2 三表（策略资产 / 升级链资产 / 单据时钟投影，
+-- 列集对齐 + 本仓差异注记随逐表注释）。
 -- 随步进后建表纪律：kx_task_deadline 随 S6（无任务面不起表）/ kx_escalation_execution 随 S4 /
 -- kx_urge_record 随 S3——本迁移只建 C4 落码面。
 -- 值域：枚举列一律 varchar 无 CHECK（加值免 DDL）；时间列恒 timestamptz（D42）；
--- 通用列定式 = id/tenant_id/审计四件套/version_no（§2.3.1；kx_wo_deadline.version_no 在场但不走版本 CAS——
+-- 通用列定式 = id/tenant_id/审计四件套/version_no（kx_wo_deadline.version_no 在场但不走版本 CAS——
 -- 扫描落标全走状态谓词 CAS）。
 
--- ============ kx_sla_policy 策略资产（§2.3.3） ============
+-- ============ kx_sla_policy 策略资产 ============
 CREATE TABLE kx_sla_policy (
     id                BIGSERIAL PRIMARY KEY,
     sla_key           VARCHAR(64)  NOT NULL,
@@ -29,7 +29,7 @@ CREATE TABLE kx_sla_policy (
 
 CREATE UNIQUE INDEX uk_sla_policy_key ON kx_sla_policy (sla_key);
 
--- ============ kx_escalation_policy 升级链资产（§2.3.5） ============
+-- ============ kx_escalation_policy 升级链资产 ============
 CREATE TABLE kx_escalation_policy (
     id                      BIGSERIAL PRIMARY KEY,
     escalation_key          VARCHAR(64)  NOT NULL,
@@ -49,7 +49,7 @@ CREATE TABLE kx_escalation_policy (
 
 CREATE UNIQUE INDEX uk_escalation_policy_key ON kx_escalation_policy (escalation_key);
 
--- ============ kx_wo_deadline 单据时钟投影行（§2.3.2；单行复活制） ============
+-- ============ kx_wo_deadline 单据时钟投影行（单行复活制） ============
 CREATE TABLE kx_wo_deadline (
     id               BIGSERIAL PRIMARY KEY,
     business_key     VARCHAR(64)  NOT NULL,
@@ -72,7 +72,7 @@ CREATE TABLE kx_wo_deadline (
     update_time      TIMESTAMPTZ  NOT NULL
 );
 
--- 六索引对齐 §2.3.2 索引段（idx_wo_deadline_sla_scan 尾列 next_due_at = DURATION 反解预滤承载）
+-- 六索引对齐扫描谓词口径（idx_wo_deadline_sla_scan 尾列 next_due_at = DURATION 反解预滤承载）
 CREATE UNIQUE INDEX uk_wo_deadline_business ON kx_wo_deadline (business_key);
 CREATE INDEX idx_wo_deadline_scan ON kx_wo_deadline (status, doc_status, deadline_at);
 CREATE INDEX idx_wo_deadline_doc_overdue ON kx_wo_deadline (doc_status, overdue_at);

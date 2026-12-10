@@ -13,7 +13,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
 /**
- * 幂等底座实现（核心设计 §2-12 管线逐行；承原仓 IdempotencyFacadeImpl 全语义）：
+ * 幂等底座实现（管线逐行；承原仓 IdempotencyFacadeImpl 全语义）：
  * begin INSERT PROCESSING → FirstTime；唯一冲突（SQLState 23505）→ 短事务读行判定
  * （异摘要 Conflict / DONE → Replay / PROCESSING → 200ms 步进轮询上限 5s 超时 Conflict /
  * 行消失〔并发 abandon〕→ 重插一次 FirstTime）；complete 回写 DONE + 快照；abandon 删行
@@ -21,7 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate
  *
  * 三短事务一律 REQUIRES_NEW（TransactionTemplate 显式传播）：步序内消费（表单域创建/更新首步）
  * 时 begin 撞唯一约束走冲突支路，外层业务事务不得被失败 INSERT 中止（PG current transaction
- * is aborted → 判定语句全炸 50001——原仓切面 order 语义所欲消除的正是此态，§2-4-2）。
+ * is aborted → 判定语句全炸 50001——原仓切面 order 语义所欲消除的正是此态）。
  * 受检 ExposedSQLException 在回调边界内联捕获（因果链取 SQLException——防包裹丢 SQLState）。
  */
 @Component

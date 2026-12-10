@@ -1,4 +1,4 @@
-// 算子矩阵 + 单元格格式化纯函数测试（§2-6-2 前端侧同口径矩阵 / §2-11-⑪ formatCellBy 词典）。
+// 算子矩阵 + 单元格格式化纯函数测试（前端侧同口径矩阵 / formatCellBy 词典）。
 import { describe, expect, it } from "vitest";
 import {
   familyOf,

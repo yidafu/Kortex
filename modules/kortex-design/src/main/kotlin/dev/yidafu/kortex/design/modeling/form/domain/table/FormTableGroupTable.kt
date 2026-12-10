@@ -1,12 +1,13 @@
 package dev.yidafu.kortex.design.modeling.form.domain.table
 
 import dev.yidafu.kortex.common.db.AuditColumns
+import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_form_table_group 表组草稿（R15 §3.4 载体——流程表单设计核心设计 §13.1 列集；
+ * kx_form_table_group 表组草稿（R15 载体；
  * V18__flow_form_release.sql 逐列人工对照一致——Exposed Migrations diff 工具挂账基建批，
  * 手写 SQL 人工审核即权威——规则 7 Table 对象 = schema 唯一权威源，迁移 SQL 为其投影）。
  *
@@ -51,9 +52,9 @@ data class FormTableGroupRow(
     val sortNo: Int,
     val versionNo: Long,
     val createBy: String,
-    val createTime: java.time.OffsetDateTime,
+    val createTime: OffsetDateTime,
     val updateBy: String,
-    val updateTime: java.time.OffsetDateTime,
+    val updateTime: OffsetDateTime,
 ) {
     companion object {
         fun of(r: ResultRow): FormTableGroupRow =

@@ -4,7 +4,7 @@ import dev.yidafu.kortex.design.modeling.form.core.spec.FieldKeySpecs
 import org.springframework.stereotype.Component
 
 /*
- * #7 子表两层（SUBTABLE 禁嵌 / 子列仅可挂子表字段下——M07 §12.2 D40）：
+ *  子表两层（SUBTABLE 禁嵌 / 子列仅可挂子表字段下——M07 D40）：
  * 与 #1 父存在性双闸；本条按行集结构独立兜底（含三层嵌套检测）。
  */
 @Component

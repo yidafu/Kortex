@@ -15,7 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import org.springframework.stereotype.Component
 
 /*
- * SKILL 分派器（§2.4.3——SkillDispatcher.kt:14-135 对齐）：skillKeys 必需技能任一命中；
+ * SKILL 分派器（SkillDispatcher.kt:14-135 对齐）：skillKeys 必需技能任一命中；
  * 候选域 = orgKeys 子树成员 ∪ roleKeys 角色成员（技能不作全表扫描）；收窄 = 必需技能
  * 任一命中画像 skills 者保留；候选域均空 = 空结果；未声明 = 原样。
  */

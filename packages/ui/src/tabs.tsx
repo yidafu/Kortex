@@ -1,4 +1,4 @@
-// 内联页签基线（UI 规范 §4：P1/P2 的 tab = 内容区顶部内联，不占顶栏；
+// 内联页签基线（P1/P2 的 tab = 内容区顶部内联，不占顶栏；
 // 消费位：工作台会话 tab〔R14-e〕、SchemaIoDialog 双 Tab、VersionDrawer 子段等）。
 import * as stylex from "@stylexjs/stylex";
 

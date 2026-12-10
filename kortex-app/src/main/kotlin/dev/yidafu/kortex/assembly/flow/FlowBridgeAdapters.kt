@@ -22,10 +22,15 @@ import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptLimits
 import java.time.OffsetDateTime
 import javax.sql.DataSource
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.*
 import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.slf4j.LoggerFactory
+import org.w3c.dom.Element
+import org.w3c.dom.Node
+import org.w3c.dom.NodeList
 
 /*
  * 流程域装配桥接/适配器族（2026-12-06 行数预算拆分批自 FlowWiring.kt 出文件——装配 @Bean 群与
@@ -177,12 +182,12 @@ class FlowFormAssetReadBridge(
     /** 最小 DOM 读形：userTask 文档序 → kortex:formBinding 属性展开（blocks/editableBlocks CSV）+ kortex:dispatch 文本 */
     private fun parseNodeExtensions(xml: String): NodeExtensionSnapshot {
         val factory =
-            javax.xml.parsers.DocumentBuilderFactory
+            DocumentBuilderFactory
                 .newInstance()
         factory.isNamespaceAware = true
         factory.isXIncludeAware = false
         factory.isExpandEntityReferences = false
-        factory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
         factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
         factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
@@ -191,16 +196,16 @@ class FlowFormAssetReadBridge(
             doc
                 .getElementsByTagNameNS(ProcessDraftXml.NS_BPMN, "userTask")
                 .toList()
-                .filterIsInstance<org.w3c.dom.Element>()
+                .filterIsInstance<Element>()
         val bindings = mutableListOf<ProcessNodeBindingRef>()
         val dispatchSpecs = mutableListOf<ProcessNodeDispatchRef>()
         for (task in tasks) {
             val nodeKey = task.getAttributeNode("id")?.value.orEmpty()
             val ext =
-                task.childNodes.toList().filterIsInstance<org.w3c.dom.Element>().firstOrNull {
+                task.childNodes.toList().filterIsInstance<Element>().firstOrNull {
                     it.namespaceURI == ProcessDraftXml.NS_BPMN && it.localName == "extensionElements"
                 } ?: continue
-            for (el in ext.childNodes.toList().filterIsInstance<org.w3c.dom.Element>()) {
+            for (el in ext.childNodes.toList().filterIsInstance<Element>()) {
                 if (el.namespaceURI != ProcessDraftXml.NS_KORTEX) continue
                 when (el.localName) {
                     "formBinding" -> {
@@ -232,7 +237,7 @@ class FlowFormAssetReadBridge(
 
     private fun csvOf(csv: String): List<String> = csv.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
-    private fun org.w3c.dom.NodeList.toList(): List<org.w3c.dom.Node> = List(length) { index -> item(index) }
+    private fun NodeList.toList(): List<Node> = List(length) { index -> item(index) }
 
     /** bindingsJson（design NodeBindingView wire 数组——未知键容忍随 KJson 单例）→ 载荷（nodeKey + blocks×mode） */
     private fun decodeBindings(json: String): List<DraftBindingPayload> =
@@ -247,7 +252,7 @@ class FlowFormAssetReadBridge(
             .map { it.nodeKey to KJson.default.encodeToString(DispatchDslSpec.serializer(), it) }
 }
 
-/** 条件求值适配（FL2 单栈——UEL 翻译后的 JS 表达式进 QuickJS 沙箱；异常/超时按假 + 告警 §2.4） */
+/** 条件求值适配（FL2 单栈——UEL 翻译后的 JS 表达式进 QuickJS 沙箱；异常/超时按假 + 告警）*/
 class FlowConditionEvaluatorAdapter(
     private val evaluator: BoundScriptEvaluator,
 ) : ConditionEvaluatorPort {

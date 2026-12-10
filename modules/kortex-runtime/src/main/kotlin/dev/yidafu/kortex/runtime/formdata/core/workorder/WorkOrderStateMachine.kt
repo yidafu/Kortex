@@ -1,7 +1,7 @@
 package dev.yidafu.kortex.runtime.formdata.core.workorder
 
 /*
- * 工单状态机纯函数（表单域核心设计 §4.11.4——迁移表 + guard 规格；无 IO 无端口）：
+ * 工单状态机纯函数（迁移表 + guard 规格；无 IO 无端口）：
  * 六态封闭集（终态出边为零）+ 11 条迁移。guard 的运行期判定（actor 归属/目标在职/池成员/
  * reason 必填）在命令服务按 [Guard] 规格执行——本表只声明规格，纯函数可全表 IT。
  */
@@ -29,7 +29,7 @@ enum class WoAction {
     CANCEL,
 }
 
-/** guard 规格（命令服务逐条执行——§4.11.4 迁移表 guard 列） */
+/** guard 规格（命令服务逐条执行——迁移表 guard 列）*/
 enum class Guard {
     /** 审批人集合（流程域给出；A4 fake = 恒过） */
     APPROVER_SET,
@@ -37,7 +37,7 @@ enum class Guard {
     /** actor = 申请人 */
     APPLICANT,
 
-    /** actor = 申请人或主管（CANCEL 前两态——§4.11.4 #11「申请人仅前两态、主管任意在途」） */
+    /** actor = 申请人或主管（CANCEL 前两态——「申请人仅前两态、主管任意在途」）*/
     APPLICANT_OR_SUPERVISOR,
 
     /** actor = handler 或主管（主管判定经组织端口；A4 fake = handler 或池成员） */
@@ -82,9 +82,9 @@ data class WoTransition(
     val clearsHandler: Boolean = false,
 )
 
-/** 工单状态机（纯函数——迁移表唯一权威；行为基线 = §4.11.4 本表，非原仓对齐） */
+/** 工单状态机（纯函数——迁移表唯一权威；行为基线 = 本表，非原仓对齐）*/
 object WorkOrderStateMachine {
-    /** 11 条迁移（§4.11.4 迁移表 #1-#2 创建路径除外——创建经提交管线特化） */
+    /** 11 条迁移（迁移表 #1-#2 创建路径除外——创建经提交管线特化）*/
     val transitions: List<WoTransition> =
         listOf(
             // #3 审批通过

@@ -7,9 +7,12 @@ import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
 import dev.yidafu.kortex.common.json.KJson
+import dev.yidafu.kortex.common.spi.PluginStateSource
+import dev.yidafu.kortex.common.spi.SpiRegistry
 import dev.yidafu.kortex.design.api.WORK_ORDER_DISPATCH_NODE_KEY
 import dev.yidafu.kortex.design.api.model.PgColumnType
 import dev.yidafu.kortex.design.api.model.TableRole
+import dev.yidafu.kortex.design.api.model.TableStatus
 import dev.yidafu.kortex.design.modeling.form.core.FormDefService
 import dev.yidafu.kortex.design.modeling.form.core.FormExchangeService
 import dev.yidafu.kortex.design.modeling.form.core.FormFieldService
@@ -19,10 +22,31 @@ import dev.yidafu.kortex.design.modeling.form.core.FormReferenceAnalyzer
 import dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService
 import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.FakeFlowFormPort
+import dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormAssetSourceAdapter
+import dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormListService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormReadService
+import dev.yidafu.kortex.design.modeling.form.core.flowform.FormReleasePortAdapter
+import dev.yidafu.kortex.design.modeling.form.core.flowform.NodeBindingService
+import dev.yidafu.kortex.design.modeling.form.core.flowform.NodeDispatchService
+import dev.yidafu.kortex.design.modeling.form.core.flowform.PreviewService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.WorkOrderDispatchService
+import dev.yidafu.kortex.design.modeling.form.core.port.QuickJsScriptEvaluatorAdapter
 import dev.yidafu.kortex.design.modeling.form.core.port.TableRegistryReadAdapter
 import dev.yidafu.kortex.design.modeling.form.core.port.WoTypeQueryAdapter
+import dev.yidafu.kortex.design.modeling.form.core.port.WoTypeQueryPort
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check01Keys
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check02Immutability
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check03Binding
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check05WidgetCompat
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check07Subtable
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check08Conditions
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check09Scripts
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check10Deadline
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check11SchemaDrift
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check12Bindings
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check13Blocks
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check18NodeBindings
+import dev.yidafu.kortex.design.modeling.form.core.publish.Check19NodeDispatch
 import dev.yidafu.kortex.design.modeling.form.core.publish.Check20GateKeys
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotAssembler
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotPayload
@@ -36,6 +60,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FormTableGroupRe
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormWidgetRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefTable
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldTable
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormVersionTable
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormWidgetTable
@@ -54,6 +79,7 @@ import dev.yidafu.kortex.design.modeling.table.domain.repository.SchemaPlanRepos
 import dev.yidafu.kortex.design.modeling.table.domain.repository.SchemaVersionRepository
 import dev.yidafu.kortex.design.modeling.table.domain.repository.TableRegistryRepository
 import dev.yidafu.kortex.design.modeling.table.domain.table.ColumnDef
+import dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable
 import dev.yidafu.kortex.design.modeling.table.domain.table.TableStructure
 import dev.yidafu.kortex.design.modeling.table.infra.ddl.DdlExecutor
 import dev.yidafu.kortex.design.modeling.table.infra.ddl.DdlRenderer
@@ -68,6 +94,10 @@ import dev.yidafu.kortex.flow.api.ApprovalTemplateReadPort
 import dev.yidafu.kortex.flow.api.ApprovalTemplateRef
 import dev.yidafu.kortex.flow.api.CompileIssueValue
 import dev.yidafu.kortex.flow.api.FlowFormReleasePort
+import dev.yidafu.kortex.flow.api.ProcessBlockModeRef
+import dev.yidafu.kortex.flow.api.ProcessNodeBindingRef
+import dev.yidafu.kortex.flow.api.ProcessNodeDispatchRef
+import dev.yidafu.kortex.flow.api.ProcessNodeRef
 import dev.yidafu.kortex.flow.api.ReleaseDetailValue
 import dev.yidafu.kortex.flow.api.ReleaseResultValue
 import dev.yidafu.kortex.flow.api.ReleaseSummaryValue
@@ -75,6 +105,8 @@ import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.GateBindingView
 import dev.yidafu.kortex.runtime.api.PublishConfigView
+import dev.yidafu.kortex.script.BoundScriptEvaluator
+import dev.yidafu.kortex.script.ScriptFunctionRegistry
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import javax.sql.DataSource
@@ -85,8 +117,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.jetbrains.exposed.v1.core.and
@@ -123,14 +159,12 @@ class FormModelingIT {
         private val pg = PostgreSQLContainer(DockerImageName.parse("postgres:19-alpine"))
 
         private val SHARED_SCRIPT_EVALUATOR =
-            dev.yidafu.kortex.design.modeling.form.core.port.QuickJsScriptEvaluatorAdapter(
-                dev.yidafu.kortex.script.BoundScriptEvaluator(
-                    dev.yidafu.kortex.script.ScriptFunctionRegistry(
-                        dev.yidafu.kortex.common.spi
-                            .SpiRegistry(
-                                dev.yidafu.kortex.common.spi
-                                    .PluginStateSource { true },
-                            ),
+            QuickJsScriptEvaluatorAdapter(
+                BoundScriptEvaluator(
+                    ScriptFunctionRegistry(
+                        SpiRegistry(
+                            PluginStateSource { true },
+                        ),
                         emptyList(),
                     ),
                 ),
@@ -162,13 +196,13 @@ class FormModelingIT {
         FormLayoutService::class,
         FormPublishService::class,
         WorkOrderDispatchService::class,
-        dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormAssetSourceAdapter::class,
-        dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormReadService::class,
-        dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormListService::class,
-        dev.yidafu.kortex.design.modeling.form.core.flowform.FormReleasePortAdapter::class,
-        dev.yidafu.kortex.design.modeling.form.core.flowform.PreviewService::class,
-        dev.yidafu.kortex.design.modeling.form.core.flowform.NodeBindingService::class,
-        dev.yidafu.kortex.design.modeling.form.core.flowform.NodeDispatchService::class,
+        FlowFormAssetSourceAdapter::class,
+        FlowFormReadService::class,
+        FlowFormListService::class,
+        FormReleasePortAdapter::class,
+        PreviewService::class,
+        NodeBindingService::class,
+        NodeDispatchService::class,
         FormVersionQueryService::class,
         WidgetRegistryService::class,
         FieldBindingService::class,
@@ -282,31 +316,31 @@ class FormModelingIT {
     }
 
     // 校验链 bean（@Component 扫描在切片上下文不生效——显式装配；#13 块归属随 C7 P6.3）
-    class Check01KeysBean : dev.yidafu.kortex.design.modeling.form.core.publish.Check01Keys()
+    class Check01KeysBean : Check01Keys()
 
-    class Check02Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check02Immutability()
+    class Check02Bean : Check02Immutability()
 
-    class Check03Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check03Binding()
+    class Check03Bean : Check03Binding()
 
-    class Check05Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check05WidgetCompat()
+    class Check05Bean : Check05WidgetCompat()
 
-    class Check07Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check07Subtable()
+    class Check07Bean : Check07Subtable()
 
-    class Check08Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check08Conditions()
+    class Check08Bean : Check08Conditions()
 
-    class Check10Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check10Deadline()
+    class Check10Bean : Check10Deadline()
 
-    class Check11Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check11SchemaDrift()
+    class Check11Bean : Check11SchemaDrift()
 
-    class Check12Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check12Bindings()
+    class Check12Bean : Check12Bindings()
 
-    class Check13Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check13Blocks()
+    class Check13Bean : Check13Blocks()
 
-    class Check09Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check09Scripts(SHARED_SCRIPT_EVALUATOR)
+    class Check09Bean : Check09Scripts(SHARED_SCRIPT_EVALUATOR)
 
-    class Check18Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check18NodeBindings()
+    class Check18Bean : Check18NodeBindings()
 
-    class Check19Bean : dev.yidafu.kortex.design.modeling.form.core.publish.Check19NodeDispatch(SHARED_SCRIPT_EVALUATOR, null)
+    class Check19Bean : Check19NodeDispatch(SHARED_SCRIPT_EVALUATOR, null)
 
     @Autowired lateinit var defService: FormDefService
 
@@ -358,23 +392,23 @@ class FormModelingIT {
 
     @Autowired lateinit var fakeReleasePort: FakeFlowFormReleasePort
 
-    @Autowired lateinit var releasePortAdapter: dev.yidafu.kortex.design.modeling.form.core.flowform.FormReleasePortAdapter
+    @Autowired lateinit var releasePortAdapter: FormReleasePortAdapter
 
-    @Autowired lateinit var listService: dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormListService
+    @Autowired lateinit var listService: FlowFormListService
 
-    @Autowired lateinit var previewService: dev.yidafu.kortex.design.modeling.form.core.flowform.PreviewService
+    @Autowired lateinit var previewService: PreviewService
 
     @Autowired lateinit var outbox: RecordingOutbox
 
     @Autowired lateinit var seeder: DesignWidgetSeeder
 
-    @Autowired lateinit var woTypePort: dev.yidafu.kortex.design.modeling.form.core.port.WoTypeQueryPort
+    @Autowired lateinit var woTypePort: WoTypeQueryPort
 
     @Autowired lateinit var txTemplate: TransactionTemplate
 
-    @Autowired lateinit var exchangeService: dev.yidafu.kortex.design.modeling.form.core.FormExchangeService
+    @Autowired lateinit var exchangeService: FormExchangeService
 
-    @Autowired lateinit var referenceAnalyzer: dev.yidafu.kortex.design.modeling.form.core.FormReferenceAnalyzer
+    @Autowired lateinit var referenceAnalyzer: FormReferenceAnalyzer
 
     private fun <T> tx(block: () -> T): T = txTemplate.execute { block() }!!
 
@@ -419,7 +453,7 @@ class FormModelingIT {
         parent: String? = null,
         semanticRole: String? = null,
         label: String = key,
-        extJson: kotlinx.serialization.json.JsonElement? = null,
+        extJson: JsonElement? = null,
         sortNo: Int = 0,
         groupName: String? = null,
     ): FieldSaveCmd =
@@ -446,7 +480,7 @@ class FormModelingIT {
         buildJsonObject {
             put(
                 "blocks",
-                kotlinx.serialization.json.buildJsonArray {
+                buildJsonArray {
                     keys.forEachIndexed { i, key ->
                         add(
                             buildJsonObject {
@@ -482,7 +516,7 @@ class FormModelingIT {
         seeder.ensureSeeded()
         assertEquals("定位", widgetRegistry.get("geolocation").name)
 
-        // 默认解析：精确作用域优先、NULL 通用兜底（§5.4）
+        // 默认解析：精确作用域优先、NULL 通用兜底
         assertEquals("input", widgetRegistry.resolveDefault("string", null)?.widgetKey)
         assertEquals("select", widgetRegistry.resolveDefault("enum", null)?.widgetKey)
         assertEquals("select", widgetRegistry.resolveDefault("enum", "FLAT")?.widgetKey)
@@ -538,9 +572,17 @@ class FormModelingIT {
         defService.create(FormDefService.CreateCmd("it-form-b", "表单B", "cat-b", null, null))
         assertEquals(1, defService.list(1, 20, "cat-a", null).second)
         assertEquals(1, defService.list(1, 20, "cat-b", null).second)
-        defService.list(1, 20, null, "DRAFT")
-        defService.list(1, 20, null, "PUBLISHED")
-        defService.list(1, 20, null, "DISABLED")
+        // 状态过滤读回（cat-a / cat-b 为本用例自有类目、各仅 1 行——键集合与 total 同条件可钉）
+        val draftCatA = defService.list(1, 20, "cat-a", "DRAFT")
+        assertEquals(listOf("it-form-guard"), draftCatA.first.map { it.formKey })
+        assertEquals(1L, draftCatA.second)
+        assertEquals(0L, defService.list(1, 20, "cat-a", "PUBLISHED").second)
+        assertEquals(0L, defService.list(1, 20, "cat-a", "DISABLED").second)
+        val draftCatB = defService.list(1, 20, "cat-b", "DRAFT")
+        assertEquals(listOf("it-form-b"), draftCatB.first.map { it.formKey })
+        assertEquals(1L, draftCatB.second)
+        assertEquals(0L, defService.list(1, 20, "cat-b", "PUBLISHED").second)
+        assertEquals(0L, defService.list(1, 20, "cat-b", "DISABLED").second)
         assertFormError(42201) { defService.list(1, 20, null, "NOT_A_STATUS") }
 
         // 元信息更新（CAS + 空名）
@@ -552,8 +594,12 @@ class FormModelingIT {
 
         // 换绑/解绑环：占用拦截 → 解绑（DRAFT）→ 换绑成功 → 目标缺失 40428
         assertFormError(40422) { defService.changeBinding("it-form-b", "030100") }
-        defService.changeBinding("it-form-guard", null)
-        defService.changeBinding("it-form-b", "030100")
+        val unbound = defService.changeBinding("it-form-guard", null)
+        assertEquals(null, unbound.woTypeCode)
+        assertEquals(null, defService.getDetail("it-form-guard").bizPrefix)
+        val rebound = defService.changeBinding("it-form-b", "030100")
+        assertEquals("030100", rebound.woTypeCode)
+        assertEquals("YZ01", defService.getDetail("it-form-b").bizPrefix)
         assertFormError(40428) { defService.changeBinding("it-form-b", "999999") }
     }
 
@@ -620,7 +666,7 @@ class FormModelingIT {
                 buildJsonObject {
                     put(
                         "blocks",
-                        kotlinx.serialization.json.buildJsonArray {
+                        buildJsonArray {
                             add(buildJsonObject { put("blockKey", "no-title") }) // title 缺失
                         },
                     )
@@ -635,7 +681,7 @@ class FormModelingIT {
         val blocksView = layoutService.getLayout("it-layout") as JsonObject
         assertEquals(
             "main",
-            (((blocksView["blocks"] as kotlinx.serialization.json.JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive).content,
+            (((blocksView["blocks"] as JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive).content,
         )
 
         // 上限（> 2000 节点：2001 键扁平对象）
@@ -725,13 +771,13 @@ class FormModelingIT {
         // 快照断言：绑定 + 表结构版本集 + 布局（R6 二元锁定）+ 块目录（R13 随快照冻结）
         val snapshotJson = versionQueryService.getVersionSnapshot("it-pub", "1") as JsonObject
         assertEquals(1, (snapshotJson["tableVersions"] as JsonObject).size)
-        val firstBinding = (snapshotJson["bindings"] as kotlinx.serialization.json.JsonArray).first() as JsonObject
+        val firstBinding = (snapshotJson["bindings"] as JsonArray).first() as JsonObject
         assertEquals("col_str", (firstBinding["columnName"] as JsonPrimitive).content)
         assertEquals(
             "main",
-            (((snapshotJson["blocks"] as kotlinx.serialization.json.JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive).content,
+            (((snapshotJson["blocks"] as JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive).content,
         )
-        val firstField = (snapshotJson["fields"] as kotlinx.serialization.json.JsonArray).first() as JsonObject
+        val firstField = (snapshotJson["fields"] as JsonArray).first() as JsonObject
         assertEquals("main", (firstField["groupName"] as JsonPrimitive).content)
 
         // 幂等防呆：无草稿变更再发布 → 40927
@@ -757,9 +803,9 @@ class FormModelingIT {
 
         // 快照损坏防呆：直改 v3 snapshot 为非法 JSON → 再发布放行（previousFields 降级 null）
         tx {
-            dev.yidafu.kortex.design.modeling.form.domain.table.FormVersionTable.update({
-                (dev.yidafu.kortex.design.modeling.form.domain.table.FormVersionTable.formKey eq "it-pub") and
-                    (dev.yidafu.kortex.design.modeling.form.domain.table.FormVersionTable.version eq 3)
+            FormVersionTable.update({
+                (FormVersionTable.formKey eq "it-pub") and
+                    (FormVersionTable.version eq 3)
             }) { it[snapshot] = JsonPrimitive("corrupt") }
         }
         fieldService.saveFields("it-pub", listOf(cmd("f_new", label = "再改", groupName = "main")))
@@ -907,7 +953,7 @@ class FormModelingIT {
     }
 
     @Test
-    fun `流程表单发布——表组段随快照冻结（R15 §3-4 三元锁定扩员）`() {
+    fun `流程表单发布——表组段随快照冻结（R15 三元锁定扩员）`() {
         woType("051000", "流程表单", 1, "", null)
         woType("051100", "流程表单子", 2, "051000", "FF01")
         activeTable(
@@ -936,7 +982,7 @@ class FormModelingIT {
         assertTrue(result.published, "issues=${result.issues}")
         val snapshotJson = versionQueryService.getVersionSnapshot("it-ffgrp", "1") as JsonObject
         // 表组段：结构拷贝 + 发布时结构版本冻结（tableVersions 优先表组取——R15-2 版本集口径）
-        val group = snapshotJson["tableGroup"] as kotlinx.serialization.json.JsonArray
+        val group = snapshotJson["tableGroup"] as JsonArray
         assertEquals(1, group.size)
         val entry = group.first() as JsonObject
         assertEquals("wo_it_ffgrp", (entry["tableName"] as JsonPrimitive).content)
@@ -972,8 +1018,7 @@ class FormModelingIT {
         flowPort.draft(
             "std-ffnode-flow",
             listOf(
-                dev.yidafu.kortex.flow.api
-                    .ProcessNodeRef("n1", "审批"),
+                ProcessNodeRef("n1", "审批"),
             ),
         )
         // Check18/Check19 消费面：n1 绑 basic×EDIT + 分派配置（草稿扩展集——mergeForTest 直写；
@@ -982,23 +1027,21 @@ class FormModelingIT {
             "std-ffnode-flow",
             bindings =
                 listOf(
-                    dev.yidafu.kortex.flow.api.ProcessNodeBindingRef(
+                    ProcessNodeBindingRef(
                         "n1",
                         "it-ffnode",
                         0,
                         listOf(
-                            dev.yidafu.kortex.flow.api
-                                .ProcessBlockModeRef("basic", "EDIT"),
+                            ProcessBlockModeRef("basic", "EDIT"),
                         ),
                     ),
                 ),
             dispatches =
                 listOf(
-                    dev.yidafu.kortex.flow.api
-                        .ProcessNodeDispatchRef(
-                            "n1",
-                            """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}],"fallbackChain":["SUPERIOR"]}""",
-                        ),
+                    ProcessNodeDispatchRef(
+                        "n1",
+                        """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}],"fallbackChain":["SUPERIOR"]}""",
+                    ),
                 ),
         )
         tx {
@@ -1122,16 +1165,25 @@ class FormModelingIT {
         bindingService.saveBindings("it-cov-noprefix", listOf(FieldBindingService.BindingCmd("np1", "wo_it_cov3", "c1")))
         assertEquals(true, defService.getDetail("it-cov-noprefix").schemaReady)
         tx {
-            dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.deleteWhere {
-                dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.dataTable eq
+            TableRegistryTable.deleteWhere {
+                TableRegistryTable.dataTable eq
                     "wo_it_cov3"
             }
         }
         assertEquals(false, defService.getDetail("it-cov-noprefix").schemaReady)
 
-        // 分页/空 keyword 边界
-        widgetRegistry.list(0, 5, null, null, null, " ")
-        defService.list(0, 5, null, null)
+        // 分页钳制 / 空 keyword 边界：page<1 钳到首页（WidgetRegistryService.kt:33 / FormDefService.kt:110）
+        // + 空白 keyword 视作无过滤（FormWidgetRepository.kt:51 takeIf isNotBlank 假臂）——与显式首页同结果即判别
+        val widgetPageZero = widgetRegistry.list(0, 5, null, null, null, " ")
+        val widgetPageOne = widgetRegistry.list(1, 5, null, null, null, null)
+        assertEquals(widgetPageOne.first.map { it.widgetKey }, widgetPageZero.first.map { it.widgetKey })
+        assertEquals(widgetPageOne.second, widgetPageZero.second)
+        assertEquals(5, widgetPageZero.first.size) // 种子 ≥24 行 ⇒ size=5 首页必满
+        val defPageZero = defService.list(0, 5, null, null)
+        val defPageOne = defService.list(1, 5, null, null)
+        assertEquals(defPageOne.first.map { it.formKey }, defPageZero.first.map { it.formKey })
+        assertEquals(defPageOne.second, defPageZero.second)
+        assertTrue(defPageZero.first.isNotEmpty()) // 本用例已建表单 ⇒ 钳位生效而非空页
 
         // updateMeta null 保持侧 + 未绑定详情 bizPrefix 空侧
         val before = defService.require("it-cov-unbound")
@@ -1144,17 +1196,17 @@ class FormModelingIT {
         bindingService.saveBindings("it-cov-unbound", listOf(FieldBindingService.BindingCmd("u1", "wo_it_cov2", "c1")))
         assertEquals(true, defService.getDetail("it-cov-unbound").schemaReady)
         tx {
-            dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.update({
-                dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.dataTable eq
+            TableRegistryTable.update({
+                TableRegistryTable.dataTable eq
                     "wo_it_cov2"
-            }) { it[status] = dev.yidafu.kortex.design.api.model.TableStatus.DRAFT.name }
+            }) { it[status] = TableStatus.DRAFT.name }
         }
         assertEquals(false, defService.getDetail("it-cov-unbound").schemaReady)
         tx {
-            dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.update({
-                dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.dataTable eq
+            TableRegistryTable.update({
+                TableRegistryTable.dataTable eq
                     "wo_it_cov2"
-            }) { it[status] = dev.yidafu.kortex.design.api.model.TableStatus.ACTIVE.name }
+            }) { it[status] = TableStatus.ACTIVE.name }
         }
 
         // 子表字段列绑定拒
@@ -1169,9 +1221,9 @@ class FormModelingIT {
 
         // finalize 前直改 deadline（string 字段）→ 42246 兜底
         tx {
-            dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldTable.update({
-                (dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldTable.formKey eq "it-cov-unbound") and
-                    (dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldTable.fieldKey eq "u1")
+            FormFieldTable.update({
+                (FormFieldTable.formKey eq "it-cov-unbound") and
+                    (FormFieldTable.fieldKey eq "u1")
             }) { it[semanticRole] = "deadline" }
         }
         assertFormError(42246) { fieldService.finalizeFields("it-cov-unbound") }
@@ -1186,8 +1238,8 @@ class FormModelingIT {
         // 同时清 owner（#12 ownerFormKey 空臂——绑定校验段保证的 owner 在发布期可为空）
         tx {
             FormDefTable.update({ FormDefTable.formKey eq "it-cov-nolayout" }) { it[FormDefTable.currentVersion] = 99 }
-            dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.update({
-                dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable.dataTable eq "wo_it_cov"
+            TableRegistryTable.update({
+                TableRegistryTable.dataTable eq "wo_it_cov"
             }) { it[ownerFormKey] = null }
         }
         fieldService.saveFields(
@@ -1220,7 +1272,7 @@ class FormModelingIT {
                 emptyList(),
                 emptyList(),
                 "t",
-                java.time.OffsetDateTime.now(),
+                OffsetDateTime.now(),
             )
             FormDefTable.update({ FormDefTable.formKey eq "it-cov-nolayout" }) { it[FormDefTable.currentVersion] = 101 }
         }
@@ -1282,7 +1334,7 @@ class FormModelingIT {
                 put("rows", 1)
                 put(
                     "blocks",
-                    kotlinx.serialization.json.buildJsonArray {
+                    buildJsonArray {
                         add(
                             buildJsonObject {
                                 put("blockKey", "main")
@@ -1302,7 +1354,7 @@ class FormModelingIT {
         val copied = exchangeService.copy("it-ex-src")
         assertEquals("it-ex-src-copy", copied.formKey)
         val view = defService.getDetail(copied.formKey)
-        // 不继承 wo_type 绑定与版本快照（M03 §4.9）
+        // 不继承 wo_type 绑定与版本快照
         assertNull(view.row.woTypeCode)
         assertNull(view.bizPrefix)
         assertEquals(0, view.row.currentVersion)
@@ -1312,7 +1364,7 @@ class FormModelingIT {
         val copyLayout = layoutService.getLayout(copied.formKey) as JsonObject
         assertEquals(
             "main",
-            (((copyLayout["blocks"] as kotlinx.serialization.json.JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive).content,
+            (((copyLayout["blocks"] as JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive).content,
         )
         // 键查重递增（kebab）：再复制一份 → -copy-2
         assertEquals("it-ex-src-copy-2", exchangeService.copy("it-ex-src").formKey)
@@ -1322,17 +1374,17 @@ class FormModelingIT {
     fun `交换面——导出 R6 成员与导入剥离`() {
         exchangeForm("it-ex-io", "EI", "wo_it_ex_io", "050200")
         val exported = exchangeService.export("it-ex-io")
-        // R6 增补成员：绑定清单 + 每引用表结构版本号 + bizPrefix 只读派生（§4.10.3 二元锁定）
+        // R6 增补成员：绑定清单 + 每引用表结构版本号 + bizPrefix 只读派生（二元锁定）
         assertEquals("050200", (exported["woTypeCode"] as JsonPrimitive).content)
-        val firstBinding = exported["bindings"] as kotlinx.serialization.json.JsonArray
+        val firstBinding = exported["bindings"] as JsonArray
         assertEquals("wo_it_ex_io", ((firstBinding.first() as JsonObject)["tableName"] as JsonPrimitive).content)
         assertEquals(1, (exported["tableVersions"] as JsonObject).size)
         // R13-c：块目录随导出快照整体携带
         assertEquals(
             "main",
-            (((exported["blocks"] as kotlinx.serialization.json.JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive).content,
+            (((exported["blocks"] as JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive).content,
         )
-        // 导入剥离：绑定与前缀语义不落新键（M03 §4.9）；布局与块目录随载荷落新键（剥绑定不剥块）
+        // 导入剥离：绑定与前缀语义不落新键；布局与块目录随载荷落新键（剥绑定不剥块）
         exchangeService.import(exported, formKey = "it-ex-io-in")
         assertNull(defService.getDetail("it-ex-io-in").row.woTypeCode)
         assertEquals(3, fieldService.listFieldRows("it-ex-io-in").size)
@@ -1341,7 +1393,7 @@ class FormModelingIT {
         val importedLayout = layoutService.getLayout("it-ex-io-in") as JsonObject
         assertEquals(
             "main",
-            (((importedLayout["blocks"] as kotlinx.serialization.json.JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive)
+            (((importedLayout["blocks"] as JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive)
                 .content,
         )
         // 同键导入拒（含已废弃行查重口径）+ 载荷非法 42281
@@ -1354,7 +1406,7 @@ class FormModelingIT {
                 put("version", 0)
                 put(
                     "fields",
-                    kotlinx.serialization.json.buildJsonArray {
+                    buildJsonArray {
                         add(
                             buildJsonObject {
                                 put("fieldKey", "n1")
@@ -1442,7 +1494,7 @@ class FormModelingIT {
         val validSnapshot = tx { formVersionRepo.listByFormKey(a).first().snapshot }
         listOf(
             6 to validSnapshot,
-            7 to kotlinx.serialization.json.JsonPrimitive("junk-not-a-payload"),
+            7 to JsonPrimitive("junk-not-a-payload"),
         ).forEach { (no, payload) ->
             tx {
                 FormVersionTable.insert {
@@ -1497,7 +1549,7 @@ class FormModelingIT {
                 put("version", 0)
                 put(
                     "fields",
-                    kotlinx.serialization.json.buildJsonArray {
+                    buildJsonArray {
                         add(field("s1"))
                         add(field("s2"))
                     },
@@ -1517,7 +1569,7 @@ class FormModelingIT {
         val exported = exchangeService.export("it-ex-nosort")
         assertEquals("059999", (exported["woTypeCode"] as JsonPrimitive).content)
         val prefix = exported["bizPrefix"]
-        assertTrue(prefix == null || prefix is kotlinx.serialization.json.JsonNull)
+        assertTrue(prefix == null || prefix is JsonNull)
     }
 
     private fun createdVersion(formKey: String): Long = defService.require(formKey).versionNo
@@ -1545,9 +1597,19 @@ class FormModelingIT {
         val again = tx { releasePortAdapter.publishForRelease("it-relport", "it", OffsetDateTime.now(ZoneOffset.UTC)) }
         assertEquals(1, again.formVersion)
         assertEquals(true, again.reused)
-        // 校验只读面（validate 不落行——再调仍复用 v1）
+        // 校验只读面：validate 前后 form_version 行数与 def 的 currentVersion/versionNo 全不变（FormPublishService.kt:151 readOnly）
+        val versionsBefore = tx { formVersionRepo.listByFormKey("it-relport") }.map { it.version }
+        val defBefore = defService.require("it-relport")
+        assertEquals(listOf(1), versionsBefore)
         assertTrue(publishService.validate("it-relport").isEmpty())
-        assertEquals(1, again.formVersion)
+        assertEquals(versionsBefore, tx { formVersionRepo.listByFormKey("it-relport") }.map { it.version })
+        val defAfterValidate = defService.require("it-relport")
+        assertEquals(defBefore.currentVersion, defAfterValidate.currentVersion)
+        assertEquals(defBefore.versionNo, defAfterValidate.versionNo)
+        // validate 后再调：仍无脏稿 ⇒ 复用 v1（FormReleasePortAdapter.kt:49-62 reused 臂）
+        val afterValidate = tx { releasePortAdapter.publishForRelease("it-relport", "it", OffsetDateTime.now(ZoneOffset.UTC)) }
+        assertEquals(1, afterValidate.formVersion)
+        assertEquals(true, afterValidate.reused)
         // R15-4 校验/脏稿读面 40425 同错误语义（自包含——查无此行）
         assertFormError(40425) { publishService.validate("it-ghost") }
         assertFormError(40425) { publishService.hasDraftChanges("it-ghost") }
@@ -1627,23 +1689,20 @@ class FormModelingIT {
         flowPort.draft(
             "std-relerr-flow",
             listOf(
-                dev.yidafu.kortex.flow.api
-                    .ProcessNodeRef("n1", "审批"),
-                dev.yidafu.kortex.flow.api
-                    .ProcessNodeRef("n2", "复核"),
+                ProcessNodeRef("n1", "审批"),
+                ProcessNodeRef("n2", "复核"),
             ),
         )
         flowPort.mergeForTest(
             "std-relerr-flow",
             bindings =
                 listOf(
-                    dev.yidafu.kortex.flow.api.ProcessNodeBindingRef(
+                    ProcessNodeBindingRef(
                         "n1",
                         "it-relerr",
                         0,
                         listOf(
-                            dev.yidafu.kortex.flow.api
-                                .ProcessBlockModeRef("basic", "EDIT"),
+                            ProcessBlockModeRef("basic", "EDIT"),
                         ),
                     ),
                 ),
@@ -1664,31 +1723,28 @@ class FormModelingIT {
         flowPort.draft(
             "std-relwarn-flow",
             listOf(
-                dev.yidafu.kortex.flow.api
-                    .ProcessNodeRef("n1", "审批"),
+                ProcessNodeRef("n1", "审批"),
             ),
         )
         flowPort.mergeForTest(
             "std-relwarn-flow",
             bindings =
                 listOf(
-                    dev.yidafu.kortex.flow.api.ProcessNodeBindingRef(
+                    ProcessNodeBindingRef(
                         "n1",
                         "it-relwarn",
                         0,
                         listOf(
-                            dev.yidafu.kortex.flow.api
-                                .ProcessBlockModeRef("basic", "EDIT"),
+                            ProcessBlockModeRef("basic", "EDIT"),
                         ),
                     ),
                 ),
             dispatches =
                 listOf(
-                    dev.yidafu.kortex.flow.api
-                        .ProcessNodeDispatchRef(
-                            "n1",
-                            """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}],"fallbackChain":["SUPERIOR"]}""",
-                        ),
+                    ProcessNodeDispatchRef(
+                        "n1",
+                        """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}],"fallbackChain":["SUPERIOR"]}""",
+                    ),
                 ),
         )
         tx {
@@ -1721,31 +1777,28 @@ class FormModelingIT {
         flowPort.draft(
             "std-relready-flow",
             listOf(
-                dev.yidafu.kortex.flow.api
-                    .ProcessNodeRef("n1", "审批"),
+                ProcessNodeRef("n1", "审批"),
             ),
         )
         flowPort.mergeForTest(
             "std-relready-flow",
             bindings =
                 listOf(
-                    dev.yidafu.kortex.flow.api.ProcessNodeBindingRef(
+                    ProcessNodeBindingRef(
                         "n1",
                         "it-relready",
                         0,
                         listOf(
-                            dev.yidafu.kortex.flow.api
-                                .ProcessBlockModeRef("basic", "EDIT"),
+                            ProcessBlockModeRef("basic", "EDIT"),
                         ),
                     ),
                 ),
             dispatches =
                 listOf(
-                    dev.yidafu.kortex.flow.api
-                        .ProcessNodeDispatchRef(
-                            "n1",
-                            """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}],"fallbackChain":["SUPERIOR"]}""",
-                        ),
+                    ProcessNodeDispatchRef(
+                        "n1",
+                        """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}],"fallbackChain":["SUPERIOR"]}""",
+                    ),
                 ),
         )
         // DRAFT 形：只建定义（无字段无绑定无表组）→ 前六步未就绪
@@ -1766,10 +1819,14 @@ class FormModelingIT {
         assertEquals(50, all.size)
         assertTrue(all.total >= 3)
         assertTrue(all.totalPages >= 1)
-        // status 筛选
+        // status 筛选：过滤失效返回空集时 all/none 同真，故命中锚必配（谓词 = FlowFormListService.kt:59）
+        // 命中锚 it-rellist = PUBLISHED（:1788 同方法钉态）；排除锚 = 本用例 READY / DRAFT 两形
         val publishedOnly = listService.list(1, 50, "PUBLISHED", null)
+        val publishedKeys = publishedOnly.items.map { it.formKey }
+        assertTrue(publishedKeys.contains("it-rellist"), "PUBLISHED 臂须命中 it-rellist：$publishedKeys")
         assertTrue(publishedOnly.items.all { it.status == "PUBLISHED" })
-        assertTrue(publishedOnly.items.none { it.formKey == "it-rellist2" })
+        assertTrue(publishedKeys.none { it == "it-relready" }, "READY 形不入 PUBLISHED 臂：$publishedKeys")
+        assertTrue(publishedKeys.none { it == "it-rellist2" }, "DRAFT 形不入 PUBLISHED 臂：$publishedKeys")
         // woType 筛选
         val byType = listService.list(1, 50, null, "079100")
         assertTrue(byType.items.all { it.woTypeCode == "079100" })
@@ -1789,23 +1846,20 @@ class FormModelingIT {
         flowPort.draft(
             "std-relprev-flow",
             listOf(
-                dev.yidafu.kortex.flow.api
-                    .ProcessNodeRef("n1", "审批"),
+                ProcessNodeRef("n1", "审批"),
             ),
         )
         flowPort.mergeForTest(
             "std-relprev-flow",
             bindings =
                 listOf(
-                    dev.yidafu.kortex.flow.api.ProcessNodeBindingRef(
+                    ProcessNodeBindingRef(
                         "n1",
                         "it-relprev",
                         0,
                         listOf(
-                            dev.yidafu.kortex.flow.api
-                                .ProcessBlockModeRef("basic", "EDIT"),
-                            dev.yidafu.kortex.flow.api
-                                .ProcessBlockModeRef("detail", "VIEW"),
+                            ProcessBlockModeRef("basic", "EDIT"),
+                            ProcessBlockModeRef("detail", "VIEW"),
                         ),
                     ),
                 ),

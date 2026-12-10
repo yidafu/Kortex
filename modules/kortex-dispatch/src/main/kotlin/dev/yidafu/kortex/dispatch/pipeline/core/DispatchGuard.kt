@@ -8,9 +8,9 @@ import dev.yidafu.kortex.dispatch.decision.domain.table.FallbackReason
 import org.springframework.stereotype.Component
 
 /*
- * 降级框架（F-M06-25；§2.4.5 DispatchGuard）：超时/异常/低置信度/不可用四场景拦截 →
+ * 降级框架（F-M06-25；DispatchGuard）：超时/异常/低置信度/不可用四场景拦截 →
  * AbnormalMark → 规则兜底/未分配 + degraded 事件 + fallback_reason 留痕。K2 起步
- * 有效场景 = TIMEOUT/ERROR（AI 面低置信度/不可用随 §6-6 批）。
+ * 有效场景 = TIMEOUT/ERROR（AI 面低置信度/不可用随批）。
  */
 
 @Component

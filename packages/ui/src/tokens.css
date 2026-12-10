@@ -1,10 +1,10 @@
-/* token 唯一值表：UI风格与布局规范.md §1（回填触发点 = 2026-11-12 表建模器落码——切片 C 首个消费点，
-   承 §8「回填时整体替换」口径；每 token 一行 light-dark() 双值，禁 prefers-color-scheme 双块）。
-   手动切换预留位 = html[data-theme="light"|"dark"] 覆写 color-scheme（§2，二期个人设置裁量）。 */
+/* token 唯一值表（回填触发点 = 2026-11-12 表建模器落码——切片 C 首个消费点，
+   承「回填时整体替换」口径；每 token 一行 light-dark() 双值，禁 prefers-color-scheme 双块）。
+   手动切换预留位 = html[data-theme="light"|"dark"] 覆写 color-scheme（二期个人设置裁量）。 */
 :root {
   color-scheme: light dark;
 
-  /* 中性阶（§1.1） */
+  /* 中性阶 */
   --kx-bg: light-dark(#f2f4f8, #13161c);
   --kx-surface: light-dark(#ffffff, #1d222b);
   --kx-surface-2: light-dark(#f7f8fb, #242a36);
@@ -13,13 +13,13 @@
   --kx-fg: light-dark(#1d2434, #e8ecf4);
   --kx-fg-muted: light-dark(#5f6b80, #98a3b8);
 
-  /* 主色族（§1.2） */
+  /* 主色族 */
   --kx-primary: light-dark(#2e6be6, #5f8dff);
   --kx-primary-fg: #ffffff;
   --kx-primary-soft: light-dark(#e9f0fe, #223252);
   --kx-primary-deep: light-dark(#1f56c2, #7da1ff);
 
-  /* 语义色族（§1.3；描边档派生 = color-mix 30%，不单设 token） */
+  /* 语义色族（描边档派生 = color-mix 30%，不单设 token） */
   --kx-success: light-dark(#178a4c, #3ecf8e);
   --kx-success-soft: light-dark(#e4f6ec, #16342a);
   --kx-danger: light-dark(#c73c3c, #ef6f66);
@@ -30,11 +30,11 @@
   --kx-violet-soft: light-dark(#efecfd, #2b2745);
   --kx-cyan: light-dark(#0d7a8c, #4cc4d8);
 
-  /* 阴影两枚（§1.6） */
+  /* 阴影两枚 */
   --kx-shadow-card: light-dark(0 1px 2px rgba(16, 24, 40, 0.03), 0 1px 2px rgba(0, 0, 0, 0.25));
   --kx-shadow-pop: light-dark(0 10px 28px rgba(15, 23, 42, 0.12), 0 10px 28px rgba(0, 0, 0, 0.5));
 
-  /* 字体栈（§1.4） */
+  /* 字体栈 */
   --kx-font-sans:
     -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI",
     "Microsoft YaHei", sans-serif;

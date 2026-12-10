@@ -25,7 +25,7 @@ class FormMetaAggregateController(
     private val registry: WidgetRegistryService,
 ) : AggregateFormMetaApi {
     override fun getFormMeta(): ResponseEntity<FormMetaAggregate> {
-        // ENABLED 全量（管理面整表预取口径同 §4-1——注册表量级 = 24 BUILTIN 起步，一页足够）
+        // ENABLED 全量（管理面整表预取口径同 ——注册表量级 = 24 BUILTIN 起步，一页足够）
         val enabled = registry.list(1, 200, null, WidgetStatus.ENABLED, null, null).first
         val widgets = enabled.mapNotNull { it.toWireMeta() }
         val dataTypes =
@@ -36,7 +36,7 @@ class FormMetaAggregateController(
                     FormDataTypeMeta(
                         dataType = raw,
                         widgetKeys = enabled.filter { raw in it.dataTypes }.map { it.widgetKey },
-                        // 默认组件 = 通用作用域兜底（dictStructure = null 精确档缺位时——§5.4 作用域语义）
+                        // 默认组件 = 通用作用域兜底（dictStructure = null 精确档缺位时——作用域语义）
                         defaultWidget = registry.resolveDefault(raw, null)?.widgetKey,
                     )
                 }

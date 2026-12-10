@@ -21,14 +21,16 @@ import dev.yidafu.kortex.design.modeling.table.infra.ddl.DdlRenderer
 import dev.yidafu.kortex.design.modeling.table.infra.introspect.CurrentSchemaReader
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.Locale
+import java.util.Objects
 import kotlinx.serialization.json.JsonObject
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * S2 方案生成服务（四步工作流第二步；表单域 §4.10.1 ②/§4.10.4 定案①③）：
+ * S2 方案生成服务（四步工作流第二步；表单域 ②/ 定案①③）：
  * 对 live 库 diff → 白名单变更集 + checksum，生成即 PENDING_REVIEW；空变更集 NO_CHANGE 短路。
- * 影响面报告经 FieldBindingService 反查（table → form 唯一反查点，§4.10.2 方向收口）。
+ * 影响面报告经 FieldBindingService 反查（table → form 唯一反查点，方向收口）。
  */
 
 @Service
@@ -73,7 +75,7 @@ class SchemaPlanService(
         if (changes.isEmpty()) {
             val planId = planRepo.insert(tempPlanNo(), tableName, SchemaPlanStatus.NO_CHANGE, "", 0, null, impact, actor, now)
             planRepo.assignPlanNo(planId, formalPlanNo(planId))
-            return java.util.Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId))
+            return Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId))
         }
 
         val rendered = changes.map { renderer.render(it) to renderer.renderRollback(it) }
@@ -119,7 +121,7 @@ class SchemaPlanService(
             now = now,
         )
         planRepo.assignPlanNo(planId, formalPlanNo(planId))
-        return java.util.Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId))
+        return Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId))
     }
 
     @Transactional(readOnly = true)
@@ -159,7 +161,7 @@ class SchemaPlanService(
         planRepo.findById(planId)
             ?: throw KortexException(TableErrorCodes.SCHEMA_PLAN_NOT_FOUND, "方案不存在：$planId")
 
-    /** 影响面：反查引用绑定 + 天然安全注记（只增 + 无损放大下演进对既有绑定天然安全，§4.10.3） */
+    /** 影响面：反查引用绑定 + 天然安全注记（只增 + 无损放大下演进对既有绑定天然安全）*/
     private fun impactOf(tableName: String): ImpactReport {
         val refs = bindingService.impactOf(tableName)
         return ImpactReport(
@@ -185,7 +187,7 @@ class SchemaPlanService(
 
     /** 正式展示号：SP-yyyy-nnnn（nnnn = planId，无竞态） */
     private fun formalPlanNo(planId: Long): String =
-        java.lang.String.format(java.util.Locale.ROOT, "SP-%d-%04d", OffsetDateTime.now(ZoneOffset.UTC).year, planId)
+        String.format(Locale.ROOT, "SP-%d-%04d", OffsetDateTime.now(ZoneOffset.UTC).year, planId)
 
     companion object {
         const val OP_GENERATE = "GENERATE"

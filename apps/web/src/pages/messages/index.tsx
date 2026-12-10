@@ -31,7 +31,7 @@ import { resolveJumpTarget } from "./jump";
 import { pageStyles } from "./page-styles";
 import { ensureMessagesStrings } from "./strings";
 
-// 通知中心（/messages——我的站内信消费面：列表/分类汇总/已读回执/深链跳转；设计文档 §4.1）。
+// 通知中心（/messages——我的站内信消费面：列表/分类汇总/已读回执/深链跳转）。
 // 深链时序 = 点击 → jump-target 解析 → markNotificationRead 幂等已读 → 路由跳转；
 // 解析失败降级通知中心内提示不崩（jump.ts resolveJumpTarget 纯函数分支）。
 // 轮询免做——角标轮询在 AppShell（unread-count refetchInterval），本页靠操作后 invalidate 刷新。

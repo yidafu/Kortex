@@ -8,7 +8,7 @@ import dev.yidafu.kortex.sla.policy.domain.table.SlaClockSpec
 import dev.yidafu.kortex.sla.policy.domain.table.SlaPauseSpec
 
 /*
- * 策略资产值域校验（§2.3.9 / SlaPolicyModels.kt:98-144 行为锚）：键格式 / 口径分侧值域
+ * 策略资产值域校验（SlaPolicyModels.kt:98-144 行为锚）：键格式 / 口径分侧值域
  * （TTO: DURATION/AT 拒 ABSOLUTE；TTR: ABSOLUTE/DURATION 拒 AT）/ pause.suspended 恒 true
  * 门口拒（资产毒化修复语义）/ tto_breach_action 四值域。校验失败一律 422 VALIDATION_FAILED。
  */
@@ -113,7 +113,7 @@ internal object SlaSpecValidator {
     /** pause.suspended 恒 true 门口拒（载体 init require 之外的服务层第一道；false = 资产毒化） */
     fun validatePause(pause: SlaPauseSpec) {
         if (!pause.suspended) {
-            throw KortexException(ErrorCodes.VALIDATION_FAILED, "pause.suspended 恒 true（实例挂起恒暂停，§2.4.2）")
+            throw KortexException(ErrorCodes.VALIDATION_FAILED, "pause.suspended 恒 true（实例挂起恒暂停）")
         }
     }
 

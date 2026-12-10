@@ -1,5 +1,7 @@
 package dev.yidafu.kortex.design.modeling.table.domain.repository
 
+import dev.yidafu.kortex.common.api.ErrorCodes
+import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.db.stampCreated
 import dev.yidafu.kortex.common.db.stampUpdated
 import dev.yidafu.kortex.design.api.model.DriftStatus
@@ -147,8 +149,8 @@ class TableRegistryRepository {
                 it.stampUpdated(TableRegistryTable, actor, now)
             }
         if (updated == 0) {
-            throw dev.yidafu.kortex.common.api.KortexException(
-                dev.yidafu.kortex.common.api.ErrorCodes.VERSION_CONFLICT,
+            throw KortexException(
+                ErrorCodes.VERSION_CONFLICT,
                 "执行登记时建模定义已被并发修改（version=$expectedVersion），请重试",
             )
         }

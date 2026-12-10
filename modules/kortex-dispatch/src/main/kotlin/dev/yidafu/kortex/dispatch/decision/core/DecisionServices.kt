@@ -12,6 +12,7 @@ import dev.yidafu.kortex.dispatch.decision.domain.table.WriteBackRecord
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import kotlinx.serialization.json.JsonObject
+import org.jetbrains.exposed.v1.core.Op
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -26,7 +27,7 @@ data class DecisionPageQuery(
     val size: Int,
 )
 
-/** 人工指派命令（setAssignee + 候选收口 + MANUAL_* 决策行单事务收编 §2.4-4） */
+/** 人工指派命令（setAssignee + 候选收口 + MANUAL_* 决策行单事务收编）*/
 data class CorrectionCommand(
     val taskId: String,
     val instanceId: String,
@@ -42,12 +43,12 @@ data class CorrectionCommand(
 )
 
 /*
- * 决策查询 + 人工纠偏（§2.4.5 decision/core 其余两服务）：
- * - DecisionQueryService：page/detail/stats/outcome（scope MINE/ALL 可见性判定 §2.7.1 裁定段
+ * 决策查询 + 人工纠偏（decision/core 其余两服务）：
+ * - DecisionQueryService：page/detail/stats/outcome（scope MINE/ALL 可见性判定裁定段
  *   ——decisionVisible 开关 = #13/#14 scope=ALL 放行前提；outcome 端点随批携带但 AI 批前恒
- *   404 如实暴露不补造数据，§2.3.3 差异②）；
+ *   404 如实暴露不补造数据）；
  * - ManualCorrectionService：assign = setAssignee + 候选收口 + MANUAL_* 决策行**单事务**收编
- *   （§2.4-4 指派写回收编域内）；record = 补写通道。
+ *   （指派写回收编域内）；record = 补写通道。
  */
 
 @Service
@@ -66,13 +67,13 @@ class DecisionQueryService(
         decisionRepository.findById(id)
             ?: throw KortexException(DispatchErrorCodes.DISPATCH_DECISION_NOT_FOUND, "分派决策不存在：$id")
 
-    /** outcome 端点（AI 批 §6-14 前恒 404——伴生表未落，如实暴露） */
+    /** outcome 端点（AI 批前恒 404——伴生表未落，如实暴露）*/
     fun outcome(id: Long): Nothing = throw KortexException(DispatchErrorCodes.DISPATCH_DECISION_NOT_FOUND, "决策 outcome 未落（AI 批供给）：$id")
 
     @Transactional(readOnly = true)
     fun stats(instanceId: String?): Triple<Long, Long, Map<String, Int>> {
         val predicate =
-            instanceId?.let { DispatchDecisionRepository.predicateOf(it, null, null, null, null) } ?: org.jetbrains.exposed.v1.core.Op.TRUE
+            instanceId?.let { DispatchDecisionRepository.predicateOf(it, null, null, null, null) } ?: Op.TRUE
         val total = decisionRepository.count(predicate)
         val counts = decisionRepository.fallbackReasonCounts(predicate)
         val fallbackTotal = counts.values.sum().toLong()
@@ -86,7 +87,7 @@ class ManualCorrectionService(
     private val decisionRepository: DispatchDecisionRepository,
 ) {
     /**
-     * 指派收编（§2.4-4）：setAssignee + removeCandidateUser 收口旧候选 + MANUAL_* 决策行
+     * 指派收编：setAssignee + removeCandidateUser 收口旧候选 + MANUAL_* 决策行
      * （triggerType = 命令携带——D2 操作面词表 MANUAL_TRANSFER/MANUAL_ASSIGN/MANUAL_REASSIGN）
      * ——单事务（REQUIRED 加入调用方操作事务，转办回滚则决策行同生共死，原仓 2026-10-19 P2 语义）。
      */
@@ -128,7 +129,7 @@ class ManualCorrectionService(
                 matchedRegionLevel = null,
                 geoIndexVersion = null,
                 strategyType = "RULE",
-                applyMode = "MANUAL", // 人工行（§2.4-4 决策行区分）
+                applyMode = "MANUAL", // 人工行（决策行区分）
                 combineMode = null,
                 ruleHitChain = emptyList(),
                 primaryRuleKey = null,

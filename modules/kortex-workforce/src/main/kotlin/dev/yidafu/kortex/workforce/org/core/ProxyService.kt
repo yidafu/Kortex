@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 代理关系应用服务（原仓 ProxyService 行为对齐；§2.3.8/§2.5.1 #34-35/§2.4.8⑧）：
+ * 代理关系应用服务（原仓 ProxyService 行为对齐）：
  * 同时段仅一个有效代理 = 区间互斥双保险——服务层 listOverlapping 前置校验（'[)' 边界，
  * 与 ex_proxy_config_person_period 排他约束同口径）+ insert/update catch SQLState 23P01
  * （exclusion_violation）兜底收码同文案 42201。代理人须 ACTIVE（ProxyService.kt:146-148 实码）；
@@ -65,7 +65,7 @@ class ProxyService(
         return ProxyConfigRow(id, row.personId, proxyPersonId, startAt, endAt, reason)
     }
 
-    // ------------------------------------------------------------ 内部（区间互斥双保险第一道，§2.4.8⑧）
+    // ------------------------------------------------------------ 内部（区间互斥双保险第一道）
 
     /** 写入面校验三件：代理人存在且 ACTIVE / 起止有序（start < end，end 可空 = 长期） */
     private fun validated(cmd: ProxyUpsertCommand): Triple<Long, OffsetDateTime, OffsetDateTime?> {
@@ -113,7 +113,7 @@ class ProxyService(
 }
 
 /**
- * 排他约束兜底收口（§2.4.8⑧并发窗口第二道；internal 直测位——requireInserted 先例同款纯函数）：
+ * 排他约束兜底收口（internal 直测位——requireInserted 先例同款纯函数）：
  * 23P01 → 与前置校验同文案 42201；其余 SQLException（真库异常面）→ 原样穿透。
  */
 internal fun rethrowMapped(

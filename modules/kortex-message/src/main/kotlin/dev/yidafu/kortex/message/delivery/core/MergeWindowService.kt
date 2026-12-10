@@ -9,10 +9,11 @@ import dev.yidafu.kortex.message.outbox.domain.table.OutboxEventRow
 import dev.yidafu.kortex.message.rule.core.RoutedMessage
 import java.time.Instant
 import java.time.OffsetDateTime
+import kotlinx.datetime.Instant as KxInstant
 import org.springframework.stereotype.Component
 
 /*
- * 合并窗口落库（消息通知域核心设计 §2.5.10④ MergeWindowService 行——原仓 mergeOrAppend
+ * 合并窗口落库（MergeWindowService 行——原仓 mergeOrAppend
  * :766-853 行为基线）：全库态无内存，崩溃重启自然恢复（验收 6）。
  * - 首事件 insertIgnore 建行（unique_id = merge_group_key、next_attempt_at = 窗口结束、
  *   merged_events[0] = 主事件摘要）；
@@ -21,7 +22,7 @@ import org.springframework.stereotype.Component
  * - 同事件重放（FAILED 补偿重扫再匹配）幂等跳过——merged_events 已含该 eventId 不重复追加。
  *
  * 事务口径：appendOrInsert 在调用方匹配事务内执行（行级锁读改写——OutboxMatcher.matchOne
- * 单事件短事务承载，本服务零自开事务，§2.5.7 方法面表）。append internal = 白盒测试面
+ * 单事件短事务承载，本服务零自开事务，方法面表）。append internal = 白盒测试面
  * （行缺失降级防御臂直测——OutboxMatcher.markFailed 同口径）。
  */
 @Component
@@ -30,8 +31,8 @@ class MergeWindowService(
     private val clock: MessageClock,
 ) {
     /**
-     * 建行 / 追加 / 降级三态（§2.5.7 MergeWindowService 方法面）。maxRetry = 渠道 retry_max
-     * 降级建独立行时固化（§2.3.1 max_retry 行——创建时取渠道 retry_max）。
+     * 建行 / 追加 / 降级三态（MergeWindowService 方法面）。maxRetry = 渠道 retry_max
+     * 降级建独立行时固化（max_retry 行——创建时取渠道 retry_max）。
      */
     fun appendOrInsert(
         draft: RoutedMessage,
@@ -76,7 +77,7 @@ class MergeWindowService(
     private fun RoutedMessage.toSummary(): MergedEventSummary =
         MergedEventSummary(
             eventId = eventId,
-            occurredAt = kotlinx.datetime.Instant.fromEpochMilliseconds(occurredAt.toInstant().toEpochMilli()),
+            occurredAt = KxInstant.fromEpochMilliseconds(occurredAt.toInstant().toEpochMilli()),
             summary = title,
         )
 
@@ -106,7 +107,7 @@ class MergeWindowService(
             maxRetry = maxRetry,
         )
 
-    /** 窗口结束时刻 = slot·w（§2.5.10④——消息行 next_attempt_at，窗口结束前不投递） */
+    /** 窗口结束时刻 = slot·w（消息行 next_attempt_at，窗口结束前不投递）*/
     private fun windowEndOf(
         occurredAt: OffsetDateTime,
         windowSec: Int,

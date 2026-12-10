@@ -6,7 +6,7 @@ import dev.yidafu.kortex.runtime.api.FormDataWriteHandler
 import org.springframework.stereotype.Component
 
 /*
- * #14 接管键备案校验（表单域核心设计 §4.5 ①欠账——发布期接管键备案闸；C9 落码）：
+ *  接管键备案校验（发布期接管键备案闸；C9 落码）：
  * 发布配置声明（publish_config 列）dataWriteKey / dataReadKey 引用的接管键必须在 SpiRegistry
  * 对应扩展点（form-data-write / form-data-read）备案（运行期 lookup 未备案 40956/40959 的发布期
  * 前置闸——声明即失效不如发布即拦截）；未备案 = ERROR。键归一复用 FormDataWriteHandler.spiKeyOf
@@ -43,7 +43,7 @@ class Check14TakeoverKeys(
         if (registered(normalized)) return null
         return PublishIssueValue.error(
             CHECK_ID,
-            "${label}键未备案：$declaredKey（注册键 $normalized @ $typeKey 不在 SpiRegistry——发布期备案闸，§4.5）",
+            "${label}键未备案：$declaredKey（注册键 $normalized @ $typeKey 不在 SpiRegistry——发布期备案闸）",
         )
     }
 

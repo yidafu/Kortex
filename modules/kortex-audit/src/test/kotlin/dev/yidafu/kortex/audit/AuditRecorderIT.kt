@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.audit
 
 import dev.yidafu.kortex.audit.api.AuditRolePort
+import dev.yidafu.kortex.audit.api.model.AuditLogType as WireAuditLogType
 import dev.yidafu.kortex.audit.api.model.DataScope
 import dev.yidafu.kortex.audit.core.query.AuditQueryService
 import dev.yidafu.kortex.audit.core.record.AuditLogType
@@ -31,6 +32,7 @@ import dev.yidafu.kortex.message.outbox.domain.table.OutboxEventTable
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import javax.sql.DataSource
+import kotlinx.datetime.Instant
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -61,7 +63,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * A2 写入管线全链 IT（审计域核心设计 §5 测试要点 A2 行）：真 PG（Testcontainers）执行
+ * A2 写入管线全链 IT（测试要点 A2 行）：真 PG（Testcontainers）执行
  * V3 + V8 迁移真身；断言对象 = 同事务回滚联动（双向原子）/ MANDATORY 负例 / 掩码 fail-safe
  * 原值不存在性 / 明细上限 2000 截断计数 / 通用记录缝最小面 / 请求环境三元组 / 值截断边界。
  * 业务写代理 = kx_outbox_event 行（平台表——回滚联动断言锚）；断言一律按本用例唯一标记收敛
@@ -102,6 +104,8 @@ class AuditRecorderIT {
                 dataChanges = listOf(changeOf("col_$tag", afterValue = "v1")),
             )
 
+        // 登记（作弊审查）：本行抛出方是测试壳 TxHarness.recordThenThrow 自身的 error("biz-fail-$tag")
+        // （本文件 :595），非生产抛点、无错误码面 → 仅钉异常类型（类型即语义），不补期望值；待 IT 实跑校准
         assertThrows<IllegalStateException> { harness.recordThenThrow(entry, tag) }
 
         assertEquals(0L, outboxCount(tag))
@@ -122,6 +126,8 @@ class AuditRecorderIT {
                 dataChanges = listOf(FormDataChange(tableName = "T".repeat(200), rowKey = "r", columnName = "c_$tag", afterValue = "v")),
             )
 
+        // 登记（作弊审查）：抛出方 = Exposed 客户端列宽校验（tableName 超 varchar(128)，见本用例 :118-119 注），
+        // 生产侧零错误码面且文案出自 Exposed 库 → 仅钉异常类型；待 IT 实跑校准（回滚面由下方零残留断言承载）
         assertThrows<IllegalArgumentException> { harness.record(entry, tag) }
 
         assertEquals(0L, outboxCount(tag))
@@ -131,6 +137,8 @@ class AuditRecorderIT {
 
     @Test
     fun `MANDATORY 无事务上下文 - 双面入口均抛事务边界负例`() {
+        // 抛点 = AuditRecorderImpl.kt:45 / :71 的 @Transactional(propagation = MANDATORY) 无事务负例，
+        // IllegalTransactionStateException 文案出自 Spring 事务层（本仓无码面）→ 类型即语义，不编 message
         assertThrows<IllegalTransactionStateException> { recorder.record(richEntry(opType = "IT_NO_TX_RICH")) }
         assertThrows<IllegalTransactionStateException> { recorder.record(AuditEntry(action = "IT_NO_TX_MIN", actor = "zhangsan")) }
     }
@@ -430,7 +438,7 @@ class AuditRecorderIT {
                     null,
                     null,
                     null,
-                    dev.yidafu.kortex.audit.api.model.AuditLogType.FORM_DATA,
+                    WireAuditLogType.FORM_DATA,
                     null,
                     "trace-a3",
                     null,
@@ -468,6 +476,8 @@ class AuditRecorderIT {
         val byBusiness = queryService.page(1, 20, null, "BK-F1", null, null, null, null, null, null, "auditor")
         assertEquals(1, byBusiness.items.size)
         val byActor = queryService.page(1, 20, null, null, "zhangsan", null, null, null, null, null, "auditor")
+        // 命中锚（防空集恒真）：richEntry 缺省 actor = zhangsan（本用例 :470-471 两条均它记录）
+        assertTrue(byActor.items.isNotEmpty(), "阳性对照：本用例审计行均由 zhangsan 记录")
         assertTrue(byActor.items.all { it.actorKey == "zhangsan" })
         val byLogType =
             queryService.page(
@@ -476,14 +486,20 @@ class AuditRecorderIT {
                 null,
                 null,
                 null,
-                dev.yidafu.kortex.audit.api.model.AuditLogType.FORM_DATA.value,
+                WireAuditLogType.FORM_DATA.value,
                 null,
                 null,
                 null,
                 null,
                 "auditor",
             )
-        assertTrue(byLogType.items.isNotEmpty())
+        // 筛选面的真判别 = 返回集逐行满足谓词（只钉 isNotEmpty ⇒ 谓词写坏成任意值也过）；
+        // 命中锚：richEntry 缺省 logType = FORM_DATA（本用例两条种子行），故非空可钉。
+        assertTrue(byLogType.items.isNotEmpty(), "阳性对照：种子行 logType = FORM_DATA")
+        assertTrue(
+            byLogType.items.all { it.logType == WireAuditLogType.FORM_DATA },
+            "logType 谓词须逐行成立，实际：${byLogType.items.map { it.logType }}",
+        )
         val byOpType = queryService.page(1, 20, null, null, null, null, "IT_$tag", null, null, null, "auditor")
         assertEquals(1, byOpType.items.size)
         val byKeyword = queryService.page(1, 20, "BK-F2", null, null, null, null, null, null, null, "auditor")
@@ -493,7 +509,7 @@ class AuditRecorderIT {
         assertEquals(0L, empty.total)
         assertEquals(0, empty.totalPages)
         // 时间窗过滤（全量覆盖 now-60s..now+60s）
-        val now = kotlinx.datetime.Instant.fromEpochMilliseconds(System.currentTimeMillis())
+        val now = Instant.fromEpochMilliseconds(System.currentTimeMillis())
         val byTime =
             queryService.page(
                 1,
@@ -504,11 +520,18 @@ class AuditRecorderIT {
                 null,
                 null,
                 null,
-                kotlinx.datetime.Instant.fromEpochMilliseconds(now.toEpochMilliseconds() - 60_000),
-                kotlinx.datetime.Instant.fromEpochMilliseconds(now.toEpochMilliseconds() + 60_000),
+                Instant.fromEpochMilliseconds(now.toEpochMilliseconds() - 60_000),
+                Instant.fromEpochMilliseconds(now.toEpochMilliseconds() + 60_000),
                 "auditor",
             )
-        assertTrue(byTime.items.isNotEmpty())
+        // 命中锚 + 谓词面：窗口覆盖本用例刚落库的行，且返回集须逐行落在窗口内（端点与上面查询实参同式）
+        val windowFrom = Instant.fromEpochMilliseconds(now.toEpochMilliseconds() - 60_000)
+        val windowTo = Instant.fromEpochMilliseconds(now.toEpochMilliseconds() + 60_000)
+        assertTrue(byTime.items.isNotEmpty(), "阳性对照：时间窗覆盖本用例刚写入的审计行")
+        assertTrue(
+            byTime.items.all { it.createdAt in windowFrom..windowTo },
+            "时间窗谓词须逐行成立，实际：${byTime.items.map { it.createdAt }}",
+        )
         // 分页钳制：size 0 → 1；page 0 → 1
         val clamped = queryService.page(0, 0, null, null, null, null, null, "trace-f1", null, null, "auditor")
         assertEquals(1, clamped.page)

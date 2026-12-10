@@ -1,5 +1,5 @@
 /**
- * 渲染包容错投影单测（blocks 段——R13 §4.14.1 wire 载体 kx_form_layout.layoutTree
+ * 渲染包容错投影单测（blocks 段——R13 wire 载体 kx_form_layout.layoutTree
  * `{blocks:[{blockKey,title,sortNo}]}`）：sortNo 稳定排序 / 缺席 → undefined /
  * 非法条目剔除 / title·sortNo 缺省回落；字段 group 键随 coerceField 透传（↔ groupName）。
  */

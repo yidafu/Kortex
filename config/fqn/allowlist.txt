@@ -1,0 +1,17 @@
+# Kotlin 全限定名门禁例外清单（架构规则 6）
+#
+# 口径 = tools/fix-kotlin-fqn.py --check（挂在 ./gradlew fqnCheck，随 check / build 链执行）。
+# 每行三段，`::` 分隔：仓库相对路径 :: 点号链 :: 为什么不能改成短名。缺任一段即解析失败。
+#
+# 棘轮（同 500 行预算门禁的 VETERANS 纪律）：条目里的点号链一旦不再出现（被改写、被删、
+# 或本来就写错了路径），门禁同样红——例外清单只许随真实例外增减，不许只增不减。
+#
+# 编码：本文件必须是 UTF-8。Windows 上别用 Add-Content / >> 追加（宿主 GBK 会写坏中文，
+# 脚本会以「不是 UTF-8」直接红）。
+#
+# 只允许「不是全限定名」或「改了会改语义」的形态进这里。图省事的 FQN 用法一律
+# `python tools/fix-kotlin-fqn.py --apply` 掉，别登记例外。
+
+# 局部变量恰好叫 org（`val org = routeOf(...)`），`org.messages.map` 是它的成员访问链，
+# 不是包.类型引用；脚本不猜全小写链，故显式登记为例外。
+modules/kortex-message/src/test/kotlin/dev/yidafu/kortex/message/rule/N2RuleMatchingIT.kt :: org.messages.map :: 局部 val org 的成员访问链，不是全限定名

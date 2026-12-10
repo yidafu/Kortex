@@ -11,10 +11,10 @@ import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /*
- * OutboxPublisher 实现（消息通知域核心设计 §2.5.8 outbox 底座接线——原仓 OutboxPublisherImpl.kt:54-93
- * 形态减订阅扇出与 KEventBus，§7-9）：一条 INSERT（kx_outbox_event PENDING_MATCH）+
+ * OutboxPublisher 实现（outbox 底座接线——原仓 OutboxPublisherImpl.kt:54-93
+ * 形态减订阅扇出与 KEventBus）：一条 INSERT（kx_outbox_event PENDING_MATCH）+
  * afterCommit wakeUp（入箱即唤醒，信号丢失无损失）。入箱路径内禁止规则匹配与任何网络调用
- * （消息永不阻塞流程，§1.2-1 铁律——匹配由唤醒/周期 tick 在事务外驱动）。
+ * （消息永不阻塞流程，——匹配由唤醒/周期 tick 在事务外驱动）。
  *
  * MANDATORY（F-M10-05-01）：无活动事务调用 = 调用面配错（配置错非数据错），error 不降级——
  * 消灭「事件静默丢失」形态。经 Exposed TransactionManager 侦测（Spring 桥接事务与裸 Exposed 事务
@@ -45,7 +45,7 @@ class OutboxPublisherImpl(
         }
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             // 提交边界后唤醒（回滚不唤醒）；钩子全程不抛——唤醒面故障不得拖垮已提交业务（周期 tick 兜底）。
-            // 裸 Exposed 事务（无 Spring 同步）静默跳过——调用面为 Spring 事务域服务（§2.5.8 发布域侧形态）
+            // 裸 Exposed 事务（无 Spring 同步）静默跳过——调用面为 Spring 事务域服务（发布域侧形态）
             TransactionSynchronizationManager.registerSynchronization(
                 object : TransactionSynchronization {
                     override fun afterCommit() {

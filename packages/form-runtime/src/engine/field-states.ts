@@ -1,5 +1,5 @@
 /**
- * 字段渲染状态机（FE §8.2 权限语义承接；原仓 fields.ts 平移）。
+ * 字段渲染状态机（FE 权限语义承接；原仓 fields.ts 平移）。
  *
  * 字段权限 = isHandler + 可编辑字段集（PRD v0.15⑧）：非处置人全只读、集外字段
  * 只读、隐藏字段不渲染不提交——后端权威，前端渲染展示参考值、不做二次权限推断。
@@ -54,7 +54,7 @@ function resolveState(
   const staticallyHidden = field.hidden === true && !effects.shown.has(path);
   if (staticallyHidden) return "hidden";
 
-  // 可编辑资格：服务端可编辑字段集（HISTORY 恒只读、非处置人恒只读——M05 §4.1⑤
+  // 可编辑资格：服务端可编辑字段集（HISTORY 恒只读、非处置人恒只读
   // 不变式的防御性镜像，非二次推断）；子表行另受行操作"改"开关约束
   const permitted =
     rowEditable !== false &&
@@ -63,7 +63,7 @@ function resolveState(
     pkg.nodeContext.editableFields.includes(path);
   if (!permitted) return "readonly";
 
-  // 节点级掩码字段事实不可编辑（M05 §4.6）：命中 mask_policy 的路径只读展示——
+  // 节点级掩码字段事实不可编辑：命中 mask_policy 的路径只读展示
   // 提交侧该路径值一律被服务端剔除视同未修改（MaskValueStripRule），可写只会造成静默丢改
   if (maskPaths.has(path)) return "readonly";
 
@@ -158,7 +158,7 @@ export function expandLayout(pkg: RenderPackage): LayoutSection[] {
 }
 
 /**
- * 块分节展开（R13 §4.14.1 纯函数派生）：块目录按 sortNo 稳定排序（缺省 0）为节序，
+ * 块分节展开（R13 纯函数派生）：块目录按 sortNo 稳定排序（缺省 0）为节序，
  * 根级字段按 `group`（↔ wire groupName）归节——子表容器整块随行（R13-d 不拆半）；
  * 无 group / group 悬空（目录无此 blockKey）的字段入尾部「未分组」警示节（Check13
  * 发布拦截的渲染侧预检呈现，非权威）。节内字段保持定义顺序；目录缺席 / 空目录

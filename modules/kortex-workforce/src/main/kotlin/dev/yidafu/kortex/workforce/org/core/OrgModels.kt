@@ -6,8 +6,8 @@ import dev.yidafu.kortex.workforce.org.domain.table.OrgType
 import dev.yidafu.kortex.workforce.org.domain.table.PersonStatus
 
 /*
- * org 子域命令与视图载体（§2.4.5 文件树 OrgModels/PersonModels/CrewTreeModels 三文件按面收敛：
- * 组织/班组树命令视图在本文件，人员命令视图在 PersonModels.kt；值对象就近，包结构规范 §2.3）。
+ * org 子域命令与视图载体（文件树 OrgModels/PersonModels/CrewTreeModels 三文件按面收敛：
+ * 组织/班组树命令视图在本文件，人员命令视图在 PersonModels.kt；值对象就近）。
  */
 
 /** 创建组织命令（wire OrgUnitUpsert → 域内形态；org_key trim 与必填校验在服务层） */
@@ -97,7 +97,7 @@ data class CrewTreeWithCount(
     val crewCount: Long,
 )
 
-/** 树内班组视图（orgId 承载主键；行政公司配置字段不出现在班组树视角——§2.5.1 #18） */
+/** 树内班组视图（orgId 承载主键；行政公司配置字段不出现在班组树视角）*/
 data class CrewOrgUnitView(
     val orgId: Long,
     val orgKey: String,
@@ -114,7 +114,7 @@ data class CrewOrgUnitView(
 )
 
 /**
- * 子树路径前缀重写纯函数（§2.4.8①，W1 单测位）：行 path 剥旧前缀拼新前缀；
+ * 子树路径前缀重写纯函数（W1 单测位）：行 path 剥旧前缀拼新前缀；
  * 自身行（rowPath == selfPath）返回 newSelfPath。org_key 不可改保证 path 段稳定。
  */
 internal fun remapSubtreePath(

@@ -7,7 +7,7 @@ import dev.yidafu.kortex.sla.clock.domain.table.WoDeadlineRow
 import dev.yidafu.kortex.sla.policy.web.mapper.toKotlinInstant
 
 /*
- * 时限投影 Wire 映射（§2.6.1 #6/#7——kx_wo_deadline 读面 + kx_task_deadline 读面（S6）；
+ * 时限投影 Wire 映射（kx_wo_deadline 读面 + kx_task_deadline 读面（S6）；
  * deadlineMark = 前端 deadline-view 三档同源口径 + URGED 单独标记：优先级 BREACHED > OVERDUE > URGED > NONE）。
  */
 
@@ -28,7 +28,7 @@ fun WoDeadlineRow.toWire(): DocumentDeadline =
         updateTime = updateTime.toKotlinInstant(),
     )
 
-/** 任务时钟行 Wire 映射（§2.6.1 #7——起算/签收/止表/结论/已升级/口径快照全列投影） */
+/** 任务时钟行 Wire 映射（起算/签收/止表/结论/已升级/口径快照全列投影）*/
 fun TaskDeadlineRow.toWire(): TaskDeadlineRecord =
     TaskDeadlineRecord(
         taskId = taskId,

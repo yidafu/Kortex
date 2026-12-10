@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.common.spi.PluginStateSource
 import dev.yidafu.kortex.common.spi.SpiRegistry
 import dev.yidafu.kortex.dispatch.api.ActorSnapshot
+import dev.yidafu.kortex.dispatch.api.DispatchConfigSource
 import dev.yidafu.kortex.dispatch.api.DispatchEvent
 import dev.yidafu.kortex.dispatch.api.DispatchEventPublisher
 import dev.yidafu.kortex.dispatch.api.DispatchPipelineApi
@@ -19,26 +20,64 @@ import dev.yidafu.kortex.dispatch.api.PersonProfileView
 import dev.yidafu.kortex.dispatch.api.PersonStatus
 import dev.yidafu.kortex.dispatch.api.PersonSummaryView
 import dev.yidafu.kortex.dispatch.api.TaskAssignmentPort
+import dev.yidafu.kortex.dispatch.assignee.core.AssigneeResolverRouter
+import dev.yidafu.kortex.dispatch.assignee.core.BuiltInAssigneeResolvers
 import dev.yidafu.kortex.dispatch.config.core.DispatchRuleService
 import dev.yidafu.kortex.dispatch.config.core.RuleDraftPayload
 import dev.yidafu.kortex.dispatch.config.domain.repository.DispatchRuleRepository
 import dev.yidafu.kortex.dispatch.config.domain.repository.DispatcherStateRepository
 import dev.yidafu.kortex.dispatch.config.domain.table.DispatchStep
+import dev.yidafu.kortex.dispatch.core.DispatchFacade
 import dev.yidafu.kortex.dispatch.decision.core.CorrectionCommand
+import dev.yidafu.kortex.dispatch.decision.core.DecisionLogger
 import dev.yidafu.kortex.dispatch.decision.core.DecisionQueryService
 import dev.yidafu.kortex.dispatch.decision.core.ManualCorrectionService
 import dev.yidafu.kortex.dispatch.decision.domain.repository.DispatchDecisionRepository
 import dev.yidafu.kortex.dispatch.decision.domain.table.DecisionTriggerType
+import dev.yidafu.kortex.dispatch.dispatcher.core.ActiveDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.CapacityDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.CrewDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.ExpressionDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.GridDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.InitiatorSuperiorDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.OrgDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.OrgSuperiorResolver
+import dev.yidafu.kortex.dispatch.dispatcher.core.PersonDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.RegionMappingDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.RoleDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.RosterDutyDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.SkillDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.TargetExpander
 import dev.yidafu.kortex.dispatch.geo.core.AdminCodeGeoMatcher
 import dev.yidafu.kortex.dispatch.geo.core.GeoRegionService
+import dev.yidafu.kortex.dispatch.geo.core.JtsGeometryValidator
 import dev.yidafu.kortex.dispatch.geo.core.RegionListService
 import dev.yidafu.kortex.dispatch.geo.core.RegionOrgMappingService
+import dev.yidafu.kortex.dispatch.geo.core.RuleGeoReferencingImpl
 import dev.yidafu.kortex.dispatch.geo.domain.repository.GeoRegionRepository
 import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionListRepository
 import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionOrgMappingRepository
+import dev.yidafu.kortex.dispatch.infra.DispatchExecutor
+import dev.yidafu.kortex.dispatch.infra.DispatchRegistrar
+import dev.yidafu.kortex.dispatch.infra.DispatchTransactions
+import dev.yidafu.kortex.dispatch.infra.JtsLinearScanMatcher
+import dev.yidafu.kortex.dispatch.infra.ScriptExpressionEvaluator
+import dev.yidafu.kortex.dispatch.pipeline.core.ActiveSafetyNet
+import dev.yidafu.kortex.dispatch.pipeline.core.DispatchGuard
+import dev.yidafu.kortex.dispatch.pipeline.core.DispatchPipeline
+import dev.yidafu.kortex.dispatch.pipeline.core.FallbackChain
+import dev.yidafu.kortex.dispatch.pipeline.core.MultiPersonStrategy
+import dev.yidafu.kortex.dispatch.pipeline.core.OutcomeApplier
+import dev.yidafu.kortex.dispatch.pipeline.core.OutcomeWriter
+import dev.yidafu.kortex.dispatch.pipeline.core.RrCounterService
+import dev.yidafu.kortex.dispatch.pipeline.core.RuleResolver
+import dev.yidafu.kortex.dispatch.pipeline.core.SuperiorFallbackSteps
+import dev.yidafu.kortex.dispatch.pipeline.core.WorkOrderDispatchAdapter
+import dev.yidafu.kortex.dispatch.pipeline.domain.repository.DispatchRrCounterRepository
 import dev.yidafu.kortex.flow.infra.FlowTaskAssignmentAdapter
 import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptFunctionRegistry
+import java.sql.PreparedStatement
 import java.sql.Types
 import javax.sql.DataSource
 import kotlinx.serialization.json.buildJsonObject
@@ -51,6 +90,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.postgresql.ds.PGSimpleDataSource
+import org.postgresql.util.PGobject
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
 import org.springframework.boot.test.context.SpringBootTest
@@ -61,7 +102,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * D2 写回真实化 IT（分派域核心设计 §2.4-6 写回四通道 × kx_flow_task 真表——§7-8 裁定适配器
+ * D2 写回真实化 IT（写回四通道 × kx_flow_task 真表——裁定适配器
  * FlowTaskAssignmentAdapter 真身入链，替身 DispatchDomainIT.ItTaskPort 的真实链收口）：
  * ①流程变量 kx_flow_variable ②候选 kx_flow_task.candidate_users/groups ③④出箱 = 端口面捕获
  * （dispatch.completed / dispatch.cc——真库出箱行由 kortex-app DispatchOutboxBridge IT 断言）+
@@ -93,45 +134,45 @@ class DispatchFlowTaskWriteBackIT {
         GeoRegionService::class,
         RegionOrgMappingService::class,
         AdminCodeGeoMatcher::class,
-        dev.yidafu.kortex.dispatch.infra.JtsLinearScanMatcher::class,
-        dev.yidafu.kortex.dispatch.geo.core.JtsGeometryValidator::class,
-        dev.yidafu.kortex.dispatch.geo.core.RuleGeoReferencingImpl::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.OrgSuperiorResolver::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.TargetExpander::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.OrgDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.RoleDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.CrewDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.PersonDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.SkillDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.RegionMappingDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.RosterDutyDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.ExpressionDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.InitiatorSuperiorDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.CapacityDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.ActiveDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.GridDispatcher::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.ActiveSafetyNet::class,
-        dev.yidafu.kortex.dispatch.assignee.core.BuiltInAssigneeResolvers::class,
-        dev.yidafu.kortex.dispatch.assignee.core.AssigneeResolverRouter::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.RuleResolver::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.FallbackChain::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.SuperiorFallbackSteps::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.MultiPersonStrategy::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.RrCounterService::class,
-        dev.yidafu.kortex.dispatch.pipeline.domain.repository.DispatchRrCounterRepository::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.DispatchPipeline::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.OutcomeApplier::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.OutcomeWriter::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.DispatchGuard::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.WorkOrderDispatchAdapter::class,
-        dev.yidafu.kortex.dispatch.decision.core.DecisionLogger::class,
+        JtsLinearScanMatcher::class,
+        JtsGeometryValidator::class,
+        RuleGeoReferencingImpl::class,
+        OrgSuperiorResolver::class,
+        TargetExpander::class,
+        OrgDispatcher::class,
+        RoleDispatcher::class,
+        CrewDispatcher::class,
+        PersonDispatcher::class,
+        SkillDispatcher::class,
+        RegionMappingDispatcher::class,
+        RosterDutyDispatcher::class,
+        ExpressionDispatcher::class,
+        InitiatorSuperiorDispatcher::class,
+        CapacityDispatcher::class,
+        ActiveDispatcher::class,
+        GridDispatcher::class,
+        ActiveSafetyNet::class,
+        BuiltInAssigneeResolvers::class,
+        AssigneeResolverRouter::class,
+        RuleResolver::class,
+        FallbackChain::class,
+        SuperiorFallbackSteps::class,
+        MultiPersonStrategy::class,
+        RrCounterService::class,
+        DispatchRrCounterRepository::class,
+        DispatchPipeline::class,
+        OutcomeApplier::class,
+        OutcomeWriter::class,
+        DispatchGuard::class,
+        WorkOrderDispatchAdapter::class,
+        DecisionLogger::class,
         DecisionQueryService::class,
         ManualCorrectionService::class,
-        dev.yidafu.kortex.dispatch.core.DispatchFacade::class,
-        dev.yidafu.kortex.dispatch.infra.DispatchRegistrar::class,
-        dev.yidafu.kortex.dispatch.infra.DispatchExecutor::class,
-        dev.yidafu.kortex.dispatch.infra.DispatchTransactions::class,
-        dev.yidafu.kortex.dispatch.infra.ScriptExpressionEvaluator::class,
+        DispatchFacade::class,
+        DispatchRegistrar::class,
+        DispatchExecutor::class,
+        DispatchTransactions::class,
+        ScriptExpressionEvaluator::class,
         BoundScriptEvaluator::class,
         // D2 真实链：TaskAssignmentPort 生产适配器真身（本 IT 无 DispatchPortDefaults——显式 Import 单一供给）
         FlowTaskAssignmentAdapter::class,
@@ -152,8 +193,8 @@ class DispatchFlowTaskWriteBackIT {
         fun scriptRegistry(spi: SpiRegistry): ScriptFunctionRegistry = ScriptFunctionRegistry(spi, emptyList())
 
         @Bean
-        fun configSource(): dev.yidafu.kortex.dispatch.api.DispatchConfigSource =
-            object : dev.yidafu.kortex.dispatch.api.DispatchConfigSource {
+        fun configSource(): DispatchConfigSource =
+            object : DispatchConfigSource {
                 override fun resolveStrategy(defKey: String?): String = "RULE"
 
                 override fun ruleBudgetMs(): Long = 3000L
@@ -252,25 +293,25 @@ class DispatchFlowTaskWriteBackIT {
 
     // ---------------------------------------------------------------- 注入面
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var ruleService: DispatchRuleService
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var facade: DispatchPipelineApi
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var publisher: ItPublisher
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var taskPort: TaskAssignmentPort
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var dataSource: DataSource
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var queryService: DecisionQueryService
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var correctionService: ManualCorrectionService
 
     // ---------------------------------------------------------------- 辅助
@@ -319,7 +360,7 @@ class DispatchFlowTaskWriteBackIT {
 
     private fun query(
         sql: String,
-        binder: (java.sql.PreparedStatement) -> Unit = {},
+        binder: (PreparedStatement) -> Unit = {},
     ): List<Map<String, Any?>> =
         dataSource.connection.use { conn ->
             conn.prepareStatement(sql).use { ps ->
@@ -341,7 +382,7 @@ class DispatchFlowTaskWriteBackIT {
         id: Long,
         column: String,
     ): List<String> {
-        val raw = (taskOf(id)[column] as org.postgresql.util.PGobject).value.orEmpty()
+        val raw = (taskOf(id)[column] as PGobject).value.orEmpty()
         val elements = KJson.default.parseToJsonElement(raw).jsonArray
         return elements.map { it.jsonPrimitive.content }
     }

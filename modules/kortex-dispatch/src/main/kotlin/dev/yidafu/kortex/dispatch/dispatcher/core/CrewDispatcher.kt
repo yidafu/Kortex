@@ -15,7 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import org.springframework.stereotype.Component
 
 /*
- * CREW 分派器（§2.4.3——CrewDispatcher.kt:14-84 对齐）：crewKeys 班组键集 + crewTreeKeys
+ * CREW 分派器（CrewDispatcher.kt:14-84 对齐）：crewKeys 班组键集 + crewTreeKeys
  * 树限定（非空时候选班组收窄至所选启用树内，同配取交集）→ 展开成员；无候选池分支——
  * INTERSECT 以本步展开集为白名单（管道层 combine）。树外键 = 发布校验拒绝（42255）；
  * 停用树空集 = 整树退出候选（OrgQueryApi.listByCrewTree 仅回启用树启用班组）。
@@ -72,7 +72,7 @@ class CrewDispatcher(
                 emptyList<ScoredTarget>().also { ctx.note("crew 无有效班组——空结果") }
             }
         }
-        // 生成与收窄同集：展开成员即白名单（§2.4.3「无候选池分支」——交集由管道 combine 承载）
+        // 生成与收窄同集：展开成员即白名单（交集由管道 combine 承载）
         return crews
             .flatMap { crewKey -> targetExpander.expand("CREW", crewKey, ctx.role) }
             .distinct()

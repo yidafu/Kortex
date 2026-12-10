@@ -8,7 +8,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /**
- * kx_intake_credential 接入凭证（核心设计 §2-1-2 列集 = 原仓 kx_open_credential 承接列 +
+ * kx_intake_credential 接入凭证（列集 = 原仓 kx_open_credential 承接列 +
  * R5 新增列；结构唯一权威 = V9__intake.sql 迁移，本定义仅为运行时映射声明——D21 禁 SchemaUtils）。
  *
  * secret 存 AES-GCM 密文（enc:v1: 前缀）而非单向哈希：HMAC-SHA256 服务端验签须持有密钥原文；
@@ -36,7 +36,7 @@ object IntakeCredentialTable : LongIdTable("kx_intake_credential"), AuditColumns
     /** SourceChannel 机器四值单值（一凭证一通道；人工二值签发 42201 拒——无凭证形态） */
     val channel = varchar("channel", 16)
 
-    /** 推/开通道映射配置（§2-1-3；POLL_PULL 凭证可空） */
+    /** 推/开通道映射配置（POLL_PULL 凭证可空）*/
     val payloadMapping =
         jsonb<PayloadMappingCarrier>(
             "payload_mapping",
@@ -52,11 +52,11 @@ object IntakeCredentialTable : LongIdTable("kx_intake_credential"), AuditColumns
             PullConfigCarrierCodec::decode,
         ).nullable()
 
-    /** 凭证粒度去重窗覆盖（null = 平台缺省键值；0 = 显式关窗；≥0 校验）——§2-6 */
+    /** 凭证粒度去重窗覆盖（null = 平台缺省键值；0 = 显式关窗；≥0 校验） */
     val dedupWindowSeconds = integer("dedup_window_seconds").nullable()
     val remark = varchar("remark", 512).nullable()
 
-    /** 状态机 CAS（status + version_no 同语句守卫，§2-2-2） */
+    /** 状态机 CAS（status + version_no 同语句守卫）*/
     val versionNo = long("version_no").default(0)
     override val createBy = varchar("create_by", 64)
     override val createTime = timestampWithTimeZone("create_time")

@@ -7,7 +7,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
  * kx_form_field_binding 表单字段↔列绑定（R6 换轨：语义承原仓 kx_field_mapping，裁 direction/transform_rule
- * ——全绑定 = 恒双向，字段级转换由接管双载体 E1/E2 承载，表单域核心设计 §4.10.1 换轨清单）。
+ * 全绑定 = 恒双向，字段级转换由接管双载体 E1/E2 承载，换轨清单）。
  * 2026-11-12 P6.2 提前批落表 + 影响面反查读面；saveBindings 写面与 /forms/{formKey}/bindings 端点
  * 随表单子域（A2/C1）批次启用——form_key 实体（kx_form_def）落码前不开端点。
  */

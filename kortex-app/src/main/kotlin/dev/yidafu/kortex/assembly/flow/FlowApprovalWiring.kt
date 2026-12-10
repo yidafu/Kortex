@@ -24,16 +24,16 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
 /*
- * 审批闸装配桥（切片 D R11-f 基础上闸位化泛化——表单域核心设计 §4.11.13-四/九，todo 11 P0-1 批）：
+ * 审批闸装配桥（切片 D R11-f 基础上闸位化泛化，P0-1 批）：
  * - 正向（FlowApprovalAdapter）：WorkOrderApprovalPort → 引擎命令（START / RECALL，CommandDispatcher
  *   单写者 I6 无旁路；事务边界 = 调用方闸位编排事务，TransactionExecutor REQUIRED 桥接 I1）。
  *   defKey 解析职责上收 runtime GateService（声明键由调用方解析后传入）——适配器退**纯转发**
- *   （§4.11.13-九补全三-3）；engineKey 即引擎 businessKey（PRE = 工单 businessKey / 中后置 =
- *   `G::{gateId}` 合成键——§4.11.13-九补全一，多闸位并存合法）。
+ *   engineKey 即引擎 businessKey（PRE = 工单 businessKey / 中后置
+ *   `G::{gateId}` 合成键，多闸位并存合法）。
  * - 反向（FlowInstanceEventBridge → ApprovalDecisionPort = runtime GateService 实现）：实例终态
  *   事件命令事务内拦截直调 → 闸位行反查（approvalInstanceId）→ 结论映射总表路由；查无闸位行 =
  *   非闸位实例直连路径（既有 flow-forms 独立实例零回归）。旧 ApprovalDecisionBridge 随闸位化退役
- *   （结论路由唯一消费点 = GateService——§4.11.13-三）。
+ *   （结论路由唯一消费点 = GateService）。
  * - seed（GateTaskSeedHook）：R12-c E18 onTaskCreated——闸位行反查引擎键产 seed_json
  *   （businessKey/gate/gateId/submitDocVersion/defKey），审批任务呈现三读组合源。
  */
@@ -60,7 +60,7 @@ class FlowApprovalAdapter(
     }
 
     /**
-     * 联合发布钉版解析（R15-6 §9.2——本点位是唯一同时握有 formKey + defKey 的装配点，故解析在此而非
+     * 联合发布钉版解析（R15-6 ——本点位是唯一同时握有 formKey + defKey 的装配点，故解析在此而非
      * 内核 StartHandler：内核零台账依赖保持纯函数纪律）。查无 = null 诚实可空：独立表单 / 纯审批流程 /
      * 存量定义无联合发布基线均属合法形态，fail-fast 会打死既有全链。
      */
@@ -113,7 +113,7 @@ class FlowInstanceEventBridge(
     override fun publish(event: KEvent) {
         // ① outbox 归一（同事务 INSERT kx_outbox_event——事务外投递归平台 N1）
         outbox.publish(event)
-        // ② 实例终态拦截（命令事务内同事务驱动结论路由——§4.11.13-⑧ 负载实例 id 发射位为反查稳锚；
+        // ② 实例终态拦截（命令事务内同事务驱动结论路由——负载实例 id 发射位为反查稳锚；
         // 同 businessKey 多闸位下 businessKey+defKey 反查有歧义——scope.businessKey = 引擎键恒同值兜底）
         val approvalInstanceId = instanceIdOf(event) ?: event.scope.businessKey.orEmpty()
         when (event.eventType) {
@@ -183,7 +183,7 @@ class FlowInstanceEventBridge(
 }
 
 /**
- * R12-c E18 任务生命周期钩子（闸位化 seed 供给——§4.11.13-三-1：seed = businessKey + gate +
+ * R12-c E18 任务生命周期钩子（闸位化 seed 供给——：seed = businessKey + gate +
  * submitDocVersion 经 onTaskCreated 落 kx_flow_task.seed_json，任务详情三读组合呈现源；
  * 引擎键反查闸位行，查无 = null 诚实可空〔flow-forms 独立实例零挂点〕）。onTaskSubmit veto 不启用
  * （任务级拦截语义随二开 Plugin 预留）。

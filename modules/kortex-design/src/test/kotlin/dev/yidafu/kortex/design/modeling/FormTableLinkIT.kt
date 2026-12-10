@@ -18,6 +18,9 @@ import dev.yidafu.kortex.design.modeling.form.core.FormLayoutService
 import dev.yidafu.kortex.design.modeling.form.core.FormPublishService
 import dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService
 import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
+import dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormAssetSourceAdapter
+import dev.yidafu.kortex.design.modeling.form.core.flowform.NodeBindingService
+import dev.yidafu.kortex.design.modeling.form.core.flowform.NodeDispatchService
 import dev.yidafu.kortex.design.modeling.form.core.port.QuickJsScriptEvaluatorAdapter
 import dev.yidafu.kortex.design.modeling.form.core.port.TableRegistryReadAdapter
 import dev.yidafu.kortex.design.modeling.form.core.port.WoTypeQueryAdapter
@@ -100,7 +103,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * P6.2 跨子域联动 IT（表结构子域 × 表单子域全链真库走查；rewrite-plan C7 收口核对面）：
+ * P6.2 跨子域联动 IT（表结构子域 × 表单子域全链真库走查；C7 收口核对面）：
  * 正链 = 建模建表 → 草稿加列 → 方案生成/审核/执行（表 ACTIVE）→ 建表单绑列（叶子直绑，主表声明行不存在）
  * → 块目录布局（R13）→ 发布快照锁定 bindings + tableVersions（R6 二元锁定）+ blocks（R13-c）。
  * 负臂 = DRAFT 表绑列（写面 42201 守卫 + 发布 Check12 非 ACTIVE）、绑满后新增字段未同步绑定（Check12）、
@@ -136,9 +139,9 @@ class FormTableLinkIT {
         FormFieldService::class,
         FormLayoutService::class,
         FormPublishService::class,
-        dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormAssetSourceAdapter::class,
-        dev.yidafu.kortex.design.modeling.form.core.flowform.NodeBindingService::class,
-        dev.yidafu.kortex.design.modeling.form.core.flowform.NodeDispatchService::class,
+        FlowFormAssetSourceAdapter::class,
+        NodeBindingService::class,
+        NodeDispatchService::class,
         FormVersionQueryService::class,
         WidgetRegistryService::class,
         FieldBindingService::class,

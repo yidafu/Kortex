@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 布局服务（表单域 §2.7.2：读 readOnly / 写事务 + 节点数上限 + DISABLED 拒）：
+ * 布局服务（表单域：读 readOnly / 写事务 + 节点数上限 + DISABLED 拒）：
  * 一表单一行草稿现态（uk form_key）；空载体回空对象（原仓 layoutObjectOf 口径）。
  * 节点数上限 = 防滥用护栏（K2 设计要求校验；原仓无显式值，取宽裕上界 2000）。
  * 块目录形态守卫（R13，C7 P6.3）：layoutTree 含 blocks 键时按 LayoutBlocks.shapeIssues 聚检

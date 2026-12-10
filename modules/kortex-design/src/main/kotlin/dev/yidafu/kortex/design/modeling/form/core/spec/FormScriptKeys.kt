@@ -1,5 +1,6 @@
 package dev.yidafu.kortex.design.modeling.form.core.spec
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -41,7 +42,7 @@ object FormScriptKeys {
                     ?: element.values.firstNotNullOfOrNull { legacyKeyOf(it) }
             }
 
-            is kotlinx.serialization.json.JsonArray -> {
+            is JsonArray -> {
                 element.firstNotNullOfOrNull { legacyKeyOf(it) }
             }
 

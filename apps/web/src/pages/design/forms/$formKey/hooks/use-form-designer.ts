@@ -1,8 +1,8 @@
-// 工作台数据管线（§2-2 状态树前两行代码化——serverSchema / 本地编辑态 / dirty / appliedJson 指纹
+// 工作台数据管线（状态树前两行代码化——serverSchema / 本地编辑态 / dirty / appliedJson 指纹
 // 防覆盖；保存 = fieldsToRows 整批替换，载荷不带版本号——服务端 kx_form_def.version_no CAS 权威；
 // 顺序三写 fields PUT → layout PUT〔R13 块目录，C7：JSON 同值跳过幂等〕→ bindings PUT〔脏时〕，
-// 非原子、失败横幅可重试——§2-4 保存编排）。
-// 绑定草稿暂存 = state 承载（独立暂存非 fieldConfig 通道，§2-4）；保存走 mutation variables
+// 非原子、失败横幅可重试——保存编排）。
+// 绑定草稿暂存 = state 承载（独立暂存非 fieldConfig 通道）；保存走 mutation variables
 // 携最新草稿（React Compiler immutability 纪律——事件回调内零 ref.current 写入）。
 import { fieldsToRows, rowsToFields, type FormFieldRow } from "@kortex/form-designer";
 import type { FormDesignSchema } from "@kortex/form-runtime";
@@ -75,7 +75,7 @@ export function useFormDesigner(formKey: string) {
   const serverBlocks = useMemo(() => layout.data ?? [], [layout.data]);
   const serverSchemaJson = JSON.stringify({ fields: serverFields, blocks: serverBlocks });
 
-  // appliedJson 指纹双闸（§2-10-2）：远端同值不重挂；dirty 期不覆写本地编辑（指纹含块目录）
+  // appliedJson 指纹双闸：远端同值不重挂；dirty 期不覆写本地编辑（指纹含块目录）
   useEffect(() => {
     if (!dirtyRef.current && appliedJson.current !== serverSchemaJson) {
       appliedJson.current = serverSchemaJson;
@@ -89,9 +89,9 @@ export function useFormDesigner(formKey: string) {
     setDirty(true);
   }, []);
 
-  // 绑定草稿暂存（storage 卡三分段经 ctx 写入——独立暂存非 fieldConfig 通道，§2-4）。
+  // 绑定草稿暂存（storage 卡三分段经 ctx 写入——独立暂存非 fieldConfig 通道）。
   // 服务端到达对齐 = 渲染期幂等守卫派生（React 认可惯用法「adjusting state when props change」——
-  // effect 内 setState 被 oxlint set-state-in-effect 拒，§2-9 处置表的 effect 变体不可用即此）。
+  // effect 内 setState 被 oxlint set-state-in-effect 拒，处置表的 effect 变体不可用即此）。
   const serverRows = useMemo(() => bindings.data ?? [], [bindings.data]);
   const [bindingsStage, setBindingsStage] = useState<BindingsStage>({
     rows: serverRows,
@@ -122,9 +122,9 @@ export function useFormDesigner(formKey: string) {
           body: { blocks: vars.schema.blocks ?? [] },
         });
       }
-      // 绑定改动顺序三写尾位（非原子——失败横幅可重试；§2-4 保存编排）
+      // 绑定改动顺序三写尾位（非原子——失败横幅可重试；保存编排）
       if (vars.bindings.dirty) {
-        // 声明行剥除（§7-8 联裁前提案态：主表/容器声明行仅 UI 态存在——后端按 fieldKey 存在性
+        // 声明行剥除（联裁前提案态：主表/容器声明行仅 UI 态存在——后端按 fieldKey 存在性
         // 校验会拒 fieldKey="" 与容器行；重载后由叶子绑定 tableName 推导回显）
         const persistable = vars.bindings.rows.filter(
           (row) => row.fieldKey !== "" && row.columnName !== "",
@@ -146,7 +146,7 @@ export function useFormDesigner(formKey: string) {
       void queryClient.invalidateQueries({ queryKey: ["form-bindings", formKey] });
     },
     onError: (error) => {
-      // 40922 FORM_VERSION_CONFLICT：呈现拒绝 + 重取现态，不自动合并（§2-2 冲突呈现）
+      // 40922 FORM_VERSION_CONFLICT：呈现拒绝 + 重取现态，不自动合并（冲突呈现）
       void error;
       toast("保存被拒（冲突或校验不过）——已刷新服务端现态", "danger");
       void queryClient.invalidateQueries({ queryKey: ["form-fields", formKey] });

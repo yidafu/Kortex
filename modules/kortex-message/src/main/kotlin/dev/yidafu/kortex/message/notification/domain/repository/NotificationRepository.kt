@@ -20,13 +20,13 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 
 /*
- * 站内信仓（消息通知域核心设计 §2.5.7 notification/domain/repository 行为面：insertIgnoreIdempotent
+ * 站内信仓（notification/domain/repository 行为面：insertIgnoreIdempotent
  * UQ 冲突按幂等成功 / markRead 条件 UPDATE 族〔id + recipient_id + UNREAD 三前置，重复已读幂等 M3〕/
  * listByRecipientRead 主查询索引序 / 分类汇总分组计数 / participantScope 收件反查 / 留存清理批删）。
  * 仓不发起新事务（事务由 core 服务层收口，规则 5）。
  */
 
-/** 站内信落库命令（InSiteChannelAdapter 直投——写面唯一入口，防旁路造数 §2.5.6） */
+/** 站内信落库命令（InSiteChannelAdapter 直投——写面唯一入口，防旁路造数）*/
 data class NotificationInsertCommand(
     val recipientId: String,
     val title: String,
@@ -40,14 +40,14 @@ data class NotificationInsertCommand(
     val idempotentId: String,
 )
 
-/** 分类汇总分组行（按 event_type 分组计数——total + unread 双口径，§2.5.6） */
+/** 分类汇总分组行（按 event_type 分组计数——total + unread 双口径）*/
 data class NotificationGroupCount(
     val eventType: String,
     val total: Long,
     val unread: Long,
 )
 
-/** 通知分页筛选（event_type / read_status / createdFrom / createdTo 四筛选，§2.5.6） */
+/** 通知分页筛选（event_type / read_status / createdFrom / createdTo 四筛选）*/
 data class NotificationQuery(
     val eventType: String? = null,
     val readStatus: String? = null,
@@ -102,7 +102,7 @@ class NotificationRepository {
         return rows to total
     }
 
-    /** 分类汇总分组计数（total + unread 双口径分组两查询，§2.5.6 read 面） */
+    /** 分类汇总分组计数（total + unread 双口径分组两查询，read 面）*/
     fun summaryGroups(recipientId: String): List<NotificationGroupCount> {
         val totalExpr = NotificationTable.id.count()
         val totals =
@@ -132,7 +132,7 @@ class NotificationRepository {
                     (NotificationTable.readStatus eq NotificationRow.READ_STATUS_UNREAD)
             }.count()
 
-    /** 单条归属读（越权/不存在同按 null——服务层同码 40406 拒绝，§2.5.6） */
+    /** 单条归属读（越权/不存在同按 null——服务层同码 40406 拒绝）*/
     fun findByIdAndRecipient(
         id: Long,
         recipientId: String,
@@ -190,7 +190,7 @@ class NotificationRepository {
             it[NotificationTable.readAt] = readAt
         }
 
-    /** 站内信回执反查（审计详情 readStatus/readAt——idempotent_id = 消息 unique_id 双形态覆盖，§2.5.5） */
+    /** 站内信回执反查（审计详情 readStatus/readAt——idempotent_id = 消息 unique_id 双形态覆盖）*/
     fun findByIdempotentId(idempotentId: String): NotificationRow? =
         NotificationTable
             .selectAll()
@@ -199,7 +199,7 @@ class NotificationRepository {
             .firstOrNull()
             ?.let(NotificationRow::of)
 
-    /** 参与关系自证收件反查（审计 participantScope RECEIVED_ONLY 判据，§2.5.10⑨） */
+    /** 参与关系自证收件反查（审计 participantScope RECEIVED_ONLY 判据）*/
     fun existsByRecipientAndBusinessKey(
         recipientId: String,
         businessKey: String,
@@ -210,7 +210,7 @@ class NotificationRepository {
             .limit(1)
             .any()
 
-    /** 留存清理批删（§6-2——kx_notification 同批时间窗，清理窗单独核 = §7-6 既有项） */
+    /** 留存清理批删（kx_notification 同批时间窗，清理窗单独核 = 既有项）*/
     fun purgeCreatedBefore(
         cut: OffsetDateTime,
         batch: Int,

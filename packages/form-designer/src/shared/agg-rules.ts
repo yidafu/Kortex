@@ -1,5 +1,5 @@
 /**
- * 汇总规则线格式与解析（M03 §4.10 agg 卡取材；权威 = 表单设计器核心设计 §2-8）。
+ * 汇总规则线格式与解析（M03 agg 卡取材）。
  * 载体 = 子表字段 ext_json `aggRules`（binding.api FormAggKeys 单源：{fn, source, target}
  * 数组；source 支持本子表列与孙子表列 `孙表键.列`，target = 主表字段）。
  * 前端不解释求值——仅结构化编辑器；纯函数单置 .ts（组件文件只导出组件）。

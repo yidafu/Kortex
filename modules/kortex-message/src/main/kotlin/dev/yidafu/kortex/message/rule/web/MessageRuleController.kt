@@ -17,7 +17,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * 通知规则管理端点（消息通知域核心设计 §2.6.1 #1-5——信封包装由平台 converter 统一写路径）。
+ * 通知规则管理端点（信封包装由平台 converter 统一写路径）。
  * PUT 一致性守卫（载荷 ruleKey 须与路径一致）收口在本薄层（422——路径/载荷身份错配为协议错误）。
  */
 @RestController

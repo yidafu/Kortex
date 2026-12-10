@@ -31,7 +31,7 @@ export interface FormPipelineValue {
   serverErrors: Record<string, string>;
   onClearError: (key: string) => void;
   /**
-   * H4b 输入拦截（主表 fieldKey 粒度同步守卫，§3.7.2）：变换后落状态 / 拒绝且
+   * H4b 输入拦截（主表 fieldKey 粒度同步守卫）：变换后落状态 / 拒绝且
    * 原值不落（DynamicForm 注入；无守卫时恒放行）。先于状态落定运行。
    */
   applyGuard: (

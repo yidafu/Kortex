@@ -1,5 +1,5 @@
-// 组件基线冒烟（§7 视觉基线的行为面——语义/角色断言，不断类名；C5 实证口径）。
-import { act, fireEvent, render, screen } from "@testing-library/react";
+// 组件基线冒烟（视觉基线的行为面——语义/角色断言，不断类名；C5 实证口径）。
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
@@ -114,6 +114,14 @@ describe("展示基线", () => {
     expect(screen.getByText("已发布")).toBeTruthy();
     expect(screen.getByText("草稿")).toBeTruthy();
     expect(screen.getByText("dict_key")).toBeTruthy();
+    // dot 槽（tag.tsx:89 `{dot && <span …/>}`，dot 默认 false——:85）：带 dot 的标签
+    // 首个子元素 = 状态点 span，未带 dot 的标签无子 span。getByText 命中的是标签本体
+    // （直接文本子节点在其上），故按结构断言而不点类名（本文件口径）。
+    // 登记缺口：dot 的同色 inline backgroundColor 不钉值——生产值为 var(--kx-success)
+    // （tag.tsx:69-76 取 dotColor 表），jsdom 的 CSSStyleDeclaration 是否原样回写 var()
+    // 值无法本机跑测试确证，按「断不准即不加」只钉该 span 确实渲染。
+    expect(screen.getByText("已发布").querySelector("span")).not.toBeNull();
+    expect(screen.getByText("草稿").querySelector("span")).toBeNull();
   });
 
   it("Panel——标题与操作位", () => {
@@ -124,6 +132,11 @@ describe("展示基线", () => {
     );
     expect(screen.getByText("字段")).toBeTruthy();
     expect(screen.getByText("点击行编辑属性")).toBeTruthy();
+    // actions 槽（panel.tsx:81）落在卡头 <header>（:76）内，不落卡体（:84）——
+    // 断槽文案存在且与标题同处 header，钉「操作位归位」而非仅「渲染了」。
+    const header = screen.getByText("字段").closest("header");
+    expect(header).not.toBeNull();
+    expect(header?.textContent).toContain("3 项");
   });
 
   it("Tabs——活动态与徽标", () => {
@@ -144,6 +157,10 @@ describe("展示基线", () => {
     expect(screen.getByRole("tab", { name: /表单画布/ }).getAttribute("aria-selected")).toBe(
       "true",
     );
+    // 徽标槽（tabs.tsx:93-95）：badge !== undefined && badge > 0 才渲染计数 span
+    expect(within(overview).getByText("2")).toBeTruthy();
+    // 无 badge 的页签不出计数位（tabs 标签本体的直接文本 = label）
+    expect(within(screen.getByRole("tab", { name: /表单画布/ })).queryByText("2")).toBeNull();
   });
 
   it("Empty——文案与操作", () => {
@@ -161,7 +178,7 @@ const steps: StepbarStep[] = [
   { key: "release", label: "发布就绪", state: "todo" },
 ];
 
-describe("步骤条（§7 stepbar）", () => {
+describe("步骤条（stepbar）", () => {
   it("自由模式——五态渲染 + blocked 点击上报 + warn 角标", () => {
     const onStepClick = vi.fn();
     render(<Stepbar steps={steps} onStepClick={onStepClick} />);

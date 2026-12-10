@@ -13,7 +13,7 @@ import dev.yidafu.kortex.message.delivery.web.mapper.toKxInstant
 
 /*
  * 渠道面 wire ↔ 领域映射收口（规则 6）。凭证密文（config_ciphertext）不出契约面——脱敏纪律
- * （§2.6.1 #11「凭证密文脱敏」）；configSchema 自由 JSON 载体直传 JsonElement。
+ * （「凭证密文脱敏」）；configSchema 自由 JSON 载体直传 JsonElement。
  */
 
 fun MsgChannelRow.toWire(): MessageChannel =

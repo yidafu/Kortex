@@ -14,7 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import org.springframework.stereotype.Component
 
 /*
- * ROLE 分派器（§2.4.3——RoleDispatcher.kt:14-83 对齐）：roleKeys → 角色成员
+ * ROLE 分派器（RoleDispatcher.kt:14-83 对齐）：roleKeys → 角色成员
  * （listByRoleKey 离职排除）；收窄 = 必需角色任一命中画像 roleKeys 者保留；未声明 = 原样。
  */
 

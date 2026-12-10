@@ -1,4 +1,4 @@
-// 建模工作台 API 层（Query 键对齐表单设计器核心设计 §2-5 键表；mutation 不入表——本页只读会话解析，
+// 建模工作台 API 层（Query 键表；mutation 不入表——本页只读会话解析，
 // 写动作深链到各自管线页面）。"/api" = 平台包谓词前缀（vite 代理同源；tables/api.ts 同款口径）。
 import { createKortexClient } from "@kortex/api-client";
 import { useQuery } from "@tanstack/react-query";

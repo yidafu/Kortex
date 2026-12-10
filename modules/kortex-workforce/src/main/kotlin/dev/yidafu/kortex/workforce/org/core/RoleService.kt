@@ -13,12 +13,12 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 角色应用服务（原仓 RoleService 行为对齐；人员组织域核心设计 §2.4.3/§2.5.1 #31-33）：
+ * 角色应用服务（原仓 RoleService 行为对齐）：
  * page/get/create/update + references 恒空集（消费域落码后聚合分派规则/节点绑定/SLA 升级目标——
  * 停用角色 = 引用清单提示不阻断，F-M01-08-01）。role_key UQ 创建后不可改（重复 42201）；
  * create 忽略 status 入参恒 ENABLED；update「有值才变更 status」（停用 ⇄ 启用可逆）；
- * 低频配置表无 version_no（§2.3.6）——整行更新无 CAS。
- * 变更 = workforce.role.changed 事件（notifier.roleChanged——role 缓存族失效触发源，§2.4-5 词表）。
+ * 低频配置表无 version_no——整行更新无 CAS。
+ * 变更 = workforce.role.changed 事件（notifier.roleChanged——role 缓存族失效触发源）。
  */
 @Service
 class RoleService(
@@ -33,7 +33,7 @@ class RoleService(
     @Transactional(readOnly = true, rollbackFor = [Exception::class])
     fun get(id: Long): RoleRow = requireRole(id)
 
-    /** 引用反查（恒空集——原仓口径不变 §2.4.3；消费域落码后聚合） */
+    /** 引用反查（恒空集——原仓口径不变；消费域落码后聚合）*/
     @Transactional(readOnly = true, rollbackFor = [Exception::class])
     fun references(id: Long): RoleReferencesView {
         requireRole(id)
@@ -51,7 +51,7 @@ class RoleService(
         if (roleRepo.findByKey(roleKey) != null) {
             throw fieldError("roleKey", "roleKey 已存在：$roleKey")
         }
-        // create 忽略 status 入参——新角色恒 ENABLED（§2.5.1 #32 口径）
+        // create 忽略 status 入参——新角色恒 ENABLED
         val id = roleRepo.insert(roleKey, cmd.name.trim(), cmd.description?.trim(), currentActor())
         notifier.roleChanged("CREATED", id, roleKey)
         return requireRole(id)
@@ -108,21 +108,21 @@ class RoleService(
     }
 }
 
-/** 角色新增命令（status 不入——create 恒 ENABLED，§2.5.1 #32） */
+/** 角色新增命令（status 不入——create 恒 ENABLED）*/
 data class CreateRoleCommand(
     val roleKey: String,
     val name: String,
     val description: String?,
 )
 
-/** 角色编辑命令（status null = 不变更——「有值才变更」，§2.5.1 #33） */
+/** 角色编辑命令（status null = 不变更——「有值才变更」）*/
 data class UpdateRoleCommand(
     val name: String,
     val description: String?,
     val status: OrgStatus?,
 )
 
-/** 角色引用清单（一期恒空集——消费域落码后聚合分派规则 roleKeys / 节点绑定 / SLA 升级目标，§2.4.3） */
+/** 角色引用清单（一期恒空集——消费域落码后聚合分派规则 roleKeys / 节点绑定 / SLA 升级目标）*/
 data class RoleReferencesView(
     val references: List<RoleReferenceItem>,
 )

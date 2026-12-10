@@ -1,14 +1,14 @@
 # frozen_string_literal: true
-# Kortex2 契约切片工具（P1.1 扩提取，R8 单文件聚合口径）：从原仓 Kortex openapi 提取本仓三域契约——
+# 本仓契约切片工具（P1.1 扩提取，R8 单文件聚合口径）：从原仓 Kortex openapi 提取本仓三域契约
 #   design.yaml   ← 原仓 design.yaml /forms*、/form-widgets*、/dict-types*、/wo-types 顶级 CRUD
 #                   + 原仓 extension.yaml 元数据聚合面（/dicts*、/form-meta、/wo-types/tree、
 #                   /wo-types/{parentCode}/children、/wo-types/{typeCode}/form——R10 裁 /process 反查）
 #   dispatch.yaml ← 原仓 dispatch.yaml D1 批 15 path（rules 8 / dispatchers 1 / decisions 4 /
-#                   sandbox dry-run 1 / redispatch 1，分派域 §2.7 分批裁剪口径）+ geo 族 7 path
-#                   （GRID 网格派单并入批次携带）；POST /dispatch/resolve 为 Kortex2 新增
-#                   （§7-4 已裁定），不在本工具范围——切片后手工增补
+#                   sandbox dry-run 1 / redispatch 1，分派域分批裁剪口径）+ geo 族 7 path
+#                   （GRID 网格派单并入批次携带）；POST /dispatch/resolve 为 Kortex 新增
+#                   不在本工具范围——切片后手工增补
 #   common.yaml   ← 被引用组件闭包 ∪ 平台标准组件白名单
-# runtime.yaml 为 Kortex2 原生运行态面（R11 /form-data 族），不在本工具范围（手写维护）。
+# runtime.yaml 为 Kortex 原生运行态面（R11 /form-data 族），不在本工具范围（手写维护）。
 # 用法：ORIGIN_OPENAPI=/path/to/Kortex/openapi bash tools/contract-gen/scripts/extract-form-slice.sh
 # 提取后须人工审阅 diff、跑 pnpm contract:gen + ./gradlew openApiGenerate 双侧验证，
 # 并随提交重钉 contract-baseline tag（提取含真实契约内容的变更对基线是全量替换）。
@@ -38,7 +38,7 @@ SOURCES = {
     ],
     excludes: [
       # rules 8 path = /dispatch-rules、/{id}、/{id}/publish、/{id}/disable、/{id}/enable、
-      # /{id}/copy、/{id}/versions、/binding-check（CRUD 共用路径，全保留——§2.7 口径）
+      # /{id}/copy、/{id}/versions、/binding-check（CRUD 共用路径，全保留）
       "/dispatch-sandbox/dry-run-binding",      # 沙箱另两入口随消费批
       "/dispatch-decisions/consistency-report", # AI 对比面板消费批
     ],
@@ -157,9 +157,9 @@ scan = lambda do |node, path|
 end
 
 Dir.mkdir(out_dir) unless Dir.exist?(out_dir)
-header = "# Kortex2 契约（spec-first，前后端唯一接口来源）。\n"
+header = "# Kortex 契约（spec-first，前后端唯一接口来源）。\n"
 header += "# 本文件由原仓 Kortex openapi 机械切片提取（schema $ref 闭包完整，口径见脚本头注），\n"
-header += "# 字段语义注释随域落码逐步回填；改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。\n"
+header += "# 字段语义注释随域落码逐步回填；改接口先改本文件再生成（契约优先）；破坏性变更过 oasdiff 门禁。\n"
 
 OUT_GROUPS.each do |out_file, sources|
   paths = {}
@@ -167,7 +167,7 @@ OUT_GROUPS.each do |out_file, sources|
   scan.call(paths, "paths")
   doc = {
     "openapi" => "3.1.0",
-    "info" => { "title" => "Kortex2 #{out_file == 'dispatch.yaml' ? '分派域' : '设计域'} API（原仓切片）", "version" => "0.1.0" },
+    "info" => { "title" => "Kortex #{out_file == 'dispatch.yaml' ? '分派域' : '设计域'} API（原仓切片）", "version" => "0.1.0" },
     "paths" => paths,
     "components" => { "schemas" => merged[out_file] },
   }
@@ -184,7 +184,7 @@ common_components = %w[schemas parameters responses].filter_map do |kind|
 end.to_h
 common_doc = {
   "openapi" => "3.1.0",
-  "info" => { "title" => "Kortex2 共享契约组件（切片 + 平台标准白名单）", "version" => "0.1.0" },
+  "info" => { "title" => "Kortex 共享契约组件（切片 + 平台标准白名单）", "version" => "0.1.0" },
   "paths" => {},
   "components" => common_components,
 }

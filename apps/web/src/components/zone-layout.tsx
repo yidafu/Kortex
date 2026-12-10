@@ -1,7 +1,7 @@
-// 分区布局路由组件（路由布局方案 §2.1/§3.2：左栏二级导航常驻 + 面包屑行 + 按原型分档的内容容器；
+// 分区布局路由组件（左栏二级导航常驻 + 面包屑行 + 按原型分档的内容容器；
 // 面包屑/导航高亮/文档标题唯一数据源 = 路由 staticData——页面内禁止手写 crumb）。
 // layout 档：designer = 全幅出血（隐藏左栏与面包屑，画布自管高度链——P3）；plain = 无左栏但保留
-// 容器与面包屑（个人通知中心等壳级页）；其余按 §3.3 宽度档给 maxWidth（width 可覆写）。
+// 容器与面包屑（个人通知中心等壳级页）；其余按宽度档给 maxWidth（width 可覆写）。
 import { IconButton, SideNav, Breadcrumbs, type Crumb, type SideNavGroup } from "@kortex/ui";
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -50,7 +50,7 @@ function initCollapsed(): boolean {
   return window.matchMedia("(max-width: 1279px)").matches;
 }
 
-/** <1024 整页桌面端提示（UI 规范 §10） */
+/** <1024 整页桌面端提示*/
 function useTooNarrow(): boolean {
   return useSyncExternalStore(
     (cb) => {
@@ -118,7 +118,7 @@ const styles = stylex.create({
   },
 });
 
-/** 侧栏折叠态（localStorage 持久；1024–1279 无存档默认折叠——§10） */
+/** 侧栏折叠态（localStorage 持久；1024–1279 无存档默认折叠）*/
 export function useSideNavCollapsed(): [boolean, () => void] {
   const [collapsed, setCollapsed] = useState(initCollapsed);
   const toggle = () => {

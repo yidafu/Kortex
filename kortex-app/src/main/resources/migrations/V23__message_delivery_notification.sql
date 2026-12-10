@@ -1,15 +1,15 @@
--- V23: 消息通知域 N3/N4 —— 投递管道 + 站内信 + 管理面留痕五表（消息通知域核心设计 §2.3.1 列集 1:1）
+-- V23: 消息通知域 N3/N4 —— 投递管道 + 站内信 + 管理面留痕五表（列集与 Table 对象 1:1）
 -- 表：kx_outbox_message（待发消息两表状态机第二表）/ kx_msg_dead_letter（死信留痕 UPSERT）
 --   / kx_msg_send_log（只追加投递日志）/ kx_notification（站内信——通知中心数据权威）
 --   / kx_msg_health_log（渠道探活留痕只追加——N4 health-check 承载体）。
--- 通用纪律（§2.3.1 五条）：运行态四表为系统写入行、无审计四件套（操作人语义由业务列承载
---   actor_snapshot/checked_by/handled_by）；全表无逻辑删除列（留存清理 = 物理删除，§6-2）；
---   乐观锁无（状态机 CAS 靠状态前置 UPDATE，§2.5.4）；时间列恒 timestamptz（D42）；
---   tenant_id varchar(32) 预留位；主键 BIGSERIAL；索引 init 显式命名（§2.3.1 索引列）。
+-- 通用纪律（五条）：运行态四表为系统写入行、无审计四件套（操作人语义由业务列承载
+--   actor_snapshot/checked_by/handled_by）；全表无逻辑删除列（留存清理 = 物理删除）；
+--   乐观锁无（状态机 CAS 靠状态前置 UPDATE）；时间列恒 timestamptz（D42）；
+--   tenant_id varchar(32) 预留位；主键 BIGSERIAL；索引 init 显式命名。
 -- 状态机值域权威 = Exposed Table 对象就近 enum（MessageStatus/HandleStatus）——varchar 无 CHECK
 --   约束，与 V22 渠道/规则 status 列同口径。
 
--- ============================== 待发消息（kx_outbox_message，§2.3.1 行 2） ==============================
+-- ============================== 待发消息（kx_outbox_message） ==============================
 
 CREATE TABLE IF NOT EXISTS kx_outbox_message (
     id               BIGSERIAL PRIMARY KEY,
@@ -49,7 +49,7 @@ CREATE INDEX IF NOT EXISTS idx_outbox_message_business ON kx_outbox_message (bus
 CREATE INDEX IF NOT EXISTS idx_outbox_message_recipient ON kx_outbox_message (recipient_id, status);
 CREATE INDEX IF NOT EXISTS idx_outbox_message_merge_group ON kx_outbox_message (merge_group_key);
 
--- ============================== 死信留痕（kx_msg_dead_letter，§2.3.1——一消息一行再死亡 UPSERT） ==============================
+-- ============================== 死信留痕（kx_msg_dead_letter——一消息一行再死亡 UPSERT） ==============================
 
 CREATE TABLE IF NOT EXISTS kx_msg_dead_letter (
     id            BIGSERIAL PRIMARY KEY,

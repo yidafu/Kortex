@@ -16,7 +16,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 
 /*
- * 模板仓（消息通知域核心设计 §2.5.7 template/domain/repository 行为面：findByKeyAndVersion /
+ * 模板仓（template/domain/repository 行为面：findByKeyAndVersion /
  * latestPublished〔发布锁与回退链解析源〕/ highestPublished〔规则发布锁定取版〕/
  * findLatest〔管理端详情/编辑面〕/ listLatestByChannel 每键最新版投影分页）。仓不发起新事务。
  */
@@ -48,7 +48,7 @@ class MsgTemplateRepository {
         }
     }
 
-    /** 精确键版本（发布锁匹配 / 回退链装载源——锁定版精确匹配，§2.5.1 步骤 4） */
+    /** 精确键版本（发布锁匹配 / 回退链装载源——锁定版精确匹配）*/
     fun findByKeyAndVersion(
         templateKey: String,
         version: Int,
@@ -70,7 +70,7 @@ class MsgTemplateRepository {
             .firstOrNull()
             ?.get(MsgTemplateTable.version)
 
-    /** 键当前最高已发布版（规则发布锁定取版——锁定版本不存在 = 422 校验失败，§2.5.9） */
+    /** 键当前最高已发布版（规则发布锁定取版——锁定版本不存在 = 422 校验失败）*/
     fun findHighestPublishedVersion(templateKey: String): Int? =
         MsgTemplateTable
             .selectAll()
@@ -92,7 +92,7 @@ class MsgTemplateRepository {
         return findByKeyAndVersion(templateKey, version)
     }
 
-    /** 每键最新版行集（列表投影——资产数小全量返回，§2.6.1 #6；分页内存收口） */
+    /** 每键最新版行集（列表投影——资产数小全量返回；分页内存收口）*/
     fun listLatest(): List<MsgTemplateRow> {
         val latestVersions =
             MsgTemplateTable
@@ -154,7 +154,7 @@ class MsgTemplateRepository {
             .orderBy(MsgTemplateTable.id to SortOrder.ASC)
             .map(MsgTemplateRow::of)
 
-    /** 渠道引用反查计数（渠道 usage 面——§2.6.1 #14） */
+    /** 渠道引用反查计数（渠道 usage 面）*/
     fun countByChannel(channelKey: String): Long =
         MsgTemplateTable
             .selectAll()

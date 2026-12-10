@@ -1,5 +1,6 @@
 package dev.yidafu.kortex.design.modeling.form.web
 
+import dev.yidafu.kortex.common.actor.ActorContext
 import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.json.KJson
@@ -47,6 +48,7 @@ import dev.yidafu.kortex.design.modeling.form.web.mapper.toTableGroupView
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toWire
 import dev.yidafu.kortex.flow.api.FlowApiErrorCodes
 import dev.yidafu.kortex.flow.api.FlowFormReleasePort
+import java.time.OffsetDateTime
 import kotlinx.datetime.Instant as KInstant
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
@@ -58,7 +60,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * /flow-forms 族协议适配（R15 §12.1 14 端点；架构规则 1/5：薄控制器委托 core + mapper 收口）。
+ * /flow-forms 族协议适配（R15 14 端点；架构规则 1/5：薄控制器委托 core + mapper 收口）。
  * R15-1 批真实现 = 只读聚合两端点（#2 聚合详情 / #3 读表组）；R15-2 增 #4 表组保存；
  * R15-3 增 #5-#9（流程创建/绑定 + 节点绑定/分派读写——草稿轴 CAS 与形态校验归 core 服务）；
  * R15-4 增 #10-#14（校验/联合发布/历史/快照/预览——发布编排归 FlowFormReleasePort 装配桥，
@@ -66,7 +68,7 @@ import org.springframework.web.bind.annotation.RestController
  */
 
 @RestController
-@Suppress("LongParameterList") // 14 端点协议面直注（§2.3：参数打包躲 detekt 已废止；协作者汇聚 = 控制器面常态）
+@Suppress("LongParameterList") // 14 端点协议面直注（参数打包躲 detekt 已废止；协作者汇聚 = 控制器面常态）
 class FlowFormsController(
     private val readService: FlowFormReadService,
     private val tableGroupService: TableGroupService,
@@ -200,7 +202,7 @@ class FlowFormsController(
         )
     }
 
-    /** 联合发布（§8.2 单事务 + 幂等回放归编排服务；缺装配 50101） */
+    /** 联合发布（单事务 + 幂等回放归编排服务；缺装配 50101）*/
     override fun publishFlowForm(
         idempotencyKey: String,
         formKey: String,
@@ -318,15 +320,15 @@ private fun decodeWorkOrderSpec(value: JsonElement): WorkOrderDispatchSpec? {
 }
 
 /** OffsetDateTime → kotlinx Instant（wire 侧时间载体——生成契约 kotlinx.datetime.Instant） */
-private fun toInstant(value: java.time.OffsetDateTime): KInstant = KInstant.fromEpochMilliseconds(value.toInstant().toEpochMilli())
+private fun toInstant(value: OffsetDateTime): KInstant = KInstant.fromEpochMilliseconds(value.toInstant().toEpochMilli())
 
 /** actor 面最小载体（X-Actor-Id 横切回填——缺省匿名透传放行既有语义） */
 private fun actor(): String =
     runCatching {
-        dev.yidafu.kortex.common.actor.ActorContext
+        ActorContext
             .require()
             .username
     }.getOrDefault("anonymous")
 
-/** flow 侧编译诊断的 step 定位（§8.1 步序——流程图为第 ③ 步） */
+/** flow 侧编译诊断的 step 定位（流程图为第 ③ 步）*/
 private const val FLOW_STEP = "3"

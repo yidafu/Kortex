@@ -1,10 +1,10 @@
-// 弹窗基线（UI 规范 §1.6 浮层档：圆角 12 + 浮层阴影 + 遮罩；§5 禁则——弹窗只承载临时任务；
-// 行为原语 = Radix Dialog，视觉层 StyleX + token——§8）。
+// 弹窗基线（浮层档：圆角 12 + 浮层阴影 + 遮罩；——弹窗只承载临时任务；
+// 行为原语 = Radix Dialog，视觉层 StyleX + token）。
 import { Dialog as RadixDialog } from "radix-ui";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 
-// 遮罩色未单设 token（§1 双轨边界）——承稿面遮罩值 rgba(15,23,42,.4)，随本文修订批决定是否补 token
+// 遮罩色未单设 token（双轨边界）——承稿面遮罩值 rgba(15,23,42,.4)，随本文修订批决定是否补 token
 const styles = stylex.create({
   overlay: {
     backgroundColor: "rgba(15, 23, 42, 0.4)",

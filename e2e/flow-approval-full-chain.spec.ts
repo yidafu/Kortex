@@ -1,19 +1,19 @@
 // 切片 D 全链 E2E（一期验收门禁——2026-11-09 分期裁定「Playwright 升格全链 E2E 含审批」）：
 // 设计器搭审批表单 → 发布携 approvalKey → WB3 发起建单 → 审批通过 → 派单 → 接单 → 处理 →
-// 办结关闭，外加 取消支（审批驳回）与 超期标记 两断言支。锚 = 工单工作台读面 §8.4 + 流程域
-// §9.2 扩链（搭流程〔种子模板〕→ 绑定 → 发布 → 流转 → 驳回 → 完成）。
+// 办结关闭，外加取消支（审批驳回）与超期标记两断言支。锚 = 工单工作台读面 + 流程域
+// （搭流程〔种子模板〕→ 绑定 → 发布 → 流转 → 驳回 → 完成）。
 //
 // 前置资产经 API 供给（E2E 惯例——前置不走 UI）：工单类型（本 spec 独立子码/prefix，与
 // designer-main-path 同窗共存零冲突）/ ACTIVE 数据表（真 DDL 通道）/ SLA 策略（ABSOLUTE TTR，
 // 超期支资产）。审批种子模板 = BE-FLOW V17 dev_seed（playwright.config webServer 已开
 // KORTEX_MIGRATION_DEVSEED；defKey/审批人以常量对齐，见 helpers/flow-api.ts 契约对齐点）。
 //
-// 裁量注记（e2e/README.md 红板节同源）：
+// 裁量注记（红板节同源）：
 // - 发布走 API 直调（UI 发布弹框一期无审批配置卡——approvalKey 无 UI 入口）；
 // - 审批驳回断言目标 = CANCELLED + closeReason=APPROVAL_REJECTED（WorkOrderStateMachine
 //   迁移表 #4 权威——任务书表述「CLOSED」与状态机不符，以状态机为断言权威）；
 // - 派单 = 自动派单优先 + 落池时手动 DISPATCH 指派补位（E2E 确定性——分派规则资产未配置时
-//   自动派单落兜底池，§4.11.6 结果应用 3）；
+//   自动派单落兜底池，结果应用 3）；
 // - 超期断言双层：tier-1 列表 deadlineFilter=OVERDUE 命中（主表直判，无扫描依赖）+ tier-2
 //   详情 deadline.deadlineMark=OVERDUE（扫描器落标——webServer 已把扫描 cron 加速到 10s）。
 import { expect, test, type APIRequestContext } from "@playwright/test";
@@ -38,7 +38,7 @@ import {
 import { ApiEnvelopeError } from "./helpers/flow-api";
 import { e2eWindowKey } from "./helpers/seed";
 
-/* ---------- 运行窗口键（与 designer-main-path 同式独立取材——90 窗口循环，见 README） ---------- */
+/* ---------- 运行窗口键（与 designer-main-path 同式独立取材——90 窗口循环复用） ---------- */
 // +1 错窗（一次性避让：43 窗遗留缺 business_key 列的旧表 ACTIVE——DDL 只增不删无法补列，
 // 2026-11-14 起本 spec 与主链路错一窗；新窗首跑建表即携 business_key，后续循回复用自洽）
 // 2026-11-15 批次 3：+1 错窗逻辑不变，但时间源收口到 helpers/seed（E2E_WINDOW_KEY 可钉死）
@@ -48,12 +48,12 @@ const woChildCode = `${windowKey}0200`; // 二级业务节点（主链路用 010
 const woPrefix = `F${windowKey}`; // 主链路用 E——prefix 4 位 UQ 错开
 const tableName = `k2_e2e_flow_${windowKey}`;
 // 表单键按窗口派生（非运行标识）：同窗重跑命中残留表单走「幂等收养」——类型单值绑定 + DDL 只增不删
-// 使 UI 重建不可行，收养口径见 ① 步与 README（2026-11-15 批次 3 改用 E2E_RUN_ID 后收养分支失效，
+// 使 UI 重建不可行，收养口径见 ① 步（2026-11-15 批次 3 改用 E2E_RUN_ID 后收养分支失效，
 // 同窗第二次运行必挂「类型已被上一轮表单绑定」40422；此处恢复窗口键语义）
 const formKey = `e2e-flow-${windowKey}`;
 const formName = "E2E 全链审批表单";
 const slaKey = `e2e-flow-sla-${windowKey}`;
-// ⑨⑩ 中后置审批闸资产（§4.11.13——todo 11 P0-1）：独立类型/表/表单（R10 单值绑定 + 一表单族一表组
+// ⑨⑩ 中后置审批闸资产（P0-1）：独立类型/表/表单（R10 单值绑定 + 一表单族一表组
 // 不可复用主链资产），approvalGates 声明 COMPLETION → 会签种子模板（并行 MI 双审批人）。
 // 编码口径 = AABBCC 六位（WoTypeCodes）：根复用主链一级容器 0000（同窗真幂等），子码 0300 = LEVEL2
 // 段位（02 被主链占用——错开避 R10 单值绑定互斥），prefix 4 位 UQ 与主链 E 错开
@@ -76,7 +76,7 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
 
   test.beforeAll(async ({ request }) => {
     // ---- 就绪断言（BE-FLOW 已合流）：探测失败直接抛错让整组红，不再以 test.skip 静默放过 ----
-    // AGENTS.md「门禁是退出码语义——非零即红，无静默跳过」；旧闸门是预合流期的临时通道，
+    // 「门禁是退出码语义——非零即红，无静默跳过」；旧闸门是预合流期的临时通道，
     // 合流后保留会让路由 404 / DB 抖动 / 非 JSON 500 全部变成「9 skipped / exit 0」假绿。
     await probeFlowReadiness(request);
 
@@ -267,7 +267,7 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
   });
 
   test("① 设计器搭审批表单：双块 + 三字段 + storage 绑定 + 保存三写", async ({ page, request }) => {
-    // 同窗幂等收养（README「主链路幂等收养不免检」）：残留表单不重建，改走读回断言
+    // 同窗幂等收养（主链路幂等收养不免检）：残留表单不重建，改走读回断言
     const existing = await tryGet<{
       status: string;
       currentVersion?: number | null;
@@ -292,7 +292,7 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
       await expect(page).toHaveURL(new RegExp(`/design/forms/${formKey}`));
     });
 
-    await test.step("绑定工单类型（API 补位——无 UI 入口，缺口登记见 README）", async () => {
+    await test.step("绑定工单类型（API 补位——无 UI 入口，属已知缺口）", async () => {
       // 无 request fixture 的纯 UI 步——经页面 request 复用：直接用 page.request（携带全局
       // X-Actor-Id: SYSTEM 头）。PUT binding 无幂等键参数，重跑同键 409 由 tolerate 消化。
       const response = await page.request.put(
@@ -384,14 +384,14 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
   });
 
   test("③ 工作台发起建单（WB3 向导）→ PENDING_APPROVAL", async ({ page, request }) => {
-    await test.step("绑定工单类型（API 补位——无 UI 入口，缺口登记见 README）", async () => {
+    await test.step("绑定工单类型（API 补位——无 UI 入口，属已知缺口）", async () => {
       await apiCall(request, "PUT", `/forms/${formKey}/binding`, {
         data: { woTypeCode: woChildCode },
       });
     });
 
     await test.step("发起向导第一步：检索并点击类型卡", async () => {
-      // 路由布局方案 M1：发起工单迁 /workbench/orders/new（旧 /workbench/launch 重定向保留一版周期）
+      //  M1：发起工单迁 /workbench/orders/new（旧 /workbench/launch 重定向保留一版周期）
       await page.goto("/workbench/orders/new");
       await page.getByLabel("搜索类型名称 / 编码").fill(woChildCode);
       const card = page.getByRole("button").filter({ hasText: woChildCode }).first();
@@ -431,7 +431,7 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
     const task = await findFlowTask(request, SEED_APPROVER, businessKeyApproved);
     await flowComplete(request, SEED_APPROVER, task.taskId, "APPROVE", "同意，按标准流程处置");
     // APPROVE 迁移为引擎 outbox → 工单执行器消费（异步链）——轮询至派单落位；
-    // 自动派单成功 = PENDING_ACCEPT；分派结果空 = 落兜底池 PENDING_DISPATCH（§4.11.6 应用 3）
+    // 自动派单成功 = PENDING_ACCEPT；分派结果空 = 落兜底池 PENDING_DISPATCH
     const landed = await waitForOrderStatusAny(request, businessKeyApproved, [
       "PENDING_ACCEPT",
       "PENDING_DISPATCH",
@@ -519,7 +519,7 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
     await flowComplete(request, SEED_APPROVER, task.taskId, "REJECT", "材料不全，退回补充");
 
     // 断言权威 = WorkOrderStateMachine 迁移表 #4：REJECT → CANCELLED + APPROVAL_REJECTED
-    // （任务书表述「CLOSED」与状态机不符——裁量注记见文件头与 README）
+    // （任务书表述「CLOSED」与状态机不符——裁量注记见文件头）
     await waitForOrderStatus(request, businessKeyRejected, ["CANCELLED"], 30_000);
     const detail = await getOrderDetail(request, businessKeyRejected);
     expect(detail.status).toBe("CANCELLED");
@@ -575,9 +575,9 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
 
     // tier-2：扫描器落标——in-flight 权威信号 = 详情 sla.escalated 位（TTR-ABSOLUTE 越限判定
     // = deadline_at < now → escalated_at 一次 CAS，与 overdue_at 同轮落位；实测 4s 内）。
-    // 结论词 conclusion 为终态口径（onClosed writeConclusionAuto——SLA域 §2.5.7-⑫），在途恒 NULL，
+    // 结论词 conclusion 为终态口径（onClosed writeConclusionAuto——SLA域），在途恒 NULL，
     // 不得作为在途断言对象（十二跑实证）；详情段 SLA 摘要字段 = conclusion/escalated 两键
-    // （工作台读面 §2-4:182），deadlineMark 四态 = 列表投影专属（tier-1 overdue 布尔已承载主表直判）
+    // （工作台读面），deadlineMark 四态 = 列表投影专属（tier-1 overdue 布尔已承载主表直判）
     const scanDeadline = Date.now() + 120_000;
     let escalated = false;
     let conclusion = "(none)";
@@ -620,7 +620,7 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
     const seqs = items.map((item) => item.seq);
     expect(seqs, "轨迹 seq 必须按服务端时间序递增").toEqual([...seqs].sort((a, b) => a - b));
     // 审批任务留痕（2026-11-15 库值取证：kx_flow_hi_task.vote=APPROVE/REJECT、node_key=approve）。
-    // 已知缺口：assignee 未回填 → timeline.actor 恒空，登记在 e2e/README.md「已知限制」；
+    // 已知缺口：assignee 未回填 → timeline.actor 恒空，登记在「已知限制」；
     // 本档不把空缺写成期望值，也不因此退回「只验非空」的宽松断言。
     expect(
       items.some(
@@ -694,14 +694,14 @@ test.describe.serial("全链 E2E：建单 → 审批 → 分派 → 接单 → �
     expect(gate.gate).toBe("COMPLETION");
     expect(gate.status).toBe("IN_FLIGHT");
     expect(gate.defKey).toBe(GATE_COMPLETION_DEF_KEY);
-    // 引擎键形态（§4.11.13-九补全一——中后置档 = G::{gateId} 合成键）
+    // 引擎键形态（中后置档 = G::{gateId} 合成键）
     expect(gate.approvalInstanceId.startsWith("G::")).toBe(true);
     expect(gate.submitDocVersion).toBeGreaterThanOrEqual(1);
 
     // 裁定④互斥：办结闸在途 → CANCEL 拒（40928 WO_GATE_COMPLETION_IN_FLIGHT）。探针主体 =
     // 处理人（迁移 #11 资格 guard 的合格主体——WoGateIT 互斥用例同口径）：资格 guard 先于闸位
     // 互斥执行，不合格主体（如审批人）先得 40302 探不到互斥位；互斥语义 = 在途期间「能取消的
-    // 人」取消被状态面拒绝（§4.11.13-三-5）。
+    // 人」取消被状态面拒绝。
     let interlockCode = 0;
     try {
       await postOrderAction(

@@ -1,4 +1,4 @@
-// 复选框基线（UI 规范 §7 表单控件档；行为原语 = 原生 checkbox——表单语义与键盘零成本，
+// 复选框基线（表单控件档；行为原语 = 原生 checkbox——表单语义与键盘零成本，
 // 主题安全经 accent-color 取主色 token、双主题随 color-scheme）。
 // 原生属性全透传（同 Button）；label = 可选行内文案（给定即以 <label> 包裹，点文案即切换）。
 import * as stylex from "@stylexjs/stylex";

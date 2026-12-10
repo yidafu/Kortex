@@ -30,8 +30,8 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.multipart.MultipartFile
 
 /*
- * /persons + /skill-keys 12 path 14 op 控制器（§2.5.1 #19-29）：W2 面实现（含技能目录）；
- * 角色分配替换（#26）随 C3 W3 角色批接线；Excel 族三端点（#27/28/29）契约照落、实现延后 §7-5。
+ * /persons + /skill-keys 12 path 14 op 控制器：W2 面实现（含技能目录）；
+ * 角色分配替换（#26）随 C3 W3 角色批接线；Excel 族三端点（#27/28/29）契约照落、实现延后。
  */
 
 @RestController
@@ -129,14 +129,14 @@ class PersonController(
         return ResponseEntity.ok().build()
     }
 
-    // ------------------------------------------------------------ Excel 族（§7-5 延后面——显式可辨占位）
+    // ------------------------------------------------------------ Excel 族（显式可辨占位）
 
     override fun importPersons(file: MultipartFile): ResponseEntity<ImportReport> =
-        throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "人员 Excel 导入随 §7-5 批实现")
+        throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "人员 Excel 导入随后续批实现")
 
-    override fun exportPersons(): ResponseEntity<Resource> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "人员 Excel 导出随 §7-5 批实现")
+    override fun exportPersons(): ResponseEntity<Resource> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "人员 Excel 导出随后续批实现")
 
-    override fun getPersonImportTemplate(): ResponseEntity<Resource> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "人员导入模板随 §7-5 批实现")
+    override fun getPersonImportTemplate(): ResponseEntity<Resource> = throw KortexException(ErrorCodes.NOT_IMPLEMENTED, "人员导入模板随后续批实现")
 
     private fun ReplaceOrgRelationsRequestRelationsInner.toDomainPair(): Pair<Long, PersonOrgRelType> =
         orgId to PersonOrgRelType.valueOf(relType.name)

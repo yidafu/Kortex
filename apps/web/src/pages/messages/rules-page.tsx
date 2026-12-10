@@ -23,7 +23,7 @@ import { messageEventOptions } from "./events";
 import { pageStyles } from "./page-styles";
 import { ensureMessagesStrings } from "./strings";
 
-// 通知规则清单页（/admin/messages/rules——设计文档 §4.1；后端 N2 已就绪）。
+// 通知规则清单页（/admin/messages/rules——后端 N2 已就绪）。
 // 状态与发布两轴正交：status=ENABLED/DISPLAYED；published 判据 = lockedTemplateVersion 非空。
 // 行操作 = 编辑（→ /admin/messages/rules/$ruleKey 全量编辑器）/ 发布（锁定模板版本）/ 启停（40972 未发布拒）。
 // 面包屑由壳层 ZoneLayout 渲染（路由 staticData），页头 = PageHeader（标题与路由 titleKey 同源 nav.item.*）。

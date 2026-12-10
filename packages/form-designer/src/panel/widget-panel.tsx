@@ -1,9 +1,9 @@
 /**
- * 组件面板（FE §9.1 / D20 / FD1 增量；原仓 widget-panel.tsx 143 行承接）：面板数据源 =
+ * 组件面板（FE / D20 / FD1 增量；原仓 widget-panel.tsx 143 行承接）：面板数据源
  * form-meta 注册表（kx_form_widget——BUILTIN/CUSTOM/PLUGIN 三来源随能力清单出现），
  * category 分组 + sortNo 组内排序 + 2 列网格 + 点击添加（以该 widget 兼容首个 dataType
  * 新增字段——onAddWidget 回传元数据，apps 层 createField 编排）+ 搜索框（FD1 增量：
- * 名称 / widgetKey 包含匹配，空注册表与无命中共用空态位）。挂载位 §7-12（工作台画布左栏）。
+ * 名称 / widgetKey 包含匹配，空注册表与无命中共用空态位）。（工作台画布左栏）。
  */
 
 import { Input, ListRow, Tag } from "@kortex/ui";

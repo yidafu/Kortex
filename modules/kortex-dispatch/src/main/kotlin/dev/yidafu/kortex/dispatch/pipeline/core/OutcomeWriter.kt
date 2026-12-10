@@ -11,7 +11,7 @@ import dev.yidafu.kortex.dispatch.decision.domain.table.WriteBackChannels
 import org.springframework.stereotype.Component
 
 /*
- * 写回器（§2.4.1 步 9⑥a）：端口四通道编排——CC 角色仅 dispatch.cc 事件不写任务；否则
+ * 写回器（步 9⑥a）：端口四通道编排——CC 角色仅 dispatch.cc 事件不写任务；否则
  * addCandidatesIfUnclaimed（原子未签收校验 + 候选人/候选组写回，组维度 groupKey=分派角色）
  * → setVariables（dispatch_<role>_assignees）→ dispatch.completed 入箱。⑥a 归调用方事务
  * （TaskAssignmentPort 实现自理）；写回失败不重试不阻塞（WRITE_BACK_FAILED 注记——任务空
@@ -55,7 +55,7 @@ class OutcomeWriter(
         val failures = mutableListOf<String>()
         val usernames = result.finalKeys.map { it.username }
         // 候选写回 = 原子「未签收校验 + 候选人/候选组」单命令（双通道同体）——异常按写回失败记账
-        // （不重试不阻塞，§2.4.1 步 9）：候选双通道进 failures + WRITE_BACK_FAILED 注记，事件照发
+        // （不重试不阻塞）：候选双通道进 failures + WRITE_BACK_FAILED 注记，事件照发
         val unclaimed =
             try {
                 taskAssignment.addCandidatesIfUnclaimed(taskId, usernames, groupKeyOf(ctx))
@@ -107,7 +107,7 @@ class OutcomeWriter(
         )
 
     companion object {
-        /** 候选组维度 groupKey = 分派角色（§2.4.1 步 9） */
+        /** 候选组维度 groupKey = 分派角色 */
         fun groupKeyOf(ctx: DispatchContext): String = "dispatch:${ctx.role.name.lowercase()}"
 
         /** 流程变量键 dispatch_<role>_assignees */

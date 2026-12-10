@@ -1,21 +1,30 @@
 package dev.yidafu.kortex.runtime.formdata.core.validation
 
 import dev.yidafu.kortex.common.api.ErrorCode
+import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.runtime.api.ColumnWrite
+import dev.yidafu.kortex.runtime.api.FormDataWriteTrigger
 import dev.yidafu.kortex.runtime.api.FormScriptContract
+import dev.yidafu.kortex.runtime.api.NormalizedSubmitSet
 import dev.yidafu.kortex.runtime.api.PublishedSnapshot
 import dev.yidafu.kortex.runtime.api.RowOpType
+import dev.yidafu.kortex.runtime.api.RowOperationRequest
+import dev.yidafu.kortex.runtime.api.RowUpsert
 import dev.yidafu.kortex.runtime.api.SubmitPackage
+import dev.yidafu.kortex.runtime.api.SubtableWriteSet
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /*
- * 提交校验管线（§4.3-25 Chain——M05 §4.2 规则链的 K2 换轨：HANDLER_CHECK → 视图权限装载
+ * 提交校验管线（Chain——M05 规则链的 K2 换轨：HANDLER_CHECK → 视图权限装载
  * （PermissionSetProvider 端口）；VARIABLE_TARGET_GUARD 裁掉（无流程域）；P3.2 增三键求值两步
  * 〔60 默认值填充 / 65 计算重算——defaultValue → compute → validateScript 链序〕）。
  * 三态裁决：Pass / Strip[paths 渐进收窄] / Reject[code]；产出 = NormalizedSubmitSet。
  */
 
-/** 提交视图权限集（§4.4 M05 去节点化——默认全可编辑，宿主/流程域注入收紧） */
+/** 提交视图权限集（M05 去节点化——默认全可编辑，宿主/流程域注入收紧）*/
 data class SubmitView(
     /** 能否提交本单（isHandler 等价语义） */
     val canSubmit: Boolean = true,
@@ -25,7 +34,7 @@ data class SubmitView(
     val strictScope: Boolean = false,
     /** 子表行操作开关（逐级 add/delete/edit/import/primarySwitch） */
     val rowOperationFlags: Map<String, Set<RowOpType>> = emptyMap(),
-    /** 篡改检测严格模式（默认 false——§4.3-25 TAMPER_DETECT 仅严格模式拒） */
+    /** 篡改检测严格模式（默认 false——TAMPER_DETECT 仅严格模式拒）*/
     val strictTamperCheck: Boolean = false,
     /** 掩码策略（字段 → maskRuleKey；掩码值提交视同未修改——MASK_VALUE_STRIP） */
     val maskPolicy: Map<String, String> = emptyMap(),
@@ -40,12 +49,12 @@ fun interface PermissionSetProvider {
 
 /** 视图装载请求（提交时点 + 单据锚 + 操作人） */
 data class SubmitViewRequest(
-    val trigger: dev.yidafu.kortex.runtime.api.FormDataWriteTrigger,
+    val trigger: FormDataWriteTrigger,
     val businessKey: String?,
     val actor: String,
 )
 
-/** 三态裁决（Pass / Strip / Reject——§4.3-25） */
+/** 三态裁决（Pass / Strip / Reject）*/
 sealed interface SubmitVerdict {
     data object Pass : SubmitVerdict
 
@@ -76,7 +85,7 @@ class SubmitState(
     /** 提交视图（PermissionSetProvider 装配——规则消费） */
     val view: SubmitView,
     /** 提交时点（创建/更新——规则按触发面分支，免每态重建规则链） */
-    val trigger: dev.yidafu.kortex.runtime.api.FormDataWriteTrigger,
+    val trigger: FormDataWriteTrigger,
     /** 存活主字段键 → 值（Strip 从此摘除） */
     val mainValues: MutableMap<String, JsonElement>,
     /** 存活子表容器 → 行集（行 = 列键 → 值 + rowId） */
@@ -84,7 +93,7 @@ class SubmitState(
     /** 清值显式清单 */
     val clearedKeys: MutableList<String>,
     /** 行操作声明（DELETE → deletes 映射源） */
-    val rowOperations: List<dev.yidafu.kortex.runtime.api.RowOperationRequest>,
+    val rowOperations: List<RowOperationRequest>,
     /** 被丢弃字段路径（非严格 Strip 显式差异报告） */
     val droppedFields: MutableList<String>,
     /** 当前数据树投影（更新时点——篡改检测/必填合并判定源；创建时点 = 空树） */
@@ -121,8 +130,7 @@ class SubmitValidator(
                 }
 
                 is SubmitVerdict.Reject -> {
-                    throw dev.yidafu.kortex.common.api
-                        .KortexException(verdict.code, verdict.message)
+                    throw KortexException(verdict.code, verdict.message)
                 }
             }
         }
@@ -132,7 +140,7 @@ class SubmitValidator(
     private fun initialStateOf(
         pkg: SubmitPackage,
         view: SubmitView,
-        trigger: dev.yidafu.kortex.runtime.api.FormDataWriteTrigger,
+        trigger: FormDataWriteTrigger,
     ): SubmitState =
         SubmitState(
             view = view,
@@ -146,7 +154,7 @@ class SubmitValidator(
                                 .map { row ->
                                     val rowId =
                                         row["rowId"]?.let {
-                                            (it as? kotlinx.serialization.json.JsonPrimitive)
+                                            (it as? JsonPrimitive)
                                                 ?.content
                                                 ?.toLongOrNull()
                                         }
@@ -178,27 +186,25 @@ class SubmitValidator(
     private fun normalize(
         snapshot: PublishedSnapshot,
         state: SubmitState,
-    ): dev.yidafu.kortex.runtime.api.NormalizedSubmitSet {
+    ): NormalizedSubmitSet {
         val bindingByField = snapshot.bindings.associateBy { it.fieldKey }
         val fieldByKey = snapshot.fields.associateBy { it.fieldKey }
-        val mainWrites = mutableListOf<dev.yidafu.kortex.runtime.api.ColumnWrite>()
+        val mainWrites = mutableListOf<ColumnWrite>()
         state.mainValues.forEach { (key, value) ->
             val binding = bindingByField[key] ?: return@forEach
             if (fieldByKey[key]?.parentFieldKey == null) {
                 mainWrites.add(
-                    dev.yidafu.kortex.runtime.api
-                        .ColumnWrite(binding.tableName, binding.columnName, value),
+                    ColumnWrite(binding.tableName, binding.columnName, value),
                 )
             }
         }
         state.clearedKeys.forEach { key ->
             val binding = bindingByField[key] ?: return@forEach
             mainWrites.add(
-                dev.yidafu.kortex.runtime.api
-                    .ColumnWrite(binding.tableName, binding.columnName, kotlinx.serialization.json.JsonNull),
+                ColumnWrite(binding.tableName, binding.columnName, JsonNull),
             )
         }
-        val subWrites = mutableListOf<dev.yidafu.kortex.runtime.api.SubtableWriteSet>()
+        val subWrites = mutableListOf<SubtableWriteSet>()
         state.subtableRows.forEach { (container, rows) ->
             // 子表定位：容器绑定（容器字段绑其表）优先，回退子字段任一绑定的表
             val resolvedTable =
@@ -211,10 +217,10 @@ class SubmitValidator(
                     ?: return@forEach
             val upserts =
                 rows.map { row ->
-                    dev.yidafu.kortex.runtime.api.RowUpsert(
+                    RowUpsert(
                         rowId = row.rowId,
                         cells =
-                            kotlinx.serialization.json.JsonObject(
+                            JsonObject(
                                 row.cells
                                     .mapNotNull { (key, value) ->
                                         bindingByField[key]?.let { b -> b.columnName to value }
@@ -228,20 +234,18 @@ class SubmitValidator(
                     .flatMap { it.rowIds }
             if (upserts.isNotEmpty() || deletes.isNotEmpty()) {
                 subWrites.add(
-                    dev.yidafu.kortex.runtime.api
-                        .SubtableWriteSet(resolvedTable, upserts, deletes),
+                    SubtableWriteSet(resolvedTable, upserts, deletes),
                 )
             }
         }
-        return dev.yidafu.kortex.runtime.api
-            .NormalizedSubmitSet(mainWrites, subWrites, state.droppedFields.toList())
+        return NormalizedSubmitSet(mainWrites, subWrites, state.droppedFields.toList())
     }
 }
 
 /** 校验产出（视图回显 + 归一化提交集） */
 data class SubmitValidationOutcome(
     val view: SubmitView,
-    val normalized: dev.yidafu.kortex.runtime.api.NormalizedSubmitSet,
+    val normalized: NormalizedSubmitSet,
 )
 
 /** 缺省视图权限（全可编辑——绿地语义；R12-a 槽位缺省链） */

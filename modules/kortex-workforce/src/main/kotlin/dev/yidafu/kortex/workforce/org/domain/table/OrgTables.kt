@@ -10,27 +10,27 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * 人员组织域「组织/人员」W1/W2 面五表（人员组织域核心设计 §2.3.2–§2.3.5；列集对齐原仓 OrgTables.kt，
+ * 人员组织域「组织/人员」W1/W2 面五表（列集对齐原仓 OrgTables.kt，
  * 行为基线冻结取材）：kx_org_unit / kx_crew_tree / kx_person / kx_person_org / kx_person_skill。
  * Table 对象仅运行时映射声明（D21 禁 SchemaUtils）；结构唯一权威 = 迁移 V10__workforce_core.sql。
- * 枚举列 varchar 无 CHECK（§2.3.1 加值免 DDL），值域权威 = 就近 enum、与契约生成枚举同源；
+ * 枚举列 varchar 无 CHECK（加值免 DDL），值域权威 = 就近 enum、与契约生成枚举同源；
  * 四枚举（OrgType/OrgStatus/PersonStatus/PersonOrgRelType）挂各自首表声明。
- * kx_role/kx_person_role/kx_proxy_config/kx_workload_snapshot 随 W3/W4 批（§2.4.5 文件树空位即裁剪声明）。
+ * kx_role/kx_person_role/kx_proxy_config/kx_workload_snapshot 随 W3/W4 批（文件树空位即裁剪声明）。
  */
 
-/** 组织单元类型（层级矩阵入参，§2.4.1） */
+/** 组织单元类型（层级矩阵入参）*/
 enum class OrgType { GROUP, COMPANY, DEPT, CREW, POSITION }
 
 /** 组织/班组树状态（停用 ⇄ 启用可逆；组织与树共用） */
 enum class OrgStatus { ENABLED, DISABLED }
 
-/** 人员状态（离职不可逆——状态机见 §2.4.2 迁移表） */
+/** 人员状态（离职不可逆——状态机见迁移表）*/
 enum class PersonStatus { ACTIVE, LEAVE, RESIGNED }
 
 /** 人员-组织关系类型（主属唯一 / 兼职可多个） */
 enum class PersonOrgRelType { PRIMARY, CONCURRENT }
 
-/** kx_person.service_region_keys 载体（§2.3.10）：元素非空白 + 去重（原仓同构） */
+/** kx_person.service_region_keys 载体：元素非空白 + 去重（原仓同构）*/
 @Serializable
 data class ServiceRegionKeys(
     val values: List<String>,
@@ -48,7 +48,7 @@ object ServiceRegionKeysCarrier {
     fun deserialize(raw: String): ServiceRegionKeys = KJson.default.decodeFromString(ServiceRegionKeys.serializer(), raw)
 }
 
-/** ext_json 自由载荷边界（§7-6）：裸 JSON 树载体（JsonElement），非托管扩展、消费方不得依赖结构 */
+/** ext_json 自由载荷边界：裸 JSON 树载体（JsonElement），非托管扩展、消费方不得依赖结构 */
 object ExtJsonCarrier {
     fun serialize(value: JsonElement): String = KJson.default.encodeToString(JsonElement.serializer(), value)
 
@@ -203,7 +203,7 @@ object PersonTable : LongIdTable("kx_person"), AuditColumns {
     override val updateTime = timestampWithTimeZone("update_time")
 
     init {
-        // uk_person_employee_no 依 PG 默认 NULLS DISTINCT：多个 NULL 工号不冲突（§2.3.4）
+        // uk_person_employee_no 依 PG 默认 NULLS DISTINCT：多个 NULL 工号不冲突
         uniqueIndex(customIndexName = "uk_username", username)
         uniqueIndex(customIndexName = "uk_person_employee_no", employeeNo)
         index(customIndexName = "idx_person_status", isUnique = false, status)
@@ -246,7 +246,7 @@ data class PersonRow(
     }
 }
 
-/** kx_person_org 人员-组织关系：主属唯一 = 部分唯一索引 uk_person_org_primary（迁移 raw SQL，§2.3.5） */
+/** kx_person_org 人员-组织关系：主属唯一 = 部分唯一索引 uk_person_org_primary（迁移 raw SQL）*/
 object PersonOrgTable : LongIdTable("kx_person_org"), AuditColumns {
     val tenantId = varchar("tenant_id", 32).default("DEFAULT")
     val personId = long("person_id")

@@ -4,7 +4,7 @@ import dev.yidafu.kortex.common.json.KJson
 import kotlinx.serialization.Serializable
 
 /*
- * 接入凭证 JSONB 载体（接入集成域核心设计 §2-1-3 声明式映射配置——零脚本；kotlinx @Serializable
+ * 接入凭证 JSONB 载体（声明式映射配置——零脚本；kotlinx @Serializable
  * 强类型承载，禁 String/Map 裸承载）：payload_mapping（推/开通道）+ pull_config（拉模式源参数）。
  * 结构生效语义：经管理端点保存即时生效（无草稿无版本——接入配置为运维面资产非发布快照，
  * CONFIG 审计留痕可回溯）。
@@ -21,7 +21,7 @@ data class FieldMappingCarrier(
     val value: String? = null,
 )
 
-/** payload_mapping 载体（§2-1-3：formKey 必填 + fieldMap 可空数组 = 零映射直通；指纹字段开窗凭证必填） */
+/** payload_mapping 载体（formKey 必填 + fieldMap 可空数组 = 零映射直通；指纹字段开窗凭证必填）*/
 @Serializable
 data class PayloadMappingCarrier(
     /** 建单目标表单键（提交时表单域校验存在性 + 已发布快照） */
@@ -34,9 +34,9 @@ data class PayloadMappingCarrier(
     val title: String? = null,
     /** 源侧业务键 JSONPath（推模式幂等键缺省源 / 拉模式 externalId 缺省取连接器 id-path） */
     val businessKeyPath: String? = null,
-    /** 事件级幂等键源 JSONPath（缺省回退 businessKeyPath——§2-4-3 键表） */
+    /** 事件级幂等键源 JSONPath（缺省回退 businessKeyPath）*/
     val idemKeyPath: String? = null,
-    /** 去重指纹字段声明（开窗凭证必填——§2-6-1；声明序即拼接序） */
+    /** 去重指纹字段声明（开窗凭证必填；声明序即拼接序）*/
     val fingerprintFields: List<String>? = null,
 )
 

@@ -15,9 +15,9 @@ import kotlinx.serialization.json.doubleOrNull
 import org.springframework.stereotype.Component
 
 /*
- * GeoMatcher 默认实现（P0 区划码 + P1 坐标回落同体，§2.4.8⑤）：区划码优先（仅 ADMIN 型，
+ * GeoMatcher 默认实现（P0 区划码 + P1 坐标回落同体）：区划码优先（仅 ADMIN 型，
  * 前缀层级包含，多命中取更长码 = 更具体层级 M4⑤）→ 坐标 JTS 线性扫（geojson 多边形 +
- * CIRCLE_BUFFER 圆判定；多命中 priority 高者）。停用列表其下区域全退（§2.3.6——
+ * CIRCLE_BUFFER 圆判定；多命中 priority 高者）。停用列表其下区域全退（
  * activeLists 先行过滤）。回源读恒 readOnly 短事务（裸读 Exposed 整单降级教训）。
  */
 
@@ -104,14 +104,14 @@ class AdminCodeGeoMatcher(
                     jtsMatcher.withinCircle(coordinate, lonValue, latValue, radius)
             }?.toMatch()
 
-    /** 祖先链自细至粗（parent_key 上溯限同列表；恒 readOnly 短事务——§2.4.1 步 4 注记） */
+    /** 祖先链自细至粗（parent_key 上溯限同列表；恒 readOnly 短事务——步 4 注记）*/
     override fun ancestorChain(regionKey: String): List<GeoRegionRow> =
         transactions.readOnly {
             val start = geoRegionRepository.findByKey(regionKey) ?: return@readOnly emptyList()
             buildAncestorChain(start)
         }
 
-    /** 逐级上溯（单出口收口——跨列表/缺父即止：层级树限同列表内 §2.3.6） */
+    /** 逐级上溯（单出口收口——跨列表/缺父即止：层级树限同列表内）*/
     private fun buildAncestorChain(start: GeoRegionRow): List<GeoRegionRow> {
         val chain = mutableListOf(start)
         var current = start

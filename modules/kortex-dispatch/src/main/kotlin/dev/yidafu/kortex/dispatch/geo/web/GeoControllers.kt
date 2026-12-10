@@ -35,12 +35,16 @@ import dev.yidafu.kortex.dispatch.geo.domain.table.GeoRegionRow
 import dev.yidafu.kortex.dispatch.geo.domain.table.MappingTargetType
 import dev.yidafu.kortex.dispatch.geo.domain.table.RegionListRow
 import dev.yidafu.kortex.dispatch.geo.domain.table.RegionOrgMappingRow
+import java.time.Instant as JavaInstant
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.util.UUID
 import kotlinx.datetime.Instant
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * geo 三控制器（§2.4.5 geo/web——生成接口薄协议适配：委托 core + wire 投影；包结构规范
+ * geo 三控制器（geo/web——生成接口薄协议适配：委托 core + wire 投影；
  * 映射器收编各层根 mapper/ 惯例——域面小直接内联投影函数）。ActorContext 缺省 SYSTEM
  * （机器通道/内部路径），import 双通道 = UPSERT/REPLACE。
  */
@@ -101,7 +105,7 @@ class RegionListController(
                 status = regionListUpsert.status?.value,
             )
 
-        fun newKey(prefix: String): String = "$prefix-${java.util.UUID.randomUUID().toString().take(12)}"
+        fun newKey(prefix: String): String = "$prefix-${UUID.randomUUID().toString().take(12)}"
 
         fun RegionListRow.toWire(regionCount: Long): RegionList =
             RegionList(
@@ -267,10 +271,10 @@ class GeoRegionController(
                 effectiveTo = effectiveTo?.toInstantKx(),
             )
 
-        fun Instant.toOffsetDateTime(): java.time.OffsetDateTime =
-            java.time.OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(toEpochMilliseconds()), java.time.ZoneOffset.UTC)
+        fun Instant.toOffsetDateTime(): OffsetDateTime =
+            OffsetDateTime.ofInstant(JavaInstant.ofEpochMilli(toEpochMilliseconds()), ZoneOffset.UTC)
 
-        fun java.time.OffsetDateTime.toInstantKx(): Instant = Instant.fromEpochMilliseconds(toInstant().toEpochMilli())
+        fun OffsetDateTime.toInstantKx(): Instant = Instant.fromEpochMilliseconds(toInstant().toEpochMilli())
     }
 }
 
@@ -336,7 +340,7 @@ class RegionOrgMappingController(
                             id = id,
                             regionKey = regionOrgMappingUpsert.regionKey,
                             targetType =
-                                dev.yidafu.kortex.dispatch.geo.domain.table.MappingTargetType.valueOf(
+                                MappingTargetType.valueOf(
                                     regionOrgMappingUpsert.targetType.value,
                                 ),
                             targetKey = regionOrgMappingUpsert.targetKey,

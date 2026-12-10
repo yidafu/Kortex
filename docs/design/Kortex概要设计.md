@@ -102,10 +102,15 @@ graph TB
     BOM["kortex-bom<br/>版本约束（java-platform）"]
   end
 
+  subgraph uwoc["UWOC 业务层（包根 com.hzwaterit.uwoc）"]
+    INTRANET["uwoc-intranet<br/>公司内网接入面：base-service Feign 通道 + 公司登录态"]
+  end
+
   APP --> chain
   APP --> support
   APP --> master
   APP --> cross
+  APP -. "仅 scanBasePackages 字符串装配，零 UWOC import" .-> INTRANET
   chain --> API
   chain --> COMMON
   support --> API
@@ -114,17 +119,21 @@ graph TB
   master --> COMMON
   cross --> API
   cross --> COMMON
+  INTRANET --> API
+  INTRANET --> COMMON
 ```
 
-依赖方向单向无环：`kortex-app → 域模块 → {kortex-api, kortex-common}`；域间零编译期依赖；common / api 不反向依赖域模块。模块登记状态（包结构规范 §2.1 为登记权威）：
+依赖方向单向无环：`kortex-app → 域模块 → {kortex-api, kortex-common}`；域间零编译期依赖；common / api 不反向依赖域模块。UWOC 业务层在同一装配根下装配（装配根对 UWOC 只登记 Gradle 依赖 + `scanBasePackages` 字符串，不 import UWOC 类型——由 ArchUnit 双向守卫钉住）：模块登记状态（包结构规范 §2.1 为登记权威）：
 
-| 模块                                                                                   | 状态                                           |
-| -------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| kortex-app / bom / common / api                                                        | 已落地（脚手架，双链门禁绿）                   |
-| kortex-design                                                                          | 已注册空壳，依赖面备齐；落码随切片 A2          |
-| kortex-runtime                                                                         | 已注册壳（2026-11-07 切片）；落码随切片 A4     |
-| kortex-dispatch                                                                        | 已注册壳（2026-11-07 切片）；落码随切片 B      |
-| kortex-flow（+compiler）/ sla / workforce / roster / message / report / audit / intake | 提案登记态，随各域评审通过与里程碑排期注册落码 |
+| 模块                                                                                   | 状态                                                                        |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| kortex-app / bom / common / api                                                        | 已落地（脚手架，双链门禁绿）                                                |
+| kortex-design                                                                          | 已注册空壳，依赖面备齐；落码随切片 A2                                       |
+| kortex-runtime                                                                         | 已注册壳（2026-11-07 切片）；落码随切片 A4                                  |
+| kortex-dispatch                                                                        | 已注册壳（2026-11-07 切片）；落码随切片 B                                   |
+| kortex-flow（+compiler）/ sla / workforce / roster / message / report / audit / intake | 提案登记态，随各域评审通过与里程碑排期注册落码                              |
+| uwoc-intranet                                                                          | 已落地（2026-12-08）：UWOC 首模块 = 公司内网接入面，全工程唯一公司 SDK 落点 |
+| uwoc-\<域\>                                                                            | 待落：大工单中心业务域模块，随首个业务域批次登记号段与契约                  |
 
 ### 2.3 前端结构
 
@@ -241,17 +250,18 @@ graph LR
 
 平台横切面唯一落点，域业务类型禁入（膨胀时按面拆分仍守依赖方向）。现有与已定件：
 
-| 件                                                                | 职责                                                                                                           |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| api/ApiEnvelope + web converter                                   | 统一响应信封 `{code, message, data, traceId, messageKey}`；自研 kotlinx converter（运行时类型自构 serializer） |
-| web/GlobalExceptionHandler                                        | 全部错误同构信封 + messageKey（FE i18n 稳定检索键）                                                            |
-| api/ErrorCodes + KortexException                                  | 五位错误码 = 三位 HTTP 状态 + 段内序号；新码随域落码登记错误码占用表                                           |
-| json/KJson + web/KortexWebConfiguration                           | 全仓唯一 Json 单例（ignoreUnknownKeys 等三开关）+ /api 前缀 + converter 装配                                   |
-| db/AuditColumns                                                   | 审计四件套（create_by / create_time / update_by / update_time），时间列恒 timestamptz（D42）                   |
-| migration/MigrationRunner                                         | 启动按文件名升序应用 migrations（版本 + sha256 fail-fast，单文件单事务）                                       |
-| spi/SpiRegistry                                                   | 扩展点注册（SpiTypeKeys 续编）                                                                                 |
-| api/audit + IdempotencyPort + OutboxPublisher + KEvent + 平台三表 | 域收编前暂承载（消息域 N1 / 接入域 I2 收编，切片 A 偏离注记）                                                  |
-| ActorContext / ActorContextFilter                                 | X-Actor-Id 头最小身份载体（auth 面落码前）                                                                     |
+| 件                                                                | 职责                                                                                                                                                |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| api/ApiEnvelope + web converter                                   | 统一响应信封 `{code, message, data, traceId, messageKey}`；自研 kotlinx converter（运行时类型自构 serializer）                                      |
+| web/GlobalExceptionHandler                                        | 全部错误同构信封 + messageKey（FE i18n 稳定检索键）                                                                                                 |
+| api/ErrorCodes + KortexException                                  | 五位错误码 = 三位 HTTP 状态 + 段内序号；新码随域落码登记错误码占用表                                                                                |
+| json/KJson + web/KortexWebConfiguration                           | 全仓唯一 Json 单例（ignoreUnknownKeys 等三开关）+ /api 前缀 + converter 装配                                                                        |
+| db/AuditColumns                                                   | 审计四件套（create_by / create_time / update_by / update_time），时间列恒 timestamptz（D42）                                                        |
+| migration/MigrationRunner                                         | 启动按文件名升序应用 migrations（版本 + sha256 fail-fast，单文件单事务）                                                                            |
+| spi/SpiRegistry                                                   | 扩展点注册（SpiTypeKeys 续编）                                                                                                                      |
+| api/audit + IdempotencyPort + OutboxPublisher + KEvent + 平台三表 | 域收编前暂承载（消息域 N1 / 接入域 I2 收编，切片 A 偏离注记）                                                                                       |
+| ActorContext / ActorContextFilter                                 | X-Actor-Id 头最小身份载体（登录态闸关时的缺省态）；开启 `kortex.auth.enabled` 后由公司登录态回填同一快照（AGENTS.md 内网接入面裁定）                |
+| actor/CurrentUserPort + LoginUser                                 | 公司登录用户中立投影（2026-12-08）：`require()` 直接拿人，缺登录态 40101；身份提供方类型止步 `uwoc-intranet` 的 `intranet.auth`（接入集成域 §2-16） |
 
 ## 6 关键机制横览
 

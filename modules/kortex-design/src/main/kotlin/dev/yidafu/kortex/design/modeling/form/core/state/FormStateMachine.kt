@@ -5,7 +5,7 @@ import dev.yidafu.kortex.design.modeling.form.core.FormErrorCodes
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
 
 /*
- * FormStatus 状态机（表单域 §2.4-4；行为锚点 = 原仓五处散落 if-else 的集中判定）：
+ * FormStatus 状态机（行为锚点 = 原仓五处散落 if-else 的集中判定）：
  * 纯函数判定不持状态；状态持久化 = def 行 status 列 + 仓层 status+version_no 双条件 CAS。
  */
 

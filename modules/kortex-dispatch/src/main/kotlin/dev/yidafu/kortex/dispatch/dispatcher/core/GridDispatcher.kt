@@ -14,18 +14,19 @@ import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionOrgMappingReposito
 import dev.yidafu.kortex.dispatch.geo.domain.table.GeoRegionRow
 import dev.yidafu.kortex.dispatch.geo.domain.table.RegionOrgMappingRow
 import dev.yidafu.kortex.dispatch.geo.domain.table.RegionType
+import dev.yidafu.kortex.dispatch.infra.DispatchTransactions
 import kotlinx.serialization.json.JsonObject
 import org.springframework.stereotype.Component
 
 /*
- * GRID 网格分派器（Kortex2 原生第 12 类，2026-11-07 用户指令——分派域核心设计 §2.4.4/§2.4.8⑥
+ * GRID 网格分派器（Kortex 原生第 12 类，2026-11-07 用户指令
  * 即权威，无原仓行为基线）：直配 regionKey（须 GRID 型——发布校验 + 运行期注记）跳匹配；
  * 否则区划码优先、坐标回落（geoListKeys 匹配域限定一次到位 D22）→ 命中区域须 GRID 型
  * （命中片区 = 网格覆盖缺口，视为未命中 + 注记——不静默降级到片区映射）。GRID_MEMBER
  * （缺省）= 命中网格映射目标展开；DISTRICT_CREW = 沿 parent_key 最近 JURISDICTION 祖先 →
  * 片区 CREW 映射展开（与 GRID_MEMBER 同一定位点——两类工单地理判定一致）。收窄同
  * REGION_MAPPING covers；无坐标无区划码 = candidates 原样 + 注记；网格调整零改规则
- * （区域资产改即时生效）；抢修/常规分流归规则条件不进本分派器（§2.4.4）。
+ * （区域资产改即时生效）；抢修/常规分流归规则条件不进本分派器。
  */
 
 @Component
@@ -33,7 +34,7 @@ class GridDispatcher(
     private val geoMatcher: GeoMatcher,
     private val mappingRepository: RegionOrgMappingRepository,
     private val targetExpander: TargetExpander,
-    private val transactions: dev.yidafu.kortex.dispatch.infra.DispatchTransactions,
+    private val transactions: DispatchTransactions,
 ) : AbstractAtomicDispatcher() {
     override val typeKey: String = BuiltinDispatcherKeys.GRID
     override val title: String = "网格派单"
@@ -137,6 +138,6 @@ class GridDispatcher(
             .distinct()
             .map { username -> ScoredTarget(username, reason = reason) }
 
-    /** 网格模式（poolKey 派生分支键，§2.4.8⑦） */
+    /** 网格模式（poolKey 派生分支键）*/
     enum class GridMode { GRID_MEMBER, DISTRICT_CREW }
 }

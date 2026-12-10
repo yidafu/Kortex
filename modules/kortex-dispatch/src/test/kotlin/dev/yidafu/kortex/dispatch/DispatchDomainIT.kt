@@ -1,15 +1,24 @@
 package dev.yidafu.kortex.dispatch
 
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.common.spi.PluginStateSource
 import dev.yidafu.kortex.common.spi.SpiRegistry
+import dev.yidafu.kortex.dispatch.api.AbnormalKind
+import dev.yidafu.kortex.dispatch.api.AbnormalMark
 import dev.yidafu.kortex.dispatch.api.ActorSnapshot
+import dev.yidafu.kortex.dispatch.api.ConditionNode
+import dev.yidafu.kortex.dispatch.api.DateType
+import dev.yidafu.kortex.dispatch.api.DispatchConfigSource
 import dev.yidafu.kortex.dispatch.api.DispatchEvent
 import dev.yidafu.kortex.dispatch.api.DispatchEventPublisher
+import dev.yidafu.kortex.dispatch.api.DispatchOutcome
 import dev.yidafu.kortex.dispatch.api.DispatchPipelineApi
 import dev.yidafu.kortex.dispatch.api.DispatchRole
 import dev.yidafu.kortex.dispatch.api.DispatchTrigger
 import dev.yidafu.kortex.dispatch.api.DispatchTriggerType
+import dev.yidafu.kortex.dispatch.api.DutySequenceView
+import dev.yidafu.kortex.dispatch.api.DutySlot
 import dev.yidafu.kortex.dispatch.api.GeoPoint
 import dev.yidafu.kortex.dispatch.api.OrgQueryApi
 import dev.yidafu.kortex.dispatch.api.OrgStatus
@@ -19,7 +28,11 @@ import dev.yidafu.kortex.dispatch.api.PersonProfileApi
 import dev.yidafu.kortex.dispatch.api.PersonProfileView
 import dev.yidafu.kortex.dispatch.api.PersonStatus
 import dev.yidafu.kortex.dispatch.api.PersonSummaryView
+import dev.yidafu.kortex.dispatch.api.RosterViewApi
 import dev.yidafu.kortex.dispatch.api.RuleInputDataType
+import dev.yidafu.kortex.dispatch.api.RunIf
+import dev.yidafu.kortex.dispatch.api.ScoredTarget
+import dev.yidafu.kortex.dispatch.api.SlotType
 import dev.yidafu.kortex.dispatch.api.StepOp
 import dev.yidafu.kortex.dispatch.api.TaskAssignmentPort
 import dev.yidafu.kortex.dispatch.api.TaskSnapshot
@@ -29,46 +42,105 @@ import dev.yidafu.kortex.dispatch.api.model.DispatchBindingCheckRequest
 import dev.yidafu.kortex.dispatch.api.model.DispatchBindingCheckRequestEntriesInner
 import dev.yidafu.kortex.dispatch.api.model.DispatchBindingCheckRequestEntriesInnerInputMappingsValue
 import dev.yidafu.kortex.dispatch.api.model.DispatchRole as WireDispatchRole
+import dev.yidafu.kortex.dispatch.assignee.core.AssigneeResolverRouter
+import dev.yidafu.kortex.dispatch.assignee.core.BuiltInAssigneeResolvers
+import dev.yidafu.kortex.dispatch.config.core.DispatchAdminService
 import dev.yidafu.kortex.dispatch.config.core.DispatchRuleService
+import dev.yidafu.kortex.dispatch.config.core.DispatchSandboxService
+import dev.yidafu.kortex.dispatch.config.core.DispatcherCatalogService
+import dev.yidafu.kortex.dispatch.config.core.DispatcherFamilyKind
+import dev.yidafu.kortex.dispatch.config.core.DispatcherStateService
+import dev.yidafu.kortex.dispatch.config.core.RedispatchCommand
 import dev.yidafu.kortex.dispatch.config.core.RuleDraftPayload
+import dev.yidafu.kortex.dispatch.config.core.SandboxDryRunCommand
 import dev.yidafu.kortex.dispatch.config.domain.repository.DispatchRuleRepository
 import dev.yidafu.kortex.dispatch.config.domain.repository.DispatcherStateRepository
+import dev.yidafu.kortex.dispatch.config.domain.table.DispatchRuleRow
+import dev.yidafu.kortex.dispatch.config.domain.table.DispatchRuleSource
 import dev.yidafu.kortex.dispatch.config.domain.table.DispatchRuleStatus
 import dev.yidafu.kortex.dispatch.config.domain.table.DispatchStep
+import dev.yidafu.kortex.dispatch.config.web.DispatchRuleController
 import dev.yidafu.kortex.dispatch.core.DispatchErrorCodes
 import dev.yidafu.kortex.dispatch.core.DispatchFacade
+import dev.yidafu.kortex.dispatch.decision.core.CorrectionCommand
+import dev.yidafu.kortex.dispatch.decision.core.DecisionLogger
 import dev.yidafu.kortex.dispatch.decision.core.DecisionPageQuery
 import dev.yidafu.kortex.dispatch.decision.core.DecisionQueryService
 import dev.yidafu.kortex.dispatch.decision.core.ManualCorrectionService
 import dev.yidafu.kortex.dispatch.decision.domain.repository.DispatchDecisionRepository
 import dev.yidafu.kortex.dispatch.decision.domain.table.DecisionTriggerType
 import dev.yidafu.kortex.dispatch.decision.domain.table.DispatchDecisionRow
+import dev.yidafu.kortex.dispatch.decision.domain.table.FilterStepTrace
 import dev.yidafu.kortex.dispatch.decision.domain.table.RuleHitTrace
 import dev.yidafu.kortex.dispatch.decision.domain.table.StepHitTrace
+import dev.yidafu.kortex.dispatch.dispatcher.core.ActiveDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.CapacityDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.CrewDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.ExpressionDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.GridDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.InitiatorSuperiorDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.OrgDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.OrgSuperiorResolver
+import dev.yidafu.kortex.dispatch.dispatcher.core.PersonDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.RegionMappingDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.RoleDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.RosterDutyDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.SkillDispatcher
+import dev.yidafu.kortex.dispatch.dispatcher.core.TargetExpander
 import dev.yidafu.kortex.dispatch.geo.core.AdminCodeGeoMatcher
 import dev.yidafu.kortex.dispatch.geo.core.GeoMatcher
 import dev.yidafu.kortex.dispatch.geo.core.GeoRegionPatch
 import dev.yidafu.kortex.dispatch.geo.core.GeoRegionPayload
 import dev.yidafu.kortex.dispatch.geo.core.GeoRegionService
+import dev.yidafu.kortex.dispatch.geo.core.JtsGeometryValidator
 import dev.yidafu.kortex.dispatch.geo.core.RegionListPayload
 import dev.yidafu.kortex.dispatch.geo.core.RegionListService
 import dev.yidafu.kortex.dispatch.geo.core.RegionOrgMappingService
+import dev.yidafu.kortex.dispatch.geo.core.RuleGeoReferencingImpl
 import dev.yidafu.kortex.dispatch.geo.domain.repository.GeoRegionRepository
 import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionListRepository
 import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionOrgMappingRepository
+import dev.yidafu.kortex.dispatch.geo.domain.table.RegionOrgMappingRow
+import dev.yidafu.kortex.dispatch.infra.DispatchExecutor
+import dev.yidafu.kortex.dispatch.infra.DispatchRegistrar
+import dev.yidafu.kortex.dispatch.infra.DispatchTransactions
+import dev.yidafu.kortex.dispatch.infra.JtsLinearScanMatcher
+import dev.yidafu.kortex.dispatch.infra.ScriptExpressionEvaluator
+import dev.yidafu.kortex.dispatch.pipeline.core.ActiveSafetyNet
+import dev.yidafu.kortex.dispatch.pipeline.core.DispatchContext
+import dev.yidafu.kortex.dispatch.pipeline.core.DispatchGuard
+import dev.yidafu.kortex.dispatch.pipeline.core.DispatchPipeline
+import dev.yidafu.kortex.dispatch.pipeline.core.FallbackChain
+import dev.yidafu.kortex.dispatch.pipeline.core.GeoStageResult
+import dev.yidafu.kortex.dispatch.pipeline.core.MultiPersonStrategy
+import dev.yidafu.kortex.dispatch.pipeline.core.OutcomeApplier
+import dev.yidafu.kortex.dispatch.pipeline.core.OutcomeWriter
+import dev.yidafu.kortex.dispatch.pipeline.core.RrCounterService
+import dev.yidafu.kortex.dispatch.pipeline.core.RuleResolver
+import dev.yidafu.kortex.dispatch.pipeline.core.SafetyNetResult
+import dev.yidafu.kortex.dispatch.pipeline.core.SuperiorFallbackSteps
+import dev.yidafu.kortex.dispatch.pipeline.core.WorkOrderDispatchAdapter
+import dev.yidafu.kortex.dispatch.pipeline.domain.repository.DispatchRrCounterRepository
 import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptFunctionRegistry
+import java.math.BigDecimal
+import java.sql.DriverManager
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import javax.sql.DataSource
 import kotlin.test.fail
+import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import org.jetbrains.exposed.v1.core.Op
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -76,6 +148,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.postgresql.ds.PGSimpleDataSource
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
 import org.springframework.boot.test.context.SpringBootTest
@@ -116,50 +189,50 @@ class DispatchDomainIT {
         GeoRegionService::class,
         RegionOrgMappingService::class,
         AdminCodeGeoMatcher::class,
-        dev.yidafu.kortex.dispatch.infra.JtsLinearScanMatcher::class,
-        dev.yidafu.kortex.dispatch.geo.core.JtsGeometryValidator::class,
-        dev.yidafu.kortex.dispatch.geo.core.RuleGeoReferencingImpl::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.OrgSuperiorResolver::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.TargetExpander::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.OrgDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.RoleDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.CrewDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.PersonDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.SkillDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.RegionMappingDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.RosterDutyDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.ExpressionDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.InitiatorSuperiorDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.CapacityDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.ActiveDispatcher::class,
-        dev.yidafu.kortex.dispatch.dispatcher.core.GridDispatcher::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.ActiveSafetyNet::class,
-        dev.yidafu.kortex.dispatch.assignee.core.BuiltInAssigneeResolvers::class,
-        dev.yidafu.kortex.dispatch.assignee.core.AssigneeResolverRouter::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.RuleResolver::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.FallbackChain::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.SuperiorFallbackSteps::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.MultiPersonStrategy::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.RrCounterService::class,
-        dev.yidafu.kortex.dispatch.pipeline.domain.repository.DispatchRrCounterRepository::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.DispatchPipeline::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.OutcomeApplier::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.OutcomeWriter::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.DispatchGuard::class,
-        dev.yidafu.kortex.dispatch.pipeline.core.WorkOrderDispatchAdapter::class,
-        dev.yidafu.kortex.dispatch.decision.core.DecisionLogger::class,
-        dev.yidafu.kortex.dispatch.decision.core.DecisionQueryService::class,
-        dev.yidafu.kortex.dispatch.decision.core.ManualCorrectionService::class,
-        dev.yidafu.kortex.dispatch.config.core.DispatchSandboxService::class,
-        dev.yidafu.kortex.dispatch.config.core.DispatchAdminService::class,
-        dev.yidafu.kortex.dispatch.config.core.DispatcherStateService::class,
-        dev.yidafu.kortex.dispatch.config.core.DispatcherCatalogService::class,
-        dev.yidafu.kortex.dispatch.config.web.DispatchRuleController::class,
-        dev.yidafu.kortex.dispatch.core.DispatchFacade::class,
-        dev.yidafu.kortex.dispatch.infra.DispatchRegistrar::class,
-        dev.yidafu.kortex.dispatch.infra.DispatchExecutor::class,
-        dev.yidafu.kortex.dispatch.infra.DispatchTransactions::class,
-        dev.yidafu.kortex.dispatch.infra.ScriptExpressionEvaluator::class,
+        JtsLinearScanMatcher::class,
+        JtsGeometryValidator::class,
+        RuleGeoReferencingImpl::class,
+        OrgSuperiorResolver::class,
+        TargetExpander::class,
+        OrgDispatcher::class,
+        RoleDispatcher::class,
+        CrewDispatcher::class,
+        PersonDispatcher::class,
+        SkillDispatcher::class,
+        RegionMappingDispatcher::class,
+        RosterDutyDispatcher::class,
+        ExpressionDispatcher::class,
+        InitiatorSuperiorDispatcher::class,
+        CapacityDispatcher::class,
+        ActiveDispatcher::class,
+        GridDispatcher::class,
+        ActiveSafetyNet::class,
+        BuiltInAssigneeResolvers::class,
+        AssigneeResolverRouter::class,
+        RuleResolver::class,
+        FallbackChain::class,
+        SuperiorFallbackSteps::class,
+        MultiPersonStrategy::class,
+        RrCounterService::class,
+        DispatchRrCounterRepository::class,
+        DispatchPipeline::class,
+        OutcomeApplier::class,
+        OutcomeWriter::class,
+        DispatchGuard::class,
+        WorkOrderDispatchAdapter::class,
+        DecisionLogger::class,
+        DecisionQueryService::class,
+        ManualCorrectionService::class,
+        DispatchSandboxService::class,
+        DispatchAdminService::class,
+        DispatcherStateService::class,
+        DispatcherCatalogService::class,
+        DispatchRuleController::class,
+        DispatchFacade::class,
+        DispatchRegistrar::class,
+        DispatchExecutor::class,
+        DispatchTransactions::class,
+        ScriptExpressionEvaluator::class,
         BoundScriptEvaluator::class,
     )
     class Cfg {
@@ -175,13 +248,11 @@ class DispatchDomainIT {
         fun spi(): SpiRegistry = SpiRegistry(PluginStateSource { true })
 
         @Bean
-        fun scriptRegistry(spi: SpiRegistry): dev.yidafu.kortex.script.ScriptFunctionRegistry =
-            dev.yidafu.kortex.script
-                .ScriptFunctionRegistry(spi, emptyList())
+        fun scriptRegistry(spi: SpiRegistry): ScriptFunctionRegistry = ScriptFunctionRegistry(spi, emptyList())
 
         @Bean
-        fun configSource(): dev.yidafu.kortex.dispatch.api.DispatchConfigSource =
-            object : dev.yidafu.kortex.dispatch.api.DispatchConfigSource {
+        fun configSource(): DispatchConfigSource =
+            object : DispatchConfigSource {
                 override fun resolveStrategy(defKey: String?): String = "RULE"
 
                 override fun ruleBudgetMs(): Long = 3000L
@@ -338,7 +409,7 @@ class DispatchDomainIT {
         val variables = mutableMapOf<String, Map<String, Any?>>()
         var claimedTask: String? = null
 
-        /** 候选写回异常注入面（写回失败不阻塞臂——§2.4.1 步 9 / B-G03） */
+        /** 候选写回异常注入面（写回失败不阻塞臂——步 9 / B-G03）*/
         @Volatile
         var failCandidatesFor: String? = null
 
@@ -421,35 +492,33 @@ class DispatchDomainIT {
     }
 
     /** 班表 fake（grid-a 当班 / grid-b 不在班）；failingRosterKey 命中即抛 = 分派器异常注入面 */
-    class ItRosterView : dev.yidafu.kortex.dispatch.api.RosterViewApi {
+    class ItRosterView : RosterViewApi {
         var failingRosterKey: String? = null
 
         /** 慢班表（Facade 预算超时臂注入面——dutySequence 睡过总预算） */
         var slowRosterKey: String? = null
 
         override fun onDuty(
-            moment: kotlinx.datetime.Instant,
+            moment: Instant,
             usernames: Collection<String>,
             slotCodes: Set<String>,
         ): Set<String> = usernames.filter { it == "grid-a" }.toSet()
 
         override fun dutySequence(
-            moment: kotlinx.datetime.Instant,
+            moment: Instant,
             rosterKey: String?,
             orgKey: String?,
             regionChain: List<String>,
-        ): dev.yidafu.kortex.dispatch.api.DutySequenceView? {
+        ): DutySequenceView? {
             if (rosterKey == failingRosterKey) error("班表视图异常注入：$rosterKey")
             if (rosterKey == slowRosterKey) Thread.sleep(3_600)
             return if (rosterKey == "roster-it" || regionChain.contains("it-grid-cell")) {
-                dev.yidafu.kortex.dispatch.api.DutySequenceView(
+                DutySequenceView(
                     rosterKey = "roster-it",
                     slots =
                         listOf(
-                            dev.yidafu.kortex.dispatch.api
-                                .DutySlot(kind = "PRIMARY", seq = 1, username = "grid-a"),
-                            dev.yidafu.kortex.dispatch.api
-                                .DutySlot(kind = "BACKUP", seq = 1, username = "grid-b"),
+                            DutySlot(kind = "PRIMARY", seq = 1, username = "grid-a"),
+                            DutySlot(kind = "BACKUP", seq = 1, username = "grid-b"),
                         ),
                 )
             } else {
@@ -457,86 +526,84 @@ class DispatchDomainIT {
             }
         }
 
-        override fun dateType(date: kotlinx.datetime.LocalDate): dev.yidafu.kortex.dispatch.api.DateType =
-            dev.yidafu.kortex.dispatch.api.DateType.WORKDAY
+        override fun dateType(date: LocalDate): DateType = DateType.WORKDAY
 
-        override fun slotType(moment: kotlinx.datetime.Instant): dev.yidafu.kortex.dispatch.api.SlotType =
-            dev.yidafu.kortex.dispatch.api.SlotType.WORK_SLOT
+        override fun slotType(moment: Instant): SlotType = SlotType.WORK_SLOT
     }
 
     // ---------------------------------------------------------------- 注入面
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var ruleService: DispatchRuleService
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var ruleRepository: DispatchRuleRepository
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var decisionRepository: DispatchDecisionRepository
 
-    @org.springframework.beans.factory.annotation.Autowired
-    lateinit var stateService: dev.yidafu.kortex.dispatch.config.core.DispatcherStateService
+    @Autowired
+    lateinit var stateService: DispatcherStateService
 
-    @org.springframework.beans.factory.annotation.Autowired
-    lateinit var catalogService: dev.yidafu.kortex.dispatch.config.core.DispatcherCatalogService
+    @Autowired
+    lateinit var catalogService: DispatcherCatalogService
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var stateRepository: DispatcherStateRepository
 
-    @org.springframework.beans.factory.annotation.Autowired
-    lateinit var registrar: dev.yidafu.kortex.dispatch.infra.DispatchRegistrar
+    @Autowired
+    lateinit var registrar: DispatchRegistrar
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var listService: RegionListService
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var regionService: GeoRegionService
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var mappingService: RegionOrgMappingService
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var geoMatcher: GeoMatcher
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var facade: DispatchPipelineApi
 
-    @org.springframework.beans.factory.annotation.Autowired
-    lateinit var rrService: dev.yidafu.kortex.dispatch.pipeline.core.RrCounterService
+    @Autowired
+    lateinit var rrService: RrCounterService
 
-    @org.springframework.beans.factory.annotation.Autowired
-    lateinit var sandboxService: dev.yidafu.kortex.dispatch.config.core.DispatchSandboxService
+    @Autowired
+    lateinit var sandboxService: DispatchSandboxService
 
-    @org.springframework.beans.factory.annotation.Autowired
-    lateinit var adminService: dev.yidafu.kortex.dispatch.config.core.DispatchAdminService
+    @Autowired
+    lateinit var adminService: DispatchAdminService
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var queryService: DecisionQueryService
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var correctionService: ManualCorrectionService
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var taskPort: ItTaskPort
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var publisher: ItPublisher
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var woDispatchPort: WorkOrderDispatchPort
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var workforce: ItWorkforce
 
-    @org.springframework.beans.factory.annotation.Autowired
-    lateinit var transactions: dev.yidafu.kortex.dispatch.infra.DispatchTransactions
+    @Autowired
+    lateinit var transactions: DispatchTransactions
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     lateinit var rosterView: ItRosterView
 
-    @org.springframework.beans.factory.annotation.Autowired
-    lateinit var ruleController: dev.yidafu.kortex.dispatch.config.web.DispatchRuleController
+    @Autowired
+    lateinit var ruleController: DispatchRuleController
 
     // ---------------------------------------------------------------- 规则生命周期
 
@@ -592,17 +659,18 @@ class DispatchDomainIT {
             }
         assertEquals(40902, conflict.errorCode.code)
 
-        // 步骤空 / 首步 INTERSECT / 分派器未注册 / 条件互斥 / geo 引用不存在
+        // 步骤空（生产 DispatchRuleService.kt:261）/ 首步 INTERSECT（:262-263）同码 42255
         assertThrows<KortexException> { ruleService.create("it-bad-1", payload.copy(steps = emptyList()), "t") }
+            .let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_CONFIG_INVALID.code, it.errorCode.code) }
         assertThrows<KortexException> {
             ruleService.create(
                 "it-bad-2",
                 payload.copy(
-                    steps = listOf(DispatchStep(dispatcher = "org", op = dev.yidafu.kortex.dispatch.api.StepOp.INTERSECT)),
+                    steps = listOf(DispatchStep(dispatcher = "org", op = StepOp.INTERSECT)),
                 ),
                 "t",
             )
-        }
+        }.let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_CONFIG_INVALID.code, it.errorCode.code) }
         assertThrows<KortexException> {
             ruleService.create("it-bad-3", payload.copy(steps = listOf(DispatchStep(dispatcher = "ghost"))), "t")
         }.let { assertEquals(DispatchErrorCodes.DISPATCH_RESOLVER_TYPE_UNAVAILABLE.code, it.errorCode.code) }
@@ -611,14 +679,16 @@ class DispatchDomainIT {
                 "it-bad-4",
                 payload.copy(
                     condition =
-                        dev.yidafu.kortex.dispatch.api.ConditionNode
+                        ConditionNode
                             .Eq("a", JsonPrimitive("1")),
                     conditionScript = "function evaluate(ctx){return true}",
                 ),
                 "t",
             )
-        }
+        }.let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_CONDITION_INVALID.code, it.errorCode.code) }
+        // geo_list_keys 引用不存在列表 → 42256（生产 DispatchRuleService.kt:315 validateGeoListKeys）
         assertThrows<KortexException> { ruleService.create("it-bad-5", payload.copy(geoListKeys = listOf("no-list")), "t") }
+            .let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_GEO_LIST_INVALID.code, it.errorCode.code) }
 
         // 草稿删除（逻辑删）
         val doomed = ruleService.create("it-doomed", payload, "t")
@@ -634,7 +704,9 @@ class DispatchDomainIT {
         assertThrows<KortexException> { listService.update("ADMIN", RegionListPayload("改", null, null, null), 0, "t") }.let {
             assertEquals(DispatchErrorCodes.REGION_LIST_SYSTEM_PROTECTED.code, it.errorCode.code)
         }
+        // 系统列表禁删（生产 GeoServices.kt:180 delete SYSTEM 守卫）
         assertThrows<KortexException> { listService.delete("ADMIN") }
+            .let { assertEquals(DispatchErrorCodes.REGION_LIST_SYSTEM_PROTECTED.code, it.errorCode.code) }
 
         // 业务网格列表 + 两级树 + 映射（幂等 ensure——方法序无关）
         ensureGridAssets()
@@ -646,7 +718,7 @@ class DispatchDomainIT {
                 GeoRegionPayload("无码", "ADMIN", "DISTRICT", null, null, null, null, "GCJ02", 0),
                 "t",
             )
-        }
+        }.let { assertEquals(DispatchErrorCodes.GEO_REGION_ADMIN_CODE_REQUIRED.code, it.errorCode.code) }
         // 跨列表父 → 42251
         assertThrows<KortexException> {
             regionService.create(
@@ -657,8 +729,9 @@ class DispatchDomainIT {
             )
         }.let { assertEquals(DispatchErrorCodes.GEO_REGION_PARENT_INVALID.code, it.errorCode.code) }
 
-        // 重复映射 → 40933（ensure 已建同键）
+        // 重复映射 → 40933（ensure 已建同键；生产 GeoServices.kt:340-341 同 region+型+键唯一性）
         assertThrows<KortexException> { mappingService.create("it-grid-cell", "CREW", "crew-grid", 1, "t") }
+            .let { assertEquals(DispatchErrorCodes.REGION_MAPPING_DUPLICATE.code, it.errorCode.code) }
 
         // 区划码匹配：更具体层级命中（街道码命中网格而非片区）
         val hit = geoMatcher.matchByAdminCode("440307001", null)
@@ -686,8 +759,9 @@ class DispatchDomainIT {
         assertThrows<KortexException> { regionService.delete("it-grid-cell") }.let {
             assertEquals(DispatchErrorCodes.GEO_REGION_DELETE_BLOCKED.code, it.errorCode.code)
         }
-        // 列表删除前置：内仍有区域
+        // 列表删除前置：内仍有区域（生产 GeoServices.kt:178-188 第二道 countByList 守卫）
         assertThrows<KortexException> { listService.delete("grid-list") }
+            .let { assertEquals(DispatchErrorCodes.REGION_LIST_DELETE_BLOCKED.code, it.errorCode.code) }
 
         // 映射更新与删除
         val mapping = mappingService.page("it-district", 1, 20).first.singleOrNull() ?: fail("片区映射缺位")
@@ -721,7 +795,7 @@ class DispatchDomainIT {
                     "CUSTOM",
                     "440307001",
                     "it-district",
-                    dev.yidafu.kortex.common.json.KJson.default.parseToJsonElement(
+                    KJson.default.parseToJsonElement(
                         """{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}""",
                     ),
                     null,
@@ -733,7 +807,7 @@ class DispatchDomainIT {
         }
         if (runCatching { mappingService.page("it-grid-cell", 1, 5) }
                 .getOrDefault(
-                    emptyList<dev.yidafu.kortex.dispatch.geo.domain.table.RegionOrgMappingRow>() to 0L,
+                    emptyList<RegionOrgMappingRow>() to 0L,
                 ).first
                 .isEmpty()
         ) {
@@ -741,7 +815,7 @@ class DispatchDomainIT {
         }
         if (runCatching { mappingService.page("it-district", 1, 5) }
                 .getOrDefault(
-                    emptyList<dev.yidafu.kortex.dispatch.geo.domain.table.RegionOrgMappingRow>() to 0L,
+                    emptyList<RegionOrgMappingRow>() to 0L,
                 ).first
                 .isEmpty()
         ) {
@@ -797,7 +871,7 @@ class DispatchDomainIT {
         val stats = queryService.stats(null)
         assertTrue(stats.first >= 1L)
 
-        // 空候选兜底链：无规则命中 → REGION 级（坐标命中网格链首个有映射祖先 = 网格员班——常规单片区兜底 §2.4.4）
+        // 空候选兜底链：无规则命中 → REGION 级（坐标命中网格链首个有映射祖先 = 网格员班——常规单片区兜底）
         val fallbackTrigger = trigger.copy(ruleKeys = listOf("no-such-rule"), businessKey = "WO-2026-002")
         val fallbackOutcome = woDispatchPort.resolveForWorkOrder(fallbackTrigger)
         assertTrue(fallbackOutcome.candidates.map { it.username }.containsAll(listOf("grid-a", "grid-b")))
@@ -826,12 +900,15 @@ class DispatchDomainIT {
         taskPort.claimedTask = "task-42"
         val claimedOutcome = facade.resolve(taskTrigger)
         assertTrue(claimedOutcome.writeBack?.claimedSkip == true)
+        // GRID 展开注记 = "grid:${命中网格键}"（生产 GridDispatcher.kt:92 生成 reason、:138 逐候选赋值）；
+        // 本用例命中键 = it-grid-cell（:781 poolKey 由该键的 CREW 映射派生 = crew-grid 反钉），
+        // 前缀过滤只取 grid 展开注记，避开安全网「代理:xx」注记（ActiveSafetyNet.kt:67）
         assertEquals(
-            "grid-list",
+            setOf("grid:it-grid-cell"),
             outcome.candidates
-                .first()
-                .reason
-                ?.let { "grid-list" },
+                .mapNotNull { it.reason }
+                .filter { it.startsWith("grid:") }
+                .toSet(),
         )
     }
 
@@ -924,7 +1001,7 @@ class DispatchDomainIT {
         val draft = ruleService.create("wo-cand-rule", payload, "t")
         ruleService.publish(draft.id, draft.versionNo, "t")
         taskPort.claimedTask = null
-        val before = transactions.readOnly { decisionRepository.count(org.jetbrains.exposed.v1.core.Op.TRUE) }
+        val before = transactions.readOnly { decisionRepository.count(Op.TRUE) }
 
         val outcome =
             facade.resolve(
@@ -942,7 +1019,7 @@ class DispatchDomainIT {
         assertEquals(setOf("alice"), outcome.candidates.map { it.username }.toSet())
         assertNull(taskPort.candidates["task-cand-1"]) // ⑥a 任务写回跳过——候选由调用方（内核 AssignmentPort）落 kx_flow_task
         assertNotNull(outcome.decisionId) // 决策行照写
-        assertTrue(transactions.readOnly { decisionRepository.count(org.jetbrains.exposed.v1.core.Op.TRUE) } > before)
+        assertTrue(transactions.readOnly { decisionRepository.count(Op.TRUE) } > before)
     }
 
     @Test
@@ -999,12 +1076,13 @@ class DispatchDomainIT {
             )
         val draft = ruleService.create("sandbox-rule", payload, "t")
         ruleService.publish(draft.id, draft.versionNo, "t")
-        val before = transactions.readOnly { decisionRepository.count(org.jetbrains.exposed.v1.core.Op.TRUE) }
+        val before = transactions.readOnly { decisionRepository.count(Op.TRUE) }
         val candidatesBefore = taskPort.candidates.toMap()
 
+        val wallStartedAt = System.nanoTime()
         val report =
             sandboxService.dryRun(
-                dev.yidafu.kortex.dispatch.config.core.SandboxDryRunCommand(
+                SandboxDryRunCommand(
                     ruleKey = "sandbox-rule",
                     role = DispatchRole.HANDLER,
                     ruleInputs = buildJsonObject { },
@@ -1013,20 +1091,27 @@ class DispatchDomainIT {
                     dispatchTime = null,
                 ),
             )
+        val wallMs = (System.nanoTime() - wallStartedAt) / 1_000_000
         assertEquals(listOf("alice"), report.candidates)
         assertEquals("sandbox-rule", report.ruleKey)
-        assertTrue(report.hitChain.isNotEmpty() || report.candidates.isNotEmpty())
+        // 沙箱面**不留**命中链：生产把 hitChain 恒置 emptyList()（DispatchConfigServices.kt:136），
+        // 命中链的唯一真实留痕面 = 决策行 ruleHitChain（GRID 全管道用例已断非空）。钉住这个形态而不是
+        // 跳过它——「沙箱报命中链、决策行没有」是两套留痕分叉的第一现场，此断言届时即红。
+        assertEquals(0, report.hitChain.size, "沙箱 dry-run 不应产生命中链留痕（留痕面 = 决策行 ruleHitChain）")
         assertTrue(report.writeBackPlan.isNotEmpty()) // dry-run 预案面
         assertEquals(null, report.fallbackLevel)
         assertEquals(null, report.fallbackReason)
-        assertTrue(report.durationMs >= 0)
-        assertEquals(before, transactions.readOnly { decisionRepository.count(org.jetbrains.exposed.v1.core.Op.TRUE) }) // 断言①：决策表零行
+        // durationMs 是**内层管道**的实测耗时（DispatchConfigServices.kt:140 取 outcome.durationMs）。
+        // 钉包含关系 0 ≤ 内层 ≤ 外层挂钟（同线程嵌套，加 50ms 时钟粒度余量），不钉「>= 0」——后者恒真；
+        // 前者抓到的是「把外层墙钟 / 固定值 / 随机数填进耗时字段」这类漂移。
+        assertTrue(report.durationMs in 0..(wallMs + 50), "durationMs=${report.durationMs} 应落在本次调用的挂钟窗口 [0, ${wallMs + 50}]")
+        assertEquals(before, transactions.readOnly { decisionRepository.count(Op.TRUE) }) // 断言①：决策表零行
         assertEquals(candidatesBefore, taskPort.candidates.toMap()) // 断言②③：端口零调用/零入箱
 
-        // 未知规则 → 40433
+        // 未知规则 → 40433（DispatchConfigServices.kt:144-146 latestPublishedOrDraft 单点抛出）
         assertThrows<KortexException> {
             sandboxService.dryRun(
-                dev.yidafu.kortex.dispatch.config.core.SandboxDryRunCommand(
+                SandboxDryRunCommand(
                     "ghost",
                     DispatchRole.HANDLER,
                     buildJsonObject { },
@@ -1035,7 +1120,7 @@ class DispatchDomainIT {
                     null,
                 ),
             )
-        }
+        }.let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_NOT_FOUND.code, it.errorCode.code) }
     }
 
     @Test
@@ -1044,7 +1129,7 @@ class DispatchDomainIT {
         val claimed =
             assertThrows<KortexException> {
                 adminService.redispatch(
-                    dev.yidafu.kortex.dispatch.config.core.RedispatchCommand(
+                    RedispatchCommand(
                         "task-claimed",
                         "inst",
                         "def",
@@ -1062,7 +1147,7 @@ class DispatchDomainIT {
         taskPort.claimedTask = null
         val (decisionId, _) =
             adminService.redispatch(
-                dev.yidafu.kortex.dispatch.config.core.RedispatchCommand(
+                RedispatchCommand(
                     "task-rd",
                     "inst-rd",
                     "def",
@@ -1082,7 +1167,7 @@ class DispatchDomainIT {
         taskPort.candidates["task-fix"] = mutableListOf("grid-a", "grid-b")
         val decisionId =
             correctionService.assign(
-                dev.yidafu.kortex.dispatch.decision.core.CorrectionCommand(
+                CorrectionCommand(
                     taskId = "task-fix",
                     instanceId = "inst-fix",
                     defKey = "def",
@@ -1118,9 +1203,10 @@ class DispatchDomainIT {
     fun `分派器启停 注册表刷新与停用缺省语义`() {
         // 启停循环 + affectedRules 计数 + 注册表即时生效（try/finally 复位——用例隔离）
         try {
-            val (typeKey, affected) = stateService.updateStatus("expression", false, "t")
-            assertEquals("expression", typeKey)
-            assertTrue(affected >= 0)
+            val (typeKey, _) = stateService.updateStatus("expression", false, "t")
+            assertEquals("expression", typeKey) // 回显归一键（DispatchConfigServices.kt:46/50 + DispatchRegistrar.kt:49）
+            // 注：affectedRules 计数面（DispatchConfigServices.kt:54-65，含 :59 DISABLED 过滤臂）触达而不钉值——
+            // 计数 = 共享库首 200 条规则中引用该 typeKey 的非停用规则数，随用例集漂移，原 >=0 恒真已删。
             assertTrue(!registrar.isEnabled("expression"))
             assertNull(registrar.lookup("expression"))
             assertNotNull(registrar.lookup("org")) // 未受影响
@@ -1147,10 +1233,10 @@ class DispatchDomainIT {
         val catalog = catalogService.catalog()
         assertEquals(12, catalog.size)
         val byKey = catalog.associateBy { it.typeKey }
-        assertEquals(dev.yidafu.kortex.dispatch.config.core.DispatcherFamilyKind.NARROWING, byKey.getValue("active").family)
-        assertEquals(dev.yidafu.kortex.dispatch.config.core.DispatcherFamilyKind.SPECIAL, byKey.getValue("capacity").family)
-        assertEquals(dev.yidafu.kortex.dispatch.config.core.DispatcherFamilyKind.SPECIAL, byKey.getValue("grid").family)
-        assertEquals(dev.yidafu.kortex.dispatch.config.core.DispatcherFamilyKind.GENERATING, byKey.getValue("org").family)
+        assertEquals(DispatcherFamilyKind.NARROWING, byKey.getValue("active").family)
+        assertEquals(DispatcherFamilyKind.SPECIAL, byKey.getValue("capacity").family)
+        assertEquals(DispatcherFamilyKind.SPECIAL, byKey.getValue("grid").family)
+        assertEquals(DispatcherFamilyKind.GENERATING, byKey.getValue("org").family)
         assertTrue(!byKey.getValue("capacity").enabled)
         assertTrue(byKey.getValue("org").enabled)
         assertEquals("组织子树圈人", byKey.getValue("org").title)
@@ -1160,10 +1246,10 @@ class DispatchDomainIT {
         // 详情：mappableKeys = inputSchema ∩ properties 同名键（双通道取参面）；字段级注解透出
         val detail = catalogService.detail("org")
         assertEquals(listOf("orgKeys"), detail.mappableKeys)
-        val orgProps = detail.configSchema["properties"] as kotlinx.serialization.json.JsonObject
+        val orgProps = detail.configSchema["properties"] as JsonObject
         assertEquals(
             "ORG",
-            (orgProps["orgKeys"] as kotlinx.serialization.json.JsonObject)["x-keyCatalog"]
+            (orgProps["orgKeys"] as JsonObject)["x-keyCatalog"]
                 ?.toString()
                 ?.trim('"'),
         )
@@ -1179,7 +1265,7 @@ class DispatchDomainIT {
         val active = catalogService.detail("active")
         assertTrue(active.mappableKeys.isEmpty())
         assertEquals(0, active.entry.inputVarCount)
-        assertEquals(dev.yidafu.kortex.dispatch.config.core.DispatcherFamilyKind.NARROWING, active.entry.family)
+        assertEquals(DispatcherFamilyKind.NARROWING, active.entry.family)
 
         // 引用规则 + 步骤序（建一条含 grid+org 两步的草稿——停用影响预览面）
         val payload =
@@ -1399,10 +1485,10 @@ class DispatchDomainIT {
                 steps = listOf(DispatchStep(dispatcher = "org")),
                 inputVars =
                     listOf(
-                        dev.yidafu.kortex.dispatch.api.VarDecl(
+                        VarDecl(
                             "k",
                             "n",
-                            dev.yidafu.kortex.dispatch.api.RuleInputDataType.TEXT,
+                            RuleInputDataType.TEXT,
                             required = true,
                             description = null,
                         ),
@@ -1412,6 +1498,7 @@ class DispatchDomainIT {
                 geoListKeys = null,
             )
         assertThrows<KortexException> { ruleService.create("it-bad-vars", badVars, "t") }
+            .let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_INPUT_VARS_INVALID.code, it.errorCode.code) }
         // var_key 重复
         val dupVars =
             RuleDraftPayload(
@@ -1419,16 +1506,15 @@ class DispatchDomainIT {
                 steps = listOf(DispatchStep(dispatcher = "org")),
                 inputVars =
                     listOf(
-                        dev.yidafu.kortex.dispatch.api
-                            .VarDecl("k", "n1", dev.yidafu.kortex.dispatch.api.RuleInputDataType.TEXT),
-                        dev.yidafu.kortex.dispatch.api
-                            .VarDecl("k", "n2", dev.yidafu.kortex.dispatch.api.RuleInputDataType.TEXT),
+                        VarDecl("k", "n1", RuleInputDataType.TEXT),
+                        VarDecl("k", "n2", RuleInputDataType.TEXT),
                     ),
                 condition = null,
                 conditionScript = null,
                 geoListKeys = null,
             )
         assertThrows<KortexException> { ruleService.create("it-dup-vars", dupVars, "t") }
+            .let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_INPUT_VARS_INVALID.code, it.errorCode.code) }
         // 发布问题列表：condition_script 编译失败 + geo 引用未启用（先建列表再停用）
         listService.create("it-dead-list", RegionListPayload("死列表", null, null, "ENABLED"), "t")
         val withProblems =
@@ -1569,7 +1655,7 @@ class DispatchDomainIT {
                 steps =
                     listOf(
                         DispatchStep(dispatcher = "person", config = buildJsonObject { put("usernames", "grid-a,grid-b") }),
-                        DispatchStep(dispatcher = "capacity", op = dev.yidafu.kortex.dispatch.api.StepOp.INTERSECT),
+                        DispatchStep(dispatcher = "capacity", op = StepOp.INTERSECT),
                     ),
                 inputVars = emptyList(),
                 condition = null,
@@ -1654,7 +1740,9 @@ class DispatchDomainIT {
 
     @Test
     fun `决策 outcome 恒 404 与统计分支`() {
+        // outcome 伴生表未落——生产恒抛（DecisionServices.kt:69-70）
         assertThrows<KortexException> { queryService.outcome(1) }
+            .let { assertEquals(DispatchErrorCodes.DISPATCH_DECISION_NOT_FOUND.code, it.errorCode.code) }
         val stats = queryService.stats("no-such-instance")
         assertEquals(0L, stats.first)
     }
@@ -1663,7 +1751,7 @@ class DispatchDomainIT {
     fun `人工纠偏补写通道 record`() {
         val id =
             correctionService.record(
-                dev.yidafu.kortex.dispatch.decision.core.CorrectionCommand(
+                CorrectionCommand(
                     taskId = "task-rec",
                     instanceId = "inst-rec",
                     defKey = "def",
@@ -1676,7 +1764,10 @@ class DispatchDomainIT {
                     triggerType = DecisionTriggerType.MANUAL_TRANSFER,
                 ),
             )
-        assertTrue(id > 0)
+        // 恒真面（id 为 PG 自增主键回读，DispatchDecisionRepository.kt:73）改断补写行的可观察落库面
+        val recorded = transactions.readOnly { queryService.detail(id) }
+        assertEquals("MANUAL", recorded.applyMode) // 人工行标记（DecisionServices.kt:131）
+        assertEquals(listOf("boss"), recorded.finalAssignees) // 目标人 = [targetUsername]（:138）
     }
 
     @Test
@@ -1691,9 +1782,9 @@ class DispatchDomainIT {
                 "CUSTOM",
                 null,
                 null,
-                dev.yidafu.kortex.common.json.KJson.default
+                KJson.default
                     .parseToJsonElement("""{"lon":5.0,"lat":5.0}"""),
-                java.math.BigDecimal.valueOf(500.0),
+                BigDecimal.valueOf(500.0),
                 "GCJ02",
                 0,
             ),
@@ -1713,7 +1804,7 @@ class DispatchDomainIT {
                     "CUSTOM",
                     null,
                     null,
-                    dev.yidafu.kortex.common.json.KJson.default
+                    KJson.default
                         .parseToJsonElement("""{"type":"LineString","coordinates":[[0,0],[1,1]]}"""),
                     null,
                     "GCJ02",
@@ -1737,16 +1828,16 @@ class DispatchDomainIT {
                                 buildJsonObject {
                                     put(
                                         "routes",
-                                        kotlinx.serialization.json.buildJsonArray {
+                                        buildJsonArray {
                                             add(
-                                                kotlinx.serialization.json.buildJsonObject {
+                                                buildJsonObject {
                                                     put("when", "function evaluate(ctx){ return ctx.wotype === 'repair'; }")
-                                                    put("usernames", kotlinx.serialization.json.JsonPrimitive("repair-a"))
+                                                    put("usernames", JsonPrimitive("repair-a"))
                                                 },
                                             )
                                             add(
-                                                kotlinx.serialization.json.buildJsonObject {
-                                                    put("usernames", kotlinx.serialization.json.JsonPrimitive("alice"))
+                                                buildJsonObject {
+                                                    put("usernames", JsonPrimitive("alice"))
                                                 },
                                             )
                                         },
@@ -1794,8 +1885,9 @@ class DispatchDomainIT {
         ruleService.publish(v1.id, v1.versionNo, "t")
         val v2 = ruleService.create("it-seq-rule", payload, "t") // 新草稿版本续号
         assertEquals(2, v2.version)
-        // 复制到已有草稿键 → 40934
+        // 复制到已有草稿键 → 40934（DispatchRuleService.kt:205-206 findActiveDraft 非空即抛）
         assertThrows<KortexException> { ruleService.copy(v1.id, "it-seq-rule", "t") }
+            .let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_DRAFT_EXISTS.code, it.errorCode.code) }
     }
 
     // ---------------------------------------------------------------- 覆盖批2：服务面/geo 面/管道臂（kover 收口）
@@ -1817,26 +1909,28 @@ class DispatchDomainIT {
         assertThrows<KortexException> {
             ruleService.create(
                 "it-v1",
-                base.copy(steps = listOf(DispatchStep(dispatcher = "person", op = dev.yidafu.kortex.dispatch.api.StepOp.INTERSECT))),
+                base.copy(steps = listOf(DispatchStep(dispatcher = "person", op = StepOp.INTERSECT))),
                 "t",
             )
         }.let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_CONFIG_INVALID.code, it.errorCode.code) }
+        // 未知分派器 → 40435（DispatchRuleService.kt:266-268 registrar.lookup 未注册）
         assertThrows<KortexException> {
             ruleService.create("it-v2", base.copy(steps = listOf(DispatchStep(dispatcher = "no-such"))), "t")
-        }
+        }.let { assertEquals(DispatchErrorCodes.DISPATCH_RESOLVER_TYPE_UNAVAILABLE.code, it.errorCode.code) }
+        // op 越界 → 42255（:270-271；ActiveDispatcher.kt:29 supportedOps={INTERSECT}，REPLACE 不在集内）
         assertThrows<KortexException> {
             ruleService.create(
                 "it-v3",
-                base.copy(steps = listOf(DispatchStep(dispatcher = "active", op = dev.yidafu.kortex.dispatch.api.StepOp.REPLACE))),
+                base.copy(steps = listOf(DispatchStep(dispatcher = "active", op = StepOp.REPLACE))),
                 "t",
             )
-        }
+        }.let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_CONFIG_INVALID.code, it.errorCode.code) }
         assertThrows<KortexException> {
             ruleService.create(
                 "it-v4",
                 base.copy(
                     condition =
-                        dev.yidafu.kortex.dispatch.api.ConditionNode
+                        ConditionNode
                             .Eq(`var` = "x", value = JsonPrimitive("1")),
                     conditionScript = "function evaluate(ctx){ return true; }",
                 ),
@@ -1849,16 +1943,16 @@ class DispatchDomainIT {
                 base.copy(
                     inputVars =
                         listOf(
-                            dev.yidafu.kortex.dispatch.api
-                                .VarDecl("k", "n", dev.yidafu.kortex.dispatch.api.RuleInputDataType.TEXT),
-                            dev.yidafu.kortex.dispatch.api
-                                .VarDecl("k", "n2", dev.yidafu.kortex.dispatch.api.RuleInputDataType.TEXT),
+                            VarDecl("k", "n", RuleInputDataType.TEXT),
+                            VarDecl("k", "n2", RuleInputDataType.TEXT),
                         ),
                 ),
                 "t",
             )
         }.let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_INPUT_VARS_INVALID.code, it.errorCode.code) }
+        // geo 引用不存在 → 42256（:312-316 validateGeoListKeys findByKey null）
         assertThrows<KortexException> { ruleService.create("it-v6", base.copy(geoListKeys = listOf("no-such-list")), "t") }
+            .let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_GEO_LIST_INVALID.code, it.errorCode.code) }
         // 读面：get/page/listVersions
         val draft = ruleService.create("it-read-rule", base, "t")
         assertEquals("it-read-rule", ruleService.get(draft.id).ruleKey)
@@ -1866,30 +1960,35 @@ class DispatchDomainIT {
         assertTrue(ruleService.page(null, DispatchRuleStatus.PUBLISHED, 1, 10).second >= 1L)
         assertTrue(ruleService.page("it-read", null, 1, 10).second >= 1L)
         assertEquals(1, ruleService.listVersions("it-read-rule").size)
-        // 已发布不可改（40935）+ CAS 冲突
+        // 已发布不可改（40935：guardMutable 先于校验与 CAS，DispatchRuleService.kt:98 → :331-332）
         assertThrows<KortexException> { ruleService.update(draft.id, base, draft.versionNo, "t") }
+            .let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_PUBLISHED_IMMUTABLE.code, it.errorCode.code) }
         val draft2 = ruleService.create("it-cas-rule", base, "t")
+        // 期望版本号 +99 → casUpdate 零行 → 40902（:101-127）
         assertThrows<KortexException> { ruleService.update(draft2.id, base.copy(name = "冲突"), draft2.versionNo + 99, "t") }
-        // delete happy + 缺失读（40431 面）
+            .let { assertEquals(40902, it.errorCode.code) }
+        // delete happy + 缺失读（40433 面：requireRule :336-338 单点抛出）
         ruleService.delete(draft2.id, draft2.versionNo, "t")
         assertThrows<KortexException> { ruleService.get(draft2.id) }
+            .let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_NOT_FOUND.code, it.errorCode.code) }
         assertThrows<KortexException> { ruleService.delete(draft2.id, draft2.versionNo, "t") }
+            .let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_NOT_FOUND.code, it.errorCode.code) }
         // copy happy
         val copied = ruleService.copy(draft.id, "it-copied-rule", "t")
         assertEquals(1, copied.version)
         assertEquals("人规则", copied.name) // 名随源
         // BUILTIN 本体锁定（40938）：直插 BUILTIN 行后 update/delete 拒绝
-        val now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC)
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
         val builtinId =
             transactions.shortTx {
                 ruleRepository.insert(
-                    dev.yidafu.kortex.dispatch.config.domain.table.DispatchRuleRow(
+                    DispatchRuleRow(
                         id = 0,
                         ruleKey = "it-builtin",
                         version = 1,
                         name = "内置",
                         status = DispatchRuleStatus.DRAFT,
-                        source = dev.yidafu.kortex.dispatch.config.domain.table.DispatchRuleSource.BUILTIN,
+                        source = DispatchRuleSource.BUILTIN,
                         decisionVisible = true,
                         steps = base.steps,
                         inputVars = emptyList(),
@@ -1909,7 +2008,9 @@ class DispatchDomainIT {
             }
         assertThrows<KortexException> { ruleService.update(builtinId, base, 0, "t") }
             .let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_SOURCE_FIELD_LOCKED.code, it.errorCode.code) }
+        // BUILTIN 删除同锁本体（delete 路径 :191-192 requireRule→guardMutable，:328-329 抛 40938）
         assertThrows<KortexException> { ruleService.delete(builtinId, 0, "t") }
+            .let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_SOURCE_FIELD_LOCKED.code, it.errorCode.code) }
         // 发布问题聚合：脚本编译失败 / 必填入参缺说明 / geo 引用未启用
         listService.create("it-disabled2-list", RegionListPayload("停用列表", null, null, "DISABLED"), "t")
         val problematic =
@@ -1919,10 +2020,10 @@ class DispatchDomainIT {
                 inputVars =
                     listOf(
                         // 保存面过（required + 有说明），发布面问题（name 空——问题聚合项）
-                        dev.yidafu.kortex.dispatch.api.VarDecl(
+                        VarDecl(
                             "k",
                             "",
-                            dev.yidafu.kortex.dispatch.api.RuleInputDataType.TEXT,
+                            RuleInputDataType.TEXT,
                             required = true,
                             description = "d",
                         ),
@@ -1947,6 +2048,7 @@ class DispatchDomainIT {
         val listRow = transactions.readOnly { listService.get("it-arm-list") }
         val updated = listService.update("it-arm-list", RegionListPayload("臂列表改", "desc", listOf("SITE"), null), listRow.versionNo, "t")
         assertEquals("臂列表改", updated.name)
+        // 旧版本号（上行更新已自增）→ CAS 零行 → 40902（GeoServices.kt:162-173）
         assertThrows<KortexException> {
             listService.update(
                 "it-arm-list",
@@ -1954,10 +2056,12 @@ class DispatchDomainIT {
                 listRow.versionNo,
                 "t",
             )
-        }
+        }.let { assertEquals(40902, it.errorCode.code) }
+        // 缺失读 → 40430（requireList :200-202 单点抛出）
         assertThrows<KortexException> { listService.get("no-such-list") }
+            .let { assertEquals(DispatchErrorCodes.REGION_LIST_NOT_FOUND.code, it.errorCode.code) }
         assertTrue(listService.listAll().any { it.listKey == "it-arm-list" })
-        // 区域：类型不在允许集（42250）/ 父不存在（42251）/ 父跨列表（42251）/ 缺失读与删（40432 面）
+        // 区域：类型不在允许集（42250）/ 父不存在（42251）/ 父跨列表（42251）/ 缺失读与删（40431 面）
         regionService.create(
             "it-arm-site",
             "it-arm-list",
@@ -1989,8 +2093,11 @@ class DispatchDomainIT {
                 "t",
             )
         }.let { assertEquals(DispatchErrorCodes.GEO_REGION_PARENT_INVALID.code, it.errorCode.code) }
+        // 缺失读与缺失删同为 requireRegion 单点抛出 → 40431（GeoServices.kt:315-317；delete :263 先取行）
         assertThrows<KortexException> { regionService.get("no-such-region") }
+            .let { assertEquals(DispatchErrorCodes.GEO_REGION_NOT_FOUND.code, it.errorCode.code) }
         assertThrows<KortexException> { regionService.delete("no-such-region") }
+            .let { assertEquals(DispatchErrorCodes.GEO_REGION_NOT_FOUND.code, it.errorCode.code) }
         // 子区域删除前置 + 分页读
         regionService.create(
             "it-arm-sub",
@@ -2015,7 +2122,7 @@ class DispatchDomainIT {
                     "CUSTOM",
                     null,
                     null,
-                    dev.yidafu.kortex.common.json.KJson.default.parseToJsonElement(
+                    KJson.default.parseToJsonElement(
                         """{"type":"Polygon","coordinates":[[[0,0],[2,0],[2,2],[0,2],[2,2],[2,0],[0,0]]]}""",
                     ),
                     null,
@@ -2081,7 +2188,7 @@ class DispatchDomainIT {
                 "DISTRICT",
                 "440399",
                 null,
-                dev.yidafu.kortex.common.json.KJson.default.parseToJsonElement(
+                KJson.default.parseToJsonElement(
                     """{"type":"Polygon","coordinates":[[[40,40],[40,50],[50,50],[50,40],[40,40]]]}""",
                 ),
                 null,
@@ -2110,7 +2217,7 @@ class DispatchDomainIT {
                 "CUSTOM",
                 "440308",
                 "it-district",
-                dev.yidafu.kortex.common.json.KJson.default.parseToJsonElement(
+                KJson.default.parseToJsonElement(
                     """{"type":"Polygon","coordinates":[[[20,20],[20,30],[30,30],[30,20],[20,20]]]}""",
                 ),
                 null,
@@ -2134,7 +2241,7 @@ class DispatchDomainIT {
                     coordinate = GeoPoint(lon = 25.0, lat = 25.0),
                 ),
             )
-        assertEquals("REGION", bare.fallbackLevel) // 格内空 → 片区 CREW 映射兜底（常规单 §2.4.4）
+        assertEquals("REGION", bare.fallbackLevel) // 格内空 → 片区 CREW 映射兜底
         // 命中片区（非 GRID 型）→ 视为未命中原样 → 绑定空进兜底
         val gapRule = ruleService.create("it-grid-gap-rule", gridPayload("GRID_MEMBER"), "t")
         ruleService.publish(gapRule.id, gapRule.versionNo, "t")
@@ -2162,7 +2269,7 @@ class DispatchDomainIT {
                 "CUSTOM",
                 "440309",
                 null,
-                dev.yidafu.kortex.common.json.KJson.default.parseToJsonElement(
+                KJson.default.parseToJsonElement(
                     """{"type":"Polygon","coordinates":[[[60,60],[60,70],[70,70],[70,60],[60,60]]]}""",
                 ),
                 null,
@@ -2259,7 +2366,7 @@ class DispatchDomainIT {
                                 DispatchStep(dispatcher = "person", config = buildJsonObject { put("usernames", "alice,grid-a,ghost") }),
                                 DispatchStep(
                                     dispatcher = "region-mapping",
-                                    op = dev.yidafu.kortex.dispatch.api.StepOp.INTERSECT,
+                                    op = StepOp.INTERSECT,
                                     config = buildJsonObject { put("regionCode", "4403") },
                                 ),
                             ),
@@ -2301,7 +2408,7 @@ class DispatchDomainIT {
                                 DispatchStep(dispatcher = "person", config = buildJsonObject { put("usernames", "alice") }),
                                 DispatchStep(
                                     dispatcher = "region-mapping",
-                                    op = dev.yidafu.kortex.dispatch.api.StepOp.INTERSECT,
+                                    op = StepOp.INTERSECT,
                                     config = buildJsonObject { put("regionKey", "rm-nocode-site") },
                                 ),
                             ),
@@ -2511,10 +2618,10 @@ class DispatchDomainIT {
                 "改名",
                 "440307",
                 "it-full-parent",
-                dev.yidafu.kortex.common.json.KJson.default.parseToJsonElement(
+                KJson.default.parseToJsonElement(
                     """{"type":"Polygon","coordinates":[[[0,0],[0,1],[1,1],[1,0],[0,0]]]}""",
                 ),
-                java.math.BigDecimal.valueOf(100),
+                BigDecimal.valueOf(100),
                 7,
                 "ENABLED",
                 null,
@@ -2539,7 +2646,7 @@ class DispatchDomainIT {
                     null,
                     null,
                     null,
-                    dev.yidafu.kortex.common.json.KJson.default
+                    KJson.default
                         .parseToJsonElement("""{"type":"LineString","coordinates":[[0,0],[1,1]]}"""),
                     null,
                     null,
@@ -2551,9 +2658,10 @@ class DispatchDomainIT {
                 "t",
             )
         }.let { assertEquals(DispatchErrorCodes.DISPATCH_GEO_GEOMETRY_INVALID.code, it.errorCode.code) }
+        // 旧版本号（row 取自两次成功更新之前）→ CAS 零行 → 40902（GeoServices.kt:259）
         assertThrows<KortexException> {
             regionService.update("it-full-site", GeoRegionPatch("再改", null, null, null, null, null, null, null, null), row.versionNo, "t")
-        }
+        }.let { assertEquals(40902, it.errorCode.code) }
         // 列表更新空可选字段（写面跳过臂）
         val listRow2 = transactions.readOnly { listService.get("it-full-list") }
         listService.update("it-full-list", RegionListPayload("仅名", null, null, null), listRow2.versionNo, "t")
@@ -2564,9 +2672,13 @@ class DispatchDomainIT {
         assertThrows<KortexException> { mappingService.create("it-full-site", "ORG", "dept-a", 5, "t") }
             .let { assertEquals(DispatchErrorCodes.REGION_MAPPING_DUPLICATE.code, it.errorCode.code) }
         mappingService.update(mapping.id, 9, mapping.versionNo, "t")
+        // 同版本号重放 → CAS 零行 → 40902（GeoServices.kt:365-373；id 不存在亦同码，无歧义）
         assertThrows<KortexException> { mappingService.update(mapping.id, 9, mapping.versionNo, "t") }
+            .let { assertEquals(40902, it.errorCode.code) }
         mappingService.delete(mapping.id)
+        // 重复删 → 零行 → 40432（GeoServices.kt:354-356）
         assertThrows<KortexException> { mappingService.delete(mapping.id) }
+            .let { assertEquals(DispatchErrorCodes.REGION_MAPPING_NOT_FOUND.code, it.errorCode.code) }
         // 区域删除被映射引用拦截
         val mapping2 = mappingService.create("it-full-site", "CREW", "crew-grid", 1, "t")
         assertThrows<KortexException> { regionService.delete("it-full-site") }
@@ -2579,21 +2691,24 @@ class DispatchDomainIT {
         val draft = ruleService.create("it-dup-rule", personPayload("alice"), "t")
         assertThrows<KortexException> { ruleService.create("it-dup-rule", personPayload("alice"), "t") }
             .let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_DRAFT_EXISTS.code, it.errorCode.code) }
-        // 停用/启用迁移 CAS 冲突
+        // 停用/启用迁移 CAS 冲突（transition casTransition 零行 → 40902，DispatchRuleService.kt:180-181）
         ruleService.publish(draft.id, draft.versionNo, "t")
         val published = transactions.readOnly { ruleService.get(draft.id) }
         assertThrows<KortexException> { ruleService.disable(draft.id, published.versionNo + 5, "t") }
+            .let { assertEquals(40902, it.errorCode.code) }
         val disabled = ruleService.disable(draft.id, published.versionNo, "t")
         val reEnabled = ruleService.enable(disabled.id, disabled.versionNo, "t")
         assertEquals(DispatchRuleStatus.PUBLISHED, reEnabled.status)
+        // 已发布删除先过 guardMutable（:191-192 → :331-332）→ 40935，而非 CAS 40902
         assertThrows<KortexException> { ruleService.delete(reEnabled.id, reEnabled.versionNo + 9, "t") }
-        // 决策详情缺失（40433 面）
+            .let { assertEquals(DispatchErrorCodes.DISPATCH_RULE_PUBLISHED_IMMUTABLE.code, it.errorCode.code) }
+        // 决策详情缺失（40434 面：DecisionServices.kt:65-67 findById null 单点抛出）
         assertThrows<KortexException> { queryService.detail(999_999_999L) }
             .let { assertEquals(DispatchErrorCodes.DISPATCH_DECISION_NOT_FOUND.code, it.errorCode.code) }
-        // 决策分页过滤臂（taskId/traceId/assigneeKey 谓词组合）
-        val (byTask, t1) = queryService.page(DecisionPageQuery(null, "t-rr1", null, null, null, 1, 10))
-        assertTrue(t1 <= queryService.page(DecisionPageQuery(null, null, null, null, null, 1, 200)).second)
-        assertTrue(byTask.size <= t1)
+        // 决策分页 taskId 谓词等值过滤（DispatchDecisionRepository.kt:148 taskId eq）——命中行必带该 taskId；
+        // 原「t1 <= 全量」「byTask.size <= t1」两条相对式恒真已删（总数随用例集漂移，无信息量）。
+        val (byTask, _) = queryService.page(DecisionPageQuery(null, "t-rr1", null, null, null, 1, 10))
+        assertTrue(byTask.all { it.taskId == "t-rr1" })
         assertTrue(queryService.page(DecisionPageQuery(null, null, null, "no-trace", null, 1, 10)).second == 0L)
         assertTrue(queryService.page(DecisionPageQuery(null, null, null, null, "ghost-user", 1, 10)).second == 0L)
     }
@@ -2606,7 +2721,7 @@ class DispatchDomainIT {
                 "it-cond-a",
                 personPayload("boss").copy(
                     condition =
-                        dev.yidafu.kortex.dispatch.api.ConditionNode
+                        ConditionNode
                             .Eq(`var` = "wotype", value = JsonPrimitive("repair")),
                 ),
                 "t",
@@ -2617,7 +2732,7 @@ class DispatchDomainIT {
                 "it-cond-b",
                 personPayload("center").copy(
                     condition =
-                        dev.yidafu.kortex.dispatch.api.ConditionNode
+                        ConditionNode
                             .Ne(`var` = "wotype", value = JsonPrimitive("repair")),
                 ),
                 "t",
@@ -2648,7 +2763,7 @@ class DispatchDomainIT {
                         DispatchStep(dispatcher = "person", config = buildJsonObject { put("usernames", "ghost-only") }),
                         DispatchStep(
                             dispatcher = "person",
-                            op = dev.yidafu.kortex.dispatch.api.StepOp.UNION,
+                            op = StepOp.UNION,
                             config =
                                 buildJsonObject {
                                     put("usernames", "alice")
@@ -2656,8 +2771,8 @@ class DispatchDomainIT {
                         ),
                         DispatchStep(
                             dispatcher = "person",
-                            op = dev.yidafu.kortex.dispatch.api.StepOp.REPLACE,
-                            runIf = dev.yidafu.kortex.dispatch.api.RunIf.ONLY_IF_EMPTY,
+                            op = StepOp.REPLACE,
+                            runIf = RunIf.ONLY_IF_EMPTY,
                             config = buildJsonObject { put("usernames", "boss") },
                         ),
                     ),
@@ -2692,7 +2807,7 @@ class DispatchDomainIT {
                             DispatchStep(dispatcher = "person", config = buildJsonObject { put("usernames", "alice") }),
                             DispatchStep(
                                 dispatcher = "roster-duty",
-                                op = dev.yidafu.kortex.dispatch.api.StepOp.INTERSECT,
+                                op = StepOp.INTERSECT,
                                 config = buildJsonObject { put("rosterKey", "boom") },
                             ),
                         ),
@@ -2739,9 +2854,9 @@ class DispatchDomainIT {
                 "CUSTOM",
                 null,
                 null,
-                dev.yidafu.kortex.common.json.KJson.default
+                KJson.default
                     .parseToJsonElement(center),
-                radius?.let { java.math.BigDecimal.valueOf(it) },
+                radius?.let { BigDecimal.valueOf(it) },
                 "GCJ02",
                 0,
             ),
@@ -2813,7 +2928,7 @@ class DispatchDomainIT {
                 "CUSTOM",
                 "441001",
                 "it-district-org",
-                dev.yidafu.kortex.common.json.KJson.default.parseToJsonElement(
+                KJson.default.parseToJsonElement(
                     """{"type":"Polygon","coordinates":[[[80,80],[80,90],[90,90],[90,80],[80,80]]]}""",
                 ),
                 null,
@@ -2826,7 +2941,7 @@ class DispatchDomainIT {
 
         fun gridRule(
             key: String,
-            config: dev.yidafu.kortex.dispatch.config.domain.table.DispatchStep,
+            config: DispatchStep,
         ) = ruleService.create(
             key,
             RuleDraftPayload(
@@ -2916,7 +3031,7 @@ class DispatchDomainIT {
                     steps =
                         listOf(
                             DispatchStep(dispatcher = "person", config = buildJsonObject { put("usernames", "alice,grid-a") }),
-                            DispatchStep(dispatcher = "region-mapping", op = dev.yidafu.kortex.dispatch.api.StepOp.INTERSECT),
+                            DispatchStep(dispatcher = "region-mapping", op = StepOp.INTERSECT),
                         ),
                     inputVars = emptyList(),
                     condition = null,
@@ -3002,7 +3117,7 @@ class DispatchDomainIT {
                 "CUSTOM",
                 "440310",
                 "it-district",
-                dev.yidafu.kortex.common.json.KJson.default.parseToJsonElement(
+                KJson.default.parseToJsonElement(
                     """{"type":"Polygon","coordinates":[[[100,100],[100,110],[110,110],[110,100],[100,100]]]}""",
                 ),
                 null,
@@ -3103,7 +3218,7 @@ class DispatchDomainIT {
 
     @Test
     fun `geo 缺列表与空允许集与删除草稿 CAS 冲突`() {
-        // 区域挂缺列表（40432）
+        // 区域挂缺列表 → 40430（GeoServices.kt:219-221 region 建在缺失列表上）
         assertThrows<KortexException> {
             regionService.create(
                 "no-list-region",
@@ -3121,16 +3236,20 @@ class DispatchDomainIT {
             "t",
         )
         assertEquals("GRID", transactions.readOnly { regionService.get("it-open-grid") }.regionType.name)
-        // 草稿态 delete CAS 冲突（guardMutable 过 DRAFT → 191 臂）
+        // 草稿态 delete CAS 冲突（guardMutable 过 DRAFT → casDelete 零行 → 40902，DispatchRuleService.kt:193-194）
         val draft = ruleService.create("it-delcas-rule", personPayload("alice"), "t")
         assertThrows<KortexException> { ruleService.delete(draft.id, draft.versionNo + 3, "t") }
+            .let { assertEquals(40902, it.errorCode.code) }
         ruleService.delete(draft.id, draft.versionNo, "t") // 正常删
         // 映射重复（同键不同型）：先 ORG 后 CREW 同键 → 不算重复（类型不同）
         mappingService.create("it-open-grid", "ORG", "dept-a", 1, "t")
         mappingService.create("it-open-grid", "CREW", "dept-a", 1, "t")
-        // 重派未知任务（getTask null → 正常重派面）
+        // 重派未知任务（getTask null → 正常重派面）。返回值 Pair<decisionId, 候选> 本用例不钉：
+        // 候选面随共享 geo/画像资产漂移（本命令无坐标 → geo 阶段空；actor "admin" 无 ItWorkforce 画像
+        // → SUPERIOR/中心均空 → FallbackChain.kt:109-121 耗尽），决策行 id 随库态自增。
+        // 本用例只覆盖「未知任务重派不抛异常」的降级面，候选与 id 面留给独库用例批。
         adminService.redispatch(
-            dev.yidafu.kortex.dispatch.config.core.RedispatchCommand(
+            RedispatchCommand(
                 taskId = "t-unknown-task",
                 instanceId = "i-unknown",
                 defKey = "d",
@@ -3251,7 +3370,7 @@ class DispatchDomainIT {
         // 纠偏 record 前收口旧候选（candidate != target 面）
         taskPort.candidates["task-shrink"] = mutableListOf("alice", "boss")
         correctionService.record(
-            dev.yidafu.kortex.dispatch.decision.core.CorrectionCommand(
+            CorrectionCommand(
                 taskId = "task-shrink",
                 instanceId = "inst-shrink",
                 defKey = "def",
@@ -3270,14 +3389,14 @@ class DispatchDomainIT {
     @Test
     fun `GRID 无坐标原样与 INTERSECT 透传与映射直配缺行`() {
         ensureGridAssets()
-        val gridStep = { op: dev.yidafu.kortex.dispatch.api.StepOp?, extra: kotlinx.serialization.json.JsonObject? ->
+        val gridStep = { op: StepOp?, extra: JsonObject? ->
             RuleDraftPayload(
                 name = "grid 形态",
                 steps =
                     listOf(
                         DispatchStep(
                             dispatcher = "grid",
-                            op = op ?: dev.yidafu.kortex.dispatch.api.StepOp.REPLACE,
+                            op = op ?: StepOp.REPLACE,
                             config = extra ?: buildJsonObject { },
                         ),
                     ),
@@ -3312,7 +3431,7 @@ class DispatchDomainIT {
                         DispatchStep(dispatcher = "person", config = buildJsonObject { put("usernames", "alice,grid-a") }),
                         DispatchStep(
                             dispatcher = "grid",
-                            op = dev.yidafu.kortex.dispatch.api.StepOp.INTERSECT,
+                            op = StepOp.INTERSECT,
                             config = buildJsonObject { },
                         ),
                     ),
@@ -3374,25 +3493,38 @@ class DispatchDomainIT {
                     ruleKeys = listOf("it-rm-fallthrough"),
                 ),
             )
-        assertTrue(fell.candidates.map { it.username }.isNotEmpty()) // 回落区划码命中片区映射
+        // 注：此处只断「非空」，且非空不证「回落区划码命中片区映射」——config.regionKey="no-such-region"
+        // 定位不到时按 regionCode=440307 回落命中 it-district（RegionMappingDispatcher.kt:79-81），而
+        // it-district 的映射行是否还在取决于 geo CRUD 用例（它删除该片映射 → 方法序相关）：映射在 →
+        // 候选来自 :85-89；映射空 → 空集进兜底链，由 SUPERIOR 恒给一级（OrgSuperiorResolver.kt:22-28 +
+        // FallbackChain.kt:115-120）。两路都非空 ⇒ 断言恒绿但名实不符；候选集合/来源不钉，留重构批。
+        assertTrue(fell.candidates.map { it.username }.isNotEmpty())
     }
 
     @Test
     fun `覆盖批6 CC 任务面与圆心别名与上级缺组织与发布净版`() {
-        // CC 角色 + taskId → 仅 CC 事件（writeBack CC 臂）
+        // CC 角色 + taskId → 仅 CC 事件（writeBack CC 臂）。注：ruleKeys=["cc-person"] 这条规则在本用例
+        // 从未创建（全文件仅此一处引用）→ 规则候选面仍未覆盖，本断言只钉「CC 角色发射 dispatch.cc」。
         publisher.events.clear()
-        facade.resolve(
-            DispatchTrigger(
-                triggerType = DispatchTriggerType.TASK_CREATED,
-                defKey = "cc",
-                instanceId = "i-cc",
-                taskId = "t-cc",
-                nodeKey = "n",
-                role = DispatchRole.CC,
-                initiator = ActorSnapshot(username = "alice"),
-                ruleKeys = listOf("cc-person"), // 复用下方规则或即时建
-            ),
-        )
+        val ccOutcome =
+            facade.resolve(
+                DispatchTrigger(
+                    triggerType = DispatchTriggerType.TASK_CREATED,
+                    defKey = "cc",
+                    instanceId = "i-cc",
+                    taskId = "t-cc",
+                    nodeKey = "n",
+                    role = DispatchRole.CC,
+                    initiator = ActorSnapshot(username = "alice"),
+                    ruleKeys = listOf("cc-person"), // 幽灵规则键：本文件从未创建该规则（见函数头注记）
+                ),
+            )
+        // CC 臂仅事件不写任务：发射 dispatch.cc（OutcomeWriter.kt:50-54；词表原文 DispatchPorts.kt:112）
+        assertTrue(publisher.events.any { it.type == "dispatch.cc" })
+        // 「仅」CC 事件：completed 只有 :37（无 taskId）与 :81（CC 早退之后）两处发射点 → 本路径必无
+        assertTrue(publisher.events.none { it.type == "dispatch.completed" })
+        // CC 臂在 addCandidatesIfUnclaimed 之前返回 planOf(claimedSkip = false)（:52-53/:93-97）
+        assertEquals(false, ccOutcome.writeBack?.claimedSkip)
         // 圆心经经度别名键（longitude/latitude）
         listService.create("it-circle-alias", RegionListPayload("圆别名", null, listOf("CIRCLE_BUFFER"), "ENABLED"), "t")
         regionService.create(
@@ -3404,9 +3536,9 @@ class DispatchDomainIT {
                 "CUSTOM",
                 null,
                 null,
-                dev.yidafu.kortex.common.json.KJson.default
+                KJson.default
                     .parseToJsonElement("""{"longitude":6.0,"latitude":6.0}"""),
-                java.math.BigDecimal.valueOf(500.0),
+                BigDecimal.valueOf(500.0),
                 "GCJ02",
                 0,
             ),
@@ -3423,9 +3555,9 @@ class DispatchDomainIT {
                 "CUSTOM",
                 null,
                 null,
-                dev.yidafu.kortex.common.json.KJson.default
+                KJson.default
                     .parseToJsonElement("5"),
-                java.math.BigDecimal.valueOf(500.0),
+                BigDecimal.valueOf(500.0),
                 "GCJ02",
                 0,
             ),
@@ -3466,10 +3598,10 @@ class DispatchDomainIT {
                     steps = listOf(DispatchStep(dispatcher = "person", config = buildJsonObject { put("usernames", "alice") })),
                     inputVars =
                         listOf(
-                            dev.yidafu.kortex.dispatch.api.VarDecl(
+                            VarDecl(
                                 "city",
                                 "城市",
-                                dev.yidafu.kortex.dispatch.api.RuleInputDataType.TEXT,
+                                RuleInputDataType.TEXT,
                                 required = false,
                                 description = "d",
                             ),
@@ -3515,11 +3647,11 @@ class DispatchDomainIT {
         assertEquals("crew-grid", pooled.poolKey) // 网格键作用域取首个组织型映射
     }
 
-    // ---------------------------------------------------------------- 覆盖批5：B-G 缺口用例落位（测试用例文档 §12.2）
+    // ---------------------------------------------------------------- 覆盖批5：B-G 缺口用例落位
 
     @Test
     fun `删除草稿后重建版本续号含逻辑删行`() {
-        // §7-15：取号统计含逻辑删除行——删后重建不复用版本号（逻辑删行仍占 uk_dispatch_rule_key_version）
+        // 取号统计含逻辑删除行——删后重建不复用版本号（逻辑删行仍占 uk_dispatch_rule_key_version）
         val first = ruleService.create("it-ver-continue", personPayload("alice"), "t")
         assertEquals(1, first.version)
         ruleService.delete(first.id, first.versionNo, "t")
@@ -3533,7 +3665,7 @@ class DispatchDomainIT {
     fun `写回失败不阻塞 WRITE_BACK_FAILED 注记决策行照落`() {
         val draft = ruleService.create("it-wb-fail", personPayload("alice"), "t")
         ruleService.publish(draft.id, draft.versionNo, "t")
-        val before = transactions.readOnly { decisionRepository.count(org.jetbrains.exposed.v1.core.Op.TRUE) }
+        val before = transactions.readOnly { decisionRepository.count(Op.TRUE) }
         taskPort.failCandidatesFor = "task-wb-fail"
         try {
             publisher.events.clear()
@@ -3562,7 +3694,7 @@ class DispatchDomainIT {
         } finally {
             taskPort.failCandidatesFor = null
         }
-        assertEquals(before + 1, transactions.readOnly { decisionRepository.count(org.jetbrains.exposed.v1.core.Op.TRUE) })
+        assertEquals(before + 1, transactions.readOnly { decisionRepository.count(Op.TRUE) })
     }
 
     @Test
@@ -3735,11 +3867,11 @@ class DispatchDomainIT {
 
     // ---------------------------------------------------------------- 强开批：余臂补测（IT 面）
 
-    @org.springframework.beans.factory.annotation.Autowired
-    lateinit var fallbackChain: dev.yidafu.kortex.dispatch.pipeline.core.FallbackChain
+    @Autowired
+    lateinit var fallbackChain: FallbackChain
 
-    @org.springframework.beans.factory.annotation.Autowired
-    lateinit var woDispatchAdapter: dev.yidafu.kortex.dispatch.pipeline.core.WorkOrderDispatchAdapter
+    @Autowired
+    lateinit var woDispatchAdapter: WorkOrderDispatchAdapter
 
     @Test
     fun `强开批 geo 服务余臂 ADMIN 携界早退与列表更新与映射重复键`() {
@@ -3763,7 +3895,7 @@ class DispatchDomainIT {
                 "DISTRICT",
                 "440308",
                 null,
-                dev.yidafu.kortex.common.json.KJson.default
+                KJson.default
                     .parseToJsonElement("""{"type":"Polygon"}"""),
                 null,
                 "GCJ02",
@@ -3800,7 +3932,7 @@ class DispatchDomainIT {
                     "CUSTOM",
                     null,
                     null,
-                    dev.yidafu.kortex.common.json.KJson.default.parseToJsonElement(
+                    KJson.default.parseToJsonElement(
                         """{"type":"Polygon","coordinates":[[[100,100],[100,101],[101,101],[101,100],[100,100]]]}""",
                     ),
                     null,
@@ -3825,9 +3957,9 @@ class DispatchDomainIT {
                         "CUSTOM",
                         null,
                         null,
-                        dev.yidafu.kortex.common.json.KJson.default
+                        KJson.default
                             .parseToJsonElement(geojson),
-                        java.math.BigDecimal(500),
+                        BigDecimal(500),
                         "GCJ02",
                         2,
                     ),
@@ -3882,7 +4014,7 @@ class DispatchDomainIT {
         }
         assertEquals(listOf("cx-child", "cx-parent-ok"), geoMatcher.ancestorChain("cx-child").map { it.regionKey })
         // 缺父：parent_key 指向不存在键 → 链即止（findByKey null 臂）
-        java.sql.DriverManager.getConnection(pg.jdbcUrl, pg.username, pg.password).use { conn ->
+        DriverManager.getConnection(pg.jdbcUrl, pg.username, pg.password).use { conn ->
             conn.autoCommit = true
             conn.createStatement().use { st ->
                 st.execute("UPDATE kx_geo_region SET parent_key = 'ghost-parent' WHERE region_key = 'cx-child'")
@@ -3891,7 +4023,7 @@ class DispatchDomainIT {
         try {
             assertEquals(listOf("cx-child"), geoMatcher.ancestorChain("cx-child").map { it.regionKey })
         } finally {
-            java.sql.DriverManager.getConnection(pg.jdbcUrl, pg.username, pg.password).use { conn ->
+            DriverManager.getConnection(pg.jdbcUrl, pg.username, pg.password).use { conn ->
                 conn.autoCommit = true
                 conn.createStatement().use { st ->
                     st.execute("UPDATE kx_geo_region SET parent_key = 'cx-parent-ok' WHERE region_key = 'cx-child'")
@@ -3899,7 +4031,7 @@ class DispatchDomainIT {
             }
         }
         // 跨列表父：父指向他列表区（服务面 42251 前置——运行期守卫 takeIf false 臂）
-        java.sql.DriverManager.getConnection(pg.jdbcUrl, pg.username, pg.password).use { conn ->
+        DriverManager.getConnection(pg.jdbcUrl, pg.username, pg.password).use { conn ->
             conn.autoCommit = true
             conn.createStatement().use { st ->
                 st.execute("UPDATE kx_geo_region SET parent_key = 'it-district' WHERE region_key = 'cx-child'")
@@ -3908,7 +4040,7 @@ class DispatchDomainIT {
         try {
             assertEquals(listOf("cx-child"), geoMatcher.ancestorChain("cx-child").map { it.regionKey })
         } finally {
-            java.sql.DriverManager.getConnection(pg.jdbcUrl, pg.username, pg.password).use { conn ->
+            DriverManager.getConnection(pg.jdbcUrl, pg.username, pg.password).use { conn ->
                 conn.autoCommit = true
                 conn.createStatement().use { st ->
                     st.execute("UPDATE kx_geo_region SET parent_key = 'cx-parent-ok' WHERE region_key = 'cx-child'")
@@ -3924,14 +4056,16 @@ class DispatchDomainIT {
         val disabledRule = ruleService.create("it-aff-rule", personPayload("alice"), "t")
         val publishedForDisable = ruleService.publish(disabledRule.id, disabledRule.versionNo, "t")
         ruleService.disable(publishedForDisable.id, publishedForDisable.versionNo, "t")
-        val (_, affected) = stateService.updateStatus("person", true, "t")
-        assertTrue(affected >= 0)
+        val (affectedTypeKey, _) = stateService.updateStatus("person", true, "t")
+        assertEquals("person", affectedTypeKey) // 回显归一键（DispatchConfigServices.kt:46/50 + DispatchRegistrar.kt:49）
+        // 注：affected 不钉值——本用例已建「发布后停用」的 it-aff-rule，但计数是共享库首 200 条规则的
+        // 相对量（:59 DISABLED 过滤臂仅触达），原 >=0 恒真已删。
         // 沙箱 variables 非空通道（?: JsonObject 空缺省——非 null 臂）
         val sandboxDraft = ruleService.create("it-sbx-rule", personPayload("alice"), "t")
         ruleService.publish(sandboxDraft.id, sandboxDraft.versionNo, "t")
         val report =
             sandboxService.dryRun(
-                dev.yidafu.kortex.dispatch.config.core.SandboxDryRunCommand(
+                SandboxDryRunCommand(
                     "it-sbx-rule",
                     DispatchRole.HANDLER,
                     buildJsonObject { },
@@ -3945,22 +4079,20 @@ class DispatchDomainIT {
         val fakeFacade =
             object : DispatchPipelineApi {
                 override fun resolve(trigger: DispatchTrigger) =
-                    dev.yidafu.kortex.dispatch.api.DispatchOutcome(
+                    DispatchOutcome(
                         decisionId = null,
                         candidates = emptyList(),
                         writeBack = null,
                         abnormal =
-                            dev.yidafu.kortex.dispatch.api
-                                .AbnormalMark(dev.yidafu.kortex.dispatch.api.AbnormalKind.UNAVAILABLE),
+                            AbnormalMark(AbnormalKind.UNAVAILABLE),
                     )
             }
         val svc =
-            dev.yidafu.kortex.dispatch.config.core
-                .DispatchSandboxService(fakeFacade, ruleRepository)
+            DispatchSandboxService(fakeFacade, ruleRepository)
         val degraded =
             transactions.readOnly {
                 svc.dryRun(
-                    dev.yidafu.kortex.dispatch.config.core.SandboxDryRunCommand(
+                    SandboxDryRunCommand(
                         "it-sbx-rule",
                         DispatchRole.HANDLER,
                         buildJsonObject { },
@@ -3976,7 +4108,7 @@ class DispatchDomainIT {
         try {
             val (decisionId, _) =
                 adminService.redispatch(
-                    dev.yidafu.kortex.dispatch.config.core.RedispatchCommand(
+                    RedispatchCommand(
                         "task-gone",
                         "inst",
                         "def",
@@ -3997,7 +4129,7 @@ class DispatchDomainIT {
         try {
             val decisionId =
                 correctionService.assign(
-                    dev.yidafu.kortex.dispatch.decision.core.CorrectionCommand(
+                    CorrectionCommand(
                         taskId = "task-gone2",
                         instanceId = "inst",
                         defKey = "def",
@@ -4074,7 +4206,7 @@ class DispatchDomainIT {
             )
         }
         if (runCatching { transactions.readOnly { mappingService.page("cx-org-region", 1, 5) } }
-                .getOrDefault(emptyList<dev.yidafu.kortex.dispatch.geo.domain.table.RegionOrgMappingRow>() to 0L)
+                .getOrDefault(emptyList<RegionOrgMappingRow>() to 0L)
                 .first
                 .isEmpty()
         ) {
@@ -4083,7 +4215,7 @@ class DispatchDomainIT {
         assertEquals("dept-a", woDispatchAdapter.derivePoolKey("cx-org-region", "GRID_MEMBER"))
         // 兜底链降级透传：kept 非空 + abnormal 非空 → 不透传进链（合取 false 臂）
         val ctx =
-            dev.yidafu.kortex.dispatch.pipeline.core.DispatchContext.of(
+            DispatchContext.of(
                 DispatchTrigger(
                     triggerType = DispatchTriggerType.TASK_CREATED,
                     defKey = "d",
@@ -4093,19 +4225,17 @@ class DispatchDomainIT {
                 ),
             )
         ctx.abnormal =
-            dev.yidafu.kortex.dispatch.api.AbnormalMark(
-                dev.yidafu.kortex.dispatch.api.AbnormalKind.ERROR,
+            AbnormalMark(
+                AbnormalKind.ERROR,
             )
         val kept =
-            dev.yidafu.kortex.dispatch.pipeline.core.SafetyNetResult(
+            SafetyNetResult(
                 listOf(
-                    dev.yidafu.kortex.dispatch.api
-                        .ScoredTarget("alice"),
+                    ScoredTarget("alice"),
                 ),
-                dev.yidafu.kortex.dispatch.decision.domain.table
-                    .FilterStepTrace(dimension = "active", keptCount = 1),
+                FilterStepTrace(dimension = "active", keptCount = 1),
             )
-        val fallback = fallbackChain.ensure(ctx, kept, dev.yidafu.kortex.dispatch.pipeline.core.GeoStageResult.EMPTY)
+        val fallback = fallbackChain.ensure(ctx, kept, GeoStageResult.EMPTY)
         assertNotNull(fallback.level) // 降级态不透传——逐级兜底或耗尽（DISPATCH_CENTER/NO_PERSON）
     }
 

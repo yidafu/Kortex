@@ -1,4 +1,4 @@
-// 文字链接基线（UI 规范 §7：主色 + 下划线，hover = deep 档）——原生 <a> 的 UA 默认蓝与主题分叉，
+// 文字链接基线（主色 + 下划线，hover = deep 档）——原生 <a> 的 UA 默认蓝与主题分叉，
 // 站内文字链接一律经此承载；路由跳转钮（非导航语义）走 LinkButton。原生属性全透传。
 import * as stylex from "@stylexjs/stylex";
 import type { AnchorHTMLAttributes, CSSProperties } from "react";
@@ -22,7 +22,7 @@ const styles = stylex.create({
 export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "style"> {
   href: string;
   tone?: "primary" | "muted";
-  /** 键名 / 代码记号文案（§1.4 mono） */
+  /** 键名 / 代码记号文案（mono）*/
   mono?: boolean;
   /** 行内尺寸/边距微调 */
   style?: CSSProperties;

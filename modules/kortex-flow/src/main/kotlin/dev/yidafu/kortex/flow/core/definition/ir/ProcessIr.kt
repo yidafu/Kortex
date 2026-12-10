@@ -3,7 +3,7 @@ package dev.yidafu.kortex.flow.core.definition.ir
 import kotlinx.serialization.Serializable
 
 /**
- * IR 结构（FL9，流程引擎核心设计 §2.3）：发布期编译产物，引擎唯一运行时输入（零 XML/DI/XSD 解析）。
+ * IR 结构（FL9）：发布期编译产物，引擎唯一运行时输入（零 XML/DI/XSD 解析）。
  *
  * - `key` 保持 BPMN element id（迁移 / 审计 / 差分投影三面同源）；
  * - `NodeType` 是编译后的执行类型（userTask + MI → MI_TASK；boundaryEvent → BOUNDARY_TIMER）；
@@ -40,12 +40,12 @@ data class ProcessIr(
     fun startOf(parentKey: String?): IrNode? = nodes.firstOrNull { it.type == NodeType.START && it.parentKey == parentKey }
 
     companion object {
-        /** IR schema 兼容版本（引擎兼容 N/N-1——§2.3 irVersion） */
+        /** IR schema 兼容版本（引擎兼容 N/N-1——irVersion）*/
         const val CURRENT_VERSION: Int = 1
     }
 }
 
-/** 编译后的执行类型（非 BPMN 元素名镜像——§2.3 NodeType） */
+/** 编译后的执行类型（非 BPMN 元素名镜像——NodeType）*/
 @Serializable
 enum class NodeType {
     START,
@@ -75,9 +75,9 @@ data class IrNode(
     val attachedTo: String? = null,
     val cancelActivity: Boolean? = null,
     val timer: TimerIr? = null,
-    /** T1 服务任务扩展（§2.3 serviceTask 卡——同步直执；执行语义在 ServiceTaskExecutorPort 实现侧） */
+    /** T1 服务任务扩展（serviceTask 卡——同步直执；执行语义在 ServiceTaskExecutorPort 实现侧）*/
     val serviceTask: ServiceTaskIr? = null,
-    /** end 子类型位：endEvent 无 / 终止（§2.3 endEvent 卡——terminate = 实例全树终结；错误 end = T0 语义位同无类型处理） */
+    /** end 子类型位：endEvent 无 / 终止（endEvent 卡——terminate = 实例全树终结；错误 end = T0 语义位同无类型处理）*/
     val terminate: Boolean = false,
 ) {
     /** 边界事件挂接目标存在性由发布校验 V1 承载；本属性 = 该节点为边界事件时的宿主键 */
@@ -106,9 +106,9 @@ data class ConditionIr(
 }
 
 /**
- * 表单绑定（formVersion 发布时由表单域目录解析为具体版本——运行时不再做 FOLLOW_LATEST 解析，§2.3；
+ * 表单绑定（formVersion 发布时由表单域目录解析为具体版本——运行时不再做 FOLLOW_LATEST 解析；
  * 编译器不可知 = null，发布路径解析回填 / 随发布快照锁定）。
- * blocks = R13 块绑定词表（块集合 × 展示/编辑两态——表单域 §4.14；displayFields/editableFields 退役）。
+ * blocks = R13 块绑定词表（块集合 × 展示/编辑两态；displayFields/editableFields 退役）。
  */
 @Serializable
 data class FormBindingIr(
@@ -133,7 +133,7 @@ enum class VersionPolicyIr {
     FIXED,
 }
 
-/** 参与者声明（候选集解析唯一入口 = AssignmentPort，§2.5.5 端口表） */
+/** 参与者声明（候选集解析唯一入口 = AssignmentPort）*/
 @Serializable
 data class AssigneeIr(
     val ruleKey: String? = null,
@@ -142,7 +142,7 @@ data class AssigneeIr(
     val expression: String? = null,
 )
 
-/** MI 会签策略（§2.3 映射表：ALL 任一拒短路 / ANY 首过 / M_OF_N 双收敛） */
+/** MI 会签策略（映射表：ALL 任一拒短路 / ANY 首过 / M_OF_N 双收敛）*/
 @Serializable
 data class ApprovalIr(
     val policy: ApprovalPolicyIr,
@@ -158,7 +158,7 @@ enum class ApprovalPolicyIr {
 }
 
 /**
- * 打回一等语义载体（§2.3 打 canonical 卡：kortex:operations@rejectMode + rejectToNodes 白名单——
+ * 打回一等语义载体（打 canonical 卡：kortex:operations@rejectMode + rejectToNodes 白名单
  * moddle 载体纪律 = operations 承载驳回 / 转办可用性，故落 OperationsIr 非 ApprovalIr）。
  */
 @Serializable
@@ -187,24 +187,24 @@ enum class TimeoutActionIr {
     TRANSFER,
 }
 
-/** 原仓 Operations 七开关掘取子集（打回 / 转办可用性 + 打回词表，M02 §4.1） */
+/** 原仓 Operations 七开关掘取子集（打回 / 转办可用性 + 打回词表）*/
 @Serializable
 data class OperationsIr(
     val rejectEnabled: Boolean = true,
     val transferEnabled: Boolean = true,
     val rejectMode: RejectModeIr = RejectModeIr.JUMP,
-    /** 驳回目标白名单（空 = 可驳至任意已经过节点——§2.3 打回卡） */
+    /** 驳回目标白名单（空 = 可驳至任意已经过节点）*/
     val rejectToNodes: List<String> = emptyList(),
 )
 
-/** 定时声明：ISO-8601 duration（T0 仅 timeDuration，无周期重臂——§2.5.8④） */
+/** 定时声明：ISO-8601 duration（T0 仅 timeDuration，无周期重臂）*/
 @Serializable
 data class TimerIr(
     val timeDuration: String,
 )
 
 /**
- * 服务任务扩展（§2.3 serviceTask 卡——原仓 kortex:serviceTask 属性族收编，M11 §4.11 执行协议）。
+ * 服务任务扩展（serviceTask 卡——原仓 kortex:serviceTask 属性族收编，M11 执行协议）。
  * 同步直执（2026-11-21 用户裁定）：命令事务内执行，重试 / 超时钳制 / 载体路由全在执行器实现侧
  * （ServiceTaskExecutorPort），内核只消费成败结论；ASYNC 作业化不上（kx_flow_job.job_type=ASYNC 位保留）。
  */
@@ -217,7 +217,7 @@ data class ServiceTaskIr(
     /** HTTP 载体地址（仅 carrier=HTTP 消费） */
     val url: String? = null,
     val method: String = "POST",
-    /** 运行期钳制 100ms–5min（原仓 M11 §4.11 口径），缺省 3000 */
+    /** 运行期钳制 100ms–5min（原仓 M11 口径），缺省 3000 */
     val timeoutMs: Int = 3000,
     /** 重试次数（总尝试 = retryCount + 1，逐次 warn——重试语义全在执行器实现侧） */
     val retryCount: Int = 0,
@@ -244,7 +244,7 @@ enum class ServiceTaskFailureModeIr {
     ROUTE,
 }
 
-/** 流程级配置（原仓六键两开关收窄集——§2.6 kx_process_version.flow_config_json） */
+/** 流程级配置（原仓六键两开关收窄集——kx_process_version.flow_config_json）*/
 @Serializable
 data class FlowConfigIr(
     val recallEnabled: Boolean = true,

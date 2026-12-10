@@ -3,10 +3,10 @@ package dev.yidafu.kortex.sla.policy.domain.table
 import kotlinx.serialization.Serializable
 
 /*
- * SLA JSONB 强类型载体（§2.3.9——jsonb 列边界互转，KJson 单例共用）：
+ * SLA JSONB 强类型载体（jsonb 列边界互转，KJson 单例共用）：
  * SlaClockSpec（tto_config/ttr_config）/ SlaPauseSpec（pause_config）/ EscalationTiers（tiers_json）/
  * 字符串清单通用载体。构造期 init require 二道防御；值域细校验在服务层 SlaSpecValidator /
- * EscalationSpecCodec（宽容解析 + 服务层值域拒绝——spec 演进容错口径，AGENTS.md 环境坑）。
+ * EscalationSpecCodec（宽容解析 + 服务层值域拒绝——spec 演进容错口径）。
  */
 
 /** 口径载体（D26③）：TTO 值域 DURATION/AT，TTR 值域 ABSOLUTE/DURATION（分侧拒绝在 SlaSpecValidator） */
@@ -27,7 +27,7 @@ data class SlaPauseSpec(
     val waiting: Boolean = false,
 ) {
     init {
-        require(suspended) { "pause.suspended 恒 true（实例挂起恒暂停，§2.3.9）" }
+        require(suspended) { "pause.suspended 恒 true（实例挂起恒暂停）" }
     }
 }
 

@@ -5,8 +5,9 @@ import dev.yidafu.kortex.dispatch.api.DispatchEventPublisher
 import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.KEventScope
 import dev.yidafu.kortex.message.api.OutboxPublisher
+import java.time.Clock
 import java.util.*
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.context.annotation.Bean
@@ -15,9 +16,9 @@ import org.springframework.context.annotation.Configuration
 /*
  * D2 写回真实化——dispatch.* 事件出箱归一桥（app 装配层，WorkforceEventNotifier outbox 升档同款先例）：
  * DispatchEventPublisher 缺省档 = Spring 事件 afterCommit 尽力而为档（DispatchPortDefaults，事件丢失
- * 靠决策表聚合权威自愈 §2.6）；本桥升档 = KEvent 同事务入箱（零漏发语义承载——outbox MANDATORY 单
+ * 靠决策表聚合权威自愈）；本桥升档 = KEvent 同事务入箱（零漏发语义承载——outbox MANDATORY 单
  * INSERT，事务外调用由 OutboxPublisher 实现侧 error 暴露，不设静默直发支路）。
- * 词表 = DispatchEvents 36 常量起步集（dispatch.completed / dispatch.cc 随 N1 §11-10 已登记）。
+ * 词表 = DispatchEvents 36 常量起步集（dispatch.completed / dispatch.cc 随 N1 已登记）。
  */
 
 @Configuration(proxyBeanMethods = false)
@@ -31,7 +32,7 @@ class DispatchOutboxBridge(
     private val outbox: OutboxPublisher,
 ) : DispatchEventPublisher {
     override fun publishAfterCommit(event: DispatchEvent) {
-        val clock = java.time.Clock.systemUTC()
+        val clock = Clock.systemUTC()
         outbox.publish(
             KEvent(
                 eventId = UUID.randomUUID().toString(),

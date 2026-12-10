@@ -8,9 +8,9 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * form 子域端口族（表单域 §2.7.1 端口表；A2 落两条——#6 DictQueryPort 随 C1、ScriptEvaluator 随 A3）：
+ * form 子域端口族（表单域端口表；A2 落两条——#6 DictQueryPort 随 C1、ScriptEvaluator 随 A3）：
  * 接口在 form 侧声明、适配器同包落位委托同模块兄弟子域（form→table / form→wotype 正向直连，
- * §4.10.2/§5.1 方向收口表；跨模块化时以接口为替换缝）。
+ *  方向收口表；跨模块化时以接口为替换缝）。
  */
 
 /** 注册中心读面（发布校验 #11/#12 + 快照表结构版本集 + 绑定可选表清单共用；R15-1 增 ACTIVE 计数） */

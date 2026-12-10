@@ -1,5 +1,5 @@
-// 筛选卡基线（路由布局方案 §5.1 模板 A：筛选字段 ≤5 个（超出收「更多筛选」为页面职责），
-// 查询与重置固定行尾；筛选值进 URL 由页面负责。grid 4 列，<1280 降 2 列——§10 响应式）。
+// 筛选卡基线（模板 A：筛选字段 ≤5 个（超出收「更多筛选」为页面职责），
+// 查询与重置固定行尾；筛选值进 URL 由页面负责。grid 4 列，<1280 降 2 列）。
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { Button } from "./button";

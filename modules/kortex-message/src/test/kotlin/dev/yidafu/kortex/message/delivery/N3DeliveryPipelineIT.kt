@@ -3,7 +3,10 @@ package dev.yidafu.kortex.message.delivery
 import dev.yidafu.kortex.common.actor.ActorContext
 import dev.yidafu.kortex.common.actor.ActorSnapshot
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
+import dev.yidafu.kortex.common.spi.PluginStateSource
+import dev.yidafu.kortex.common.spi.SpiRegistry
 import dev.yidafu.kortex.message.api.ChannelHealth
 import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.KEventScope
@@ -12,6 +15,9 @@ import dev.yidafu.kortex.message.api.OutboundMessage
 import dev.yidafu.kortex.message.api.Recipient
 import dev.yidafu.kortex.message.api.RecipientRuleDef
 import dev.yidafu.kortex.message.api.SendResult
+import dev.yidafu.kortex.message.api.model.BatchReadRequest
+import dev.yidafu.kortex.message.api.model.JumpTarget
+import dev.yidafu.kortex.message.api.model.Notification
 import dev.yidafu.kortex.message.channel.core.ChannelDirectory
 import dev.yidafu.kortex.message.channel.domain.repository.MsgChannelRepository
 import dev.yidafu.kortex.message.core.InSiteChannelAdapter
@@ -31,6 +37,7 @@ import dev.yidafu.kortex.message.infra.MessageTransactions
 import dev.yidafu.kortex.message.infra.ScriptExpressionEvaluator
 import dev.yidafu.kortex.message.notification.core.NotificationService
 import dev.yidafu.kortex.message.notification.domain.repository.NotificationRepository
+import dev.yidafu.kortex.message.notification.web.NotificationController
 import dev.yidafu.kortex.message.outbox.core.MessageClock
 import dev.yidafu.kortex.message.outbox.core.OutboxMatcher
 import dev.yidafu.kortex.message.outbox.core.OutboxPublisherImpl
@@ -50,8 +57,10 @@ import dev.yidafu.kortex.script.ScriptFunctionRegistry
 import dev.yidafu.kortex.workforce.api.OrgQueryApi
 import dev.yidafu.kortex.workforce.api.OrgUnitView
 import dev.yidafu.kortex.workforce.api.PersonProfileApi
+import dev.yidafu.kortex.workforce.api.PersonProfileView
 import dev.yidafu.kortex.workforce.api.PersonStatus
 import dev.yidafu.kortex.workforce.api.PersonSummaryView
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.sql.Connection
 import java.time.Clock
 import java.time.Instant
@@ -66,8 +75,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration
 import kotlinx.datetime.Instant as KxInstant
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.assertThrows
 import org.postgresql.ds.PGSimpleDataSource
 import org.springframework.beans.factory.annotation.Autowired
@@ -83,7 +94,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * N3 投递管道 + 站内信 IT（消息通知域核心设计 §5.1 N3 十条逐项断言；行为基线 = M10 验收
+ * N3 投递管道 + 站内信 IT（N3 十条逐项断言；行为基线 = M10 验收
  * 2/4/5/6 + 通知中心 + 并发竞态）：
  * ① SKIP LOCKED 双投递器并发拾取不重复投递；② 认领租约心跳（发送存活期回收不触发 / 续期失败
  * 尝试作废不回写不落日志，U6 #8）；③ 结果回写前置（悬挂回收后旧结果 0 行拒绝，M3③）+ 悬挂回收；
@@ -186,7 +197,7 @@ class N3DeliveryPipelineIT {
         ScriptExpressionEvaluator::class,
         ScriptFunctionRegistry::class,
         BoundScriptEvaluator::class,
-        dev.yidafu.kortex.common.spi.SpiRegistry::class,
+        SpiRegistry::class,
         // N3 投递 + 站内信 + 消费面
         OutboxMessageRepository::class,
         DeadLetterRepository::class,
@@ -197,7 +208,7 @@ class N3DeliveryPipelineIT {
         MessageRegistrar::class,
         InSiteChannelAdapter::class,
         NotificationService::class,
-        dev.yidafu.kortex.message.notification.web.NotificationController::class,
+        NotificationController::class,
         DeadLetterService::class,
         SlowChannel::class,
         FailingChannel::class,
@@ -222,17 +233,13 @@ class N3DeliveryPipelineIT {
         fun messageProperties(): MessageProperties = MessageProperties(heartbeatSliceSeconds = 1)
 
         @Bean
-        fun pluginStateSource(): dev.yidafu.kortex.common.spi.PluginStateSource =
-            dev.yidafu.kortex.common.spi
-                .PluginStateSource { true }
+        fun pluginStateSource(): PluginStateSource = PluginStateSource { true }
 
         @Bean
-        fun auditRecorder(): dev.yidafu.kortex.common.api.audit.AuditRecorder = NoOpAuditRecorder
+        fun auditRecorder(): AuditRecorder = NoOpAuditRecorder
 
         @Bean
-        fun meterRegistry(): io.micrometer.core.instrument.simple.SimpleMeterRegistry =
-            io.micrometer.core.instrument.simple
-                .SimpleMeterRegistry()
+        fun meterRegistry(): SimpleMeterRegistry = SimpleMeterRegistry()
 
         @Bean
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { applyAll() }
@@ -318,7 +325,7 @@ class N3DeliveryPipelineIT {
         override fun batchProfile(
             personIds: List<Long>,
             moment: KxInstant?,
-        ) = emptyList<dev.yidafu.kortex.workforce.api.PersonProfileView>()
+        ) = emptyList<PersonProfileView>()
 
         override fun listByRoleKey(roleKey: String) = emptyList<PersonSummaryView>()
 
@@ -369,7 +376,7 @@ class N3DeliveryPipelineIT {
     private lateinit var notificationService: NotificationService
 
     @Autowired
-    private lateinit var notificationController: dev.yidafu.kortex.message.notification.web.NotificationController
+    private lateinit var notificationController: NotificationController
 
     @Autowired
     private lateinit var deadLetterService: DeadLetterService
@@ -378,14 +385,14 @@ class N3DeliveryPipelineIT {
     private lateinit var activeRuleCache: ActiveRuleCache
 
     @Autowired
-    private lateinit var eventRepository: dev.yidafu.kortex.message.outbox.domain.repository.OutboxEventRepository
+    private lateinit var eventRepository: OutboxEventRepository
 
     @Autowired
     private lateinit var registrar: MessageRegistrar
 
     private val txTemplate: TransactionTemplate by lazy { TransactionTemplate(txManager) }
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     fun resetCaches() {
         // 上下文级 TTL 缓存跨用例失效（本用例新建规则/渠道配置即时可见——N2 IT 同款口径）
         activeRuleCache.evict()
@@ -601,7 +608,12 @@ class N3DeliveryPipelineIT {
             val sentRow = rows.single { it.status == MessageStatus.SENT.wire }
             val deferredRow = rows.single { it.status == MessageStatus.PENDING.wire }
             assertEquals(0, deferredRow.retryCount, "限速让路不烧预算")
-            assertTrue(deferredRow.nextAttemptAt!!.toInstant().toEpochMilli() >= System.currentTimeMillis() + 14_000, "让路 +15s")
+            // 双边钉：生产让路量恒 15s（DeliveryModels.RATE_LIMIT_DEFER_SECONDS = 15 →
+            // DeliveryPipelineService 置回 PENDING 时 next_attempt_at = clock.now().plusSeconds(15)），
+            // 写入时刻先于本读取时刻 ⇒ deferMs ≤ 15_000；下界 14_000 沿用原口径（写读间隔毫秒级余量）。
+            // 原单边 `>= now + 14_000` 对「让路量被改大」（如误取 60s）不可判别。
+            val deferMs = deferredRow.nextAttemptAt!!.toInstant().toEpochMilli() - System.currentTimeMillis()
+            assertTrue(deferMs in 14_000L..16_000L, "让路 +15s（实测 defer=${deferMs}ms）")
             assertEquals(1, successLogCount(), "让路零发送日志")
             assertEquals(1, countNotifications("it3.event.rate"), "仅首条投递")
             executeSql("DELETE FROM kx_outbox_message WHERE id = ${deferredRow.id}")
@@ -707,11 +719,11 @@ class N3DeliveryPipelineIT {
         assertEquals(row.mergeGroupKey, row.uniqueId, "合并行 unique_id = 窗口幂等锚")
         assertEquals(3, row.mergedEvents.orEmpty().size)
         assertEquals("e3-merge-0", row.mergedEvents.orEmpty()[0].eventId, "[0] = 主事件摘要")
-        // next_attempt_at = 窗口结束（slot·w——相位随墙钟，槽位推算确定性断言）
+        // next_attempt_at = 窗口结束（slot·w——相位随墙钟，槽位推算确定性断言）。期望值原样调
+        // 被测纯函数 windowSlotOf 复算属循环断言（函数改错两值同向漂移）→ 改手工独立算式
+        // ceil(sec/w)·w·1000（occurredSec = 正 epoch 秒，槽位下钳 1 的臂不参与本用例）。
         val occurredSec = row.mergedEvents!![0].occurredAt.toEpochMilliseconds() / 1000
-        val expectedEndMs =
-            dev.yidafu.kortex.message.delivery.core.DeliveryModels
-                .windowSlotOf(occurredSec, 300) * 300 * 1000
+        val expectedEndMs = ((occurredSec + 299) / 300) * 300_000L
         assertEquals(expectedEndMs, row.nextAttemptAt!!.toInstant().toEpochMilli(), "next_attempt_at = 窗口结束")
         // 窗口结束前投递批次零认领（到期谓词 next_attempt_at <= now——窗界近相位先推远再证零认领，JVM 时钟锚定）
         if (expectedEndMs - System.currentTimeMillis() < 2_000) {
@@ -730,7 +742,16 @@ class N3DeliveryPipelineIT {
             } ?: fail("合并通知行缺失")
         assertTrue(notification.content.contains("超期正文"), "主事件落库文在前")
         assertTrue(notification.content.contains("—— 本次合并 3 条同规则事件 ——"), "合并计数分隔")
-        assertTrue(notification.content.contains("e3-merge-2") || notification.content.contains("超期主"), "清单行承载摘要")
+        // 清单行逐事件判别（原 `contains("e3-merge-2") || contains("超期主")` 的 || 恒真——主事件
+        // 落库文一侧即可满足）。assembleMergedBody 清单行 = `· MM-dd HH:mm <该事件标题>`，
+        // 标题渲染含各事件 businessKey（BK-<eventId>）；主事件正文段只含 e3-merge-0。
+        assertTrue(notification.content.contains("超期主 BK-e3-merge-2"), "清单行承载末事件摘要：${notification.content}")
+        assertTrue(notification.content.contains("超期主 BK-e3-merge-1"), "清单行承载次事件摘要：${notification.content}")
+        assertEquals(
+            2,
+            notification.content.lines().count { it.startsWith("· ") },
+            "清单行数 = merged_events.drop(1)（主事件不入清单）",
+        )
     }
 
     @Test
@@ -763,11 +784,17 @@ class N3DeliveryPipelineIT {
         assertEquals(2, rows.size, "降级独立行")
         val independent = rows.single { it.id != mergeRow.id }
         assertEquals(null, independent.mergeGroupKey, "独立行无窗口锚")
+        // unique_id 期望值原样调用写入侧同一纯函数 uniqueIdOf = 循环断言（函数改错两值同变）→
+        // 钉独立算出的摘要：sha256Hex("e3-mdg-1␀it3-merge2␀alice␀TO")（NUL 分隔 UTF-8；
+        // 外部 sha256 工具独立算得）——键序 / 分隔符 / 收件人类型位一改即红。
         assertEquals(
-            dev.yidafu.kortex.message.delivery.core.DeliveryModels
-                .uniqueIdOf("e3-mdg-1", "it3-merge2", "alice", "TO"),
+            "1254b9bd545eb3729a3cb5641d5242eb1f53a11a029c64ae2acc2a1a646e3236",
             independent.uniqueId,
             "独立行 unique_id = 事件幂等键",
+        )
+        assertTrue(
+            independent.uniqueId != mergeRow.uniqueId,
+            "独立行幂等键 ≠ 合并行窗口锚（事件幂等域与窗口幂等域分离）",
         )
         assertEquals(1, pipeline.deliverDueBatch(50), "独立行立即到期投递")
         assertEquals(MessageStatus.SENT.wire, rowByEventId("e3-mdg-1").status)
@@ -908,6 +935,13 @@ class N3DeliveryPipelineIT {
             ActorContext.clear()
         }
 
+        // 消费面读锚前置：上方已把 alice 的未读**推满到 0**（开头 readAll 自清 + 单条 / 批量 / readAll 全量推进，
+        // 且逐条断言过 unreadCount()==0），此处再投一条，让 wire 面读到的未读集合非空且条数确定 = 1。
+        // 走同一条 matcher → pipeline 投递路径，不用裸 INSERT——裸插只测夹具，测不到消费面读的正是这条链写下的行。
+        publishEvent("e3-ntf-w", "it3.event.ntf")
+        assertEquals(1, matcher.matchDueBatch())
+        assertEquals(1, pipeline.deliverDueBatch(50))
+
         // web 薄层：消费面端点族全量直调（wire 投影 + mapper 面——信封包装由平台 converter 承载不入本测）
         ActorContext.set(ActorSnapshot(username = "alice"))
         try {
@@ -936,9 +970,21 @@ class N3DeliveryPipelineIT {
             val wireSummary = notificationController.getNotificationSummary().body!!
             assertTrue(wireSummary.groups.isNotEmpty(), "分类分组投影")
             val unreadWire = notificationController.getUnreadCount().body!!
-            assertTrue(unreadWire.count >= 0)
+            // 判别面（原 `assertTrue(count >= 0)` 恒真，计数不可能为负，已替换）：flat 计数与分组 unread
+            // 求和是两条独立 SQL（NotificationRepository.kt:127-133 单表 count vs :106-123
+            // groupBy(event_type) 的 unread 子查询），同谓词同收件人 ⇒ 必相等；
+            // 任一处漏 recipient_id 或漏 read_status='UNREAD' 谓词，两路即分叉。
+            assertEquals(
+                wireSummary.groups.sumOf { it.unread },
+                unreadWire.count,
+                "flat 未读数必须等于分组未读求和（两条独立查询同谓词）",
+            )
+            // 阳性对照钉**恰为 1**，不写「> 0」：本用例已把 alice 的未读推到 0，之后只经 matcher → pipeline 补投 1 条，
+            // 本段又只读不写 ⇒ 条数由夹具本身确定（前序用例的漂移已被开头 readAll 收口，故绝对值可钉）。
+            // 「> 0」放不住两路同向偏差：分组少算一档、flat 多算已读行，等式照样成立而值已经错了。
+            assertEquals(1L, unreadWire.count, "阳性对照：未读 = 全量置读后经投递链补投的那 1 条（防上方等式空转）")
             // 窗口筛选 wire 换轨面（createdFrom/createdTo Instant 非 null 臂）
-            val nowKx = kotlinx.datetime.Instant.fromEpochMilliseconds(System.currentTimeMillis())
+            val nowKx = KxInstant.fromEpochMilliseconds(System.currentTimeMillis())
             val windowed =
                 notificationController
                     .listNotifications(
@@ -946,28 +992,34 @@ class N3DeliveryPipelineIT {
                         20,
                         eventType = null,
                         readStatus = "READ",
-                        createdFrom = nowKx.minus(kotlin.time.Duration.parse("PT1H")),
-                        createdTo = nowKx.plus(kotlin.time.Duration.parse("PT1H")),
+                        createdFrom = nowKx.minus(Duration.parse("PT1H")),
+                        createdTo = nowKx.plus(Duration.parse("PT1H")),
                     ).body!!
             assertTrue(windowed.items.isNotEmpty(), "已读窗口筛选命中")
             // READ 态 wire 投影（readAt 非 null 臂）
             val readWire = windowed.items.first()
             assertTrue(readWire.readAt != null, "已读时刻投影")
             val wireNotification = notificationController.getNotification(firstWire.id).body!!
-            assertEquals(dev.yidafu.kortex.message.api.model.Notification.ReadStatus.READ, wireNotification.readStatus, "单条 wire 投影")
+            assertEquals(Notification.ReadStatus.READ, wireNotification.readStatus, "单条 wire 投影")
             assertTrue(notificationController.markNotificationRead(firstWire.id, null).body!! == false, "重复已读幂等（wire 面）")
             val batchWire =
                 notificationController
                     .batchMarkNotificationsRead(
-                        dev.yidafu.kortex.message.api.model
-                            .BatchReadRequest(ids = emptyList()),
+                        BatchReadRequest(ids = emptyList()),
                         null,
                     ).body!!
-            assertEquals(0, batchWire.updated)
+            assertEquals(0L, batchWire.updated, "空 ids 批量已读推进条数 = 0")
+            // 原 `assertTrue(updated >= 0)` 恒真，已替换为同刻前后对：调用前角标 = 本次推进条数，
+            // 调用后角标归零（markAllRead 谓词 = recipient_id ∧ read_status='UNREAD'，
+            // NotificationRepository.kt:181-191 返回受影响行数；漏任一谓词或误计已读行即红）。
+            // 注：`updated`/`UnreadCount.count` 生成物均为 kotlin.Long（int64），钉值一律 Long 字面量。
+            val unreadBeforeAll = notificationController.getUnreadCount().body!!.count
             val readAllWire = notificationController.markAllNotificationsRead(null).body!!
-            assertTrue(readAllWire.updated >= 0)
+            assertEquals(unreadBeforeAll, readAllWire.updated, "全部已读推进条数 = 调用前未读角标（同谓词面）")
+            val unreadAfterAll = notificationController.getUnreadCount().body!!.count
+            assertEquals(0L, unreadAfterAll, "全量置读后未读角标必须归零")
             val jumpWire = notificationController.getNotificationJumpTarget(firstWire.id).body!!
-            assertEquals(dev.yidafu.kortex.message.api.model.JumpTarget.TargetType.DETAIL, jumpWire.targetType)
+            assertEquals(JumpTarget.TargetType.DETAIL, jumpWire.targetType)
             assertEquals("BK-e3-ntf-0", jumpWire.businessKey)
             // TODO 深链 wire 臂（task_id 非空通知——JumpTarget.TargetType.TODO + taskId 投影）
             transaction {
@@ -985,7 +1037,7 @@ class N3DeliveryPipelineIT {
             val todoJumpId =
                 transactions.readOnly { notificationRepository.findByIdempotentId(rowByEventId("e3-ntf-todo").uniqueId) }!!.id
             val todoJumpWire = notificationController.getNotificationJumpTarget(todoJumpId).body!!
-            assertEquals(dev.yidafu.kortex.message.api.model.JumpTarget.TargetType.TODO, todoJumpWire.targetType)
+            assertEquals(JumpTarget.TargetType.TODO, todoJumpWire.targetType)
             assertEquals("t-ntf", todoJumpWire.taskId)
             // UNREAD wire 投影（readAt null 臂——TODO 事件在末次 readAll 之后送达，未读态）
             val unreadWireRow =

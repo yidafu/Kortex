@@ -1,5 +1,5 @@
 /**
- * @kortex/form-designer 公共 API 白名单（权威 = 表单设计器核心设计 §2-1 导出面——
+ * @kortex/form-designer 公共 API 白名单（权威 = 导出面
  * 实现细节退出公共面，深路径 import 不许）。P5.0 = model/ + shared/ 纯函数层；
  * P5.1–P5.4 = property/ panel/ 组件面（受控形态——数据经 FormDesignContext / props
  * 注入，包内零 HTTP）。类型面 re-export 自 form-runtime 白名单（设计态产物即版本
@@ -46,7 +46,7 @@ export {
 } from "./model/rows-fields";
 export type { FormFieldRow } from "./model/rows-fields";
 
-/* ---------- model/blocks：内容块目录基元（R13 §4.14.1——声明/资产链前端面） ---------- */
+/* ---------- model/blocks：内容块目录基元（声明/资产链前端面）---------- */
 export {
   addBlock,
   blockFields,
@@ -90,7 +90,7 @@ export { parseAggRules } from "./shared/agg-rules";
 export type { AggRule } from "./shared/agg-rules";
 export { newRowKey, reconcileRowKeys } from "./shared/row-key";
 
-/* ---------- property/：属性面板组件面（P5.1–P5.3；§2-10-1 白名单——卡与编辑器实现细节不外露） ---------- */
+/* ---------- property/：属性面板组件面（P5.1–P5.3；——卡与编辑器实现细节不外露）---------- */
 export { PropertyPanel, stableText } from "./property/property-panel";
 export type { PropertyPanelProps } from "./property/property-panel";
 export type { CardAspect, CardMeta } from "./property/card-registry";
@@ -103,7 +103,7 @@ export type {
   StorageTableEntry,
 } from "./property/property-card";
 
-/* ---------- panel/：组件面板与分节表（P5.4；§2-10-1 白名单） ---------- */
+/* ---------- panel/：组件面板与分节表（P5.4）---------- */
 export { AddFieldDialog } from "./panel/add-field-dialog";
 export type { AddFieldDialogProps } from "./panel/add-field-dialog";
 export { FieldListCard } from "./panel/field-list-card";
@@ -111,7 +111,7 @@ export type { FieldListCardProps } from "./panel/field-list-card";
 export { WidgetPanel } from "./panel/widget-panel";
 export type { WidgetPanelProps } from "./panel/widget-panel";
 
-/* ---------- 类型 re-export（自 form-runtime 白名单——§2-1 类型面） ---------- */
+/* ---------- 类型 re-export（自 form-runtime 白名单）---------- */
 export type {
   DataType,
   DefaultWidgetMap,

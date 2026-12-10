@@ -13,7 +13,7 @@ interface DispatchRuleStore {
     /** 活动版本集（version 降序——firstOrNull 即当前最新版本行；读恒过滤逻辑删位） */
     fun listVersions(ruleKey: String): List<DispatchRuleRow>
 
-    /** 全版本最大号（含逻辑删除行——§7-15 取号统计口径，删后重建不复用版本号） */
+    /** 全版本最大号（含逻辑删除行——取号统计口径，删后重建不复用版本号）*/
     fun maxVersionIncludingDeleted(ruleKey: String): Int
 
     /** 新版本行插入（一行一版本，D14/D47） */

@@ -1,4 +1,4 @@
-// 按节点预览独立页测试（§11.5 侧板拆页——renderWithRouter 真路由 + stubFetch 只桩 fetch 层）。
+// 按节点预览独立页测试（侧板拆页——renderWithRouter 真路由 + stubFetch 只桩 fetch 层）。
 // 覆盖：默认 START 视图请求不带 nodeKey / 切任务节点后请求带 nodeKey / 三节主体渲染
 // （可见块 Tag 列 + 可编辑块 KeyCap 列 + 样例数据 JSON mono 块）/ preview 501 → pvEmpty 空态。
 import { fireEvent, screen, waitFor } from "@testing-library/react";

@@ -1,6 +1,6 @@
 /**
  * 设计态字段构建与组件兼容性测试（D20 兼容集合查询规则的前端对齐；语义对照原仓
- * schema.test 6 用例——§2-6 测试要点矩阵 model/ 行。默认组件换轨 form-meta 单源：
+ * schema.test 6 用例——测试要点矩阵 model/ 行。默认组件换轨 form-meta 单源：
  * defaultWidgetMapOf 产物注入，未声明维度回落终端兜底 input——FD4）。
  */
 import { describe, expect, test } from "vitest";
@@ -72,7 +72,7 @@ describe("createField", () => {
   });
 });
 
-describe("compatibleWidgets（tech M03 §4.2 兼容集合查询三条件）", () => {
+describe("compatibleWidgets（兼容集合查询三条件）", () => {
   const registry: WidgetMeta[] = [
     widget({ widgetKey: "input", dataTypes: ["string"] }),
     widget({ widgetKey: "select", dataTypes: ["enum"], dictStructure: null }),

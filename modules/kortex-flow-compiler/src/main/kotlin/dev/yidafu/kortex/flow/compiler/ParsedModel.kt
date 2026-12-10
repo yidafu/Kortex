@@ -1,14 +1,14 @@
 package dev.yidafu.kortex.flow.compiler
 
 /*
- * 解析期内存模型（§2.4 两段式第一段产物）：BPMN DOM → 结构保真的原始投影。
+ * 解析期内存模型（两段式第一段产物）：BPMN DOM → 结构保真的原始投影。
  *
  * 值域判定（枚举 / 布尔 / 整数）不在本层——属性原样保留（字符串 / 已判定的结构布尔），
  * 由 BpmnValidator（规则检查）与 IrEmitter（typed 映射）经 AttrParsers 单源解析，
  * 保证「校验判定的值域」与「落 IR 的值」同源。
  */
 
-/** T0/T1 子集元素种类（编译后 NodeType 的解析前形态——§2.3 元素语义卡逐一对应） */
+/** T0/T1 子集元素种类（编译后 NodeType 的解析前形态——元素语义卡逐一对应）*/
 enum class NodeKind {
     START_EVENT,
     END_EVENT,
@@ -19,7 +19,7 @@ enum class NodeKind {
     BOUNDARY_EVENT,
     INTERMEDIATE_CATCH_EVENT,
 
-    /** T1 服务任务（2026-11-21 裁定同步直执——词汇白名单收编即 T1 显式开启，§2.3 serviceTask 卡） */
+    /** T1 服务任务（2026-11-21 裁定同步直执——词汇白名单收编即 T1 显式开启，serviceTask 卡）*/
     SERVICE_TASK,
 }
 

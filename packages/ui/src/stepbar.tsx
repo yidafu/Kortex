@@ -1,4 +1,4 @@
-// 建模步骤条（R14 业务建模工作台旅程脊柱——UI 规范 §7 stepbar 组件 + 表单设计器核心设计 §2-11-1/§2-11-4）。
+// 建模步骤条（R14 业务建模工作台旅程脊柱——stepbar 组件）。
 // 三形态同源：完整条（工作台中区顶部，五态 done/current/todo/blocked/warn，warn 可与 done 叠加）/
 // 迷你态（画布会话上下文条内五 chip 位置指示）/ 硬锁向导形（mode="wizard"：未解锁步 locked 渲染，
 // 组件同源仅态集收敛）。blocked 步点击语义（依赖提示 + 深链依赖面）由调用方处理——本组件只上报点击。
@@ -10,7 +10,7 @@ export interface StepbarStep {
   key: string;
   label: string;
   state: StepbarState;
-  /** 跨域预检命中角标（可与 done 叠加——§2-11-1；一期恒缺省） */
+  /** 跨域预检命中角标（可与 done 叠加；一期恒缺省）*/
   warn?: boolean;
   /** blocked 依赖提示文案（title/aria 供读） */
   blockedHint?: string;
@@ -83,7 +83,7 @@ const styles = stylex.create({
     color: "var(--kx-fg-muted)",
     fontSize: 12,
   },
-  // ---- 迷你态（§7：五 chip + › 分隔；高 38 会话上下文条内） ----
+  // ---- 迷你态（五 chip + › 分隔；高 38 会话上下文条内）----
   mini: {
     alignItems: "center",
     display: "flex",
@@ -107,7 +107,7 @@ const styles = stylex.create({
   },
 });
 
-// ---- 内联状态图标（§1.5 图标名目承 lucide 语义；一期内联 SVG 不引依赖——最小图标集） ----
+// ---- 内联状态图标（图标名目承 lucide 语义；一期内联 SVG 不引依赖——最小图标集）----
 const iconProps = (view: number) => ({
   "aria-hidden": true as const,
   fill: "none",
@@ -245,7 +245,7 @@ export function Stepbar({
                   {...stylex.props(
                     styles.label,
                     // 硬锁向导：locked 步统一 muted（lock 图标 + 降不透明度）——底层资产态（blocked 等）
-                    // 不再透传文字色，防「未解锁」误渲染成 danger 红过载（UI 规范 §7 R14-j locked 口径）
+                    // 不再透传文字色，防「未解锁」误渲染成 danger 红过载（R14-j locked 口径）
                     locked ? styles.labelMuted : stateLabelStyle[step.state],
                   )}
                 >
@@ -267,7 +267,7 @@ export function Stepbar({
 
 export interface StepbarMiniProps {
   steps: readonly StepbarStep[];
-  /** 迷你态 current 高亮步 key（跟随画布所在步——§2-11-1） */
+  /** 迷你态 current 高亮步 key（跟随画布所在步）*/
   currentKey: string;
   /** 向导形（R14-j）：后续未解锁 chip 渲染锁定形 + warn 角标收敛隐藏 */
   wizard?: boolean;
@@ -276,7 +276,7 @@ export interface StepbarMiniProps {
   onStepClick?: (step: StepbarStep, index: number) => void;
 }
 
-/** 迷你步骤条（画布会话上下文条内：五 chip 位置指示 + warn 角标；不做 blocked 深链——§7） */
+/** 迷你步骤条（画布会话上下文条内：五 chip 位置指示 + warn 角标；不做 blocked 深链）*/
 export function StepbarMini({
   steps,
   currentKey,

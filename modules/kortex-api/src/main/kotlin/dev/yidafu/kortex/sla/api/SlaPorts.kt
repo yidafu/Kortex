@@ -9,7 +9,7 @@ import java.time.Instant
  */
 
 /**
- * 单据维度读端口（表单运行态实现——§7-15 裁定②：页内批装 live 现值语义保真，对齐原仓 D40
+ * 单据维度读端口（表单运行态实现——裁定②：页内批装 live 现值语义保真，对齐原仓 D40
  * listByBusinessKeys 批查形）。权威列均在 kx_work_order 主表（R4），SLA 域禁直读。
  * 缺位（kortex-sla 独立运行期）= ③B DURATION 分支降级跳过（预滤上界仍在，权威判定随接线批生效）。
  */
@@ -42,7 +42,7 @@ interface SlaPolicyExistencePort {
 }
 
 /**
- * 催办接收人解析端口（S3 人工催办——§2.5.4 端口表；缺省实现 = 分派决策行 final_assignee_keys
+ * 催办接收人解析端口（S3 人工催办；缺省实现 = 分派决策行 final_assignee_keys
  * 回查适配器〔app 装配层〕∪ 内置回退语义：解析空回退工单 handler_actor）。
  * 异常/空回退由适配器自持（催办触达不空）；返回键集 = 接收人 actor 键并集（去重）。
  */
@@ -50,7 +50,7 @@ interface UrgeRecipientPort {
     fun resolve(businessKey: String): List<String>
 }
 
-/** 升级链档位单据动作执行结果（S4 DOC 轮动作面——§2.5.3 动作表 TierOutcome 收口形） */
+/** 升级链档位单据动作执行结果（S4 DOC 轮动作面——动作表 TierOutcome 收口形）*/
 sealed interface SlaActionOutcome {
     /** 动作已执行（targets = 生效目标；detail = 注记） */
     data class Success(
@@ -66,7 +66,7 @@ sealed interface SlaActionOutcome {
 
 /**
  * 升级链档位单据动作端口（S4 DOC 轮——工单族 WO_ESCALATION 执行器命令面收敛单端口；
- * §2.5.4 端口表 DocumentPriorityPort 行〔CHANGE_PRIORITY 写回，R18 整改端口化〕并入本接口）。
+ *  端口表 DocumentPriorityPort 行〔CHANGE_PRIORITY 写回，R18 整改端口化〕并入本接口）。
  * 实现 = 表单运行态（app 装配桥直调工单执行器命令——分派域设计「SLA 域直调工单执行器命令 /
  * 端口」行）；端口缺位 = 档位 SKIPPED 降级注记（域独立运行降级谱）。
  * [actor] = 动作署名（sys:sla-escalation）。
@@ -75,7 +75,7 @@ interface SlaDocumentActionPort {
     /**
      * AUTO_ASSIGN：派单应用（触发 = WO_ESCALATION 管道解析 → 工单执行器落 handler/pool）。
      * 已签收（有 handler / 已过待派态）= Skipped 不自动改派；管道空结果 = Success「未分配进池」
-     * 不落 assignee（§2.5.3 动作表）。
+     * 不落 assignee。
      */
     fun autoAssign(
         businessKey: String,
@@ -96,8 +96,8 @@ interface SlaDocumentActionPort {
     ): SlaActionOutcome
 }
 
-/** 任务生命周期事件域契约（S6 TTO——§2.5.6 sealed interface；供给 = 流程域任务命令经平台 outbox
- *  发布〔§7-12 联裁〕，app 装配桥转换后直调本端口；缺位 = TTO 时钟缺位降级，仅 TTR 主时钟不受影响） */
+/** 任务生命周期事件域契约（S6 TTO——sealed interface；供给 = 流程域任务命令经平台 outbox
+ *  发布，app 装配桥转换后直调本端口；缺位 = TTO 时钟缺位降级，仅 TTR 主时钟不受影响）*/
 sealed interface TaskLifecycleEvent {
     /**
      * 任务创建进入待签收（起算候选——[claimed] = 创建即指派复核：true 不起算〔从未进入待签收〕；

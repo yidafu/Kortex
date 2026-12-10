@@ -14,9 +14,9 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 
 /**
- * kx_intake_credential 仓储（核心设计 §2-11）：全部查询在事务上下文内执行（调用方收口）。
+ * kx_intake_credential 仓储：全部查询在事务上下文内执行（调用方收口）。
  * 验签路径 findByAppKey 直查 DB 不走缓存（凭证表量级小、开放面 QPS 低——吊销/停用即时生效，
- * 正确性优先，§2-2-1 判定序④）；CAS = status 谓词 + version_no 同语句读后写守卫（§2-2-2）。
+ * 正确性优先，判定序④）；CAS = status 谓词 + version_no 同语句读后写守卫。
  */
 @Repository
 class IntakeCredentialRepository {

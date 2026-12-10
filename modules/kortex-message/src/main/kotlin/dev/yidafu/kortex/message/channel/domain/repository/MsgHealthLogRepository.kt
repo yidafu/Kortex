@@ -10,13 +10,13 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Repository
 
 /*
- * 渠道健康留痕仓（消息通知域核心设计 §2.5.7 channel/domain/repository 行为面——只追加：
- * 每次 health-check 一行成功失败均留痕；倒序分页读面 = 管理端「健康记录」数据源 §2.6.1 #15）。
+ * 渠道健康留痕仓（channel/domain/repository 行为面——只追加：
+ * 每次 health-check 一行成功失败均留痕；倒序分页读面 = 管理端「健康记录」数据源）。
  * 仓不发起新事务（health-check 留痕与渠道行健康位更新同事务——ChannelAdminService 收口）。
  */
 @Repository
 class MsgHealthLogRepository {
-    /** 追加一行探活留痕（与 kx_msg_channel.health_status 更新同事务，§2.3.1） */
+    /** 追加一行探活留痕（与 kx_msg_channel.health_status 更新同事务）*/
     fun append(
         channelKey: String,
         healthy: Boolean,
@@ -35,7 +35,7 @@ class MsgHealthLogRepository {
                 row[MsgHealthLogTable.createTime] = checkedAt
             }.value
 
-    /** 健康记录倒序分页（§2.6.1 #15） */
+    /** 健康记录倒序分页 */
     fun page(
         channelKey: String,
         page: Int,

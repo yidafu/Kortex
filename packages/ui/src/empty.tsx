@@ -1,4 +1,4 @@
-// 空态基线（UI 规范 §7：居中 16px 图标（muted）+ 一行 12.5px muted 文案 + 可选主操作）。
+// 空态基线（居中 16px 图标（muted）+ 一行 12.5px muted 文案 + 可选主操作）。
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 
@@ -26,7 +26,7 @@ const styles = stylex.create({
 });
 
 export interface EmptyProps {
-  /** 16px muted 图标（内联 SVG 或图标节点；图标不作唯一语义载体——§10） */
+  /** 16px muted 图标（内联 SVG 或图标节点；图标不作唯一语义载体）*/
   icon?: ReactNode;
   text: ReactNode;
   /** 可选主操作（按钮等） */

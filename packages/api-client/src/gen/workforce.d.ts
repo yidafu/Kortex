@@ -52,7 +52,7 @@ export interface paths {
         /** 编辑组织单元（org_key 不可改；version 乐观锁；换父双守卫 42201/42210） */
         put: operations["updateOrgUnit"];
         post?: never;
-        /** 删除组织单元（硬删除；存在子组织/挂靠人员 → 42201 字段级阻断，§2.4.1 实码口径） */
+        /** 删除组织单元（硬删除；存在子组织/挂靠人员 → 42201 字段级阻断，实码口径） */
         delete: operations["deleteOrgUnit"];
         options?: never;
         head?: never;
@@ -163,7 +163,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Excel 批量导入（行级错误报告）：仅新建——orgKey 已存在（库内或本文件更早行）即该行报错； 上级组织键须已存在或在本文件更早行中定义；缺必需列整单 422 拒绝。 实现延后（§7-5 Excel 族）——契约先行。 */
+        /** Excel 批量导入（行级错误报告）：仅新建——orgKey 已存在（库内或本文件更早行）即该行报错； 上级组织键须已存在或在本文件更早行中定义；缺必需列整单 422 拒绝。 实现延后（Excel 族）——契约先行。 */
         post: operations["importOrgUnits"];
         delete?: never;
         options?: never;
@@ -178,7 +178,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 组织导出（xlsx；列同导入模板 + path/status 附加列，可直接回导——附加列导入侧忽略）。实现延后（§7-5） */
+        /** 组织导出（xlsx；列同导入模板 + path/status 附加列，可直接回导——附加列导入侧忽略）。实现延后 */
         get: operations["exportOrgUnits"];
         put?: never;
         post?: never;
@@ -195,7 +195,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 组织导入模板下载（xlsx；表头 + 示例行，导入前删除示例行）。实现延后（§7-5） */
+        /** 组织导入模板下载（xlsx；表头 + 示例行，导入前删除示例行）。实现延后 */
         get: operations["getOrgUnitImportTemplate"];
         put?: never;
         post?: never;
@@ -349,7 +349,7 @@ export interface paths {
         /** 人员列表（分页/排序/过滤 DSL；filter 白名单 name/status/employeeNo/username/orgId——orgId 仅 eq 主属∪兼职命中） */
         get: operations["listPersons"];
         put?: never;
-        /** 新增人员（恒 ACTIVE；username/工号唯一 42201——不走 409，§2.5.1 修正） */
+        /** 新增人员（恒 ACTIVE；username/工号唯一 42201——不走 409） */
         post: operations["createPerson"];
         delete?: never;
         options?: never;
@@ -498,7 +498,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 人员导入（按 username 幂等 upsert）：username 已存在 → 属性更新（不做版本 CAS），不存在 → 新建； 直属上级用户名须已存在或在本文件更早行中定义；缺必需列整单 422 拒绝。 实现延后（§7-5 Excel 族）——契约先行。 */
+        /** 人员导入（按 username 幂等 upsert）：username 已存在 → 属性更新（不做版本 CAS），不存在 → 新建； 直属上级用户名须已存在或在本文件更早行中定义；缺必需列整单 422 拒绝。 实现延后（Excel 族）——契约先行。 */
         post: operations["importPersons"];
         delete?: never;
         options?: never;
@@ -513,7 +513,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 人员导出（xlsx；列同导入模板 + status/主属组织附加列，可直接回导）。实现延后（§7-5） */
+        /** 人员导出（xlsx；列同导入模板 + status/主属组织附加列，可直接回导）。实现延后 */
         get: operations["exportPersons"];
         put?: never;
         post?: never;
@@ -530,7 +530,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 人员导入模板下载（xlsx；表头 + 示例行）。实现延后（§7-5） */
+        /** 人员导入模板下载（xlsx；表头 + 示例行）。实现延后 */
         get: operations["getPersonImportTemplate"];
         put?: never;
         post?: never;
@@ -885,7 +885,7 @@ export interface components {
             serviceRegionKeys: string[];
             mobile?: string | null;
             email?: string | null;
-            /** @description 扩展属性 JSON 文本（不透明传输，自由载荷边界 §7-6——消费方不得依赖结构） */
+            /** @description 扩展属性 JSON 文本（不透明传输，自由载荷边界 ——消费方不得依赖结构） */
             extJson?: string | null;
             /** Format: int64 */
             versionNo: number;

@@ -1,4 +1,4 @@
-// 卡片基线（UI 规范 §7：surface 底 + border + 圆角 10 + 卡片阴影；卡头行 = 14px/600 标题 +
+// 卡片基线（surface 底 + border + 圆角 10 + 卡片阴影；卡头行 = 14px/600 标题 +
 // 12px muted 提示 + 右侧操作位；卡头卡体以 border 分隔）。
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";

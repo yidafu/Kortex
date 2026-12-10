@@ -2,6 +2,7 @@ package dev.yidafu.kortex.dispatch.pipeline.core
 
 import dev.yidafu.kortex.dispatch.api.BuiltinDispatcherKeys
 import dev.yidafu.kortex.dispatch.api.DispatchOutcome
+import dev.yidafu.kortex.dispatch.api.ScoredTarget
 import dev.yidafu.kortex.dispatch.api.isWorkOrderFamily
 import dev.yidafu.kortex.dispatch.decision.core.DecisionLogger
 import dev.yidafu.kortex.dispatch.decision.domain.table.FallbackReason
@@ -9,7 +10,7 @@ import dev.yidafu.kortex.dispatch.geo.core.GeoMatcher
 import org.springframework.stereotype.Component
 
 /*
- * 六阶段编排（§2.4.6 runInternal——步 2–8 worker 段；§6-11 阶段组件显式注入）：
+ * 六阶段编排（runInternal——步 2–8 worker 段；阶段组件显式注入）：
  * ① RuleResolver（含绑定空 → ② AssigneeResolver 分支同汇）→ ④ geo → ③ 安全网 → ⑤ 兜底链
  * （先于多人策略——实码执行序注记）→ ④ 多人策略。全程 try/catch 收口（PRD 硬约束 3）。
  * ⑥ 命令线程收口（写回 + 决策日志 + 画像）独立 [OutcomeApplier]——worker 段与命令段组件分层。
@@ -78,12 +79,12 @@ data class StageOutcome(
     val resolution: BindingResolution,
     val kept: SafetyNetResult,
     val afterFallback: FallbackResult,
-    val finalKeys: List<dev.yidafu.kortex.dispatch.api.ScoredTarget>,
+    val finalKeys: List<ScoredTarget>,
     val strategyName: String,
     val durationMs: Long,
 )
 
-/** ⑥ 命令线程收口件（写回 ⑥a + 决策日志 ⑥b + 候选画像——§2.4.1 步 9–11） */
+/** ⑥ 命令线程收口件（写回 ⑥a + 决策日志 ⑥b + 候选画像——步 9–11）*/
 @Component
 class OutcomeApplier(
     private val outcomeWriter: OutcomeWriter,
@@ -97,7 +98,7 @@ class OutcomeApplier(
             resolution = stage.resolution,
             safetyTrace = stage.kept.trace,
             fallback = stage.afterFallback,
-            strategyType = "RULE", // K2 起步恒 RULE（§2.4.1 步 2：三级解析链语义保留）
+            strategyType = "RULE", // K2 起步恒 RULE（步 2：三级解析链语义保留）
             multiPersonStrategy = stage.strategyName,
             candidatesProfile = guard.profileOf(stage.finalKeys),
             writeBack = null, // ⑥a 由 applyOutcome 装配（dryRun 预案同源）
@@ -109,14 +110,14 @@ class OutcomeApplier(
         result: PipelineResult,
     ): DispatchOutcome {
         if (ctx.trigger.dryRun) {
-            // 沙箱隔离：跳写回/落库/入箱（三断言 §5.1 D4）——writeBack 出预案不执行
+            // 沙箱隔离：跳写回/落库/入箱（三断言 D4）——writeBack 出预案不执行
             val plan = outcomeWriter.writeBack(ctx, result)
             return result.toOutcome(decisionId = null, ctx = ctx).copy(writeBack = plan)
         }
         val writeBack =
             if (ctx.trigger.candidateOnly || ctx.trigger.triggerType.isWorkOrderFamily()) {
                 // 候选直取（任务族内核 AssignmentPort 路径——候选由调用方落 kx_flow_task）/ 工单族
-                // ⑥a 任务写回均不发生（§2.4.1 R11 段）；决策行照写
+                // ⑥a 任务写回均不发生（R11 段）；决策行照写
                 null
             } else {
                 outcomeWriter.writeBack(ctx, result)

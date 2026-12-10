@@ -5,7 +5,7 @@ import dev.yidafu.kortex.common.api.FieldIssue
 import dev.yidafu.kortex.common.api.KortexException
 
 /*
- * 分页 DSL 解析单源（§2.5.1 人员/角色两查询解析——2026-12-06 重复代码收敛批，jscpd 簇③：
+ * 分页 DSL 解析单源（人员/角色两查询解析——2026-12-06 重复代码收敛批，jscpd 簇③：
  * parse 骨架 / parseSort / parseFilter 段头三段逐键同构 ×Person/Role，注释自注「同款口径」。
  * 白名单与 op→过滤类型映射留各侧 companion（词表异源）；缺值文案按侧注入——人员「过滤值缺失」/
  * 角色「过滤值不可为空」为既有测试锁定口径，不在本层统一。

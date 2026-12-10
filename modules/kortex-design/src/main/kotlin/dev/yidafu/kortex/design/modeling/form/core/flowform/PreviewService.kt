@@ -13,14 +13,14 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 设计态按节点预览（R15 §10.4/§12.1#14——结构段裁剪 + 可见/可编辑块投影；不落库不走运行态权限）：
+ * 设计态按节点预览（结构段裁剪 + 可见/可编辑块投影；不落库不走运行态权限）：
  * viewMode 词表 START / TASK / HISTORY（空 = START 发起语义）——START = 全块可见全编辑；
  * HISTORY = 全块可见零编辑；TASK = 仅 nodeKey 绑定块可见，editableBlockKeys = 其中 EDIT 块。
  * nodeKey 不在绑定集（或未绑流程）= 空投影诚实降级（前端空态注记）。
- * 样例数据 = 空 object（当前草稿值投影一期空态——表单尚未有运行态值，§10.4 空态注记）。
+ * 样例数据 = 空 object（当前草稿值投影一期空态——表单尚未有运行态值，空态注记）。
  */
 
-/** 预览投影（§12.1#14 PreviewView wire 逐字段同构——core 载体） */
+/** 预览投影（PreviewView wire 逐字段同构——core 载体）*/
 data class PreviewValue(
     val formKey: String,
     val nodeKey: String?,

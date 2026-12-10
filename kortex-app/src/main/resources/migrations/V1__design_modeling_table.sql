@@ -1,4 +1,4 @@
--- V1 表结构子域六表（R6 表结构先行；表单域核心设计 §4.10.4 定案②）
+-- V1 表结构子域六表（R6 表结构先行；建表先于发布的定案）
 -- 生成口径：Table 对象人工对照（diff 生成工具随基建批挂账——本文件经 IT SchemaUtils
 -- validateTableScheme 与 Table 对象双源一致性校验）。列名/类型/索引与 TableRegistryTable.kt
 -- / SchemaPlanTables.kt / FieldBindingTable.kt 逐列对照；时间列一律 timestamptz（D42）。

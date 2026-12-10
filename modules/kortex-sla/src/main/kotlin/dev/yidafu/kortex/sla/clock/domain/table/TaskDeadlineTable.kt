@@ -7,17 +7,17 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_task_deadline 任务时钟行（§2.3.4——TTO 签收时限，随 S6 建表批；口径快照锁定 D26④——
+ * kx_task_deadline 任务时钟行（TTO 签收时限，随 S6 建表批；口径快照锁定 D26④
  * tto_type/tto_value 起算时点落值，策略后续变更不影响在途时钟）。insertStart 幂等 = 查空 +
  * ON CONFLICT 回读（先查后插在事件并发重放下撞 UQ——集成门禁实证改形，SlaRepositories.kt:166-194）。
- * dwell 快照两列 = §2.3.10「随 S6 建表批增列」（⑤ 节点停留段挂账节点绑定批——列先落位免后置 ALTER）。
+ * dwell 快照两列 = 随 S6 建表批增列（⑤ 节点停留段挂账节点绑定批——列先落位免后置 ALTER）。
  */
 
 object TaskDeadlineTable : LongIdTable("kx_task_deadline"), AuditColumns {
     /** uk_task_deadline_task（一任务一时钟生命周期） */
     val taskId = varchar("task_id", 64)
 
-    /** 实例上下文（任务面上下文键——§7-12 联裁语义） */
+    /** 实例上下文（任务面上下文键——联裁语义）*/
     val instanceId = varchar("instance_id", 64)
 
     /** idx_task_deadline_business（按单据查时钟记录——task-deadlines 端点） */

@@ -12,11 +12,11 @@ import dev.yidafu.kortex.flow.core.kernel.ports.RowIdSequence
 import kotlinx.datetime.Instant
 
 /**
- * 执行树内存聚合（§2.5.5 ExecutionAggregate）：execution/activity_inst/task/job 行对象树 +
+ * 执行树内存聚合（ExecutionAggregate）：execution/activity_inst/task/job 行对象树 +
  * 脏行追踪 + 规范序 flush。全部组件无状态——每命令新建聚合（线程安全可并发复用的前提）。
  *
  * 变更纪律：行字段就地变更后**必须**经 [markDirty] 登记（或走聚合变更助手——内部已登记）；
- * flush 按 §2.5.6 规范写序落库，CAS 失配 / 唯一约束冲突抛 [OptimisticConflictException]。
+ * flush 按规范写序落库，CAS 失配 / 唯一约束冲突抛 [OptimisticConflictException]。
  */
 class ExecutionAggregate(
     snapshot: InstanceSnapshot?,
@@ -34,11 +34,22 @@ class ExecutionAggregate(
 
     val isNewInstance: Boolean = snapshot == null
 
-    /** 实例钉版联合发布快照 id（装载快照承继 ∥ START 绑定写入；存量实例 null 兼容——R15 §9.2） */
+    /** 实例钉版联合发布快照 id（装载快照承继 ∥ START 绑定写入；存量实例 null 兼容）*/
     val releaseId: String?
         get() = instanceBinding?.releaseId ?: loadedReleaseId
 
     private val loadedReleaseId: String? = snapshot?.releaseId
+
+    /**
+     * 历史三表已持久化前缀长度 = 装载快照的历史行数（装载即已持久化）。随变更集交 store 截尾，
+     * store 不反推实例锚——见 [HiWatermark]。新实例零水位。
+     */
+    val loadedHiWatermark: HiWatermark =
+        HiWatermark(
+            activities = snapshot?.hiActivities?.size ?: 0,
+            tasks = snapshot?.hiTasks?.size ?: 0,
+            jobs = snapshot?.hiJobs?.size ?: 0,
+        )
 
     /** MIGRATE 命令换钉的目标版 IR（flush 随变更集落库——store 更新实例版本绑定） */
     var migratedIr: ProcessIr? = null
@@ -71,7 +82,7 @@ class ExecutionAggregate(
 
     // ---- 行创建 ----
 
-    /** 根执行创建（流程实例标识 = business_key，一单据一实例终身制 §2.5.4a） */
+    /** 根执行创建（流程实例标识 = business_key，一单据一实例终身制）*/
     fun newRootExecution(
         businessKey: String,
         startedBy: String?,
@@ -164,7 +175,7 @@ class ExecutionAggregate(
         return row
     }
 
-    /** 边界定时作业（宿主活动完结随宿主失活——§2.5.7 行为卡） */
+    /** 边界定时作业（宿主活动完结随宿主失活）*/
     fun newBoundaryJob(
         boundaryKey: String,
         hostKey: String,
@@ -228,7 +239,7 @@ class ExecutionAggregate(
         return row
     }
 
-    // ---- 脏行登记与 flush（§2.5.6 规范写序）----
+    // ---- 脏行登记与 flush（规范写序）----
 
     fun markDirty(row: ExecutionRow) {
         dirtyExecutions.add(row)
@@ -247,7 +258,7 @@ class ExecutionAggregate(
     }
 
     fun flush(store: ExecutionStore) {
-        // 新建行只进 insert 侧（脏登记与新建登记可并存——flush 以 insert 优先，§2.5.6 写序）；按 id 线性去重
+        // 新建行只进 insert 侧（脏登记与新建登记可并存——flush 以 insert 优先）；按 id 线性去重
         val insertedExecs = newExecutions.distinctBy { it.id }
         val updatedExecs = dirtyExecutions.distinctBy { it.id }.filter { row -> newExecutions.none { it.id == row.id } }
         val insertedInsts = newActivityInsts.distinctBy { it.id }
@@ -272,6 +283,7 @@ class ExecutionAggregate(
                 hiActivities = hiActivities.toList(),
                 hiTasks = hiTasks.toList(),
                 hiJobs = hiJobs.toList(),
+                hiWatermark = loadedHiWatermark,
                 newInstanceBinding = if (isNewInstance) instanceBinding else null,
                 migratedIr = migratedIr,
             )
@@ -310,7 +322,7 @@ class ExecutionAggregate(
 
     fun root(): ExecutionRow = requireNotNull(rootOrNull()) { "实例必须存在根执行（I7）" }
 
-    fun businessKey(): String = requireNotNull(root().businessKey) { "根执行必须持有 business_key（§2.6）" }
+    fun businessKey(): String = requireNotNull(root().businessKey) { "根执行必须持有 business_key" }
 
     fun execution(id: Long): ExecutionRow? = executions[id]
 
@@ -349,7 +361,7 @@ class ExecutionAggregate(
     fun activeJobsAttachedTo(hostKey: String): List<JobRow> =
         jobs.values.filter { it.attachedToKey == hostKey && it.state != JobState.DONE && it.state != JobState.DEAD }
 
-    /** 已经过节点集（打回合法性 ∩ 白名单——§2.5.8③：历史完成 + 在途活动） */
+    /** 已经过节点集（打回合法性 ∩ 白名单——：历史完成 + 在途活动）*/
     fun passedNodeKeys(): Set<String> {
         val keys = mutableSetOf<String>()
         hiActivities.forEach { keys.add(it.activityId) }
@@ -401,7 +413,7 @@ class ExecutionAggregate(
         markDirty(execution)
     }
 
-    /** 活动实例取消（分码由调用方给；连带任务取消同事务——§2.5.1 打回写集；历史同步写 FL5） */
+    /** 活动实例取消（分码由调用方给；连带任务取消同事务——打回写集；历史同步写 FL5）*/
     fun cancelActivityInst(
         inst: ActivityInstRow,
         taskCancelState: TaskState,
@@ -446,7 +458,7 @@ class ExecutionAggregate(
         hiTasks.add(HiTaskRow(task.instanceId, task.nodeKey, task.id, task.assignee, vote, comment, now))
     }
 
-    /** 作业完成（单次语义——job DONE 即防重，§2.5.1 调度器命令） */
+    /** 作业完成（单次语义——job DONE 即防重，调度器命令）*/
     fun doneJob(
         job: JobRow,
         outcome: String,

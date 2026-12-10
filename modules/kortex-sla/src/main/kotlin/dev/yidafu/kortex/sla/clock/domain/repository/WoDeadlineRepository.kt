@@ -8,8 +8,10 @@ import dev.yidafu.kortex.sla.clock.domain.table.WoDeadlineRow
 import dev.yidafu.kortex.sla.clock.domain.table.WoDeadlineTable
 import dev.yidafu.kortex.sla.policy.core.SlaConclusions
 import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.Expression
 import org.jetbrains.exposed.v1.core.ExpressionWithColumnType
 import org.jetbrains.exposed.v1.core.IColumnType
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.QueryBuilder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -31,11 +33,11 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 
 /*
- * 单据时钟投影仓（§2.5.4——落标 CAS 族 + 扫描谓词族 + deadline 副本同步）：
+ * 单据时钟投影仓（落标 CAS 族 + 扫描谓词族 + deadline 副本同步）：
  * 幂等主闸 = 状态谓词 CAS（markUrged 列间原子占用 / markOverdue / markTtrEscalated，
  * 条件 UPDATE 0 行即已处理——DB 级原子，多实例天然安全）；结论写 = SQL CASE 单语句
  * （并发扫描与止表竞态下原子判定——writeConclusionAuto 对齐 DeadlineRepository.kt:177-189）。
- * version_no 列在场不走 CAS（§2.3.1）。仓不发起事务。
+ * version_no 列在场不走 CAS。仓不发起事务。
  */
 @Repository
 class WoDeadlineRepository {
@@ -220,7 +222,7 @@ class WoDeadlineRepository {
                 branches =
                     listOf(
                         // TTR 越限标记 / 超期落标优先于「无绝对截止」：DURATION 口径只落 escalated_at、
-                        // deadline_at 恒 NULL——原顺序会把已越限单判成 NONE（SLA 域 §2.5.7 口径逆反）。
+                        // deadline_at 恒 NULL——原顺序会把已越限单判成 NONE（SLA 域口径逆反）。
                         stringLiteral(SlaConclusions.OVERDUE) to
                             (
                                 WoDeadlineTable.escalatedAt.isNotNull() or
@@ -253,7 +255,7 @@ class WoDeadlineRepository {
             it.stampUpdated(WoDeadlineTable, actor)
         }
 
-    // ============ 扫描谓词族（§2.5.1——id 游标分页，每轮复位；候选集有界由落标即出窗保证） ============
+    // ============ 扫描谓词族（id 游标分页，每轮复位；候选集有界由落标即出窗保证）============
 
     /** ① 催办候选：截止值 ∈ [now, now+lead] + 截止值防重不等式 */
     fun scanDueUrges(
@@ -309,7 +311,7 @@ class WoDeadlineRepository {
                 WoDeadlineTable.slaKey.isNotNull() and
                 WoDeadlineTable.escalatedAt.isNull() and
                 WoDeadlineTable.nextDueAt.isNotNull() and
-                // 恰达阈值当轮入候选（谓词 next_due_at <= now——§2.5.1 段③；页内权威判定兜边界）
+                // 恰达阈值当轮入候选（谓词 next_due_at <= now；页内权威判定兜边界）
                 (WoDeadlineTable.nextDueAt lessEq now)
         }
 
@@ -342,14 +344,14 @@ class WoDeadlineRepository {
             it.stampUpdated(WoDeadlineTable, ScannerActor.SYSTEM)
         }
 
-    /** 升级链 DOC 轮候选（§2.5.1——ACTIVE ∧ 在途 ∧ suspended=0 游标推进；SlaRepositories.kt:414-428 对齐） */
+    /** 升级链 DOC 轮候选（ACTIVE ∧ 在途 ∧ suspended=0 游标推进；SlaRepositories.kt:414-428 对齐）*/
     fun scanEscalationDocsAfter(
         afterId: Long,
         batch: Int,
     ): List<WoDeadlineRow> = scanPage(afterId, batch) { scanBase() }
 
     /** 扫描基座谓词：ACTIVE ∧ 在途 ∧ 未挂起（idx_wo_deadline_scan 前缀承载） */
-    private fun scanBase(): org.jetbrains.exposed.v1.core.Expression<Boolean> =
+    private fun scanBase(): Expression<Boolean> =
         (WoDeadlineTable.status eq DeadlineStatus.ACTIVE.name) and
             (WoDeadlineTable.docStatus notInList terminalStatuses()) and
             (WoDeadlineTable.suspended eq 0)
@@ -359,7 +361,7 @@ class WoDeadlineRepository {
     private fun scanPage(
         afterId: Long,
         batch: Int,
-        predicate: () -> org.jetbrains.exposed.v1.core.Expression<Boolean>,
+        predicate: () -> Expression<Boolean>,
     ): List<WoDeadlineRow> =
         WoDeadlineTable
             .selectAll()
@@ -381,7 +383,7 @@ class WoDeadlineRepository {
     /** OVERDUE 键集 = overdue_at 在场（超期标记位——与 projectionsOf mark 同源，扫描落标后可见） */
     fun businessKeysOverdue(): Set<String> = filterKeys { projectionBase() and WoDeadlineTable.overdueAt.isNotNull() }
 
-    /** UPCOMING 键集 = deadline_at ∈ [now, until) 未越限未超期（UPCOMING 24h 窗口谓词单源——SLA域 §2.5.4） */
+    /** UPCOMING 键集 = deadline_at ∈ [now, until) 未越限未超期（UPCOMING 24h 窗口谓词单源——SLA域）*/
     fun businessKeysUpcoming(
         now: OffsetDateTime,
         until: OffsetDateTime,
@@ -396,11 +398,11 @@ class WoDeadlineRepository {
         }
 
     /** 投影过滤基座：ACTIVE ∧ 非终态 doc_status（无 suspended 过滤——标记位对挂起单据保持可见） */
-    private fun projectionBase(): org.jetbrains.exposed.v1.core.Op<Boolean> =
+    private fun projectionBase(): Op<Boolean> =
         (WoDeadlineTable.status eq DeadlineStatus.ACTIVE.name) and
             (WoDeadlineTable.docStatus notInList terminalStatuses())
 
-    private fun filterKeys(predicate: () -> org.jetbrains.exposed.v1.core.Op<Boolean>): Set<String> =
+    private fun filterKeys(predicate: () -> Op<Boolean>): Set<String> =
         WoDeadlineTable
             .select(WoDeadlineTable.businessKey)
             .where { predicate() }
@@ -414,7 +416,7 @@ class WoDeadlineRepository {
  */
 private class CaseWhenElseExpression(
     columnType: IColumnType<*>,
-    private val branches: List<Pair<ExpressionWithColumnType<String>, org.jetbrains.exposed.v1.core.Expression<Boolean>>>,
+    private val branches: List<Pair<ExpressionWithColumnType<String>, Expression<Boolean>>>,
     private val default: ExpressionWithColumnType<String>,
 ) : ExpressionWithColumnType<String>() {
     @Suppress("UNCHECKED_CAST")

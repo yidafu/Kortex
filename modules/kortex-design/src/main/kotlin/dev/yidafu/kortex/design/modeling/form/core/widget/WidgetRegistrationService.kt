@@ -23,9 +23,9 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 组件注册表写路径（表单域 §2.4-1/§2.7.2；行为对齐原仓 WidgetRegistryService.kt:95-144/314-341 写半壁）：
+ * 组件注册表写路径（行为对齐原仓 WidgetRegistryService.kt:95-144/314-341 写半壁）：
  * register = 键校验 + 唯一预检 + dataType 封闭集（42238）+ 默认组件作用域唯一（42239）+ schema 形态（42240）
- *   + 23505 竞态分流；update = WidgetSourcePolicy.assertUpdatable（40920，§2.4-2）+ Specs 前置 + CAS；
+ *   + 23505 竞态分流；update = WidgetSourcePolicy.assertUpdatable（40920）+ Specs 前置 + CAS；
  * changeStatus = DefaultDisableSpec（40921）+ CAS。查询门面见 WidgetRegistryService（双职责拆分）。
  * source 由服务端固定 CUSTOM（契约 FormWidgetRegister 不含来源面；PLUGIN 行走描述符装配，非本入口）。
  */

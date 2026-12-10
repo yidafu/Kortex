@@ -4,17 +4,21 @@ import dev.yidafu.kortex.dispatch.api.WorkOrderDispatchOutcome
 import dev.yidafu.kortex.runtime.api.DeptRef
 import dev.yidafu.kortex.runtime.api.ExtensionApproverApi
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
+import dev.yidafu.kortex.runtime.api.GateStartApproval
 import dev.yidafu.kortex.runtime.api.OrgMembershipPort
+import dev.yidafu.kortex.runtime.api.PublishedSnapshot
 import dev.yidafu.kortex.runtime.api.SlaDocumentClockPort
+import dev.yidafu.kortex.runtime.api.WoTypeApi
 import dev.yidafu.kortex.runtime.api.WorkOrderApprovalPort
 import dev.yidafu.kortex.runtime.api.WorkOrderDispatchPort
 import dev.yidafu.kortex.runtime.api.WorkOrderDispatchTrigger
+import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
 /*
- * 运行态端口缺省装配（A4「stub 落池」——§4.11.9 端口族的降级面，@ConditionalOnMissingBean
+ * 运行态端口缺省装配（A4「stub 落池」——端口族的降级面，@ConditionalOnMissingBean
  * 让位真实实现）：分派 stub = 空结果（落兜底池保持待分派——切片 B 换真 WorkOrderDispatchAdapter）；
  * SLA 时钟 no-op（C4 换真）；审批缺席（D 换真）；组织端口绿地语义（W 批换真——池成员恒 false、
  * 在职恒 true 不阻塞建单）。
@@ -22,7 +26,7 @@ import org.springframework.context.annotation.Configuration
 
 @Configuration(proxyBeanMethods = false)
 class RuntimePortDefaults {
-    /** 分派 stub 落池：恒空结果（无候选 → 落兜底池待人工调度，§4.11.6 结果应用 3） */
+    /** 分派 stub 落池：恒空结果（无候选 → 落兜底池待人工调度，结果应用 3）*/
     @Bean
     @ConditionalOnMissingBean(WorkOrderDispatchPort::class)
     fun stubWorkOrderDispatchPort(): WorkOrderDispatchPort =
@@ -82,7 +86,7 @@ class RuntimePortDefaults {
     @ConditionalOnMissingBean(WorkOrderApprovalPort::class)
     fun absentApprovalPort(): WorkOrderApprovalPort =
         object : WorkOrderApprovalPort {
-            override fun start(request: dev.yidafu.kortex.runtime.api.GateStartApproval) = Unit
+            override fun start(request: GateStartApproval) = Unit
 
             override fun withdrawGate(
                 approvalInstanceId: String,
@@ -95,18 +99,16 @@ class RuntimePortDefaults {
     @ConditionalOnMissingBean(FormSnapshotApi::class)
     fun absentFormSnapshotApi(): FormSnapshotApi =
         object : FormSnapshotApi {
-            override fun publishedSnapshot(formKey: String): dev.yidafu.kortex.runtime.api.PublishedSnapshot =
-                error("FormSnapshotApi 未装配（app 装配层桥 design 域适配器缺失）")
+            override fun publishedSnapshot(formKey: String): PublishedSnapshot = error("FormSnapshotApi 未装配（app 装配层桥 design 域适配器缺失）")
 
-            override fun snapshotOf(businessKey: String): dev.yidafu.kortex.runtime.api.PublishedSnapshot =
-                error("FormSnapshotApi 未装配（app 装配层桥 design 域适配器缺失）")
+            override fun snapshotOf(businessKey: String): PublishedSnapshot = error("FormSnapshotApi 未装配（app 装配层桥 design 域适配器缺失）")
         }
 
     /** 工单元数据端口缺席 stub：同上（前缀解析面——WoTypeAdapter 随 app 装配） */
     @Bean
-    @ConditionalOnMissingBean(dev.yidafu.kortex.runtime.api.WoTypeApi::class)
-    fun absentWoTypeApi(): dev.yidafu.kortex.runtime.api.WoTypeApi =
-        object : dev.yidafu.kortex.runtime.api.WoTypeApi {
+    @ConditionalOnMissingBean(WoTypeApi::class)
+    fun absentWoTypeApi(): WoTypeApi =
+        object : WoTypeApi {
             override fun getPrefixByForm(formKey: String): String? = error("WoTypeApi 未装配（app 装配层桥 design 域适配器缺失）")
         }
 
@@ -136,7 +138,7 @@ class RuntimePortDefaults {
     @ConditionalOnMissingBean(ExtensionApproverApi::class)
     fun defaultExtensionApprover(
         orgPort: OrgMembershipPort,
-        orderRepo: dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository,
+        orderRepo: WorkOrderRepository,
     ): ExtensionApproverApi =
         object : ExtensionApproverApi {
             override fun resolveApprovers(

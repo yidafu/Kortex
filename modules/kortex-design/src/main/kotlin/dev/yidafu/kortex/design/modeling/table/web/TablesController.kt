@@ -20,7 +20,7 @@ import dev.yidafu.kortex.design.modeling.table.web.mapper.toWire
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
-/** /tables 族（S1 表建模 + 注册中心读面；R6 表结构先行，表单域 §4.10.4 定案①） */
+/** /tables 族（S1 表建模 + 注册中心读面；R6 表结构先行，表单域定案①）*/
 @RestController
 class TablesController(
     private val modelService: TableModelService,

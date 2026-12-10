@@ -9,6 +9,7 @@ import dev.yidafu.kortex.message.rule.domain.repository.RuleCreateCommand
 import dev.yidafu.kortex.message.rule.domain.table.MsgRuleRow
 import dev.yidafu.kortex.message.rule.domain.table.RuleStatus
 import dev.yidafu.kortex.message.rule.domain.table.SendMode
+import java.time.OffsetDateTime
 import kotlinx.datetime.Instant
 
 /*
@@ -79,4 +80,4 @@ private fun MessageRuleUpsert.SendMode?.toDomainSendMode(): SendMode =
         else -> SendMode.entries.first { it.wire == value }
     }
 
-private fun java.time.OffsetDateTime.toWireInstant(): Instant = Instant.fromEpochMilliseconds(this.toInstant().toEpochMilli())
+private fun OffsetDateTime.toWireInstant(): Instant = Instant.fromEpochMilliseconds(this.toInstant().toEpochMilli())

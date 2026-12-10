@@ -6,8 +6,8 @@ import org.springframework.stereotype.Component
 
 /*
  * 表达式求值端口适配（D2 单栈：condition_script / EXPRESSION 分派器 / kx:* 上下文共用
- * kortex-script 求值底座——分派域核心设计 §2.4.5 端口表「表单域 P3 共用同一门面」）。
- * 异常不在此收口——调用面按「表达式异常 = 空结果」语义消化（§2.4.3 EXPRESSION 行）。
+ * kortex-script 求值底座——端口表「表单域 P3 共用同一门面」）。
+ * 异常不在此收口——调用面按「表达式异常 = 空结果」语义消化（EXPRESSION 行）。
  */
 
 @Component

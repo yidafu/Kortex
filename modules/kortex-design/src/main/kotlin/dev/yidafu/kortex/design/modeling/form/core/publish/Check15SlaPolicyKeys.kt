@@ -5,7 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 
 /*
- * #15 SLA 策略键存在性校验（表单域核心设计 §4.5 发布期存在性闸；2026-11-14 评审收口批落码——
+ *  SLA 策略键存在性校验（发布期存在性闸；2026-11-14 评审收口批落码
  * Check14 明示跨域排除面的姊妹闸）：发布配置声明（publish_config 列）slaKey / escalationKey
  * 引用的策略资产必须在 SLA 域注册表在场（kx_sla_policy / kx_escalation_policy——经
  * SlaPolicyExistencePort 跨域端口，域间零编译依赖）；声明即失效不如发布即拦截（#14 同款口径），
@@ -44,7 +44,7 @@ class Check15SlaPolicyKeys(
 
     companion object {
         const val CHECK_ID = "15"
-        private const val REGISTER_ABSENT = "SLA 资产注册表查无此键——发布期存在性闸 §4.5"
-        private const val PORT_ABSENT = "SLA 域存在性端口缺位（未装配），声明键无法验证——发布期存在性闸 fail-closed §4.5"
+        private const val REGISTER_ABSENT = "SLA 资产注册表查无此键——发布期存在性闸"
+        private const val PORT_ABSENT = "SLA 域存在性端口缺位（未装配），声明键无法验证——发布期存在性闸 fail-closed"
     }
 }

@@ -5,6 +5,7 @@ import dev.yidafu.kortex.common.db.stampUpdated
 import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateStatus
 import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateTable
+import java.sql.SQLException
 import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonElement
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -17,7 +18,7 @@ import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Component
 
 /*
- * 闸位行仓（表单域核心设计 §4.11.13——闸位行状态机承载；append + CAS 两类写面）：
+ * 闸位行仓（闸位行状态机承载；append + CAS 两类写面）：
  * - 不变式 1 同闸位在途唯一 = 部分唯一索引 uk_wo_gate_inflight（V24）——并发重复发起 23505 由
  *   Spring 转 DuplicateKeyException，服务层 rethrowMapped 40929（与 approval_instance_id uk
  *   双保险——后者理论不可达（id 随机），仅作数据完整性锚）；
@@ -26,7 +27,7 @@ import org.springframework.stereotype.Component
  */
 @Component
 class WoGateRepository {
-    @Suppress("LongParameterList") // 闸位行 = §4.11.13 列集平铺（仓层 INSERT 直映面——runtime 同款口径）
+    @Suppress("LongParameterList") // 闸位行 = 列集平铺（仓层 INSERT 直映面——runtime 同款口径）
     fun insert(
         id: String,
         businessKey: String,
@@ -123,7 +124,7 @@ class WoGateRepository {
     fun isInflightConflict(ex: Exception): Boolean =
         generateSequence(ex as Throwable?) { it.cause }.any {
             it is DuplicateKeyException ||
-                (it is java.sql.SQLException && it.sqlState == SQLSTATE_UNIQUE_VIOLATION)
+                (it is SQLException && it.sqlState == SQLSTATE_UNIQUE_VIOLATION)
         }
 
     private companion object {

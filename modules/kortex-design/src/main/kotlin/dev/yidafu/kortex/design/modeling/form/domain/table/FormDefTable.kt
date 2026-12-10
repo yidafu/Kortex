@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.db.AuditColumns
 import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
 import dev.yidafu.kortex.runtime.api.PublishConfigView
+import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
@@ -74,9 +75,9 @@ data class FormDefRow(
     val source: FormSource,
     val versionNo: Long,
     val createBy: String,
-    val createTime: java.time.OffsetDateTime,
+    val createTime: OffsetDateTime,
     val updateBy: String,
-    val updateTime: java.time.OffsetDateTime,
+    val updateTime: OffsetDateTime,
     /** 表单组级发布配置声明（列缺省/解析失败降级空配置——键全空 = 默认通道；编辑器写面随元数据管理批） */
     val publishConfig: PublishConfigView = PublishConfigView(),
     val woDispatchSpec: DispatchDslSpec? = null,

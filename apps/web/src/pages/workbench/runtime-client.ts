@@ -1,4 +1,4 @@
-// runtime 域（/form-data 族）前端消费门面（WB3/WB4——工单工作台读面 §4-1 端点消费单点）。
+// runtime 域（/form-data 族）前端消费门面（WB3/WB4——工单工作台读面端点消费单点）。
 //
 // 边界注记（挂账）：@kortex/api-client 公共面 exports 仅 "."（createKortexClient 泛型钉
 // design paths），runtime 契约类型未进公共导出面——本批禁改 api-client，落 apps 侧薄门面：
@@ -88,7 +88,7 @@ const issueCaptureFetch: typeof fetch = async (input, init) => {
   return response;
 };
 
-/** openapi-fetch 客户端结构面（loose 边界只留本文件一处——§6-4 收窄纪律） */
+/** openapi-fetch 客户端结构面（loose 边界只留本文件一处——收窄纪律）*/
 interface LooseClient {
   /** 中间件注册（openapi-fetch use——测试请求捕获 / 宿主扩展位） */
   use(middleware: unknown): void;
@@ -166,7 +166,7 @@ export async function createOrder(
 }
 
 /**
- * 单据详情聚合（WB5——§4-1 键族 ["order-detail", businessKey]；六段 order / formData /
+ * 单据详情聚合（WB5——键族 ["order-detail", businessKey]；六段 order / formData /
  * renderPackage / deadline / operations / flow，段级降级语义随 runtime.yaml spec 行）。
  * 不存在 / 越权同码 40490（防枚举）——消费位以 ApiError.code 404xx 判 notFound 支路。
  */

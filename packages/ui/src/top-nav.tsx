@@ -1,4 +1,4 @@
-// 顶栏分区导航（路由布局方案 §2.1：顶栏三分区保留为分区切换钮——二级导航常驻左栏 SideNav，
+// 顶栏分区导航（顶栏三分区保留为分区切换钮——二级导航常驻左栏 SideNav，
 // 顶栏不再承载下拉面板；current 分区 = 主色 + 2px 下划线；分区落点导航由壳层供 onNavigate）。
 import * as stylex from "@stylexjs/stylex";
 
@@ -53,7 +53,7 @@ export interface TopNavZone {
   current?: boolean;
 }
 
-/** AppShell 顶栏三分区切换（UI 规范 §3 + 路由布局方案 §2.1；壳级组件落 @kortex/ui） */
+/** AppShell 顶栏三分区切换（壳级组件落 @kortex/ui）*/
 export function TopNav({
   zones,
   onNavigate,

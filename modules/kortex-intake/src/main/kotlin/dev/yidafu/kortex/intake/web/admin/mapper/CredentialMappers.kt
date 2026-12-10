@@ -21,7 +21,7 @@ import kotlinx.datetime.Instant as KxInstant
 
 /*
  * 凭证管理面 Wire↔Domain 收口（规则 5/6）：secret 永不回显——toView 零映射 secretEnc 字段；
- * 时间载体换算 = kotlinx Instant.fromEpochMilliseconds（AGENTS 技术栈定式——kotlinx-datetime
+ * 时间载体换算 = kotlinx Instant.fromEpochMilliseconds（技术栈定式——kotlinx-datetime
  * 0.7+ 无 java 互转扩展，毫秒精度足够展示面）。
  */
 

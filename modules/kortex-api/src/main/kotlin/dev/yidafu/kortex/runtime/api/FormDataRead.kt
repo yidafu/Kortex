@@ -3,7 +3,7 @@ package dev.yidafu.kortex.runtime.api
 import kotlinx.serialization.json.JsonObject
 
 /*
- * 读接管契约（表单域核心设计 §4.5；语义承原仓 workorder.api FormDataRead.kt——SPI typeKey
+ * 读接管契约（语义承原仓 workorder.api FormDataRead.kt——SPI typeKey
  * `form-data-read`，与写接管不互斥）。详情读声明 dataReadKey 即走接管：handler 经只读 Port 读、
  * 返回根恒 JSON 对象的 DataNode 透明透传、异常透出不回落；docVersion 版本快照读不走接管。
  */

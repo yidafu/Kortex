@@ -4,8 +4,8 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 
 /*
- * workforce 五端口（Tier-2 契约点同名保留，D13；分派域核心设计 §2.1 P1）：物理落 kortex-api 手写
- * 契约包，dispatch 域只依赖接口；供给 = 测试 fake + dev 最小供给适配器（装配层，§6-5），真实供给
+ * workforce 五端口（Tier-2 契约点同名保留，D13）：物理落 kortex-api 手写
+ * 契约包，dispatch 域只依赖接口；供给 = 测试 fake + dev 最小供给适配器（装配层），真实供给
  * 随人员组织域 W 批换装。K2 形态 = username/orgKey 键面（原仓 id 键面的简化——K2 无 workforce
  * 域，人员键全仓以 username 为口径，D23）；原仓降级语义内建不变（班表缺位跳过 / 无快照不比较 /
  * 画像缺失 ACTIVE 收窄）。
@@ -14,7 +14,7 @@ import kotlinx.datetime.LocalDate
 /** 人员状态（离职不可逆；ACTIVE 在职 / LEAVE 长期请假 / RESIGNED 离职） */
 enum class PersonStatus { ACTIVE, LEAVE, RESIGNED }
 
-/** 组织单元类型（人员组织域 §2.1；COMPANY = 兜底链终级归属公司判定） */
+/** 组织单元类型（人员组织域；COMPANY = 兜底链终级归属公司判定）*/
 enum class OrgType { GROUP, COMPANY, DEPT, CREW, POSITION }
 
 /** 组织状态 */
@@ -102,7 +102,7 @@ enum class DateType { WORKDAY, WEEKEND, HOLIDAY }
 /** 时段类型（工作时间窗口内 = WORK_SLOT，补集 = DUTY_SLOT；kx:slotType 数据源） */
 enum class SlotType { WORK_SLOT, DUTY_SLOT }
 
-/** 班表两视图契约（ROSTER_DUTY 分派器与 DUTY 级兜底消费；缺位 = 既有跳过语义 §11-7） */
+/** 班表两视图契约（ROSTER_DUTY 分派器与 DUTY 级兜底消费；缺位 = 既有跳过语义）*/
 interface RosterViewApi {
     /** 排班视图（当班判定）：返回 usernames 中在 moment 当班者集合 */
     fun onDuty(
@@ -126,7 +126,7 @@ interface RosterViewApi {
     fun slotType(moment: Instant): SlotType
 }
 
-/** 负载快照（CAPACITY 消费——起步停用行 §7-9；无快照者不出现于结果） */
+/** 负载快照（CAPACITY 消费——起步停用行；无快照者不出现于结果）*/
 interface WorkloadApi {
     fun inFlightCounts(usernames: Collection<String>): Map<String, Int>
 }

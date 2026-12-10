@@ -5,6 +5,7 @@ import dev.yidafu.kortex.message.api.model.MessageAuditDetail
 import dev.yidafu.kortex.message.api.rest.MessageAuditApi
 import dev.yidafu.kortex.message.delivery.core.MessageAuditService
 import dev.yidafu.kortex.message.delivery.domain.repository.AuditQuery
+import dev.yidafu.kortex.message.delivery.web.mapper.messageStatusOrNull
 import dev.yidafu.kortex.message.delivery.web.mapper.toOffsetDateTime
 import dev.yidafu.kortex.message.delivery.web.mapper.toWireAuditPage
 import dev.yidafu.kortex.message.delivery.web.mapper.toWireDetail
@@ -13,7 +14,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * 审计三段端点（消息通知域核心设计 §2.6.1 #16-17——businessKey 限定查询参与关系自证 40302
+ * 审计三段端点（businessKey 限定查询参与关系自证 40302
  * 收口在服务层；四键检索 = businessKey/recipientId/ruleKey/channelKey + createdFrom/createdTo 窗口）。
  */
 @RestController
@@ -40,8 +41,7 @@ class MessageAuditController(
                         ruleKey = ruleKey,
                         channelKey = channelKey,
                         status =
-                            dev.yidafu.kortex.message.delivery.web.mapper
-                                .messageStatusOrNull(status),
+                            messageStatusOrNull(status),
                         createdFrom = createdFrom?.toOffsetDateTime(),
                         createdTo = createdTo?.toOffsetDateTime(),
                         page = page,

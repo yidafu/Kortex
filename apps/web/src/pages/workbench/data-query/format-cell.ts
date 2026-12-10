@@ -1,4 +1,4 @@
-// 动态列单元格格式化（§2-11-⑪ formatCellBy 词典——cells 值 = 字符串化线格式，渲染解释
+// 动态列单元格格式化（formatCellBy 词典——cells 值 = 字符串化线格式，渲染解释
 // 归前端；布尔本地化 / 时间截断 / 多值逗号拆解；字典列 dictLabelsOf 解析随 WB4 IT 挂账，
 // 现阶段原值直显）。
 import type { DataSchemaColumn, DataRow } from "../runtime-client";

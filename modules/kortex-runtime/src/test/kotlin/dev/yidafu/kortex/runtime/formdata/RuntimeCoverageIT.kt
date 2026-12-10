@@ -6,9 +6,12 @@ import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
 import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.common.spi.PluginStateSource
 import dev.yidafu.kortex.common.spi.SpiRegistry
+import dev.yidafu.kortex.dispatch.api.WorkOrderDispatchOutcome
+import dev.yidafu.kortex.intake.api.IdempotencyPort
 import dev.yidafu.kortex.intake.api.IdempotencyScope
 import dev.yidafu.kortex.intake.core.idempotency.IdempotencyPortImpl
 import dev.yidafu.kortex.intake.domain.repository.IntakeIdempotencyRepository
+import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.ActorInfo
 import dev.yidafu.kortex.runtime.api.BindingView
@@ -17,9 +20,15 @@ import dev.yidafu.kortex.runtime.api.ExtensionApproverApi
 import dev.yidafu.kortex.runtime.api.FormDataReadContext
 import dev.yidafu.kortex.runtime.api.FormDataReadHandler
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
+import dev.yidafu.kortex.runtime.api.GateStartApproval
 import dev.yidafu.kortex.runtime.api.OrgMembershipPort
+import dev.yidafu.kortex.runtime.api.PortRowCondition
+import dev.yidafu.kortex.runtime.api.PortRowOp
+import dev.yidafu.kortex.runtime.api.PortRowSort
 import dev.yidafu.kortex.runtime.api.PublishConfigView
 import dev.yidafu.kortex.runtime.api.PublishedSnapshot
+import dev.yidafu.kortex.runtime.api.RowOpType
+import dev.yidafu.kortex.runtime.api.RowOperationRequest
 import dev.yidafu.kortex.runtime.api.SlaDocumentClockPort
 import dev.yidafu.kortex.runtime.api.SnapshotFieldView
 import dev.yidafu.kortex.runtime.api.SubmitFields
@@ -35,6 +44,7 @@ import dev.yidafu.kortex.runtime.formdata.core.extension.ExtensionService
 import dev.yidafu.kortex.runtime.formdata.core.query.DocumentQueryService
 import dev.yidafu.kortex.runtime.formdata.core.query.WorkOrderVisibilityService
 import dev.yidafu.kortex.runtime.formdata.core.takeover.WriteTakeoverDispatcher
+import dev.yidafu.kortex.runtime.formdata.core.validation.RuntimeValidationConfiguration
 import dev.yidafu.kortex.runtime.formdata.core.workorder.GateService
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoAction
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoState
@@ -56,13 +66,17 @@ import dev.yidafu.kortex.runtime.formdata.infra.gateway.GatewayBusinessDataWrite
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.TableGroupSchemaLoader
 import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptFunctionRegistry
+import java.time.Instant
 import java.time.OffsetDateTime
 import javax.sql.DataSource
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -167,7 +181,7 @@ class RuntimeCoverageIT {
         @Bean
         fun approvalPort(): WorkOrderApprovalPort =
             object : WorkOrderApprovalPort {
-                override fun start(request: dev.yidafu.kortex.runtime.api.GateStartApproval) = Unit
+                override fun start(request: GateStartApproval) = Unit
 
                 override fun withdrawGate(
                     approvalInstanceId: String,
@@ -182,10 +196,10 @@ class RuntimeCoverageIT {
         fun schemaBoot(ds: DataSource): CovSchemaBoot = CovSchemaBoot(ds).apply { createAll() }
     }
 
-    class ValidationCfg : dev.yidafu.kortex.runtime.formdata.core.validation.RuntimeValidationConfiguration()
+    class ValidationCfg : RuntimeValidationConfiguration()
 
     class NoopOutbox : OutboxPublisher {
-        override fun publish(event: dev.yidafu.kortex.message.api.KEvent) = Unit
+        override fun publish(event: KEvent) = Unit
     }
 
     class MutableWoTypeApi : WoTypeApi {
@@ -252,12 +266,12 @@ class RuntimeCoverageIT {
 
     class CovDispatchPort : WorkOrderDispatchPort {
         var fail = false
-        var outcome: dev.yidafu.kortex.dispatch.api.WorkOrderDispatchOutcome? = null
+        var outcome: WorkOrderDispatchOutcome? = null
 
-        override fun resolveForWorkOrder(trigger: WorkOrderDispatchTrigger): dev.yidafu.kortex.dispatch.api.WorkOrderDispatchOutcome {
+        override fun resolveForWorkOrder(trigger: WorkOrderDispatchTrigger): WorkOrderDispatchOutcome {
             if (fail) error("分派端口故障（吸收面验证）")
             return outcome
-                ?: dev.yidafu.kortex.dispatch.api.WorkOrderDispatchOutcome(
+                ?: WorkOrderDispatchOutcome(
                     null,
                     null,
                     null,
@@ -278,8 +292,7 @@ class RuntimeCoverageIT {
             ctx.data.queryRows(
                 "cov_main",
                 listOf(
-                    dev.yidafu.kortex.runtime.api
-                        .PortRowCondition("note", dev.yidafu.kortex.runtime.api.PortRowOp.EQ, listOf("x")),
+                    PortRowCondition("note", PortRowOp.EQ, listOf("x")),
                 ),
             )
             return buildJsonObject { put("readKey", "cov.read") }
@@ -465,7 +478,7 @@ class RuntimeCoverageIT {
 
     @Autowired private lateinit var covOrg: CovOrgPort
 
-    @Autowired private lateinit var idempotency: dev.yidafu.kortex.intake.api.IdempotencyPort
+    @Autowired private lateinit var idempotency: IdempotencyPort
 
     @Autowired private lateinit var portFactory: GatewayBusinessDataWritePort
 
@@ -510,9 +523,7 @@ class RuntimeCoverageIT {
             businessKey = businessKey,
         )
 
-    private fun <T> inTx(block: () -> T): T =
-        org.jetbrains.exposed.v1.jdbc.transactions
-            .transaction { block() }
+    private fun <T> inTx(block: () -> T): T = transaction { block() }
 
     private fun assertCode(
         code: Int,
@@ -529,10 +540,12 @@ class RuntimeCoverageIT {
     fun `网关行原语全算子与排序`() {
         snapshots.simple("cov-form")
         val created = submitService.create(cmd())
-        org.jetbrains.exposed.v1.jdbc.transactions.transaction {
+        transaction {
             val port = portOf(created.businessKey)
-            val id = port.insertRow("cov_main", buildJsonObject { put("note", "alpha") })
-            val id2 = port.insertRow("cov_main", buildJsonObject { put("note", "beta") })
+            // 插行返回值不绑定不立断（PG identity 主键恒正——断 id > 0 恒真、无鉴别力）；
+            // 本用例可失败面 = 行数 / 算子命中集 / 排序面
+            port.insertRow("cov_main", buildJsonObject { put("note", "alpha") })
+            port.insertRow("cov_main", buildJsonObject { put("note", "beta") })
             assertEquals(3, port.queryRows("cov_main").size) // 建单级联 1 行 + 本用例 2 行
             // 全算子
             assertEquals(1, port.queryRows("cov_main", listOf(portCond("note", "EQ", listOf("alpha")))).size)
@@ -554,20 +567,18 @@ class RuntimeCoverageIT {
                     "cov_main",
                     emptyList(),
                     listOf(
-                        dev.yidafu.kortex.runtime.api
-                            .PortRowSort("note", true),
+                        PortRowSort("note", true),
                     ),
                 )
             // PG DESC 缺省 NULLS FIRST——首个非空 note = beta
-            val firstNote = sorted.first { it.cells["note"] !is kotlinx.serialization.json.JsonNull && it.cells["note"] != null }
-            assertEquals("beta", (firstNote.cells["note"] as kotlinx.serialization.json.JsonPrimitive).content)
+            val firstNote = sorted.first { it.cells["note"] !is JsonNull && it.cells["note"] != null }
+            assertEquals("beta", (firstNote.cells["note"] as JsonPrimitive).content)
             // 行界 B1：他单行不可达（另一 businessKey 的行）
             val other = submitService.create(cmd(main = buildJsonObject { put("note", "other") }))
             port.insertRow("cov_main", buildJsonObject { put("note", "other-row") })
             val otherPort = portFactory.forSnapshot(snapshots.publishedSnapshot("cov-form"), other.businessKey, OffsetDateTime.now())
             otherPort.insertRow("cov_main", buildJsonObject { put("note", "other-row") })
             assertEquals(2, otherPort.queryRows("cov_main").size) // 级联行 + 显式插行（行界 B1：不含首单的行）
-            assertEquals(true, id > 0 && id2 > 0)
         }
     }
 
@@ -576,25 +587,29 @@ class RuntimeCoverageIT {
         column: String,
         op: String,
         values: List<String>,
-    ) = dev.yidafu.kortex.runtime.api
-        .PortRowCondition(
-            column,
-            dev.yidafu.kortex.runtime.api.PortRowOp
-                .valueOf(op),
-            values,
-        )
+    ) = PortRowCondition(
+        column,
+        PortRowOp
+            .valueOf(op),
+        values,
+    )
 
     @Test
     fun `网关 CAS 与逻辑删与管控列闸`() {
         snapshots.simple("cov-form")
         val created = submitService.create(cmd())
-        org.jetbrains.exposed.v1.jdbc.transactions.transaction {
+        transaction {
             val port = portOf(created.businessKey)
             // 声明 version_no/deleted 列的表：CAS 与逻辑删能力
             val id = port.insertRow("cov_ver", buildJsonObject { put("vflag", "v1") })
             port.updateRow("cov_ver", id, buildJsonObject { put("vflag", "v2") }, 0L) // CAS 命中（version 0）
             assertCode(40902) { port.updateRow("cov_ver", id, buildJsonObject { put("vflag", "v3") }, 0L) } // 失配
-            port.deleteRow("cov_ver", id) // 逻辑删（deleted 列）
+            // 逻辑删：只证「不抛」。缺口登记——DynamicTableGateway.kt:190 的效应是
+            // `UPDATE ... SET deleted = TRUE`，而本类可见的读面（port.queryRows）不按
+            // deleted 过滤，行不会消失 ⇒ 无任何可断的可观察差；真判别需在此直查
+            // `SELECT deleted FROM cov_ver`，而网关写落在哪条连接（是否与外层 Exposed
+            // 事务同连接）决定这条直查能否看见该行，本机无容器无法确证，故不写假判别。
+            assertDoesNotThrow { port.deleteRow("cov_ver", id) }
             // 无声明列表：物理删 + 无 CAS
             val mid = port.insertRow("cov_main", buildJsonObject { put("note", "del-me") })
             port.deleteRow("cov_main", mid)
@@ -616,7 +631,7 @@ class RuntimeCoverageIT {
     fun `jsonb 值过界与空更新`() {
         snapshots.simple("cov-form")
         val created = submitService.create(cmd())
-        org.jetbrains.exposed.v1.jdbc.transactions.transaction {
+        transaction {
             val port = portOf(created.businessKey)
             port.insertRow(
                 "cov_main",
@@ -627,9 +642,12 @@ class RuntimeCoverageIT {
             )
             val rows = port.queryRows("cov_main")
             assertTrue(rows.any { it.cells["raw"] is JsonObject })
-            // 空更新 = 无操作
+            // 空更新 = 无操作（DynamicTableGateway.kt:142 writable.isEmpty() 早退，UPDATE 语句根本不发）
+            // 本臂只证「不抛」（缺行仍 40490——findRow 前置闸在空 cells 之前）；「无副作用」的真实效果面
+            // （行值未变 / version_no 未动）未被断言：port.updateRow 返回 Unit，cov_main 无 version_no
+            // 列，无可从生产源码逐行推定的可断期望值——缺口如实登记，不造自证断言。
             val target = rows.first { it.cells["raw"] is JsonObject }.rowId
-            port.updateRow("cov_main", target, buildJsonObject {})
+            assertDoesNotThrow { port.updateRow("cov_main", target, buildJsonObject {}) }
         }
     }
 
@@ -667,7 +685,7 @@ class RuntimeCoverageIT {
         commandService.changePriority(bk, "URGENT", ActorInfo("alice"))
         commandService.execute(WorkOrderCommand(bk, WoAction.CANCEL, ActorInfo("alice"), reason = "r", closeReason = "OTHER"))
         assertCode(40901) { commandService.changePriority(bk, "LOW", ActorInfo("alice")) }
-        // detail：40490 双语义（单据缺/版本缺同码——工作台读面 §2-2-3，C8 收口）
+        // detail：40490 双语义（单据缺/版本缺同码——工作台读面，C8 收口）
         assertCode(40490) { queryService.detail("COV-NONE-1", null, "alice") }
         assertCode(40490) { queryService.detail(bk, 99, "alice") }
     }
@@ -697,8 +715,11 @@ class RuntimeCoverageIT {
         // 声明 dataReadKey 走接管
         snapshots.simple("cov-form", PublishConfigView(dataReadKey = "cov.read"))
         val taken = queryService.detail(created.businessKey, null, "alice")
-        assertEquals("cov.read", (taken.payload["readKey"] as kotlinx.serialization.json.JsonPrimitive).content)
-        assertEquals(true, readHandler.last != null)
+        assertEquals("cov.read", (taken.payload["readKey"] as JsonPrimitive).content)
+        // 读接管臂的可见证据 = handler 被驱动（:277 内 readTree+queryRows 已跑）。
+        // 缺口登记：不钉 last 内 readTree 的载荷形状——该形态在本用例内无独立观察面
+        // （payload 只回 {readKey}），钉错即假红；载荷面由 :701 默认读的 amount 键承担。
+        assertTrue(readHandler.last != null, "读接管 handler 必须被驱动")
         // 未备案键
         snapshots.simple("cov-form", PublishConfigView(dataReadKey = "not.registered"))
         assertCode(40959) { queryService.detail(created.businessKey, null, "alice") }
@@ -751,13 +772,15 @@ class RuntimeCoverageIT {
                         },
                 ),
             )
-        org.jetbrains.exposed.v1.jdbc.transactions.transaction {
+        transaction {
             val port = portOf(created.businessKey)
             val rows = port.queryRows("cov_extra")
             assertEquals(1, rows.size)
-            assertEquals(true, (rows[0].cells["flag"] as kotlinx.serialization.json.JsonPrimitive).content.toBoolean())
-            assertTrue(rows[0].cells["ts"] is kotlinx.serialization.json.JsonPrimitive)
-            assertEquals(1.5, (rows[0].cells["ratio"] as kotlinx.serialization.json.JsonPrimitive).content.toDouble(), 0.0001)
+            // bool 列回读形态钉字面量（原 `content.toBoolean()` 对 "TRUE" 这类大小写漂移
+            // 宽容，形态变更不红）
+            assertEquals("true", (rows[0].cells["flag"] as JsonPrimitive).content)
+            assertTrue(rows[0].cells["ts"] is JsonPrimitive)
+            assertEquals(1.5, (rows[0].cells["ratio"] as JsonPrimitive).content.toDouble(), 0.0001)
             // 直插 timestamptz/bool/小数与 jsonb 回读
             val id =
                 port.insertRow(
@@ -769,7 +792,9 @@ class RuntimeCoverageIT {
                     },
                 )
             val back = port.queryRows("cov_extra", listOf(portCond("flag", "EQ", listOf("false"))))
-            assertTrue(back.isNotEmpty())
+            // 视图内共 2 行（:765 已钉首行 flag=true + 此处直插 flag=false），
+            // 条件命中数可钉死；原 isNotEmpty() 对上钳/过滤失效无鉴别力
+            assertEquals(1, back.size, "flag EQ false 恰命中直插那一行")
             port.updateRow("cov_extra", id, buildJsonObject { put("ratio", 3.5) }, null)
         }
     }
@@ -780,7 +805,7 @@ class RuntimeCoverageIT {
         // 快照 deadline 字段值提取（非显式入参）
         val withField = submitService.create(cmd(main = buildJsonObject { put("dueAt", "2030-01-01T00:00:00Z") }))
         assertEquals(
-            java.time.Instant.parse("2030-01-01T00:00:00Z"),
+            Instant.parse("2030-01-01T00:00:00Z"),
             inTx { orderRepo.requireByBusinessKey(withField.businessKey) }.deadlineAt!!.toInstant(),
         )
         // 非 ISO 值 = 无值；字段缺席 = 无值
@@ -806,8 +831,7 @@ class RuntimeCoverageIT {
         assertEquals(null, absorbed.assigneeKey)
         covDispatch.fail = false
         covDispatch.outcome =
-            dev.yidafu.kortex.dispatch.api
-                .WorkOrderDispatchOutcome(7L, "hero", null, emptyList(), degraded = false, fallbackLevel = null)
+            WorkOrderDispatchOutcome(7L, "hero", null, emptyList(), degraded = false, fallbackLevel = null)
         val resolved = submitService.create(cmd())
         // 唯一处置人 = 派单即接单（60100）：建单后直达 PROCESSING
         assertEquals("PROCESSING", resolved.status)
@@ -903,7 +927,7 @@ class RuntimeCoverageIT {
         // 子表经提交链（RuntimeFormdataIT 的 wo_it 两层形态覆盖容器分支——此处平表更新走级联主行 upsert）
         submitService.update(cmd(businessKey = bk, main = buildJsonObject { put("amount", 3) }))
         // 直写行后详情读树（子表分支）与终态第二臂（CANCELLED 拒改）
-        org.jetbrains.exposed.v1.jdbc.transactions.transaction {
+        transaction {
             val port = portOf(bk)
             port.insertRow(
                 "cov_extra",
@@ -960,7 +984,7 @@ class RuntimeCoverageIT {
         assertTrue(items is JsonArray && items.size == 2)
         // 行更新 + 行删除（经 rowId）
         val rowIds =
-            org.jetbrains.exposed.v1.jdbc.transactions.transaction {
+            transaction {
                 portOf(bk).queryRows("cov_extra").map { it.rowId }
             }
         submitService.update(
@@ -987,9 +1011,9 @@ class RuntimeCoverageIT {
                         ),
                         rowOperations =
                             listOf(
-                                dev.yidafu.kortex.runtime.api.RowOperationRequest(
+                                RowOperationRequest(
                                     "items",
-                                    dev.yidafu.kortex.runtime.api.RowOpType.DELETE,
+                                    RowOpType.DELETE,
                                     listOf(rowIds[1]),
                                 ),
                             ),
@@ -1132,8 +1156,13 @@ class RuntimeCoverageIT {
         }
     }
 
+    /**
+     * 级联子表写：命令面 upsert（新增 + 更新，主表行经默认级联）+ 行原语 insert/update/delete。
+     * 登记（2026-12-08 作弊审查批）：原用例名另声称「树组装子表段」——体内从未调用 readTree/queryRows
+     * 观察子表段组装，该声称无覆盖，已从名中删除（子表段组装面归 readTree 族用例，不在本用例）。
+     */
     @Test
-    fun `级联子表写（upsert 新增与更新·删除·树组装子表段）`() {
+    fun `级联子表写（upsert 新增与更新·删除）`() {
         snapshots.simple("cov-form", withExtra = true)
         val created = submitService.create(cmd())
         val bk = created.businessKey
@@ -1146,7 +1175,7 @@ class RuntimeCoverageIT {
                 ),
             )
         assertEquals(2, updated.docVersion)
-        org.jetbrains.exposed.v1.jdbc.transactions.transaction {
+        transaction {
             val port = portOf(bk)
             val rowId =
                 port.insertRow(
@@ -1156,16 +1185,27 @@ class RuntimeCoverageIT {
                         put("ratio", 1.25)
                     },
                 )
-            port.updateRow("cov_extra", rowId, buildJsonObject { put("ratio", 2.5) }, null)
+            // 更新臂：updateRow 返回 Unit，且写回值无可逐行推定的期望值（NUMERIC(8,3) 回读标度
+            // 由 PG 定），故只证「不抛」——真实效果面（ratio 落库值）未被断言，缺口如实登记
+            assertDoesNotThrow { port.updateRow("cov_extra", rowId, buildJsonObject { put("ratio", 2.5) }, null) }
             port.deleteRow("cov_extra", rowId)
-            // null 值与长整型写入臂
-            port.insertRow(
-                "cov_extra",
-                buildJsonObject {
-                    put("flag", JsonNull)
-                    put("ts", JsonNull)
-                },
-            )
+            // 删除臂可观察面：cov_extra 未声明 deleted 列（本类 CovSchemaBoot 建表段无 deleted 列）→ 物理删
+            // （TableGroupSchemaLoader hasDeletedColumn = "deleted" in phys；DynamicTableGateway.kt:192
+            // DELETE 分支）→ 同 rowId 再删必落 findRow 缺行 40490（与本文件 cov_main 缺行断言同臂同码）
+            assertCode(40490) { port.deleteRow("cov_extra", rowId) }
+            // null 值写入臂——期望值可从生产源码逐行推定：bindValue(JsonNull) → SQL NULL
+            // （DynamicTableGateway.kt:355-357）→ 读回 jdbcValue(null) = JsonNull（同文件 :323-325）
+            val nullRowId =
+                port.insertRow(
+                    "cov_extra",
+                    buildJsonObject {
+                        put("flag", JsonNull)
+                        put("ts", JsonNull)
+                    },
+                )
+            val nullRow = port.queryRows("cov_extra").first { it.rowId == nullRowId }
+            assertEquals(JsonNull, nullRow.cells["flag"])
+            assertEquals(JsonNull, nullRow.cells["ts"])
         }
     }
 
@@ -1186,8 +1226,16 @@ class RuntimeCoverageIT {
         assertEquals("APPROVED", approved.status)
     }
 
+    /**
+     * 可见域补臂：POOL 空池集恒空 + 非法 groupBy 42201 + POOL 分组键归桶。
+     * 登记（2026-12-08 作弊审查批）：
+     * 1. 原用例名第三项「主表行缺失树空段」体内无任何对应调用（无 readTree/树组装入口），声明与覆盖
+     *    不符，已从名中删除——该臂真实覆盖待补，不在本用例。
+     * 2. 末条 "" 键桶断言非本用例自种：本类不清库，"" 桶由共享容器内前序用例残留的未落池（pool_key
+     *    为 NULL → LoadSummaryEntry.key = orEmpty()）单据撑起 = 跨用例数据依赖，随用例顺序变化可致脆。
+     */
     @Test
-    fun `可见域补臂（空池集·非法 groupBy·主表行缺失树空段）`() {
+    fun `可见域补臂（空池集·非法 groupBy）`() {
         snapshots.simple("cov-form")
         // POOL：无池成员 → 恒空集
         val poolPage = visibilityService.pageByScope("POOL", "alice", null, null, 1, 20)
@@ -1195,6 +1243,6 @@ class RuntimeCoverageIT {
         assertCode(42201) { visibilityService.loadSummary("WRONG", null) }
         // 部门过滤面
         val summary = visibilityService.loadSummary("POOL", "D1")
-        assertTrue(summary.any { it.key == "" }) // 未落池单归 null 键桶
+        assertTrue(summary.any { it.key == "" }) // 未落池单归 null 键桶（数据依赖见 KDoc 第 2 条）
     }
 }

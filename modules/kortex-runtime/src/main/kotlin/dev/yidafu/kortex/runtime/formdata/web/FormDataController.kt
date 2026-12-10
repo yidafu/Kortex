@@ -1,9 +1,20 @@
 package dev.yidafu.kortex.runtime.formdata.web
 
 import dev.yidafu.kortex.common.api.ErrorCodes
+import dev.yidafu.kortex.common.api.FieldIssue
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.runtime.api.ActorInfo
+import dev.yidafu.kortex.runtime.api.model.DataRowSort
+import dev.yidafu.kortex.runtime.api.model.DataRowsPage
+import dev.yidafu.kortex.runtime.api.model.DataRowsQueryRequest
+import dev.yidafu.kortex.runtime.api.model.DataSchema
+import dev.yidafu.kortex.runtime.api.model.DeadlineFilter
 import dev.yidafu.kortex.runtime.api.model.DeadlineMark
+import dev.yidafu.kortex.runtime.api.model.DocumentSummary
+import dev.yidafu.kortex.runtime.api.model.DraftDocument
+import dev.yidafu.kortex.runtime.api.model.DraftPage
+import dev.yidafu.kortex.runtime.api.model.DraftRow
+import dev.yidafu.kortex.runtime.api.model.DraftSaveRequest
 import dev.yidafu.kortex.runtime.api.model.ExtensionCreateRequest
 import dev.yidafu.kortex.runtime.api.model.ExtensionOperationRequest
 import dev.yidafu.kortex.runtime.api.model.ExtensionView
@@ -15,12 +26,14 @@ import dev.yidafu.kortex.runtime.api.model.FormDataSubmitRequest
 import dev.yidafu.kortex.runtime.api.model.GateCreateRequest
 import dev.yidafu.kortex.runtime.api.model.GateOperationRequest
 import dev.yidafu.kortex.runtime.api.model.GateView
+import dev.yidafu.kortex.runtime.api.model.ListSort
 import dev.yidafu.kortex.runtime.api.model.LoadSummaryEntry
 import dev.yidafu.kortex.runtime.api.model.TransitionEntry
 import dev.yidafu.kortex.runtime.api.model.TransitionPage
 import dev.yidafu.kortex.runtime.api.model.VersionMeta
 import dev.yidafu.kortex.runtime.api.model.WorkOrderActionRequest
 import dev.yidafu.kortex.runtime.api.model.WorkOrderActionResult
+import dev.yidafu.kortex.runtime.api.model.WorkOrderStatus
 import dev.yidafu.kortex.runtime.api.rest.FormDataApi
 import dev.yidafu.kortex.runtime.formdata.core.DocumentSubmitCommand
 import dev.yidafu.kortex.runtime.formdata.core.DocumentSubmitService
@@ -29,6 +42,8 @@ import dev.yidafu.kortex.runtime.formdata.core.instantToOdt
 import dev.yidafu.kortex.runtime.formdata.core.odtOf
 import dev.yidafu.kortex.runtime.formdata.core.odtToInstant
 import dev.yidafu.kortex.runtime.formdata.core.parseSubmitPayload
+import dev.yidafu.kortex.runtime.formdata.core.query.DataQueryService
+import dev.yidafu.kortex.runtime.formdata.core.query.DataRowQuery
 import dev.yidafu.kortex.runtime.formdata.core.query.DocumentDetailAggregator
 import dev.yidafu.kortex.runtime.formdata.core.query.DocumentListQuery
 import dev.yidafu.kortex.runtime.formdata.core.query.DocumentListService
@@ -43,6 +58,7 @@ import dev.yidafu.kortex.runtime.formdata.core.workorder.WoAction
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommand
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService
 import kotlinx.datetime.Instant
+import kotlinx.serialization.json.JsonObject
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
@@ -64,7 +80,7 @@ class FormDataController(
     private val summaryService: DocumentSummaryService,
     private val aggregator: DocumentDetailAggregator,
     private val draftService: DraftService,
-    private val dataQueryService: dev.yidafu.kortex.runtime.formdata.core.query.DataQueryService,
+    private val dataQueryService: DataQueryService,
     private val extensionService: ExtensionService,
     private val gateService: GateService,
 ) : FormDataApi {
@@ -131,7 +147,7 @@ class FormDataController(
         page: Int,
         size: Int,
     ): ResponseEntity<TransitionPage> {
-        // 读编排归位 core（读面核心设计 §2-14 读写分工注——web 不直连仓；端点级单据存在性 40490 在编排内）
+        // 读编排归位 core（读写分工注——web 不直连仓；端点级单据存在性 40490 在编排内）
         val (rows, total) = queryService.transitionsOf(businessKey, page, size.coerceIn(1, 200))
         return ResponseEntity.ok(
             TransitionPage(
@@ -176,7 +192,7 @@ class FormDataController(
         businessKey: String,
     ): ResponseEntity<List<ExtensionView>> = ResponseEntity.ok(extensionService.list(businessKey).map { toExtensionView(it) })
 
-    // ------------------------------------------------------------ 闸位面（§4.11.13-六——todo 11 P0-1 批）
+    // ------------------------------------------------------------ 闸位面（P0-1 批）
 
     override fun listFormDataGates(
         xActorId: String,
@@ -194,7 +210,7 @@ class FormDataController(
                 businessKey = businessKey,
                 actor = ActorInfo(xActorId),
                 reason = gateCreateRequest.reason,
-                requestPayload = gateCreateRequest.payload as? kotlinx.serialization.json.JsonObject,
+                requestPayload = gateCreateRequest.payload as? JsonObject,
             )
         return ResponseEntity.ok(
             WorkOrderActionResult(
@@ -264,23 +280,22 @@ class FormDataController(
         woTypeCode: String?,
         woTypeSubCode: String?,
         deptCode: String?,
-        docStatus: dev.yidafu.kortex.runtime.api.model.WorkOrderStatus?,
-        deadlineFilter: dev.yidafu.kortex.runtime.api.model.DeadlineFilter?,
+        docStatus: WorkOrderStatus?,
+        deadlineFilter: DeadlineFilter?,
         startedBy: String?,
         startedFrom: Instant?,
         startedTo: Instant?,
         keyword: String?,
-        sort: dev.yidafu.kortex.runtime.api.model.ListSort?,
+        sort: ListSort?,
         page: Int,
         size: Int,
     ): ResponseEntity<FormDataPage> {
         if (startedBy != null && startedBy != "mine") {
-            throw dev.yidafu.kortex.common.api.KortexException(
-                dev.yidafu.kortex.common.api.ErrorCodes.VALIDATION_FAILED,
+            throw KortexException(
+                ErrorCodes.VALIDATION_FAILED,
                 "startedBy 仅支持 mine",
                 listOf(
-                    dev.yidafu.kortex.common.api
-                        .FieldIssue("startedBy", "枚举非法"),
+                    FieldIssue("startedBy", "枚举非法"),
                 ),
             )
         }
@@ -325,7 +340,7 @@ class FormDataController(
     override fun getFormDataSummaries(
         xActorId: String,
         businessKeys: List<String>,
-    ): ResponseEntity<List<dev.yidafu.kortex.runtime.api.model.DocumentSummary>> {
+    ): ResponseEntity<List<DocumentSummary>> {
         val result = summaryService.summaries(businessKeys)
         return ResponseEntity.ok(
             result.rows.map { row -> toDocumentSummary(row, result.marks, result.slaKeys[row.businessKey]) },
@@ -361,16 +376,14 @@ class FormDataController(
 
     override fun createFormDataDraft(
         xActorId: String,
-        draftSaveRequest: dev.yidafu.kortex.runtime.api.model.DraftSaveRequest,
-    ): ResponseEntity<dev.yidafu.kortex.runtime.api.model.DraftRow> =
-        ResponseEntity.ok(toDraftRow(draftService.create(xActorId, toDraftCommand(draftSaveRequest))))
+        draftSaveRequest: DraftSaveRequest,
+    ): ResponseEntity<DraftRow> = ResponseEntity.ok(toDraftRow(draftService.create(xActorId, toDraftCommand(draftSaveRequest))))
 
     override fun updateFormDataDraft(
         xActorId: String,
         draftId: String,
-        draftSaveRequest: dev.yidafu.kortex.runtime.api.model.DraftSaveRequest,
-    ): ResponseEntity<dev.yidafu.kortex.runtime.api.model.DraftRow> =
-        ResponseEntity.ok(toDraftRow(draftService.update(draftId, xActorId, toDraftCommand(draftSaveRequest))))
+        draftSaveRequest: DraftSaveRequest,
+    ): ResponseEntity<DraftRow> = ResponseEntity.ok(toDraftRow(draftService.update(draftId, xActorId, toDraftCommand(draftSaveRequest))))
 
     override fun deleteFormDataDraft(
         xActorId: String,
@@ -383,18 +396,17 @@ class FormDataController(
     override fun getFormDataDraft(
         xActorId: String,
         draftId: String,
-    ): ResponseEntity<dev.yidafu.kortex.runtime.api.model.DraftDocument> =
-        ResponseEntity.ok(toDraftDocument(draftService.get(draftId, xActorId)))
+    ): ResponseEntity<DraftDocument> = ResponseEntity.ok(toDraftDocument(draftService.get(draftId, xActorId)))
 
     override fun listFormDataDrafts(
         xActorId: String,
         formKey: String?,
         page: Int,
         size: Int,
-    ): ResponseEntity<dev.yidafu.kortex.runtime.api.model.DraftPage> {
+    ): ResponseEntity<DraftPage> {
         val (rows, total) = draftService.list(xActorId, formKey, page, size)
         return ResponseEntity.ok(
-            dev.yidafu.kortex.runtime.api.model.DraftPage(
+            DraftPage(
                 items = rows.map { toDraftRow(it) },
                 total = total,
             ),
@@ -406,17 +418,17 @@ class FormDataController(
     override fun getFormDataTableSchema(
         xActorId: String,
         tableName: String,
-    ): ResponseEntity<dev.yidafu.kortex.runtime.api.model.DataSchema> = ResponseEntity.ok(toDataSchema(dataQueryService.schema(tableName)))
+    ): ResponseEntity<DataSchema> = ResponseEntity.ok(toDataSchema(dataQueryService.schema(tableName)))
 
     override fun queryFormDataTableRows(
         xActorId: String,
         tableName: String,
-        dataRowsQueryRequest: dev.yidafu.kortex.runtime.api.model.DataRowsQueryRequest,
+        dataRowsQueryRequest: DataRowsQueryRequest,
         page: Int,
         size: Int,
-    ): ResponseEntity<dev.yidafu.kortex.runtime.api.model.DataRowsPage> {
+    ): ResponseEntity<DataRowsPage> {
         val q =
-            dev.yidafu.kortex.runtime.formdata.core.query.DataRowQuery(
+            DataRowQuery(
                 conditions =
                     dataRowsQueryRequest.conditions.orEmpty().map {
                         RowCondition(it.field, it.op.value, it.propertyValues)
@@ -425,7 +437,7 @@ class FormDataController(
                     dataRowsQueryRequest.sorts.orEmpty().map {
                         RowSort(
                             it.field,
-                            it.dir == dev.yidafu.kortex.runtime.api.model.DataRowSort.Dir.DESC,
+                            it.dir == DataRowSort.Dir.DESC,
                         )
                     },
                 deptCode = dataRowsQueryRequest.deptCode,
@@ -434,7 +446,7 @@ class FormDataController(
             )
         val result = dataQueryService.rows(tableName, q, xActorId)
         return ResponseEntity.ok(
-            dev.yidafu.kortex.runtime.api.model.DataRowsPage(
+            DataRowsPage(
                 items = result.rows.map { toDataRow(it) },
                 total = result.total,
                 page = result.page,

@@ -3,7 +3,7 @@ package dev.yidafu.kortex.design.modeling.form.core.snapshot
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow
 
 /*
- * 字段树 Composite（表单域 §2.1 snapshot/FieldNode；行为承原仓 SnapshotFieldCodec）：
+ * 字段树 Composite（表单域 snapshot/FieldNode；行为承原仓 SnapshotFieldCodec）：
  * 行集 → 树组装（parent_field_key 逆操作）；两层上限由发布校验 #7 保证（构建方约定，
  * 孤儿行〔父键缺失〕平铺挂顶层不丢弃——容错不炸快照）。
  */

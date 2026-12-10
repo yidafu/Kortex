@@ -3,6 +3,9 @@ package dev.yidafu.kortex.design.modeling.table.domain.table
 import dev.yidafu.kortex.common.db.AuditColumns
 import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.design.api.model.SchemaPlanStatus
+import java.time.OffsetDateTime
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
@@ -12,7 +15,7 @@ import org.jetbrains.exposed.v1.json.jsonb
 enum class ChangeExecuteStatus { PENDING, EXECUTED, ROLLED_BACK }
 
 /*
- * kx_schema_plan / kx_schema_change / kx_schema_version / kx_ddl_change_log（表单域 §4.10.4 定案②）：
+ * kx_schema_plan / kx_schema_change / kx_schema_version / kx_ddl_change_log（表单域定案②）：
  * 方案状态机宿主 + 变更明细（结构化 ChangeSet 白名单 + checksum）+ 不可变结构版本快照 + 只追加台账。
  */
 
@@ -44,14 +47,14 @@ object SchemaPlanTable : LongIdTable("kx_schema_plan"), AuditColumns {
     }
 }
 
-/** 影响面报告（impact_report jsonb 载体；反查引用绑定——§4.10.3） */
-@kotlinx.serialization.Serializable
+/** 影响面报告（impact_report jsonb 载体；反查引用绑定）*/
+@Serializable
 data class ImpactReport(
     val referencedBy: List<ImpactRef> = emptyList(),
     val note: String? = null,
 )
 
-@kotlinx.serialization.Serializable
+@Serializable
 data class ImpactRef(
     val formKey: String,
     val fieldCount: Int,
@@ -66,13 +69,13 @@ data class SchemaPlanRow(
     val checksum: String,
     val changeCount: Int,
     val approvedBy: String?,
-    val approvedAt: java.time.OffsetDateTime?,
+    val approvedAt: OffsetDateTime?,
     val rejectReason: String?,
     val impactReport: ImpactReport?,
     val versionNo: Long,
     val createBy: String,
-    val createTime: java.time.OffsetDateTime,
-    val updateTime: java.time.OffsetDateTime,
+    val createTime: OffsetDateTime,
+    val updateTime: OffsetDateTime,
 ) {
     companion object {
         fun of(r: ResultRow): SchemaPlanRow =
@@ -106,14 +109,14 @@ object SchemaChangeTable : LongIdTable("kx_schema_change"), AuditColumns {
             "change_spec",
             {
                 KJson.default.encodeToString(
-                    kotlinx.serialization.json.JsonObject
+                    JsonObject
                         .serializer(),
                     it,
                 )
             },
             {
                 KJson.default.decodeFromString(
-                    kotlinx.serialization.json.JsonObject
+                    JsonObject
                         .serializer(),
                     it,
                 )
@@ -139,7 +142,7 @@ data class SchemaChangeRow(
     val planId: Long,
     val executeOrder: Int,
     val changeType: String,
-    val changeSpec: kotlinx.serialization.json.JsonObject,
+    val changeSpec: JsonObject,
     val ddlText: String,
     val rollbackSql: String,
     val checksum: String,
@@ -185,7 +188,7 @@ data class SchemaVersionRow(
     val version: Int,
     val planNo: String,
     val structureSnapshot: TableStructure,
-    val createTime: java.time.OffsetDateTime,
+    val createTime: OffsetDateTime,
 ) {
     companion object {
         fun of(r: ResultRow): SchemaVersionRow =
@@ -229,7 +232,7 @@ data class DdlChangeLogRow(
     val approvedBy: String?,
     val result: String,
     val durationMs: Long?,
-    val createTime: java.time.OffsetDateTime,
+    val createTime: OffsetDateTime,
 ) {
     companion object {
         fun of(r: ResultRow): DdlChangeLogRow =

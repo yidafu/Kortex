@@ -1,4 +1,4 @@
-// 工单详情壳 + 页签组件测试（路由布局方案 M3——PageHeader（返回/标题/业务号 badge/六态 Tag/
+// 工单详情壳 + 页签组件测试（PageHeader（返回/标题/业务号 badge/六态 Tag/
 // 操作钮行为不变 + 再发一单）/ RouteTabs 页签化切换 / rail SLA 时钟摘要 + 人员时间线 /
 // 概览 order 段 / form 页签（formData 键值 + renderPackage HISTORY 渲染 + 回落三读）/
 // flow 页签（实例摘要 + 活动简表）/ approvals 页签（状态轨迹 + 闸位表）/ versions 页签 /
@@ -567,7 +567,7 @@ describe("detail-model 纯函数", () => {
   });
 
   it("statusToneOf 六态封闭映射 + assembleHistoryPackage 只读包 / 零字段 null", () => {
-    // §6 状态色映射权威（PENDING_APPROVAL→violet / PENDING_DISPATCH→warning /
+    //  状态色映射权威（PENDING_APPROVAL→violet / PENDING_DISPATCH→warning /
     // PENDING_ACCEPT·PROCESSING→primary / CLOSED·CANCELLED→muted）
     expect(statusToneOf("PENDING_APPROVAL" as WorkOrderStatus)).toBe("violet");
     expect(statusToneOf("PENDING_DISPATCH" as WorkOrderStatus)).toBe("warning");

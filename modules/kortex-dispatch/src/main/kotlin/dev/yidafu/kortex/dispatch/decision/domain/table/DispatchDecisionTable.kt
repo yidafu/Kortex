@@ -11,12 +11,12 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * kx_dispatch_decision 决策日志（只追加——§2.3.3；无 version_no；ai_* 列预留不落值，AI 批 §6-14）。
+ * kx_dispatch_decision 决策日志（只追加；无 version_no；ai_* 列预留不落值）。
  * 组装六要素与脱敏在 decision/core DecisionLogger 收口；filter_trace_json.dimension 语义 = 分派器
  * typeKey（D47 换根）。枚举列 varchar 无 CHECK，值域权威 = 就近 enum。
  */
 
-/** 触发类型写入值域（§2.3.3 trigger_type——有效集 + SHADOW、SUGGEST 族与 MANUAL 族；AI 面随批启用） */
+/** 触发类型写入值域（trigger_type——有效集 + SHADOW、SUGGEST 族与 MANUAL 族；AI 面随批启用）*/
 enum class DecisionTriggerType {
     TASK_CREATED,
     MANUAL_REDISPATCH,
@@ -31,12 +31,12 @@ enum class DecisionTriggerType {
     MANUAL_TRANSFER,
     MANUAL_ASSIGN,
 
-    /** 已签收重派（交接班重派 / AI 建议改派——D2 人工指派操作面 §2.7 trigger_type 词表裁定采纳） */
+    /** 已签收重派（交接班重派 / AI 建议改派——D2 人工指派操作面 trigger_type 词表裁定采纳）*/
     MANUAL_REASSIGN,
     MANUAL_CORRECTION,
 }
 
-/** 兜底原因枚举（§2.3.3 fallback_reason 值域） */
+/** 兜底原因枚举（fallback_reason 值域）*/
 enum class FallbackReason {
     NO_REGION,
     NO_PERSON,
@@ -51,7 +51,7 @@ enum class FallbackReason {
     HANDOVER_TRANSFER,
 }
 
-/** 兜底级别（§2.3.3 fallback_level 值域） */
+/** 兜底级别（fallback_level 值域）*/
 enum class FallbackLevel { NODE, REGION, DUTY, SUPERIOR, DISPATCH_CENTER }
 
 object DispatchDecisionTable : LongIdTable("kx_dispatch_decision"), AuditColumns {

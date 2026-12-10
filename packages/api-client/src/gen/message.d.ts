@@ -557,7 +557,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description 接收人规则六类口径七分支（§1.2-4 / §2.5.1——TASK_ASSIGNEE/TASK_CANDIDATES 归并「当前任务 处理人与候选集」一类）；后端手写密封族 RecipientRuleDef 贯穿 wire → 领域 → jsonb， 携带字段缺位构造期 fail-fast（42220） */
+        /** @description 接收人规则六类口径七分支（TASK_ASSIGNEE/TASK_CANDIDATES 归并「当前任务 处理人与候选集」一类）；后端手写密封族 RecipientRuleDef 贯穿 wire → 领域 → jsonb， 携带字段缺位构造期 fail-fast（42220） */
         RecipientRule: components["schemas"]["RecipientRuleInitiator"] | components["schemas"]["RecipientRuleFixedUsers"] | components["schemas"]["RecipientRuleTaskAssignee"] | components["schemas"]["RecipientRuleTaskCandidates"] | components["schemas"]["RecipientRuleDispatchResult"] | components["schemas"]["RecipientRuleOrgRole"] | components["schemas"]["RecipientRuleExpression"];
         /** @description 发起人（payload.initiator，空落 actor 快照兜底） */
         RecipientRuleInitiator: {
@@ -769,7 +769,7 @@ export interface components {
             /** @description 运行态失败 errorCode 字符串（不占五位码段） */
             errorCode?: string | null;
         };
-        /** @description 管理端统计摘要（KPI 条 + 发件箱状态分布条——11 字段口径 §2.6.1 */
+        /** @description 管理端统计摘要（KPI 条 + 发件箱状态分布条——11 字段口径） */
         MessageStatsSummary: {
             /**
              * Format: int64
@@ -1201,7 +1201,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
-        /** @description 数据视角拒绝（403xx，M11 §4.1.2——40301 DATA_VIEW_DENIED 等） */
+        /** @description 数据视角拒绝（403xx，——40301 DATA_VIEW_DENIED 等） */
         Forbidden: {
             headers: {
                 [name: string]: unknown;

@@ -1,4 +1,4 @@
-// 页面骨架件基线（路由布局方案 §5 骨架行为面——语义/角色断言，不断类名；承 ui.test.tsx 口径）。
+// 页面骨架件基线（骨架行为面——语义/角色断言，不断类名；承 ui.test.tsx 口径）。
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Breadcrumbs } from "./breadcrumbs";

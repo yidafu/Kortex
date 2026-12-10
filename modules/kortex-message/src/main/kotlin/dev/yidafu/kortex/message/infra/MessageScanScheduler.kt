@@ -22,19 +22,19 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
 /*
- * 发件箱扫描调度（消息通知域核心设计 §2.5-① / §2.5.8 单 tick 段序——原仓 MessageScanScheduler.kt:31-118
+ * 发件箱扫描调度（单 tick 段序——原仓 MessageScanScheduler.kt:31-118
  * 减订阅引擎 tick 与认领清理两项）：@Scheduled fixedDelay 5s 串行驱动 + afterCommit wakeUp（入箱即
  * 唤醒——单线程执行器异步驱动，不占提交方线程；信号丢失无损失，周期 tick 为延迟地板）。
  *
- * 单 tick 段序 = ① FAILED 补偿重扫 → ② 匹配 → ③ 悬挂回收 → ④ 投递（段内等待全组完成，§2.5-①/
- * §2.5.8——段间 runCatching 单段异常不塌 tick，原仓同款；N1 两段 → N3 四段接续）。
+ * 单 tick 段序 = ① FAILED 补偿重扫 → ② 匹配 → ③ 悬挂回收 → ④ 投递（段内等待全组完成，
+ * 段间 runCatching 单段异常不塌 tick，原仓同款；N1 两段 → N3 四段接续）。
  * 就绪门：ApplicationReadyEvent 前不开扫（@Scheduled 先于迁移 runner 触发时表尚不存在的防护）。
  * 指标：事件堆积/FAILED + 消息堆积/死信四 Gauge 带 30s TTL 采样器（防 Prometheus 高频抓取放大
  * 全表 count，原仓 :54-77 口径）。
  */
 
 @Component
-@Suppress("LongParameterList") // 依赖直注（调度汇聚点——四段序两执行器 + 双仓 + 事务/配置/指标面，§2.5.8 段序编排者）
+@Suppress("LongParameterList") // 依赖直注（调度汇聚点——四段序两执行器 + 双仓 + 事务/配置/指标面，段序编排者）
 class MessageScanScheduler(
     private val matcher: OutboxMatcher,
     private val pipeline: DeliveryPipelineService,
@@ -85,7 +85,7 @@ class MessageScanScheduler(
 
     // ------------------------------------------------------------------ internals
 
-    /** 单 tick 段序（§2.5.8——原仓段序减订阅引擎 tick 与认领清理两项，段间 runCatching 不塌 tick） */
+    /** 单 tick 段序（原仓段序减订阅引擎 tick 与认领清理两项，段间 runCatching 不塌 tick）*/
     private fun runScanSegments() {
         runCatching { matcher.rematchFailedBatch(OutboxModels.MATCH_BATCH) }
             .onFailure { log.warn("事件补偿重扫失败", it) }
@@ -108,17 +108,17 @@ class MessageScanScheduler(
             .builder("kortex.message.outbox.event.backlog") {
                 backlogSampler.sample { transactions.readOnly { repository.countBacklog() }.toDouble() }
             }.register(meter)
-        // FAILED 事件滞留量（补偿上限耗尽后永久停留——「为什么没收到」排查信号与堆积告警面，§2.7）
+        // FAILED 事件滞留量（补偿上限耗尽后永久停留——「为什么没收到」排查信号与堆积告警面）
         Gauge
             .builder("kortex.message.outbox.event.failed") {
                 failedSampler.sample { transactions.readOnly { repository.countFailed() }.toDouble() }
             }.register(meter)
-        // 待投递消息堆积量（PENDING + SENDING，§2.7 message.backlog——N3 接续）
+        // 待投递消息堆积量（PENDING + SENDING，message.backlog——N3 接续）
         Gauge
             .builder("kortex.message.outbox.message.backlog") {
                 messageBacklogSampler.sample { transactions.readOnly { messageRepository.countBacklog() }.toDouble() }
             }.register(meter)
-        // DEAD 消息滞留量（死信告警面 F-M10-05-04，§2.7）
+        // DEAD 消息滞留量（死信告警面 F-M10-05-04）
         Gauge
             .builder("kortex.message.dead.letter.count") {
                 deadSampler.sample { transactions.readOnly { messageRepository.countDead() }.toDouble() }

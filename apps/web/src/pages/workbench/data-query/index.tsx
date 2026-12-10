@@ -1,4 +1,4 @@
-// 数据查询页（路由布局方案 §4.1 / §6.1——W2 批改造：PageHeader + 左树搜索 + E2E 数据卫生 +
+// 数据查询页（W2 批改造：PageHeader + 左树搜索 + E2E 数据卫生 +
 // @kortex/ui Pagination + table/page/size 进 URL（listSearch.tab 位承载表名——validateSearch
 // 冻结，增设 table 位随主会话接线，报告登记）。TableTree 216 左树 → ConditionBar → DataGrid →
 // 分页器；PAGE_SIZE 20 缺省；422 熔断错误信封 message 直显。行点击 = 只读详情抽屉（全字段

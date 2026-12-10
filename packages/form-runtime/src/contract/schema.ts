@@ -1,7 +1,7 @@
 /**
- * 字段/渲染包 schema 协议（原 types.ts 拆解——§3.2-7 类型分层）。
+ * 字段/渲染包 schema 协议（原 types.ts 拆解——类型分层）。
  *
- * 字段名为 M05 技术设计 §4.1 顶层骨架与 M03 字段定义交换格式的直接转录；
+ * 字段名为 M05 技术设计顶层骨架与 M03 字段定义交换格式的直接转录；
  * 行为对齐原仓 types.ts（冻结基线）。dataType 封闭集常量归 behavior/data-type
  * （行为族归属），本模块经 import 消费。
  */
@@ -65,7 +65,7 @@ export interface FieldColumnConfig {
  */
 export interface FieldConfig {
   /**
-   * 静态默认值（M03 §2.2）：发起渲染时字段无值（undefined/null）的初值兜底，
+   * 静态默认值：发起渲染时字段无值（undefined/null）的初值兜底，
    * 形态随 dataType；默认值脚本（defaultValueScript）由服务端求值后随 data.main
    * 下发，本键只承载静态形态（behavior.defaultValueShape 收敛）。
    */
@@ -123,7 +123,7 @@ export interface FormFieldDef {
   children?: FormFieldDef[];
 }
 
-/* ---------- 节点级脱敏（M05 §4.5 mask_policy） ---------- */
+/* ---------- 节点级脱敏（M05 mask_policy）---------- */
 
 /**
  * 节点级脱敏条目（渲染包 maskPolicy[]，与后端 MaskPolicyEntry 同名同形）：
@@ -141,7 +141,7 @@ export interface MaskPolicyEntry {
 export type WidgetSource = "BUILTIN" | "CUSTOM" | "PLUGIN";
 export type WidgetStatus = "ENABLED" | "DISABLED";
 
-/** GET /form-meta / form-widgets 条目（tech M03 §3.7 表列的同构转录） */
+/** GET /form-meta / form-widgets 条目（M03 表列的同构转录）*/
 export interface WidgetMeta {
   widgetKey: string;
   name: string;
@@ -189,7 +189,7 @@ export interface DictOption {
   leaf: boolean;
 }
 
-/* ---------- 渲染包（M05 §4.1 顶层骨架转录） ---------- */
+/* ---------- 渲染包（M05 顶层骨架转录）---------- */
 
 export interface RenderBindingRef {
   processDefKey: string;
@@ -239,7 +239,7 @@ export type LayoutBlock =
 
 export type LayoutSnapshot = LayoutBlock[];
 
-/* ---------- 内容块目录（R13 §4.14.1——块 = schema 一等结构单元） ---------- */
+/* ---------- 内容块目录（块 = schema 一等结构单元）---------- */
 
 /**
  * 内容块目录条目（kx_form_layout.layoutTree `blocks` 段同构）：blockKey 稳定标识
@@ -257,14 +257,14 @@ export interface FormBlockDef {
 /** 表单结构（渲染包 form 段；快照 schema 的字段树载体） */
 export interface FormDesignSchema {
   layout?: LayoutSnapshot;
-  /** 内容块目录（R13 §4.14.1；存在且非空时块分节优先于 layout——§4.14 画布组织单元） */
+  /** 内容块目录（存在且非空时块分节优先于 layout——画布组织单元）*/
   blocks?: FormBlockDef[];
   fields: FormFieldDef[];
 }
 
 /**
- * 渲染包（M05 §4.1⑩）：三视角（发起/办理/回看）同一载荷结构，视角语义由后端
- * 组装进包，渲染器不做视角特判（FE §8.4）。
+ * 渲染包：三视角（发起/办理/回看）同一载荷结构，视角语义由后端
+ * 组装进包，渲染器不做视角特判。
  */
 export interface RenderPackage {
   bindingRef: RenderBindingRef;

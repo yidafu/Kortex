@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { errText, useFormWidgetMutations } from "./api";
 import type { FormWidget } from "./api-types";
 
-// 注册/编辑组件弹框（TanStack Form——表单状态机唯一选型，AGENTS 规则 8；照
+// 注册/编辑组件弹框（TanStack Form——表单状态机唯一选型；照
 // pages/design/tables/create-table-form 先例：校验在 onSubmit 内联 + error state 回显）。
 // 契约形态裁定（openapi/design.yaml components.schemas.FormWidgetRegister 注释权威）：
 // - 请求体不含 source——服务端固定登记 CUSTOM（BUILTIN 不可注册，本弹框无来源选项）；

@@ -183,7 +183,7 @@ export interface components {
             enabled: boolean;
             tto: components["schemas"]["SlaClockConfig"];
             ttr: components["schemas"]["SlaClockConfig"];
-            /** @description 业务日历引用（空 = 平台窗口键 + dateType 契约；无日历资产表——§2.4.2） */
+            /** @description 业务日历引用（空 = 平台窗口键 + dateType 契约；无日历资产表） */
             calendarKey?: string | null;
             pause: components["schemas"]["SlaPauseConfig"];
             /**

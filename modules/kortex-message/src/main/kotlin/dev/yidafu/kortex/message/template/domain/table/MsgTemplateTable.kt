@@ -7,10 +7,10 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_msg_template 模板资产（消息通知域核心设计 §2.3.1 列集 1:1——建表 = kortex-app V22）。
+ * kx_msg_template 模板资产（列集 1:1——建表 = kortex-app V22）。
  * template_key + version 复合唯一（同键新草稿版本形态）；发布后版本不可变（F-M10-03——
  * 仅 DRAFT 可编辑，PUBLISHED 40971）；渠道差异化各建各的（渠道列区分）。
- * 无乐观锁 version_no（§2.3.1 通用纪律③——并发安全由「仅 DRAFT 可编辑 + 发布不可变」承载，§7-12）。
+ * 无乐观锁 version_no（通用纪律③——并发安全由「仅 DRAFT 可编辑 + 发布不可变」承载）。
  */
 
 /** 模板状态机（DRAFT → PUBLISHED 单向；调整 = 同键新草稿版本） */
@@ -33,7 +33,7 @@ object MsgTemplateTable : LongIdTable("kx_msg_template"), AuditColumns {
     val channelKey = varchar("channel_key", 64)
     val title = varchar("title", 255)
 
-    /** `{{key}}` 占位（渲染语义 §2.5.2——render 宽松 / renderStrict 严格） */
+    /** `{{key}}` 占位（渲染语义 ——render 宽松 / renderStrict 严格）*/
     val body = text("body")
     val status = varchar("status", 16).default(TemplateStatus.DRAFT.wire)
     override val createBy = varchar("create_by", 64)

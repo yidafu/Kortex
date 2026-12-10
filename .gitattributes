@@ -1,0 +1,5 @@
+# Shell 脚本一律 LF：Windows 宿主 `core.autocrlf=true` 会把 .sh 检出成 CRLF，
+# 于是 `set -euo pipefail` 变成 `set: pipefail\r: invalid option name`，
+# `pnpm contract:gen` / `contract:breaking` 在 Windows 上恒红（2026-12-08 实证）。
+# 只钉 .sh，不给全仓加 `* text=auto`（那会让既有文件整体重新归一化，噪音大且与本问题无关）。
+*.sh text eol=lf

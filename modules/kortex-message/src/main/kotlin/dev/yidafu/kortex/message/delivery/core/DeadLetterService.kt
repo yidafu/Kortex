@@ -12,19 +12,20 @@ import dev.yidafu.kortex.message.delivery.domain.table.DeadLetterRow
 import dev.yidafu.kortex.message.delivery.domain.table.HandleStatus
 import dev.yidafu.kortex.message.delivery.domain.table.MessageStatus
 import dev.yidafu.kortex.message.outbox.core.MessageClock
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 死信管理面（消息通知域核心设计 §2.5.7 DeadLetterService 行——原仓 DeadLetterAdminService.kt
+ * 死信管理面（DeadLetterService 行——原仓 DeadLetterAdminService.kt
  * 行为基线；@Transactional 挂 core 服务〔core 唯一事务层，规则 5〕）。
- * 人工重发 = DEAD→PENDING 复位族（§2.5.5 已裁定行）：manual_resent=true + retry_count 清零 +
+ * 人工重发 = DEAD→PENDING 复位族（已裁定行）：manual_resent=true + retry_count 清零 +
  * next_attempt_at=now（非 null，重发后立即可被认领投递）+ unique_id 不变；死信行 → RESENT；
  * 前置 = status='DEAD' ∧ 死信 handle_status='UNHANDLED'（40973 拒重复操作）。
  * 丢弃 = UNHANDLED → DISCARDED（消息行不动——投递状态机终态保持 DEAD）。
- * CONFIG_DDL 审计留痕（§2.6.1 #20）。
+ * CONFIG_DDL 审计留痕。
  */
 @Service
 class DeadLetterService(
@@ -42,7 +43,7 @@ class DeadLetterService(
     ): Pair<List<DeadLetterRow>, Long> = deadLetterRepository.page(handleStatus, page.coerceAtLeast(1), size.coerceIn(1, MAX_PAGE_SIZE))
 
     /**
-     * 人工重发（§2.5.5 DEAD→PENDING 复位族——消息复位与死信留痕同事务；处理留痕 = 操作人 +
+     * 人工重发（DEAD→PENDING 复位族——消息复位与死信留痕同事务；处理留痕 = 操作人 +
      * 处理时刻；审计 CONFIG_DDL 留痕）。返回复位后消息行 id（重发后消息立即可被认领投递）。
      */
     @Transactional(rollbackFor = [Exception::class])
@@ -90,7 +91,7 @@ class DeadLetterService(
         }
     }
 
-    /** 导出行集（§2.6.1 #19——上限 10000 行如实截断；CSV 渲染在 web 薄层） */
+    /** 导出行集（上限 10000 行如实截断；CSV 渲染在 web 薄层）*/
     @Transactional(rollbackFor = [Exception::class])
     fun exportRows(handleStatus: HandleStatus?): List<DeadLetterRow> =
         deadLetterRepository.exportRows(handleStatus, DeliveryModels.EXPORT_LIMIT)
@@ -104,7 +105,7 @@ class DeadLetterService(
     private inline fun audit(
         action: String,
         businessKey: String,
-        detail: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit,
+        detail: JsonObjectBuilder.() -> Unit,
     ) {
         auditRecorder.record(
             AuditEntry(

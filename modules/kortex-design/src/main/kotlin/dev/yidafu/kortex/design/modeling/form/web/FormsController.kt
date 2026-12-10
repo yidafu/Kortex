@@ -25,6 +25,7 @@ import dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService
 import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toCmd
 import dev.yidafu.kortex.design.modeling.form.web.mapper.toWire
+import dev.yidafu.kortex.runtime.api.GateBindingView
 import dev.yidafu.kortex.runtime.api.PublishConfigView as DomainPublishConfigView
 import kotlinx.serialization.json.JsonElement
 import org.springframework.http.ResponseEntity
@@ -152,7 +153,7 @@ class FormsController(
                 .toWire(),
         )
 
-    /** 生成 PublishConfigView → runtime.api 域载体（同名异包别名 import——字段一一对应直映；闸位声明数组 §4.11.13-二） */
+    /** 生成 PublishConfigView → runtime.api 域载体（同名异包别名 import——字段一一对应直映；闸位声明数组）*/
     private fun PublishConfigView.toDomainConfig(): DomainPublishConfigView =
         DomainPublishConfigView(
             dataWriteKey = dataWriteKey,
@@ -163,8 +164,7 @@ class FormsController(
             approvalKey = approvalKey,
             approvalGates =
                 approvalGates.orEmpty().map {
-                    dev.yidafu.kortex.runtime.api
-                        .GateBindingView(gate = it.gate.value, approvalKey = it.approvalKey)
+                    GateBindingView(gate = it.gate.value, approvalKey = it.approvalKey)
                 },
         )
 
@@ -197,7 +197,7 @@ class FormsController(
         return ResponseEntity.ok(Unit)
     }
 
-    // ---- 交换面 / 引用分析（C6 设计器消费批：M03 §4.9 语义——另存/导入不继承绑定与前缀） ----
+    // ---- 交换面 / 引用分析（C6 设计器消费批：M03 语义——另存/导入不继承绑定与前缀）----
 
     override fun importForm(body: JsonElement): ResponseEntity<FormDef> =
         ResponseEntity.ok(defService.getDetail(exchangeService.import(body, formKey = null).formKey).toWire())

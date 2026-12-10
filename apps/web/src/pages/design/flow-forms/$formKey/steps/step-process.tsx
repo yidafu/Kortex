@@ -1,4 +1,4 @@
-// 步④ 流程图（R15 §11.3④ 一期档——左右双栏：左 = BPMN 画布满幅〔属性轨外置，2026-12-05 用户裁定〕·
+// 步④ 流程图（R15 一期档——左右双栏：左 = BPMN 画布满幅〔属性轨外置，2026-12-05 用户裁定〕·
 // 右 = 侧栏〔节点属性 → 节点大纲 → 流程绑定 → 本步达标〕+ 绑定/创建流程双模式表单
 // （PUT /flow-forms/{formKey}/process 真端点；绑定 = 下拉选既有定义 createIfAbsent=false，
 // 创建 = 键/名称输入 createIfAbsent=true——2026-11-25 用户裁定拆分；键格式与后端 ensureDefinition 同门 kebab-case）。
@@ -406,7 +406,11 @@ export function StepProcess({
                   <div key={selected?.id ?? "none"} {...stylex.props(styles.propsScroll)}>
                     {session.modeler !== null && selected !== null ? (
                       <Suspense fallback={<RailEmpty text={t("flowForms.s4CanvasLoading")} />}>
-                        <FlowNodeProperties modeler={session.modeler} element={selected} />
+                        <FlowNodeProperties
+                          modeler={session.modeler}
+                          element={selected}
+                          defKey={boundDefKey}
+                        />
                       </Suspense>
                     ) : (
                       <RailEmpty text={t("flowForms.s4NoSelection")} />

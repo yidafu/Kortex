@@ -9,7 +9,7 @@ import { isSafeInternalPath, resolveJumpTarget, type JumpRoute } from "./jump";
 import { NotificationCenterPage } from "./index";
 import { ensureMessagesStrings } from "./strings";
 
-// 通知中心测试（/messages——todo-list 任务 9b 测试要点③深链解析 + 已读幂等 + 角标数据源）。
+// 通知中心测试（/messages——深链解析 + 已读幂等 + 角标数据源）。
 // 覆盖：summary 栏（分类汇总）、未读行渲染、深链解析纯函数全分支（DETAIL/TODO/START/降级/
 // sourceLink 安全域）、点击跳转时序（jump-target → 已读幂等 → navigate）、jump-target 40406
 // 降级不崩、全部已读/批量已读回显。

@@ -17,11 +17,11 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * 开放面控制器（接入集成域核心设计 §2-3-1 开放面 web/open 落位；I3 最小建单开放面）：
+ * 开放面控制器（开放面 web/open 落位；I3 最小建单开放面）：
  * AK 验签由 OpenApiAuthFilter 前置（`/api/open/` 前缀 urlPattern——本类仅消费验签产物：凭证快照
  * request attribute + sys 主体 ActorContext 合成）。载荷 = 标准提交集直通（不走映射/去重管道），
  * 建单判定单点 = 表单域创建步序（OpenWorkOrderIntakePort → runtime 适配器），幂等键仅web 守卫
- * 缺键 42202 后透传，不重复挂幂等层（§2-4-3）。
+ * 缺键 42202 后透传，不重复挂幂等层。
  *
  * 详情读/列表对账读两端点契约占位不建（GET /open/form-data/{businessKey}、GET /open/work-orders
  * ——验签后 404 即一期语义，实现随工作台读面投影定稿）。

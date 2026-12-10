@@ -1,5 +1,5 @@
 // 流程定义页族 API 层（/process-definitions 契约单源 packages/api-client gen/design.d.ts）。
-// Query 键对齐表单设计器核心设计 §2-5 键表口径；mutation 不入表（校验 = 命令按需直调）。
+// Query 键表口径；mutation 不入表（校验 = 命令按需直调）。
 // "/api" = 平台包谓词前缀（vite 代理同源；tables/api.ts 同款口径）。
 import { createKortexClient } from "@kortex/api-client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";

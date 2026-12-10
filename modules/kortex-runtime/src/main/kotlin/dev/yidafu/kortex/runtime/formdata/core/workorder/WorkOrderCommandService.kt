@@ -34,11 +34,12 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 工单状态命令服务（§4.12.3 命令管线执行面）：同事务四件套 = 状态 CAS UPDATE + 迁移日志 INSERT
+ * 工单状态命令服务（命令管线执行面）：同事务四件套 = 状态 CAS UPDATE + 迁移日志 INSERT
  * + outbox INSERT + 审计 record；三层幂等 = ①API 幂等键回放 ②CAS guard + 重载分类 ③event_id 唯一。
  * 端口 stub 落池（WorkOrderDispatchPort/SLA/组织——infra/port 缺省装配，切片 B/C4/D 换真）。
  */
@@ -53,11 +54,11 @@ data class WorkOrderCommand(
     val targetPoolKey: String? = null,
     val closeReason: String? = null,
     val idemKey: String? = null,
-    // 闸位结论驱动标记（§4.11.13-三-4——GateService.onGateConcluded 唯一合法置位：跳过「提交人资格」
+    // 闸位结论驱动标记（GateService.onGateConcluded 唯一合法置位：跳过「提交人资格」
     // guard〔审批人 ≠ handler〕，改验闸位行 IN_FLIGHT 即资格；同时跳过命令入口闸位改道防重入）
     val gateInstanceId: String? = null,
     // 自动派单触发上下文（创建面 WO_CREATED / 审批后补派 WO_CREATED / 手工派单缺省 WO_MANUAL_DISPATCH）：
-    // 规则入参 = 表单主表投影 + 主表列；坐标 = 归一后 GCJ02（分派地理维入口）。§4.11.6/§4.12.1。
+    // 规则入参 = 表单主表投影 + 主表列；坐标 = 归一后 GCJ02（分派地理维入口）。。
     val dispatchTriggerType: DispatchTriggerType = DispatchTriggerType.WO_MANUAL_DISPATCH,
     val dispatchRuleInputs: JsonObject = JsonObject(emptyMap()),
     val dispatchCoordinate: GeoPoint? = null,
@@ -82,7 +83,7 @@ data class WorkOrderCommandResult(
 }
 
 @Service
-@Suppress("LongParameterList") // 命令管线聚合面 = §4.12.3 依赖全集（仓三件 + 平台件四 + 端口二 + 闸位面）
+@Suppress("LongParameterList") // 命令管线聚合面 = 依赖全集（仓三件 + 平台件四 + 端口二 + 闸位面）
 class WorkOrderCommandService(
     private val orderRepo: WorkOrderRepository,
     private val transitionRepo: WorkOrderTransitionRepository,
@@ -95,7 +96,7 @@ class WorkOrderCommandService(
     private val orgPort: OrgMembershipPort,
     private val approvalPort: WorkOrderApprovalPort,
     // @Lazy 断环：结论路由（GateService.onGateConcluded）运行期才触达本服务（ApprovalDecisionBridge 先例）
-    @org.springframework.context.annotation.Lazy private val gateService: GateService,
+    @Lazy private val gateService: GateService,
 ) {
     // 幂等胶水单源（WriteIdempotencySupport 收敛批——回放形态注入：hoisted replayOf 同语义）
     private val idemSupport =
@@ -114,7 +115,7 @@ class WorkOrderCommandService(
     fun dispatchForWorkOrder(cmd: WorkOrderCommand): WorkOrderCommandResult = doExecute(cmd)
 
     /**
-     * 闸位结论驱动命令入口（§4.11.13-三-4——GateService.onGateConcluded 事务内直调；无 @Transactional =
+     * 闸位结论驱动命令入口（GateService.onGateConcluded 事务内直调；无 @Transactional
      * 无事务拦截器 = 40901 可作信号被 GateService 捕获置 ABANDONED 而不毒化结论事务——
      * dispatchForWorkOrder 同款「无注解直调」纪律，REQUIRED 代理边界毒化双坑实证的对偶面）。
      * gateInstanceId 置位是唯一合法调用形态（资格改验锚——跳过提交人资格 guard）。
@@ -190,7 +191,7 @@ class WorkOrderCommandService(
             decisionId = resolved.decisionId
             holder = resolved.holder
             if (holder == null) {
-                // §4.11.6 结果应用 3：空结果落兜底池保持待分派（不阻塞——PRD 硬约束），记 degraded；
+                //  结果应用 3：空结果落兜底池保持待分派（不阻塞——PRD 硬约束），记 degraded；
                 // 幂等行照常 complete（原实现提前 return 跳过 complete → 同键重试永久 40903）
                 val empty = emptyDispatchResult(cmd, order, decisionId)
                 idemSupport.complete(idemRecordId, WorkOrderCommandResult.json(empty).toString())
@@ -251,7 +252,7 @@ class WorkOrderCommandService(
         clockHookOf(cmd.action, cmd.businessKey, updated.status)
         // R11-f 审批桥（切片 D）：审批绑定单据的 WITHDRAW 同事务撤审批实例（RECALL——发起人守卫
         // 在流程命令侧；实例缺席 = 幂等 no-op 缺席通道，未绑定审批单据 withdraw 空转）。
-        // 闸位化泛化（§4.11.13-四）：PRE 行引擎键 = businessKey 同值——withdrawGate(businessKey) 零回归
+        // 闸位化泛化：PRE 行引擎键 = businessKey 同值——withdrawGate(businessKey) 零回归
         if (cmd.action == WoAction.WITHDRAW && order.status == WoState.PENDING_APPROVAL.name) {
             approvalPort.withdrawGate(cmd.businessKey, cmd.actor.username)
         }
@@ -270,7 +271,7 @@ class WorkOrderCommandService(
         return result
     }
 
-    /** 闸位改道判定（§4.11.13-三——CLOSE/CANCEL/TRANSFER 绑定在场 = 开闸编排；gateDriven 重入跳过） */
+    /** 闸位改道判定（CLOSE/CANCEL/TRANSFER 绑定在场 = 开闸编排；gateDriven 重入跳过）*/
     private fun gateRedirectOf(
         order: WorkOrderRow,
         cmd: WorkOrderCommand,
@@ -280,7 +281,7 @@ class WorkOrderCommandService(
         return gateService.openGateForCommand(order, cmd, binding)
     }
 
-    /** 非迁移动作：优先级调整（PRIORITY_CHANGE——写主表 + 事件，不占迁移 seq，§4.11.4） */
+    /** 非迁移动作：优先级调整（PRIORITY_CHANGE——写主表 + 事件，不占迁移 seq）*/
     @Transactional(rollbackFor = [Exception::class])
     fun changePriority(
         businessKey: String,
@@ -352,7 +353,7 @@ class WorkOrderCommandService(
         val holder: HolderUpdate?,
     )
 
-    /** 目标解析：手工目标优先（DISPATCH/TRANSFER）；DISPATCH 无目标 = 端口自动派单（§4.11.6） */
+    /** 目标解析：手工目标优先（DISPATCH/TRANSFER）；DISPATCH 无目标 = 端口自动派单 */
     private fun resolveTarget(
         order: WorkOrderRow,
         cmd: WorkOrderCommand,
@@ -392,7 +393,7 @@ class WorkOrderCommandService(
             poolName = poolKey?.let { poolRepo.findByKey(it)?.name },
         )
 
-    /** 空派派结果：不改状态（保持待分派）、无迁移行，仅事件 + 审计留 degraded 痕（§4.11.6 结果应用 3） */
+    /** 空派派结果：不改状态（保持待分派）、无迁移行，仅事件 + 审计留 degraded 痕（结果应用 3）*/
     private fun emptyDispatchResult(
         cmd: WorkOrderCommand,
         order: WorkOrderRow,
@@ -456,11 +457,11 @@ class WorkOrderCommandService(
     }
 
     /**
-     * SLA 时钟接线（恰一次——重放路径已在幂等层①/③ 提前返回，§4.12.4；终态携 updated.status——
+     * SLA 时钟接线（恰一次——重放路径已在幂等层①/③ 提前返回；终态携 updated.status
      * conclusion 判定权威在 SLA 域）。R11-e 首响钟：APPROVE arm（审批路径进入待受理面）/ ACCEPT
      * disarm（首响时点 = processing_started_at 随 CAS 落主表）；TRANSFER/RETURN_TO_POOL 不重 arm
-     * （§4.11.5 默认不重置已发生首响——防「转派洗时效」）；arm 传 null = SLA 域按绑定策略 TTO 自算
-     * （执行器不计算策略，§4.11.5 禁止双算）。
+     * （默认不重置已发生首响——防「转派洗时效」）；arm 传 null = SLA 域按绑定策略 TTO 自算
+     * （执行器不计算策略，禁止双算）。
      */
     private fun clockHookOf(
         action: WoAction,

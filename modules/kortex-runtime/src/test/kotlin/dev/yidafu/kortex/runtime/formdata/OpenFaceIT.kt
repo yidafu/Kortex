@@ -22,6 +22,7 @@ import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.BindingView
 import dev.yidafu.kortex.runtime.api.DeptRef
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
+import dev.yidafu.kortex.runtime.api.GateStartApproval
 import dev.yidafu.kortex.runtime.api.OrgMembershipPort
 import dev.yidafu.kortex.runtime.api.PublishConfigView
 import dev.yidafu.kortex.runtime.api.PublishedSnapshot
@@ -71,7 +72,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * I3 开放面机器建单全链 IT（接入集成域核心设计 §2-10 I3 行——真 AK 验签链 + 真 HTTP + 真建单步序）：
+ * I3 开放面机器建单全链 IT（真 AK 验签链 + 真 HTTP + 真建单步序）：
  * AK 凭证种子（六操作真身）→ 三头签名 → POST /api/open/form-data → 断言盖戳四元组落 kx_work_order
  * （channel=API 定值 / source_system / started_by=sys:* / started_by_name）+ 发号 + 默认级联 + 幂等
  * 重放同单不重复建单 + 同键异摘要 40903 + 非法 AK 三态同码 40141 + 缺幂等键 42202 + 详情读占位
@@ -165,7 +166,7 @@ class OpenFaceIT {
         @Bean
         fun approvalPort(): WorkOrderApprovalPort =
             object : WorkOrderApprovalPort {
-                override fun start(request: dev.yidafu.kortex.runtime.api.GateStartApproval) = Unit
+                override fun start(request: GateStartApproval) = Unit
 
                 override fun withdrawGate(
                     approvalInstanceId: String,
@@ -575,6 +576,9 @@ class OpenFaceIT {
         val (appKey, secret, _) = issuedSecret(systemKey = "open-it-get404")
         val path = "/api/open/form-data/IT-NOT-EXIST"
         val resp = getOpen(path, signedHeaders(secret, appKey, "GET", path, ByteArray(0), null))
+        // 404 同时承担两面：验签已通过（未过是 401/403，永不为 404）+ 该路径无实现端点。
+        // 缺口登记——本断言不区分「无 handler 的 404」与「实现后端按业务缺失返 404」，
+        // 真端点落地后此例会静默改义；届时须补信封码/messageKey 才能钉住「占位」语义。
         assertEquals(404, resp.status)
     }
 }

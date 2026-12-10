@@ -1,16 +1,16 @@
-# Kortex2 契约（spec-first，前后端唯一接口来源）。
-# SLA 域 S0 携带面（SLA域核心设计 §2.6/§2.6.1——原仓 workorder.yaml SLA 段 + runtime.yaml 升级链段
+# Kortex 契约（spec-first，前后端唯一接口来源）。
+# SLA 域 S0 携带面（原仓 workorder.yaml SLA 段 + runtime.yaml 升级链段
 # 两段聚合，切片 C4 = S0+S1+S2）：sla-policies CRUD 5 / escalation-policies CRUD 5 / escalation-executions 1 /
 # documents 时限三端点（deadline 详情 + task-deadlines〔随 S6〕+ urge〔随 S3〕——原仓挂 workorder.yaml
-# /work-orders/* 与实例操作 op=URGE，Kortex2 换轨单据面 documents 形，裁定归档 §2.1-3）。
-# extensions 族随 R4 移交表单运行态契约族（表单域 §4.9.2），不入本文件。
+# /work-orders/* 与实例操作 op=URGE，Kortex 换轨单据面 documents 形，裁定归档）。
+# extensions 族随 R4 移交表单运行态契约族，不入本文件。
 # 实现分期：策略/链 CRUD + 时限详情随 S1/S2（C4）；urge 随 S3、escalation-executions 随 S4、
 # task-deadlines 随 S6（契约照落，未到批 = NotImplementedError 50101 显式可辨）。
-# 取材 = 原仓 workorder.yaml:110-296/304-380 + runtime.yaml:772-975 实文；错误码权威 = §2.6.2 清单。
-# 改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。
+# 取材 = 原仓 workorder.yaml:110-296/304-380 + runtime.yaml:772-975 实文；错误码权威 = ErrorCodes 码表。
+# 改接口先改本文件再生成（契约优先）；破坏性变更过 oasdiff 门禁。
 openapi: 3.1.0
 info:
-  title: Kortex2 SLA 域 API（S0 携带面）
+  title: Kortex SLA 域 API（S0 携带面）
   version: 0.1.0
 tags:
   - name: SlaPolicies
@@ -327,7 +327,7 @@ components:
           {
             type: string,
             nullable: true,
-            description: 业务日历引用（空 = 平台窗口键 + dateType 契约；无日历资产表——§2.4.2）,
+            description: 业务日历引用（空 = 平台窗口键 + dateType 契约；无日历资产表）,
           }
         pause: { $ref: "#/components/schemas/SlaPauseConfig" }
         ttoBreachAction:

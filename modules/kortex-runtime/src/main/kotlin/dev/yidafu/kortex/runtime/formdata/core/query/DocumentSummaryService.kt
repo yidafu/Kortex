@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 批量摘要（工单工作台读面核心设计 §2-3-4——两 IN + 端口一次富化装配；≤50 超限 42201 FieldError
+ * 批量摘要（两 IN + 端口一次富化装配；≤50 超限 42201 FieldError
  * businessKeys；空入参恒空数组不查库——原仓 summaries early return 承接）。
  * C9：slaKey 批量富化接通（FormSnapshotApi.snapshotsOf 批读——发布配置声明投影列；端口缺位/
  * 异常 = 空映射不造值，slaDegraded 语义归投影标记臂）。

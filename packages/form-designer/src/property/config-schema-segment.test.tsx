@@ -1,5 +1,5 @@
 /**
- * configSchema 动态段测试（§2-10-4⑫ 五步机制锚）：DynamicForm 值变更经 onChange({widgetConfig})
+ * configSchema 动态段测试（五步机制锚）：DynamicForm 值变更经 onChange({widgetConfig})
  * 上抛（stableText 收口在 panel）/ key=`${field.key}:${field.widget}` 强制重挂防串值
  * （换字段重挂后显新字段现值，不残留）。
  */

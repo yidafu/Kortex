@@ -2,7 +2,7 @@ package dev.yidafu.kortex.assembly.flow
 
 import dev.yidafu.kortex.dispatch.api.PersonProfileApi
 import dev.yidafu.kortex.dispatch.api.PersonStatus
-import dev.yidafu.kortex.flow.web.FlowOperationsAccess
+import dev.yidafu.kortex.flow.core.kernel.ports.FlowOperationsAccess
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 

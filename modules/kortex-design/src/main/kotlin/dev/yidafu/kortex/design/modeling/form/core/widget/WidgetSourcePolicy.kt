@@ -6,7 +6,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.table.WidgetSource
 import kotlinx.serialization.json.JsonElement
 
 /*
- * 组件三来源可改性策略（表单域 §2.4-2 Strategy；M03 §3.7 管理边界三分支逐字保留——
+ * 组件三来源可改性策略（表单域 Strategy；M03 管理边界三分支逐字保留
  * BUILTIN 结构列锁定 / CUSTOM 全量可改（widget_key 除外） / PLUGIN 仅 sort_no）。
  * 替代原仓 WidgetRegistryService.update:156-168 三分支 when + lockedFields(withMetadata) 布尔分叉。
  */

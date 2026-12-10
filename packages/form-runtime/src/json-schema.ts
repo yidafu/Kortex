@@ -1,5 +1,5 @@
 /**
- * config_schema（JSON Schema 子集）→ FormFieldDef[]（FE §9.1）。
+ * config_schema（JSON Schema 子集）→ FormFieldDef[]。
  *
  * 属性面板 = config_schema → 表单：每类 widget 的配置项由注册表 config_schema
  * 驱动自动渲染，复用 form-runtime 的 schema→表单管线，新增组件类型零前端开发
@@ -7,7 +7,7 @@
  * （服务端发布校验兜底）；schema 形态以 kx_form_widget.config_schema 实际下发货。
  *
  * widget 缺省按注入的默认组件映射（form-meta 真相，P5 属性面板传入）；未注入
- * 维度回落 input 终端——与渲染降级链同口径（静态 20 值默认表已废止，§3.2-1）。
+ * 维度回落 input 终端——与渲染降级链同口径（静态 20 值默认表已废止）。
  */
 
 import type { DataType } from "./behavior/data-type";

@@ -1,5 +1,5 @@
 /**
- * 分节表测试（§2-6「分节表 + AddFieldDialog」行语义锚——原 canvas/designer/
+ * 分节表测试（分节表 + AddFieldDialog 语义锚——原 canvas/designer/
  * field-list-section.test 语义对照迁移）：受控回路（行点击选中 → 语义回传）/ 容器选择 /
  * 添加入口 / 行内上移下移删除回传与首尾禁用 / 键盘可达（role=button + Enter/Space）/
  * 绑定列投影（R6 换轨）/ 空态。
@@ -142,7 +142,7 @@ describe("FieldListCard（分节结构）", () => {
   });
 });
 
-describe("FieldListCard（选中与键盘可达——§2-7）", () => {
+describe("FieldListCard（选中与键盘可达）", () => {
   test("行点击选中：onSelect 收索引路径", () => {
     const { onSelect } = setup();
     fireEvent.click(screen.getByRole("button", { name: "字段 报修标题" }));
@@ -249,7 +249,7 @@ describe("FieldListCard（绑定列投影——R6 换轨）", () => {
 
 /* ---------- R13 块分节（blocks 供给模式） ---------- */
 
-describe("FieldListCard（块分节呈现——R13 §4.14.1）", () => {
+describe("FieldListCard（块分节呈现——R13）", () => {
   test("按块目录序分节（节头 = 块 title + 计数）", () => {
     setup({ fields: BLOCKED_FIELDS, blocks: BLOCKS });
     expect(blockHead("申请信息").textContent).toContain("2 个字段");

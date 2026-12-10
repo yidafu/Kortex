@@ -1,5 +1,5 @@
-// 徽标与 mono 键名胶囊基线（UI 规范 §6 状态徽标 = soft 底 + 语义色前景 + color-mix 30% 描边 + 12px，
-// 药丸档圆角；带状态点时点径 6px 同色；§7 mono 键名胶囊族——几何全等、前景按语义取色）。
+// 徽标与 mono 键名胶囊基线（状态徽标 = soft 底 + 语义色前景 + color-mix 30% 描边 + 12px，
+// 药丸档圆角；带状态点时点径 6px 同色；mono 键名胶囊族——几何全等、前景按语义取色）。
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 
@@ -10,7 +10,7 @@ export type TagTone =
   | "warning"
   | "violet"
   | "muted"
-  | /** 草稿态：muted 虚线描边（§6 启停两轴行） */ "draft";
+  | /** 草稿态：muted 虚线描边（启停两轴之启轴） */ "draft";
 
 const styles = stylex.create({
   tag: {
@@ -77,7 +77,7 @@ const dotColor: Record<Exclude<TagTone, "draft">, string> = {
 
 export interface TagProps {
   tone?: TagTone;
-  /** 前置状态点（6px 同色——§7） */
+  /** 前置状态点（6px 同色）*/
   dot?: boolean;
   children: ReactNode;
 }
@@ -92,7 +92,7 @@ export function Tag({ tone = "muted", dot = false, children }: TagProps) {
   );
 }
 
-/** mono 键名胶囊族（§7：mono 12px + padding 1px 6px + 圆角 4 + 1px 描边；前景按语义取色） */
+/** mono 键名胶囊族（mono 12px + padding 1px 6px + 圆角 4 + 1px 描边；前景按语义取色）*/
 export type KeyCapTone = "violet" | "muted" | "warning" | "primary";
 
 const capStyles = stylex.create({

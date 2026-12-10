@@ -5,9 +5,12 @@ import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.flow.core.kernel.DenyReason
 import dev.yidafu.kortex.flow.core.kernel.ExecutionState
 import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
+import dev.yidafu.kortex.flow.core.kernel.engine.ExecutionRow
+import dev.yidafu.kortex.flow.core.kernel.engine.TaskRow
+import dev.yidafu.kortex.flow.core.kernel.ports.requireAdministrator
 
 /**
- * 守卫链（§2.5.5 CommandGuard）：四源（单据 / 实例 / 任务 / 身份）→ DenyReason 四类 →
+ * 守卫链（CommandGuard）：四源（单据 / 实例 / 任务 / 身份）→ DenyReason 四类 →
  * 40950（M08 OperationGuard 同构）；挂起态 40960、任务不存在 40414、实例不存在 40413。
  *
  * 任务终态细分（40965 已签收 / 40966 已完）与配置门（operations / recall 开关）归各 handler
@@ -93,6 +96,16 @@ object CommandGuard {
             is FlowCommand.Migrate -> {
                 withInstance(ctx) { checkSuspended(ctx) }
             }
+
+            // 死信管理两命令：只问身份闸。作业态守卫（DEAD 才可处置）在 handler——
+            // 幂等回放优先于态拒；实例挂起与终态都不问（处置对象是作业行，认领侧另有挂起谓词）
+            is FlowCommand.ReplayDeadJob -> {
+                ctx.operationsAccess.requireAdministrator(command.actor)
+            }
+
+            is FlowCommand.DiscardDeadJob -> {
+                ctx.operationsAccess.requireAdministrator(command.actor)
+            }
         }
     }
 
@@ -108,7 +121,7 @@ object CommandGuard {
             )
         if (suspended) throw KortexException(FlowErrorCodes.PROC_DEF_SUSPENDED, "定义挂起拒新发起（M4①）：${command.defKey}")
         if (ctx.aggregate.rootOrNull() != null) {
-            throw KortexException(FlowErrorCodes.INSTANCE_ALREADY_EXISTS, "同 businessKey 已存在实例（一单据一实例 §2.5.4a）：${command.businessKey}")
+            throw KortexException(FlowErrorCodes.INSTANCE_ALREADY_EXISTS, "同 businessKey 已存在实例（一单据一实例）：${command.businessKey}")
         }
     }
 
@@ -121,7 +134,7 @@ object CommandGuard {
     }
 
     private fun checkClaimIdentity(
-        task: dev.yidafu.kortex.flow.core.kernel.engine.TaskRow,
+        task: TaskRow,
         actor: String,
     ) {
         if (task.assignee != null) return // 已签收 → handler 40965（终态细分归 handler）
@@ -133,7 +146,7 @@ object CommandGuard {
 
     /** 办理 / 驳回 / 转派身份守卫：签收人本人或待签收候选（sys:* 机器主体直通——R5） */
     private fun checkTaskActor(
-        task: dev.yidafu.kortex.flow.core.kernel.engine.TaskRow,
+        task: TaskRow,
         actor: String,
     ) {
         if (actor.startsWith(FlowCommand.SYSTEM_ACTOR.substringBefore(':') + ":")) return
@@ -148,7 +161,7 @@ object CommandGuard {
     private inline fun withTask(
         ctx: CommandContext,
         taskId: Long,
-        block: (dev.yidafu.kortex.flow.core.kernel.engine.TaskRow) -> Unit,
+        block: (TaskRow) -> Unit,
     ) {
         val task =
             ctx.aggregate.task(taskId)
@@ -158,7 +171,7 @@ object CommandGuard {
 
     private fun withInstance(
         ctx: CommandContext,
-        block: (dev.yidafu.kortex.flow.core.kernel.engine.ExecutionRow) -> Unit,
+        block: (ExecutionRow) -> Unit,
     ) {
         block(ctx.aggregate.root())
     }

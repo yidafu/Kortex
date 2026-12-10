@@ -133,10 +133,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 闸位行清单（在途/历史全量 create_time 升序——§4.11.13-六读面；40490 单据缺） */
+        /** 闸位行清单（在途/历史全量 create_time 升序；40490 单据缺） */
         get: operations["listFormDataGates"];
         put?: never;
-        /** 闸位申报（仅 REPORT——报备审核发起面 §4.11.13-九补全三-2；CLOSE/CANCEL/TRANSFER 闸随命令改道零新增 actions） */
+        /** 闸位申报（仅 REPORT——报备审核发起面；CLOSE/CANCEL/TRANSFER 闸随命令改道零新增 actions） */
         post: operations["createFormDataGate"];
         delete?: never;
         options?: never;
@@ -153,7 +153,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 闸位操作（WITHDRAW——发起人撤回，流程 RECALL 事件回传统一闭环 §4.11.13-四） */
+        /** 闸位操作（WITHDRAW——发起人撤回，流程 RECALL 事件回传统一闭环） */
         post: operations["postFormDataGateOperation"];
         delete?: never;
         options?: never;
@@ -312,7 +312,7 @@ export interface components {
             coordSystem?: string;
             /**
              * @description 建单初始态（外部报文状态码或六态名）。缺省按发布配置路由（审批绑定 → PENDING_APPROVAL，
-             *     否则 PENDING_DISPATCH）。收敛映射（00-公共约定 §7.2 / 20100 §3.3 A-10）：
+             *     否则 PENDING_DISPATCH）。收敛映射（营帐业务 20100 口径 A-10）：
              *     0 → PENDING_DISPATCH；1 → PROCESSING（须同时给 assignee）；2 → CLOSED；3/99 → CANCELLED；
              *     空/未识别 → PENDING_DISPATCH。仅创建时点生效，更新时忽略。
              */
@@ -511,7 +511,7 @@ export interface components {
          */
         DeadlineFilter: "UPCOMING" | "BREACHED" | "OVERDUE";
         /**
-         * @description DEFAULT=started_at DESC / DEADLINE=deadline_at ASC NULLS LAST（无截止单据沉底——§2-3-1 权威口径）
+         * @description DEFAULT=started_at DESC / DEADLINE=deadline_at ASC NULLS LAST（无截止单据沉底——权威口径）
          * @enum {string}
          */
         ListSort: "DEFAULT" | "DEADLINE";
@@ -696,7 +696,7 @@ export interface components {
             completedAt?: string;
             /** Format: date-time */
             assignedAt?: string;
-            /** @description 当前处理人（R11 办理面自持——工单工作台读面 §2-4 order 段既定字段，切片 D 补列） */
+            /** @description 当前处理人（R11 办理面自持——工单工作台读面 order 段既定字段，切片 D 补列） */
             handlerActor?: string | null;
             /** @description 当前工单池（落池未指派态可见） */
             poolKey?: string | null;
@@ -748,7 +748,7 @@ export interface components {
             activities?: components["schemas"]["FlowActivity"][];
             degraded?: boolean;
         };
-        /** @description 与 @kortex/form-runtime RenderPackage 的 nodeContext/data/maskPolicy 三段对齐——R15-6 起增结构段 form（按节点绑定块裁剪），未携带时前端回落快照三读（§2-5 联裁口径） */
+        /** @description 与 @kortex/form-runtime RenderPackage 的 nodeContext/data/maskPolicy 三段对齐——R15-6 起增结构段 form（按节点绑定块裁剪），未携带时前端回落快照三读（联裁口径） */
         RenderPackageSegment: {
             /** @enum {string} */
             viewMode?: "EDIT" | "START" | "TASK" | "HISTORY";
@@ -760,11 +760,11 @@ export interface components {
             };
             /** @description 中/高敏感非处置人掩码出口（掩码原值不下发） */
             maskPolicy?: Record<string, unknown>[];
-            /** @description 可见块集（R15-6 §10.3 裁剪结果——按下发结构段的块目录；缺省空 = 未裁剪旧形态） */
+            /** @description 可见块集（R15-6 裁剪结果——按下发结构段的块目录；缺省空 = 未裁剪旧形态） */
             visibleBlocks?: string[];
             /** @description 可编辑块集（TASK 视角 = 绑定 EDIT 块，HISTORY 恒空） */
             editableBlocks?: string[];
-            /** @description 结构段（R15-6 §10.3——fields 已按可见块收窄、blocks 为块目录；前端 coerceRenderPackage 可直接消费，缺省不下发 = 前端回落快照三读） */
+            /** @description 结构段（R15-6 ——fields 已按可见块收窄、blocks 为块目录；前端 coerceRenderPackage 可直接消费，缺省不下发 = 前端回落快照三读） */
             form?: Record<string, unknown>;
             degraded?: boolean;
         };
@@ -782,7 +782,7 @@ export interface components {
             deadline?: components["schemas"]["DeadlineSegment"];
             operations: components["schemas"]["OperationFlags"];
             flow?: components["schemas"]["FlowSegment"] | null;
-            /** @description 闸位段（§4.11.13-六——在途/历史闸位行；端口缺位降级 null） */
+            /** @description 闸位段（在途/历史闸位行；端口缺位降级 null） */
             gates?: components["schemas"]["GateView"][] | null;
             /** @description 全聚合 SLA 投影降级标记（端口缺位 runCatching 语义） */
             slaDegraded?: boolean;
@@ -792,13 +792,13 @@ export interface components {
             gateId: string;
             businessKey: string;
             /**
-             * @description 闸位词值封闭集（§4.11.13-一裁定①；扩值走评审）
+             * @description 闸位词值封闭集（扩值走评审）
              * @enum {string}
              */
             gate: "PRE" | "COMPLETION" | "TERMINATION" | "TRANSFER" | "RETURN_ORDER" | "REPORT";
             /** @description 审批模板键（发起时固化——模板后续变更不影响在途） */
             defKey: string;
-            /** @description 流程域实例 id（结论反查唯一稳锚 §4.11.13-⑧；PRE = businessKey / 中后置 = G::{gateId}） */
+            /** @description 流程域实例 id（结论反查唯一稳锚；PRE = businessKey / 中后置 = G::{gateId}） */
             approvalInstanceId: string;
             /**
              * Format: int32
@@ -861,7 +861,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
-        /** @description 数据视角拒绝（403xx，M11 §4.1.2——40301 DATA_VIEW_DENIED 等） */
+        /** @description 数据视角拒绝（403xx，——40301 DATA_VIEW_DENIED 等） */
         Forbidden: {
             headers: {
                 [name: string]: unknown;
@@ -1040,7 +1040,7 @@ export interface operations {
             query?: {
                 /** @description 版本快照读入口（缺省读当前；快照读不走读接管） */
                 docVersion?: number;
-                /** @description 渲染视角（R15-6 §10.3——START 全块全编辑 / TASK 按节点绑定块裁剪 / HISTORY 快照只读；缺省按 docVersion 推断 EDIT/HISTORY 既有语义） */
+                /** @description 渲染视角（R15-6 ——START 全块全编辑 / TASK 按节点绑定块裁剪 / HISTORY 快照只读；缺省按 docVersion 推断 EDIT/HISTORY 既有语义） */
                 viewMode?: "START" | "TASK" | "HISTORY";
                 /** @description 任务锚（viewMode=TASK 时按任务反查节点绑定；缺省按 flow 侧当前待办节点解析） */
                 taskId?: number;
@@ -1056,7 +1056,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 详情聚合（order/formData/renderPackage/deadline/operations/flow 六段——§2-4-1 装配表） */
+            /** @description 详情聚合（order/formData/renderPackage/deadline/operations/flow 六段） */
             200: {
                 headers: {
                     [name: string]: unknown;

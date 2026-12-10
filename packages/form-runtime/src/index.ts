@@ -1,8 +1,8 @@
 /**
- * @kortex/form-runtime 公共 API 白名单（§3.3——约 30 符号，替代原仓 ~90 全量导出）。
+ * @kortex/form-runtime 公共 API 白名单（约 30 符号，替代原仓 ~90 全量导出）。
  *
- * 消费方需要内部能力时显式深路径 import 并自行承担漂移风险（约定写进包 README）。
- * 结构（§3.1）：contract / registry / engine / behavior / condition / dict / pipeline /
+ * 消费方需要内部能力时显式深路径 import 并自行承担漂移风险。
+ * 结构：contract / registry / engine / behavior / condition / dict / pipeline /
  * subtable / widgets——目录即依赖方向，index 只白名单转发。
  */
 

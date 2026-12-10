@@ -1,5 +1,5 @@
-// R15-6 运行态按节点渲染 E2E（验收判据 = 节点差异 + 在途隔离——流程表单设计核心设计 §14.2 R15-6 行 /
-// §14.3「在途隔离断言为必须项」）。
+// R15-6 运行态按节点渲染 E2E（验收判据 = 节点差异 + 在途隔离——R15-6 口径；
+// 在途隔离断言为必须项）。
 //
 // 链路：建表（真 DDL 通道）→ 表单导入（双块 + 三字段）→ 列绑定 → 工单类型绑定 → 流程定义创建 →
 // 草稿 XML（双 userTask + DI）→ 节点×块绑定（kortex:formBinding 草稿扩展）→ 节点分派（kortex:dispatch
@@ -11,7 +11,7 @@
 //
 // 前置全经 API 供给（E2E 惯例）：流程表单三端聚合工作台 UI 已落（R15-5），但运行态任务面（F5 前端）
 // 与工单详情聚合页（WB5）为前端挂账批——本 spec 断言面 = 真 HTTP 全链 + 渲染包 wire（后端已交付的
-// 唯一运行态出口），缺口登记 e2e/README「已知限制」。
+// 唯一运行态出口），属已知前端挂账缺口。
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { apiCall, findFlowTask, probeFlowReadiness, tryGet } from "./helpers/flow-api";
 import { E2E_RUN_ID, e2eKey } from "./helpers/seed";
@@ -411,7 +411,7 @@ test.describe.serial("R15-6 运行态按节点渲染：钉版 + 视图解析 + �
     expect(releaseV1.manifestHash, "manifest 哈希为空（不可变性锚缺失）").not.toBe("");
     const def = await tryGet<{ status: string }>(request, `/forms/${formKey}`);
     expect(def?.status, "联合发布后表单状态未转 PUBLISHED").toBe("PUBLISHED");
-    // 台账读面（§8.3 INSERT-only）：release_version 倒序、latest = max
+    // 台账读面（INSERT-only）：release_version 倒序、latest = max
     const history = await apiCall<{ items: Array<{ releaseVersion: number }> }>(
       request,
       "GET",

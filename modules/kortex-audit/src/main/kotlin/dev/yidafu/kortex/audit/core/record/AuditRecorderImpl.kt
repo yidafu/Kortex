@@ -19,17 +19,17 @@ import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
 
 /**
- * AuditRecorder 实现（审计域核心设计 §2-11-① 写入管线；原仓 AuditRecorderImpl 行为基线——
- * Kortex2 差异 = 删流程五列/engine_event_id 赋值（列裁 §2-2-1）+ 明细/变更批量插入 batch 50）。
+ * AuditRecorder 实现（写入管线；原仓 AuditRecorderImpl 行为基线
+ * Kortex 差异 = 删流程五列/engine_event_id 赋值+ 明细/变更批量插入 batch 50）。
  *
  * 一次调用写三类数据（主日志 + 明细 + 表单数据变更），**恒 [Propagation.MANDATORY] 加入调用方
  * 事务**（F-M09 铁律）：业务回滚 ⇒ 三表零残留（无孤儿日志）；record 内异常 ⇒ 业务写同回滚
- * （双向原子）。管线 = 掩码（§2-13-①）→ 值截断（§2-13-②）→ 明细上限（M-10：接受并截断 +
+ * （双向原子）。管线 = 掩码→ 值截断→ 明细上限（M-10：接受并截断 +
  * 计数）→ 批量落库；记录路径零回查（actor 快照由调用方传入）+ 固定表序 kx_op_log → kx_op_detail
  * → kx_form_data_change（父行先插，并发 record 表序全局一致无 AB-BA 死锁面）。
  *
  * 双面契约：实现 common 最小面 [AuditRecorder]（通用记录缝——log_type 按 action 前缀推导、
- * payload JSON 落单条明细行）；富面 [record]（§2-1-3 收敛形态三表写）待主会话集线批上提
+ * payload JSON 落单条明细行）；富面 [record]（收敛形态三表写）待主会话集线批上提
  * common 后为跨域统一入口（本域过渡期唯一声明处 = [AuditRecordModels]）。
  */
 @Component
@@ -67,7 +67,7 @@ class AuditRecorderImpl(
         )
     }
 
-    /** 富面三表写（§2-11-① 管线执行体；回执携 truncated 计数——观测点位语义先钉 §2-1-3） */
+    /** 富面三表写（管线执行体；回执携 truncated 计数——观测点位语义先钉）*/
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = [Exception::class])
     fun record(entry: AuditRecordEntry): AuditRecordResult {
         val now = OffsetDateTime.now(ZoneOffset.UTC) // D42：timestamptz / OffsetDateTime 载体
@@ -121,7 +121,7 @@ class AuditRecorderImpl(
         )
     }
 
-    /** 明细行装配：掩码（§2-13-①）→ 截断（§2-13-②）→ masked = before ∨ after（判定序 6） */
+    /** 明细行装配：掩码→ 截断→ masked = before ∨ after（判定序 6）*/
     private fun OpDetail.toInsert(
         tenantId: String,
         logId: Long,
@@ -201,7 +201,7 @@ class AuditRecorderImpl(
         /** 截断尾标记（原仓同形） */
         private const val TRUNCATED_SUFFIX = "…[truncated]"
 
-        /** error_msg 唯一无映射通道截断（§2-3） */
+        /** error_msg 唯一无映射通道截断 */
         const val ERROR_MSG_LIMIT = 500
 
         /** 空操作人兜底（原仓 SYSTEM_ACTOR_KEY 同值） */

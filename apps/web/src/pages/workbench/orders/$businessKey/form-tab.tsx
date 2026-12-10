@@ -1,4 +1,4 @@
-// 工单详情 · 表单数据页签（路由布局方案 §4.1——formData 段键值表 + renderPackage 段 HISTORY
+// 工单详情 · 表单数据页签（formData 段键值表 + renderPackage 段 HISTORY
 // 只读渲染；渲染包回落三读（结构段未下发 → design /forms 族快照 + /form-meta，同旧详情页
 // assembleHistoryPackage 手法）。子路由组件由主会话接线（C1）：/workbench/orders/$businessKey/form。
 import { createKortexClient } from "@kortex/api-client";
@@ -42,7 +42,7 @@ const styles = stylex.create({
   emptyHolder: { padding: 16 },
 });
 
-/** 渲染输入共享查询键族（detail 壳与页签共用缓存——§4-1 键族 ["order-detail", businessKey]） */
+/** 渲染输入共享查询键族（detail 壳与页签共用缓存——键族 ["order-detail", businessKey]）*/
 export function useOrderDetail(businessKey: string) {
   return useQuery({
     queryKey: ["order-detail", businessKey],
@@ -72,7 +72,7 @@ export function OrderFormTab({ businessKey }: { businessKey: string }) {
   const defaultWidgets =
     formMeta.data !== undefined ? defaultWidgetMapOf(formMeta.data) : undefined;
 
-  // 回落快照三读（结构段未下发时启用——§2-5 联裁口径）
+  // 回落快照三读（结构段未下发时启用——联裁口径）
   const formKey = data?.formKey ?? "";
   const formDef = useQuery({
     queryKey: ["order-render-form", formKey],

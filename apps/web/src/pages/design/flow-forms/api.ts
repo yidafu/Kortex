@@ -1,5 +1,5 @@
-// 流程表单工作台 API 层（R15 §12.1 /flow-forms 族 14 端点——契约单源 packages/api-client gen/design.d.ts）。
-// Query 键对齐表单设计器核心设计 §2-5 键表口径；mutation 不入表，onSuccess 定向 invalidate。
+// 流程表单工作台 API 层（R15 /flow-forms 族 14 端点——契约单源 packages/api-client gen/design.d.ts）。
+// Query 键表口径；mutation 不入表，onSuccess 定向 invalidate。
 // "/api" = 平台包谓词前缀（vite 代理同源；tables/api.ts 同款口径）。
 import { ApiError, createKortexClient } from "@kortex/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -36,7 +36,7 @@ export function isNotImplementedError(err: unknown): boolean {
   return err instanceof ApiError && err.code === 50101;
 }
 
-/** 乐观锁冲突判定（40902 表组 CAS / 40980 流程草稿 CAS——§11.4 三锁族） */
+/** 乐观锁冲突判定（40902 表组 CAS / 40980 流程草稿 CAS）*/
 export function isConflictError(err: unknown): boolean {
   return err instanceof ApiError && (err.code === 40902 || err.code === 40980);
 }

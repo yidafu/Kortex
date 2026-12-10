@@ -3,7 +3,7 @@ package dev.yidafu.kortex.design.modeling.table.core
 import dev.yidafu.kortex.design.api.model.PgColumnType
 
 /*
- * 类型相容矩阵唯一出处（表单域核心设计 §4.10.2/§4.10.4 定案④）：
+ * 类型相容矩阵唯一出处：
  * dataType 封闭集（20 值）↔ PG 列类型（11 值调色板）可绑集合——绑定编辑器与发布校验同源消费
  * （经 GET /tables/compat-matrix 暴露），两侧不各写一份。
  */

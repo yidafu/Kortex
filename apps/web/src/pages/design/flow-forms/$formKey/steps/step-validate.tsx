@@ -1,4 +1,4 @@
-// 步⑦ 校验与发布（R15 §11.3⑦——validate/publish 后端 R15-4 已落位：Fix H 接真——
+// 步⑦ 校验与发布（validate/publish 后端 R15-4 已落位：Fix H 接真
 // 运行校验 = POST /flow-forms/{formKey}/validate 报告就地呈现；发布 = POST …/publish
 // 幂等键联合发布，成功 toast 版本三元 + 失效 readiness/台账，失败 toast（422 明细走校验报告）。
 // 2026-12-02 布局收口：中=发布检查 + 校验报告；右=本步达标 / 版本与快照 / 联合发布。

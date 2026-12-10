@@ -5,8 +5,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 
 /*
- * 决策日志侧 JSONB 载体（分派域核心设计 §2.3.7；kotlinx @Serializable 强类型——禁 String/Map 裸承载）。
- * 载体纪律：JSON 互转只发生在 jsonb 列边界；K2 管道早期画像字段可空保留（填充面随 §7-6 压测批）。
+ * 决策日志侧 JSONB 载体（kotlinx @Serializable 强类型——禁 String/Map 裸承载）。
+ * 载体纪律：JSON 互转只发生在 jsonb 列边界；K2 管道早期画像字段可空保留（填充面随压测批）。
  */
 
 /** 逐步骤留痕（rule_hit_chain_json.steps 元素；dispatcher = typeKey，两层留痕内层） */
@@ -16,7 +16,7 @@ data class StepHitTrace(
     val resultKeys: List<String> = emptyList(),
 )
 
-/** 逐规则命中留痕（rule_hit_chain_json 元素；两层留痕外层——规则 × 步骤，M06 §2.2 原形） */
+/** 逐规则命中留痕（rule_hit_chain_json 元素；两层留痕外层——规则 × 步骤，M06 原形）*/
 @Serializable
 data class RuleHitTrace(
     val ruleKey: String,
@@ -91,7 +91,7 @@ object CandidatesCarrier {
         KJson.default.encodeToString(ListSerializer(CandidateProfile.serializer()), profiles)
 }
 
-/** 写回通道常量（plan/failures 值域；对齐 OutcomeWriter 通道组合，§2.3.7） */
+/** 写回通道常量（plan/failures 值域；对齐 OutcomeWriter 通道组合）*/
 object WriteBackChannels {
     const val VARIABLE = "VARIABLE"
     const val TASK_CANDIDATE = "TASK_CANDIDATE"
@@ -99,7 +99,7 @@ object WriteBackChannels {
     const val OUTBOX_PUSH = "OUTBOX_PUSH"
     const val CC_EVENT = "CC_EVENT"
 
-    /** 指派模型例外通道（决策行 writeback 通道注记新增值，§2.4-4） */
+    /** 指派模型例外通道（决策行 writeback 通道注记新增值）*/
     const val ASSIGNEE = "ASSIGNEE"
 }
 

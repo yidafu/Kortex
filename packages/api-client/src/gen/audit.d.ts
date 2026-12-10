@@ -60,7 +60,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
-         * @description 日志类型四值（§2-1-6：DOCUMENT_OP 承接任务动作去任务化 / FORM_DATA / CONFIG / AUDIT_ACCESS）
+         * @description 日志类型四值（DOCUMENT_OP 承接任务动作去任务化 / FORM_DATA / CONFIG / AUDIT_ACCESS）
          * @enum {string}
          */
         AuditLogType: "DOCUMENT_OP" | "FORM_DATA" | "CONFIG" | "AUDIT_ACCESS";
@@ -71,7 +71,7 @@ export interface components {
          * @enum {string}
          */
         DataScope: "AUDITOR_FULL" | "PARTICIPANT";
-        /** @description 操作日志行投影（kx_op_log 只追加；update_* 恒等 create_*；流程五列不携带——§2-8） */
+        /** @description 操作日志行投影（kx_op_log 只追加；update_* 恒等 create_*；流程五列不携带） */
         OperationLog: {
             /** Format: int64 */
             id: number;
@@ -213,7 +213,7 @@ export interface components {
         };
     };
     parameters: {
-        /** @description 平台统一身份头（viewer 数据视角判定——§2-7 数据面纪律入参显传；缺失/未知 40101/40102） */
+        /** @description 平台统一身份头（viewer 数据视角判定——数据面纪律入参显传；缺失/未知 40101/40102） */
         ActorId: string;
         /** @description 页码，从 1 起（kortex-common 分页 DSL） */
         PageParam: number;
@@ -233,10 +233,10 @@ export interface operations {
                 page?: components["parameters"]["PageParam"];
                 /** @description 页大小，平台硬约束 ≤200（kortex-common 分页 DSL） */
                 size?: components["parameters"]["SizeParam"];
-                /** @description 模糊匹配（business_key ∨ trace_id，两列收敛——§2-7 */
+                /** @description 模糊匹配（business_key ∨ trace_id，两列收敛） */
                 keyword?: string;
                 businessKey?: string;
-                /** @description 操作人透传标识（参数名 actorId，匹配列 actor_key——§2-7 */
+                /** @description 操作人透传标识（参数名 actorId，匹配列 actor_key） */
                 actorId?: string;
                 logType?: components["schemas"]["AuditLogType"];
                 /** @description 操作类型（按 log_type 分组字典：WO_CREATE/WO_TRANSITION/FORM_DATA_UPDATE…） */
@@ -248,7 +248,7 @@ export interface operations {
                 createdTo?: string;
             };
             header: {
-                /** @description 平台统一身份头（viewer 数据视角判定——§2-7 数据面纪律入参显传；缺失/未知 40101/40102） */
+                /** @description 平台统一身份头（viewer 数据视角判定——数据面纪律入参显传；缺失/未知 40101/40102） */
                 "X-Actor-Id": components["parameters"]["ActorId"];
             };
             path?: never;
@@ -274,7 +274,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 平台统一身份头（viewer 数据视角判定——§2-7 数据面纪律入参显传；缺失/未知 40101/40102） */
+                /** @description 平台统一身份头（viewer 数据视角判定——数据面纪律入参显传；缺失/未知 40101/40102） */
                 "X-Actor-Id": components["parameters"]["ActorId"];
             };
             path: {
@@ -302,7 +302,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 平台统一身份头（viewer 数据视角判定——§2-7 数据面纪律入参显传；缺失/未知 40101/40102） */
+                /** @description 平台统一身份头（viewer 数据视角判定——数据面纪律入参显传；缺失/未知 40101/40102） */
                 "X-Actor-Id": components["parameters"]["ActorId"];
             };
             path: {

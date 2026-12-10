@@ -40,7 +40,7 @@ export function FieldBlock({ field, state, effects }: FieldBlockProps) {
   } = useFormPipeline();
   const required = isFieldRequired(field, state, effects);
   const editable = state === "editable";
-  // 节点级掩码字段（M05 §4.5）：状态机已落只读，提示展示值已按规则脱敏
+  // 节点级掩码字段：状态机已落只读，提示展示值已按规则脱敏
   const masked = maskPathsOf(pkg).has(field.key);
   const resolution = resolveWidget({
     widget: field.widget,

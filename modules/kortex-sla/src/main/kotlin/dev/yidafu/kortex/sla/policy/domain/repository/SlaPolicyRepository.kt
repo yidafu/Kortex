@@ -15,7 +15,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 
 /*
- * 策略资产仓（§2.5.4——CAS update/启停/findByKey/listEnabled；CAS 0 行 = 版本冲突 40994 由服务层判）：
+ * 策略资产仓（CAS update/启停/findByKey/listEnabled；CAS 0 行 = 版本冲突 40994 由服务层判）：
  * 仓不发起事务（@Transactional 声明在 core 服务层）；删除 = 物理删 CAS（原仓同口径无逻辑删列）。
  */
 @Repository
@@ -35,14 +35,14 @@ class SlaPolicyRepository {
             .orderBy(SlaPolicyTable.id)
             .map(SlaPolicyRow.Companion::of)
 
-    /** 启用策略全量（扫描轮首装载——资产数小免缓存，§2.5.1 段③） */
+    /** 启用策略全量（扫描轮首装载——资产数小免缓存）*/
     fun listEnabled(): List<SlaPolicyRow> =
         SlaPolicyTable
             .selectAll()
             .where { SlaPolicyTable.enabled eq 1 }
             .map(SlaPolicyRow.Companion::of)
 
-    @Suppress("LongParameterList") // 列集 1:1 对齐 §2.3.3/§2.3.5——命令载体化反增映射层，列直传保持单点映射
+    @Suppress("LongParameterList") // 列集 1:1 对齐——命令载体化反增映射层，列直传保持单点映射
     fun insert(
         slaKey: String,
         name: String,
@@ -75,7 +75,7 @@ class SlaPolicyRepository {
      * 内容 CAS 更新（id + version 双条件；version_no = 读后写自增——Exposed 写链 DSL 实证口径；
      * CAS 0 行（他人已改）→ null 由服务层抛 40994）
      */
-    @Suppress("LongParameterList") // 列集 1:1 对齐 §2.3.3/§2.3.5——命令载体化反增映射层，列直传保持单点映射
+    @Suppress("LongParameterList") // 列集 1:1 对齐——命令载体化反增映射层，列直传保持单点映射
     fun update(
         id: Long,
         expectedVersion: Long,

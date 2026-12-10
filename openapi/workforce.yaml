@@ -1,15 +1,15 @@
-# Kortex2 契约（spec-first，前后端唯一接口来源）。
-# 人员组织域 W0 携带面（人员组织域核心设计 §2.5.1 实测 36 path / 46 operation）：
+# Kortex 契约（spec-first，前后端唯一接口来源）。
+# 人员组织域 W0 携带面（实测 36 path / 46 operation）：
 # 组织 14 path / 班组树 4 path / 人员 12 path（含 person-profiles、skill-keys）/ 角色代理 5 path / workloads 1 path；
 # 延后 75 path = 排班值班族 62 + 同步族 13（不入 W0）。取材 = 原仓 workforce.yaml 79-905 / 2614-2650 实文。
-# 错误码权威 = §2.5.2 清单：原仓 yaml 若干 409 响应位与实码 42201（VALIDATION_FAILED 字段级）不一致，
+# 错误码权威 = ErrorCodes 码表：原仓 yaml 若干 409 响应位与实码 42201（VALIDATION_FAILED 字段级）不一致，
 # W0 落批已逐码修正（org 删除阻断 / persons 建重 → 422，不走 409）。
 # 实现分期：组织/班组树/人员（含画像、技能目录）随 W1/W2；角色 #31-33、代理 #34-35、workloads #36
-# 随 W3/W4 批（契约照落）；Excel 族 6 path（#9/10/11/27/28/29）实现延后 §7-5（契约落全）。
-# 改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。
+# 随 W3/W4 批（契约照落）；Excel 族 6 path（#9/10/11/27/28/29）实现延后（契约落全）。
+# 改接口先改本文件再生成（契约优先）；破坏性变更过 oasdiff 门禁。
 openapi: 3.1.0
 info:
-  title: Kortex2 人员组织域 API（W0 携带面）
+  title: Kortex 人员组织域 API（W0 携带面）
   version: 0.1.0
 tags:
   - name: OrgUnits
@@ -113,7 +113,7 @@ paths:
     delete:
       tags: [OrgUnits]
       operationId: deleteOrgUnit
-      summary: 删除组织单元（硬删除；存在子组织/挂靠人员 → 42201 字段级阻断，§2.4.1 实码口径）
+      summary: 删除组织单元（硬删除；存在子组织/挂靠人员 → 42201 字段级阻断，实码口径）
       responses:
         "200": { description: 删除成功 }
         "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
@@ -243,7 +243,7 @@ paths:
       summary: >-
         Excel 批量导入（行级错误报告）：仅新建——orgKey 已存在（库内或本文件更早行）即该行报错；
         上级组织键须已存在或在本文件更早行中定义；缺必需列整单 422 拒绝。
-        实现延后（§7-5 Excel 族）——契约先行。
+        实现延后（Excel 族）——契约先行。
       requestBody:
         required: true
         content:
@@ -266,7 +266,7 @@ paths:
     get:
       tags: [OrgUnits]
       operationId: exportOrgUnits
-      summary: 组织导出（xlsx；列同导入模板 + path/status 附加列，可直接回导——附加列导入侧忽略）。实现延后（§7-5）
+      summary: 组织导出（xlsx；列同导入模板 + path/status 附加列，可直接回导——附加列导入侧忽略）。实现延后
       responses:
         "200":
           description: 导出文件
@@ -279,7 +279,7 @@ paths:
     get:
       tags: [OrgUnits]
       operationId: getOrgUnitImportTemplate
-      summary: 组织导入模板下载（xlsx；表头 + 示例行，导入前删除示例行）。实现延后（§7-5）
+      summary: 组织导入模板下载（xlsx；表头 + 示例行，导入前删除示例行）。实现延后
       responses:
         "200":
           description: 模板文件
@@ -533,7 +533,7 @@ paths:
     post:
       tags: [Persons]
       operationId: createPerson
-      summary: 新增人员（恒 ACTIVE；username/工号唯一 42201——不走 409，§2.5.1 修正）
+      summary: 新增人员（恒 ACTIVE；username/工号唯一 42201——不走 409）
       parameters:
         - $ref: "./common.yaml#/components/parameters/IdempotencyKey"
       requestBody:
@@ -720,7 +720,7 @@ paths:
       summary: >-
         人员导入（按 username 幂等 upsert）：username 已存在 → 属性更新（不做版本 CAS），不存在 → 新建；
         直属上级用户名须已存在或在本文件更早行中定义；缺必需列整单 422 拒绝。
-        实现延后（§7-5 Excel 族）——契约先行。
+        实现延后（Excel 族）——契约先行。
       requestBody:
         required: true
         content:
@@ -743,7 +743,7 @@ paths:
     get:
       tags: [Persons]
       operationId: exportPersons
-      summary: 人员导出（xlsx；列同导入模板 + status/主属组织附加列，可直接回导）。实现延后（§7-5）
+      summary: 人员导出（xlsx；列同导入模板 + status/主属组织附加列，可直接回导）。实现延后
       responses:
         "200":
           description: 导出文件
@@ -756,7 +756,7 @@ paths:
     get:
       tags: [Persons]
       operationId: getPersonImportTemplate
-      summary: 人员导入模板下载（xlsx；表头 + 示例行）。实现延后（§7-5）
+      summary: 人员导入模板下载（xlsx；表头 + 示例行）。实现延后
       responses:
         "200":
           description: 模板文件
@@ -993,7 +993,7 @@ paths:
 
 components:
   schemas:
-    # ---------- 枚举（§2.3.1：值域权威 = domain/table 就近 enum，四枚举与契约同源） ----------
+    # ---------- 枚举（值域权威 = domain/table 就近 enum，四枚举与契约同源）----------
     OrgType:
       type: string
       description: 组织单元类型
@@ -1239,7 +1239,7 @@ components:
           {
             type: string,
             nullable: true,
-            description: 扩展属性 JSON 文本（不透明传输，自由载荷边界 §7-6——消费方不得依赖结构）,
+            description: 扩展属性 JSON 文本（不透明传输，自由载荷边界 ——消费方不得依赖结构）,
           }
         versionNo: { type: integer, format: int64 }
     PersonUpsert:

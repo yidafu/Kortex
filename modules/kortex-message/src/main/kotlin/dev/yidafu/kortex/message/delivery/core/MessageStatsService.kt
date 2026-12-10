@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 管理端统计摘要（消息通知域核心设计 §2.5.7 MessageStatsService 行 / §2.6.1 #10——KPI 条 +
+ * 管理端统计摘要（MessageStatsService 行 / ——KPI 条 +
  * 发件箱状态分布条 11 字段口径）。只读低频管理面（KPI 条消费），逐项小查询组合——索引覆盖
  * 单表计数，无聚合表依赖（统计报表域双层形态口径不适用本域——量级 = 在线消息行数）。
  */
@@ -20,7 +20,7 @@ class MessageStatsService(
     private val deadLetterRepository: DeadLetterRepository,
     private val clock: MessageClock,
 ) {
-    /** 统计摘要（11 字段——§2.6.1 #10 MessageStatsSummary 1:1） */
+    /** 统计摘要（11 字段——MessageStatsSummary 1:1）*/
     @Transactional(rollbackFor = [Exception::class])
     fun summary(): MessageStatsSummary {
         val now = clock.now()
@@ -49,7 +49,7 @@ class MessageStatsService(
     }
 }
 
-/** 统计摘要视图（§2.6.1 #10——11 字段；successRate24h 无尝试期 null 态如实承载） */
+/** 统计摘要视图（11 字段；successRate24h 无尝试期 null 态如实承载）*/
 data class MessageStatsSummary(
     /** 全部消息行数（状态分布条分母） */
     val total: Long,

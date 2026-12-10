@@ -1,12 +1,12 @@
 package dev.yidafu.kortex.message.rule.core
 
 /*
- * 表达式求值端口（消息通知域核心设计 §2.5.7 端口表 ExpressionEvaluator 行——D2 ②栈 QuickJS
+ * 表达式求值端口（端口表 ExpressionEvaluator 行——D2 ②栈 QuickJS
  * 共用门面；condition_script 与 EXPRESSION 接收人同栈，缺省限额 100ms/32MB/64KB）。
- * 接口缝保留（Tier-2 message.routing 同族——替换实现经装配层注入，§2.5.1 两段分离口径）；
+ * 接口缝保留（Tier-2 message.routing 同族——替换实现经装配层注入，两段分离口径）；
  * 默认实现 = infra/ScriptExpressionEvaluator（kortex-script BoundScriptEvaluator 适配）。
  *
- * 求值异常语义（§2.5.1）：条件脚本异常/超时 = 不匹配（fail-closed——缺席放行会让全部条件规则
+ * 求值异常语义：条件脚本异常/超时 = 不匹配（fail-closed——缺席放行会让全部条件规则
  * 失控误发）；EXPRESSION 接收人异常 = 空集（EMPTY_RECIPIENTS 留痕）。判别面归 [ExpressionVerdict]。
  */
 interface ExpressionEvaluator {
@@ -21,7 +21,7 @@ interface ExpressionEvaluator {
 }
 
 /**
- * 求值结果判别纯函数（§2.5.1 条件脚本语义）：null = 不匹配；Boolean 直读；数字非零；
+ * 求值结果判别纯函数（条件脚本语义）：null = 不匹配；Boolean 直读；数字非零；
  * 字符串宽容 "true"/"1"；其余形态不匹配（fail-closed 缺省臂）。
  */
 object ExpressionVerdict {

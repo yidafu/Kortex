@@ -7,7 +7,7 @@ import java.time.ZoneOffset
 import org.springframework.stereotype.Component
 
 /*
- * RR 计数器服务（§2.4.8③——裁决 M3）：取最小与自增同独立短事务；FOR UPDATE 锁定读 +
+ * RR 计数器服务（裁决 M3）：取最小与自增同独立短事务；FOR UPDATE 锁定读 +
  * 缺行全量补齐重读（并发首取经 uk 唯一等待 + 行锁串行化——无锁读并发下会重复选中）；
  * 行齐后热路径零 insert 往返（H 批 N+1 收口保持）。短事务失败 → 调用面降级（公平性辅助
  * 语义——命令事务回滚致多进一格无害）。
@@ -54,7 +54,7 @@ class RrCounterService(
     companion object {
         const val ACTOR_SYSTEM = "SYSTEM"
 
-        /** 复合作用域键 UQ = `<scope>:<username>` take(192)（§2.3.4） */
+        /** 复合作用域键 UQ = `<scope>:<username>` take(192) */
         fun composite(
             scope: String,
             username: String,

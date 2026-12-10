@@ -1,20 +1,27 @@
 package dev.yidafu.kortex.flow.core.kernel
 
 /*
- * 内核态模型全集（流程引擎核心设计 §2.5.1 生命周期 / §2.5.7 状态迁移矩阵）：
- * 落库行恒见 ACTIVE——READY→ACTIVE 同事务瞬态，查询面不见 READY（§2.5.7）；内核行对象
- * 直接以 ACTIVE 起步，READY 仅出现在 join 记账行的活跃唯一索引语义（§2.6 注）。
+ * 内核态模型全集（生命周期 / 状态迁移矩阵）：
+ * 落库行恒见 ACTIVE——READY→ACTIVE 同事务瞬态，查询面不见 READY；内核行对象
+ * 直接以 ACTIVE 起步，READY 仅出现在 join 记账行的活跃唯一索引语义。
  */
 
-/** 执行行状态（§2.5.7 执行行状态机） */
+/** 执行行状态（执行行状态机）*/
 enum class ExecutionState {
     RUNNING,
     SUSPENDED,
     COMPLETED,
     TERMINATED,
+    ;
+
+    /**
+     * 终值判定单源（内核行对象与读面 SQL 谓词共用同一词表切分——读面按名过滤时不得另列终值清单，
+     * 否则新增终值只改一处 = 在途实例统计口径悄悄漏一类）。
+     */
+    val isFinal: Boolean get() = this == COMPLETED || this == TERMINATED
 }
 
-/** 活动实例状态（含取消分码——§2.6 kx_flow_activity_inst.state 全集） */
+/** 活动实例状态（含取消分码——kx_flow_activity_inst.state 全集）*/
 enum class ActivityInstState {
     ACTIVE,
     COMPLETED,
@@ -35,7 +42,7 @@ enum class ActivityInstState {
     val isFinal: Boolean get() = this == COMPLETED || isCancelled
 }
 
-/** 任务状态（§2.5.7 任务状态迁移矩阵；取消分码同活动实例） */
+/** 任务状态（任务状态迁移矩阵；取消分码同活动实例）*/
 enum class TaskState {
     CREATED,
     CLAIMED,
@@ -53,7 +60,7 @@ enum class TaskState {
     val isFinal: Boolean get() = this == COMPLETED || isCancelled
 }
 
-/** 作业状态（§2.5.7 作业状态机：READY ⇄ SUSPENDED；READY → LOCKED → DONE/DEAD；LOCKED → READY 回收） */
+/** 作业状态（作业状态机：READY ⇄ SUSPENDED；READY → LOCKED → DONE/DEAD；LOCKED → READY 回收）*/
 enum class JobState {
     READY,
     SUSPENDED,
@@ -62,7 +69,7 @@ enum class JobState {
     DEAD,
 }
 
-/** 作业类型（§2.6 kx_flow_job.type：TIMER + 超时动作） */
+/** 作业类型（kx_flow_job.type：TIMER + 超时动作）*/
 enum class JobType {
     /** 边界定时（中断 / 非中断）与中间定时捕获 */
     TIMER,
@@ -71,7 +78,7 @@ enum class JobType {
     TIMEOUT_ACTION,
 }
 
-/** 等待点原因（§2.5.5 DockOrPass.Dock.wait） */
+/** 等待点原因（DockOrPass.Dock.wait）*/
 enum class WaitReason {
     USER_TASK,
     MI,
@@ -80,7 +87,7 @@ enum class WaitReason {
     SUBPROCESS,
 }
 
-/** 转移日志 trigger 全集（§2.6 kx_flow_transition_log.trigger；append-only 业务审计权威） */
+/** 转移日志 trigger 全集（kx_flow_transition_log.trigger；append-only 业务审计权威）*/
 enum class Trigger {
     START,
     CLAIM,
@@ -121,7 +128,7 @@ enum class DenyReason {
     IDENTITY,
 }
 
-/** flow.* 事件词表（§2.5.5 内核发射面首批最小集；词表只增不改） */
+/** flow.* 事件词表（内核发射面首批最小集；词表只增不改）*/
 object FlowEventTypes {
     const val INSTANCE_STARTED = "flow.instance.started"
     const val INSTANCE_COMPLETED = "flow.instance.completed"
@@ -143,7 +150,7 @@ object FlowEventTypes {
     const val SERVICE_EXECUTED = "flow.service.executed"
 }
 
-/** M4③ 超时动作作业载荷（kx_flow_job payload；§2.5.1 TIMEOUT_ACTION 行；持久化序列化载体随 F2） */
+/** M4③ 超时动作作业载荷（kx_flow_job payload；TIMEOUT_ACTION 行；持久化序列化载体随 F2）*/
 data class TimeoutJobPayload(
     val action: String,
     val taskId: Long? = null,

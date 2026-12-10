@@ -12,8 +12,8 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * 区域三表（§2.3.6，D25——地理分派器名下配置资产；结构与语义 1:1 对齐原仓 §3.2）。
- * 一表两用 ADMIN + 自定义；层级树限同列表内；网格派单承载 = 约定用法（§2.4.4——零新表零新列）。
+ * 区域三表（D25——地理分派器名下配置资产；结构与语义 1:1 对齐原仓）。
+ * 一表两用 ADMIN + 自定义；层级树限同列表内；网格派单承载 = 约定用法（零新表零新列）。
  */
 
 /** 列表类型：SYSTEM 仅 ADMIN 一个（禁改禁停禁删 40930） */
@@ -25,7 +25,7 @@ enum class RegionType { ADMIN, POLYGON, CIRCLE_BUFFER, GRID, ROUTE, SITE, JURISD
 /** 区域层级（level 值域） */
 enum class RegionLevel { CITY, DISTRICT, STREET, CUSTOM }
 
-/** 映射目标类型（target_type 值域；组织/班组 = 成员处置人 + 负责人主管，§2.3.6 目标解析语义） */
+/** 映射目标类型（target_type 值域；组织/班组 = 成员处置人 + 负责人主管，目标解析语义）*/
 enum class MappingTargetType { ORG, ROLE, CREW, PERSON }
 
 /** 坐标系（coord_system 值域；匹配前归一 GCJ02——D45 归一在触发组装步 0） */

@@ -1,4 +1,4 @@
-// 路由清单测试（路由布局方案 §8 M1 交付物：从路由表生成断言——每个导航项有目标、
+// 路由清单测试（M1 交付物：从路由表生成断言——每个导航项有目标、
 // 每条业务路由有 staticData（nav/titleKey/layout）、旧 URL 在重定向表、面包屑键可解析、
 // 全部标题键在 i18n 词典有值。死链/漏登记/漏文案即红）。
 import { initLocale } from "@kortex/i18n";
@@ -38,7 +38,7 @@ function leafItems(): NavLeaf[] {
   return NAV_ZONES.flatMap((zone) => zone.groups.flatMap((group) => group.items as NavLeaf[]));
 }
 
-describe("路由清单（路由布局方案 §8 M1）", () => {
+describe("路由清单", () => {
   /** 并行批次在途、随收口批（C1）接线的路由——2026-11-25 收口批已全量接线，集合清空；
    * 机制保留（后续批次在途路由再入列，过期条目即红）。
    * 注：/admin/widgets/$widgetKey/references 未立路由——引用为详情页内卡片（W4 批定案） */
@@ -50,7 +50,7 @@ describe("路由清单（路由布局方案 §8 M1）", () => {
     routes = walkRoute(routeTree as unknown as Parameters<typeof walkRoute>[0], "");
   });
 
-  it("旧 URL 全部在重定向表内（§4.4——保留一个版本周期）", () => {
+  it("旧 URL 全部在重定向表内（保留一个版本周期）", () => {
     const paths = new Set(routes.map((r) => r.path));
     for (const legacy of LEGACY_REDIRECTS) {
       expect(paths.has(legacy.from), `旧路由未登记：${legacy.from}`).toBe(true);

@@ -1,6 +1,6 @@
 /**
  * 设计态字段树 ⇄ 扁平草稿行 双向转换（原 apps/web lib/forms-api.ts :336-417 与 :163-181
- * 收编——树扁转换与读侧过滤同源单点，§6-5；权威 = 表单设计器核心设计 §2-10-4⑤⑥）。
+ * 收编——树扁转换与读侧过滤同源单点）。
  * wire 契约 = 服务端 RenderPackageComposer.toFieldDef 同构：fieldConfig 经 withoutEmptyValues
  * 平铺进 ext_json 并合流 widgetConfig 子对象；rowsToFields 孤儿行归主表尾（防脏数据丢字段）。
  */
@@ -22,7 +22,7 @@ export interface FormFieldRow {
   semanticRole: string | null;
   sensitiveLevel: string | null;
   sortNo: number;
-  /** 内容块归属（R13 §4.14.1——FormFieldDef.group ↔ wire groupName；null = 未归属） */
+  /** 内容块归属（FormFieldDef.group ↔ wire groupName；null = 未归属）*/
   groupName: string | null;
   /** 字段级业务配置 + 组件配置项（kx_form_field.ext_json：fieldConfig 平铺 + widgetConfig 子对象） */
   extJson: ({ widgetConfig?: Record<string, unknown> } & Record<string, unknown>) | null;
@@ -32,7 +32,7 @@ export interface FormFieldRow {
 
 /**
  * 空值键剔除（undefined / null / 空串 / 空数组四类不落 ext_json——服务端按键存在性
- * 判定规则启用，BusinessValidationRule 对齐；§1-4 写通道二分的保存侧语义）。
+ * 判定规则启用，BusinessValidationRule 对齐；写通道二分的保存侧语义）。
  */
 export function withoutEmptyValues(
   config: Record<string, unknown> | undefined,

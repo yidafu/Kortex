@@ -8,12 +8,12 @@ import dev.yidafu.kortex.design.modeling.form.domain.table.TableGroupRole
 import org.springframework.stereotype.Component
 
 /*
- * #17 块与字段来源列校验（R15-2——流程表单设计核心设计 §8.1 行 17，checkId=17 severity=E，step="3" 块口径）：
+ *  块与字段来源列校验（R15-2，checkId=17 severity=E，step="3" 块口径）：
  * 块目录非空（表组在场时）；每块 ≥1 字段；表列字段来源表在表组内；派生持久字段已绑列
  * （强制全绑定既有语义——Check12 同判，本检查为流程表单定位面重复报，step 定位归 ③块）；
  * 子表块容器存在（SUB 表组行必须有归属其块的 subtable 容器字段）；无悬空 fieldKey
  * （绑定行 fieldKey 必须在字段行集内）；平台字段绑 ORDER 白名单列 / 业务字段禁绑管控列
- * （§4.3——ORDER 根绑定列 ∈ 白名单封闭集为唯一判据，管控列禁绑即白名单反向语义）。
+ * （ORDER 根绑定列 ∈ 白名单封闭集为唯一判据，管控列禁绑即白名单反向语义）。
  * 独立表单零回归：表组草稿行空 = 非流程表单，本检查跳过（空目录阻断由 #13 既有闸承接）。
  */
 @Component
@@ -65,7 +65,7 @@ class Check17BlockColumns : FormPublishCheck {
                     if (!isOrderWhitelisted(binding.columnName)) {
                         issues +=
                             issue(
-                                "ORDER 根绑定列不在白名单（管控列禁绑，§4.3）：${binding.fieldKey} → ${binding.tableName}.${binding.columnName}",
+                                "ORDER 根绑定列不在白名单（管控列禁绑）：${binding.fieldKey} → ${binding.tableName}.${binding.columnName}",
                                 fieldKey = binding.fieldKey,
                                 tableName = binding.tableName,
                             )
@@ -98,7 +98,7 @@ class Check17BlockColumns : FormPublishCheck {
         return issues
     }
 
-    /** 块面 issue（step="3" 块步骤口径——§8.1 issue 定位结构） */
+    /** 块面 issue（step="3" 块步骤口径——issue 定位结构）*/
     private fun issue(
         message: String,
         fieldKey: String? = null,
@@ -110,7 +110,7 @@ class Check17BlockColumns : FormPublishCheck {
         const val CHECK_ID = "17"
         const val STEP = "3"
 
-        /** 子表容器字段归属块键推导（生成规则 §4.1 同源——sub_<tableName>） */
+        /** 子表容器字段归属块键推导（生成规则同源——sub_<tableName>）*/
         fun subBlockKeyOf(tableName: String): String = "$SUB_BLOCK_PREFIX$tableName"
     }
 }

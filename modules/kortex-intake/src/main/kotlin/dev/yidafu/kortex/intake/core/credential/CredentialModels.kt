@@ -5,8 +5,8 @@ import dev.yidafu.kortex.intake.domain.table.PayloadMappingCarrier
 import dev.yidafu.kortex.intake.domain.table.PullConfigCarrier
 
 /*
- * 凭证管理面值对象（核心设计 §2-11 credential/CredentialModels.kt——就近 Models 不独立成层）。
- * SourceChannel 六值封闭集权威在表单域 §4.9.1，本域持机器四值白名单（人工二值 PHONE/APP 无凭证
+ * 凭证管理面值对象（credential/CredentialModels.kt——就近 Models 不独立成层）。
+ * SourceChannel 六值封闭集权威在表单域，本域持机器四值白名单（人工二值 PHONE/APP 无凭证
  * 形态——服务端集成仅 = /form-data 创建端点的 source_channel 可选声明）。
  */
 

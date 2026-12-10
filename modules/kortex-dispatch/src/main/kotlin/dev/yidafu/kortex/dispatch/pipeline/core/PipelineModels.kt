@@ -20,12 +20,12 @@ import java.time.ZoneOffset
 import kotlinx.datetime.Instant
 
 /*
- * 管道值对象族（§2.4.5 PipelineModels——就近 Models 不独立成层）：上下文/结果/绑定解析/
+ * 管道值对象族（PipelineModels——就近 Models 不独立成层）：上下文/结果/绑定解析/
  * geo 阶段产物/兜底状态。管道段组件全部无状态（每触发新建 DispatchContext，域内无可变
  * 共享态——线程安全可并发复用）。
  */
 
-/** 绑定集组合方式（combine 两级复用——步骤级与绑定集级同算法，§2.4.8②） */
+/** 绑定集组合方式（combine 两级复用——步骤级与绑定集级同算法）*/
 enum class CombineMode { CASCADE, UNION, INTERSECT }
 
 /** 管道执行上下文（组装步 0 产物 + worker 段只读） */

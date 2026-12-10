@@ -1,4 +1,4 @@
-// 流程表单工作台会话推导纯函数测试（R15 §11.2 硬锁 + §11.3⑤ 矩阵三态 + §12.2 issue 分组）。
+// 流程表单工作台会话推导纯函数测试（R15 硬锁 + 矩阵三态 + issue 分组）。
 import { describe, expect, it } from "vitest";
 import {
   bindingsToMatrix,

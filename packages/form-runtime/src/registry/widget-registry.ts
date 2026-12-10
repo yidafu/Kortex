@@ -1,5 +1,5 @@
 /**
- * widget 映射注册表（FE §8.3 / D20 渲染降级链）。
+ * widget 映射注册表（FE / D20 渲染降级链）。
  *
  * widget_key → 本包组件封装；解析链：显式映射（含叠加注册表）→ dataType 默认组件
  * （form-meta default_for 投影注入，真相归一见 ./form-meta——静态副本废止）→

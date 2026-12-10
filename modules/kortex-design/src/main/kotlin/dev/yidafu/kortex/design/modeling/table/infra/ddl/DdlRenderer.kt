@@ -2,11 +2,12 @@ package dev.yidafu.kortex.design.modeling.table.infra.ddl
 
 import dev.yidafu.kortex.design.api.SchemaPlanChange
 import dev.yidafu.kortex.design.api.model.PgColumnType
+import dev.yidafu.kortex.design.api.model.PgTypeSpec
 import dev.yidafu.kortex.design.modeling.table.domain.table.render
 import org.springframework.stereotype.Component
 
 /*
- * DDL 渲染器（内置单 PG 目标——DdlGeneratorSpi 切除后的唯一出口，表单域 §4.10.1 切除清单）：
+ * DDL 渲染器（内置单 PG 目标——DdlGeneratorSpi 切除后的唯一出口，表单域切除清单）：
  * render = 变更集 → DDL 文本（ddl_text 快照唯一生成点）；renderRollback = 逆序回滚 SQL
  * （仅失败自动通道消费，无人工执行面）。标识符一律双引号引用（防保留字/大小写折叠）。
  * CREATE_TABLE 注入平台 id 列（bigint identity 主键——业务表行标识统一形态，稿面「主键（平台注入）」）。
@@ -43,7 +44,7 @@ object DdlRenderer {
                     append("ALTER TABLE ").append(quote(change.tableName))
                     append(" ADD COLUMN ").append(quote(change.column.columnName)).append(' ')
                     append(columnTypeOf(change.column.columnType, change.column.length, change.column.precision, change.column.scale))
-                    // 新增列一律可空（M04 §4.3：不回填默认值——渲染层强制，编辑期校验同源）
+                    // 新增列一律可空（M04：不回填默认值——渲染层强制，编辑期校验同源）
                     if (!change.column.nullable) append(" NOT NULL")
                 }
             }
@@ -108,8 +109,8 @@ internal object PgTypeRender {
         length: Int?,
         precision: Int?,
         scale: Int?,
-    ): dev.yidafu.kortex.design.api.model.PgTypeSpec =
-        dev.yidafu.kortex.design.api.model.PgTypeSpec(
+    ): PgTypeSpec =
+        PgTypeSpec(
             columnType = type,
             length = length,
             precision = precision,

@@ -12,7 +12,7 @@ import dev.yidafu.kortex.design.modeling.table.domain.table.TableStructure
 import dev.yidafu.kortex.design.modeling.table.domain.table.render
 
 /*
- * 白名单 diff 引擎（S2 方案生成核心；表单域 §4.10.4 定案⑤）：
+ * 白名单 diff 引擎（S2 方案生成核心；表单域定案⑤）：
  * structure_def（建模定义）vs live 库结构（CurrentSchemaReader 读回）→ 结构化变更集
  * （wire SchemaPlanChange 密封族——单一密封类贯穿 wire → 领域 → jsonb 边界，ConditionNode 同款）。
  * 演进白名单：列只增不删 · 不改名 · 类型仅无损放大（长度/精度放大、smallint→int→bigint 升格）；

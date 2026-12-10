@@ -16,7 +16,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Component
 
 /*
- * 表组草稿仓（R15 §3.4 载体——R15-1 只读投影 + R15-2 写面）：
+ * 表组草稿仓（R15 载体——R15-1 只读投影 + R15-2 写面）：
  * 写通道 = 全量替换（deleteByFormKey + 逐条 insert，uk (form_key, table_name) 兜底行内重复）；
  * CAS = 行级 version_no 集体推进（bumpVersion 条件更新，0 行 = 他方已先行替换 → 40902 语义交 core）。
  * 仓不发起新事务，事务边界在 core 服务层（平台定式）。

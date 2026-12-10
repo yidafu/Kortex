@@ -1,4 +1,4 @@
-// 分页条基线（UI 规范 §4 L1 列表页尾部横条 + §7 控件档；服务端分页受控组件——
+// 分页条基线（L1 列表页尾部横条 + 控件档；服务端分页受控组件
 // 语义对齐 openapi/common.yaml：PageParam page ≥ 1 / SizeParam size ≤ 200（pageSizeOptions
 // 由调用方保证不越平台上限），total 由响应 Page 载体带出，本组件只消费。
 // 翻页真实请求语义由父层触发：onChange 统一回传 (page, pageSize)，组件不持有页码状态，

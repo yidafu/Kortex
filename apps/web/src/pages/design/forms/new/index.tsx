@@ -1,5 +1,5 @@
-// 新建表单页（P4 表单原型 S=720——路由布局方案 §5.3 模板 C：表单卡 + sticky 底部操作条；
-// §6.2：表单键 + 名称 + 描述，创建成功直接进设计器。弹框升页——创建后不可改键）。
+// 新建表单页（P4 表单原型 S=720——模板 C：表单卡 + sticky 底部操作条；
+// 表单键 + 名称 + 描述，创建成功直接进设计器。弹框升页——创建后不可改键）。
 import { ApiError, createKortexClient } from "@kortex/api-client";
 import { Button, Input, KeyCap, PageHeader, Panel, Textarea, toast } from "@kortex/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";

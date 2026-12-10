@@ -21,7 +21,7 @@ import org.springframework.stereotype.Repository
 
 /*
  * 区域三资产仓（geo/ 三服务与 GeoMatcher 消费面；事务声明在 geo/core 服务层）。
- * 匹配读面 = 启用列表 + 启用区域 + 生效期过滤（停用列表其下区域全退——§2.3.6）。
+ * 匹配读面 = 启用列表 + 启用区域 + 生效期过滤（停用列表其下区域全退）。
  */
 
 /** 区划码匹配投影（admin_code 非空保证——空码行查询面滤除，core 匹配层免空防） */
@@ -114,7 +114,7 @@ class GeoRegionRepository {
         return items to total
     }
 
-    /** 区划码承载区集（P0 区划比对候选——ADMIN 列表区划 + GRID/JURISDICTION 资产码形态，§2.4.4 网格 P0）。
+    /** 区划码承载区集（P0 区划比对候选——ADMIN 列表区划 + GRID/JURISDICTION 资产码形态，网格 P0）。
      *  投影承载非空码（空码行查询面滤除——core 匹配层免空防内联死臂，2026-11-14 强开批） */
     fun listAdminCodeRegions(listKeys: List<String>): List<AdminCodeRegion> =
         if (listKeys.isEmpty()) {

@@ -349,7 +349,7 @@ class PersonRepository {
     fun listRoleLinksByRole(roleId: Long): List<PersonRoleLink> =
         PersonRoleTable.selectAll().where { PersonRoleTable.roleId eq roleId }.map(PersonRoleLink::of)
 
-    /** 角色分配集合替换（PUT 语义整组删全重插，无行级 CAS——§2.4.6 集合替换定式） */
+    /** 角色分配集合替换（PUT 语义整组删全重插，无行级 CAS——集合替换定式）*/
     fun replaceRoles(
         personId: Long,
         roleIds: List<Long>,
@@ -410,7 +410,7 @@ class PersonRepository {
     }
 }
 
-/** 人员列表过滤项（解析后形态；op 白名单 = eq/contains——§2.5.1 #19） */
+/** 人员列表过滤项（解析后形态；op 白名单 = eq/contains）*/
 data class PersonFilter(
     val field: String,
     val op: PersonFilterOp,

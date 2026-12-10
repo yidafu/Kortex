@@ -3003,6 +3003,147 @@ WHERE state IN ('READY'`, `'LOCKED'`）
 | `update_by`       | `VARCHAR(64)` | 否  | —           | —                    |
 | `update_time`     | `TIMESTAMPTZ` | 否  | —           | —                    |
 
+#### UWOC 自有表（`uwoc_` 前缀，V200 段起）
+
+人力主数据（部门 / 人员 / 角色）自 2026-12-08 起实时代理公司 base-service，**不落本地镜像表**；
+`uwoc_workforce_proxy_config` 是 UWOC 人力层的唯一本地表——「请假委托」在公司人力体系无对应面，属本层自有运营配置。
+因此本表无外键：`person_id` / `proxy_person_id` = 公司 `userId`（跨系统标识，本地不校验存在性，
+写入前由 `WorkforceProxyService` 实时核验上游人员存在且在职）。
+
+**`uwoc_workforce_proxy_config`** · 请假代理配置（迁移 V200；约束双保险 = 服务前置校验 + `btree_gist` 排他）
+
+| 列                | 类型           | 空  | 默认        | 键 / 约束                                                              |
+| ----------------- | -------------- | --- | ----------- | ---------------------------------------------------------------------- |
+| `id`              | `BIGINT`       | 否  | identity    | PK                                                                     |
+| `tenant_id`       | `VARCHAR(32)`  | 否  | `'DEFAULT'` | —（预留，未启用多租户）                                                |
+| `person_id`       | `BIGINT`       | 否  | —           | IDX；被代理人 = 公司 `userId`（**无 FK**，上游标识）                   |
+| `proxy_person_id` | `BIGINT`       | 否  | —           | IDX；代理人 = 公司 `userId`（无 FK）                                   |
+| `start_at`        | `TIMESTAMPTZ`  | 否  | —           | 区间起（闭）                                                           |
+| `end_at`          | `TIMESTAMPTZ`  | 是  | —           | IDX；区间止（开）；`NULL` = 长期有效（排他式内 `COALESCE → infinity`） |
+| `reason`          | `VARCHAR(512)` | 是  | —           | 事由自由文本                                                           |
+| `create_by`       | `VARCHAR(64)`  | 否  | —           | 审计四件套（`AuditColumns`，无请求上下文落 `system`）                  |
+| `create_time`     | `TIMESTAMPTZ`  | 否  | —           | —                                                                      |
+| `update_by`       | `VARCHAR(64)`  | 否  | —           | —                                                                      |
+| `update_time`     | `TIMESTAMPTZ`  | 否  | —           | —                                                                      |
+
+约束：`ex_uwoc_proxy_person_period EXCLUDE USING gist (person_id WITH =, tstzrange(start_at,
+COALESCE(end_at,'infinity'),'[)') WITH &&)` —— 同一被代理人同时段仅一个有效代理，端点相接放行（`[)`）；
+违例 SQLSTATE `23P01` 由 `WorkforceProxyService.mapExclusion` 转 42201 语义拒（并发窗口第二道，前置校验为第一道）。
+逻辑删除位：无（区间自然失效，删除面未开）。
+
+#### UWOC 网格与运营配置表（V201–V205 段，2026-12-08 批次1 起）
+
+取材 = 只读参考仓 `grid-service`（`tb_grid_version_maintain` / `tb_grid_maintain` / `gis.tb_grid_base` /
+`tb_repair_site_base_info` / `tb_wo_dispatch_config`），**带过滤移植**：PostGIS 与 4549 平面米坐标整套不迁移
+（几何 = GeoJSON `EPSG:4326` 落 `jsonb`，有效性修复与点面判定在应用侧 JTS 完成）；MySQL collation 钉死、
+`datetime(3)`、`data_status` 逻辑删除位属方言噪音或不存在的端点面，均不迁移。四表均无逻辑删除位——
+**本批无删除端点**（网格只在整版保存的差集里物理移除，其余表只启停不删）。
+
+**`uwoc_grid_version`** · 网格版本（迁移 V201；一次网格划分的整体快照）
+
+| 列             | 类型          | 空  | 默认        | 键 / 约束                                                                |
+| -------------- | ------------- | --- | ----------- | ------------------------------------------------------------------------ |
+| `id`           | `BIGINT`      | 否  | identity    | PK                                                                       |
+| `tenant_id`    | `VARCHAR(32)` | 否  | `'DEFAULT'` | —（预留，未启用多租户）                                                  |
+| `version_name` | `VARCHAR(40)` | 否  | —           | 可重名（不同版本可有同名版本，版本 id 才是锚）                           |
+| `active`       | `BOOLEAN`     | 否  | `FALSE`     | **partial unique** `uk_uwoc_grid_version_active (active) WHERE active`   |
+| `enable_at`    | `TIMESTAMPTZ` | 是  | —           | 启用时刻；`NULL` = 未启用（替代参考仓 `1970-01-01` 哨兵时间）            |
+| `disable_at`   | `TIMESTAMPTZ` | 是  | —           | 停用时刻；仍生效时 `NULL`                                                |
+| `version_no`   | `INTEGER`     | 否  | `0`         | 乐观锁 CAS（切换版本 = 读后写，参考仓并发切换无锁）                      |
+| 审计四件套     | —             | 否  | —           | `create_by/create_time/update_by/update_time`（无请求上下文落 `system`） |
+
+索引另有 `idx_uwoc_grid_version_create_time (create_time DESC)`。「至多一个生效版本」是**参考仓缺、下游却
+依赖其结果**的三处补强之一：参考仓取生效版本用无 `ORDER BY` 的 `selectOneByQuery`，多行启用时取到哪行由数据库决定。
+
+**`uwoc_grid`** · 版本内网格（迁移 V201 + V204 名单列；`grid_id` = 派单配置 GRID 档的匹配轴）
+
+| 列                  | 类型            | 空  | 默认        | 键 / 约束                                                                                                 |
+| ------------------- | --------------- | --- | ----------- | --------------------------------------------------------------------------------------------------------- |
+| `id`                | `BIGINT`        | 否  | identity    | PK；坐标重叠多命中时**按 id 升序取第一条**（可复现的全部依据）                                            |
+| `tenant_id`         | `VARCHAR(32)`   | 否  | `'DEFAULT'` | —                                                                                                         |
+| `version_id`        | `BIGINT`        | 否  | —           | FK → `uwoc_grid_version.id`；IDX `(version_id, enabled)`                                                  |
+| `grid_id`           | `VARCHAR(40)`   | 否  | —           | **UNIQUE**；UUID 业务键，整版复制时**重新生成**（同一块网格在不同版本是不同 `grid_id`）                   |
+| `grid_name`         | `VARCHAR(120)`  | 否  | —           | UNIQUE `(version_id, grid_name)`（同版本内名称唯一 = 补强之二）                                           |
+| `dept_id`           | `VARCHAR(64)`   | 否  | `''`        | 基础平台部门树节点 id 字符串（空串 = 未配）；IDX                                                          |
+| `dept_name`         | `VARCHAR(120)`  | 否  | `''`        | 展示位（写入时按部门树解析落快照，读面不再回查）                                                          |
+| `belong_center`     | `VARCHAR(120)`  | 否  | `''`        | 归属营业厅/中心（自由文本）                                                                               |
+| `belong_area`       | `VARCHAR(255)`  | 否  | `''`        | 归属辖区（自由文本）                                                                                      |
+| `grid_admins`       | `JSONB`         | 否  | `'[]'`      | **网格长名单**（V204，承参考仓 `grid_admin`）；条目 `{"username","name"}`；CHECK `jsonb_typeof = 'array'` |
+| `grid_members`      | `JSONB`         | 否  | `'[]'`      | 网格员名单（承 `grid_member`）；同上                                                                      |
+| `meter_readers`     | `JSONB`         | 否  | `'[]'`      | 抄表员名单（承 `meter_member`）；同上                                                                     |
+| `other_members`     | `JSONB`         | 否  | `'[]'`      | 其他人员名单（承 `other_member`）；同上                                                                   |
+| `geom`              | `JSONB`         | 否  | —           | GeoJSON Geometry（`EPSG:4326`，`Polygon`/`MultiPolygon`）；无 PostGIS，判定走 JTS                         |
+| `area_sqm`          | `NUMERIC(18,2)` | 否  | `0`         | 写入时算定的平方米面积（统计与重叠排序用，**不参与命中判定**）                                            |
+| `geometry_repaired` | `BOOLEAN`       | 否  | `FALSE`     | 是否经 `buffer(0)` 自交修复落库（修复失败不落库，回 42284）                                               |
+| `enabled`           | `BOOLEAN`       | 否  | `TRUE`      | 停用 = 退出坐标命中判定，但目录端口仍能解析历史配置引用的网格                                             |
+| `version_no`        | `INTEGER`       | 否  | `0`         | 乐观锁 CAS（整版保存、启停、名单整组替换三者互斥）                                                        |
+| 审计四件套          | —               | 否  | —           | 同上                                                                                                      |
+
+四张名单列（V204）的三条口径，逐条都是「不收口就会出错」的形态：
+
+- **角色即列，条目不带 `humanType`**——参考仓旧版 `tb_grid_base.grid_member` 是一张 `memberList` + 条目上的
+  `humanType`（`grid-admin` / `grid-member` / `grid-meter-reader`），其统计侧要整份展开这一列才能回答
+  「这个人算不算网格员」，且基础平台新增一个 humanType 就静默把新人算成网格员；新版 `tb_grid_maintain`
+  已拆成四列，本仓只取新形态——他出现在哪张名单里就是什么角色，不存在自相矛盾的存量数据。
+- **`username` 是唯一的匹配/派单/反查轴，`name` 只是写入时的展示快照**（与同表 `dept_name` 同一定式：
+  不参与匹配、主数据改名即为漂移）。参考仓条目上的 `id`/`userId`/`jobNumber` 不迁移：那是基础平台人员表
+  主键与别名，派单与统计都不认。
+- **写入即整组替换**：`username` trim 后按首现去重（同账号重复提交是前端重复选人的常态）、单张 ≤ 50 人、
+  空账号显式拒（42201）；未提交那张 = 清空那张（`PUT …/rosters` 与整版保存同一口径，写进契约不留实现发挥）。
+  读面对脏条目**跳过**而不是整列变空或 50001（库侧 CHECK 只钉到「是数组」，钉不住条目形状）。
+  **未建 jsonb GIN 索引**：按人反查（`GET /uwoc/grid-memberships`）展开单版本网格全量在应用侧扫名单，
+  与坐标命中同一份读量；单版本网格数远超千级时再补 `@>` 容器索引（AGENTS 挂账）。
+
+「一 feature 一行 + `grid_block_id`」在本仓退化为「一网格一行 + `MultiPolygon`」——参考仓那个维度只服务
+于它按 feature 逐个回写几何的实现方式，没有独立业务含义。
+
+**`uwoc_repair_site`** · 抢修站点（迁移 V202；`site_code` = 唯一匹配轴）
+
+| 列                 | 类型            | 空  | 默认        | 键 / 约束                                                                                                                                        |
+| ------------------ | --------------- | --- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`               | `BIGINT`        | 否  | identity    | PK                                                                                                                                               |
+| `tenant_id`        | `VARCHAR(32)`   | 否  | `'DEFAULT'` | —                                                                                                                                                |
+| `site_code`        | `VARCHAR(64)`   | 否  | —           | **UNIQUE** `uk_uwoc_repair_site_code`；保存后不可改（派单配置行存的是它）                                                                        |
+| `site_name`        | `VARCHAR(128)`  | 否  | `''`        | 只作展示与模糊检索，匹配一律用 `site_code`                                                                                                       |
+| `dept_id`          | `VARCHAR(60)`   | 否  | —           | 基础平台部门树节点 id（与工单总表 `dept_id` 同 id 空间；⛔不是本地组织表主键）                                                                   |
+| `dept_name`        | `VARCHAR(60)`   | 否  | `''`        | 展示位                                                                                                                                           |
+| `address`          | `VARCHAR(255)`  | 否  | `''`        | 自由文本                                                                                                                                         |
+| `longitude`        | `NUMERIC(10,7)` | 是  | —           | WGS84 十进制度（**禁 double、禁平面米坐标**，写入零换算）；值域与成对同条 CHECK 兜底                                                             |
+| `latitude`         | `NUMERIC(10,7)` | 是  | —           | 同上；`ck_uwoc_repair_site_lonlat` 要求两列**成对**存在或成对为空——单侧为空即双双为空，只给一列的写入被拒（成对臂显式带 `IS NOT NULL`，见 V205） |
+| `manage_area`      | `VARCHAR(1024)` | 否  | `''`        | 负责区域自由文本                                                                                                                                 |
+| `enabled`          | `BOOLEAN`       | 否  | `TRUE`      | 停用 = 不再被新增推荐，**既有派单配置行一律不动**                                                                                                |
+| `team_member_list` | `JSONB`         | 否  | `'[]'`      | 班组成员数组；键闭集 `name/phoneNumber/username/userId/userType`，仅 `name` 必填，`userId` 是**字符串**（19 位雪花，数字载体必丢精度）           |
+| `contact_list`     | `JSONB`         | 否  | `'[]'`      | 联系人数组，同闭集                                                                                                                               |
+| `version_no`       | `INTEGER`       | 否  | `0`         | 乐观锁 CAS                                                                                                                                       |
+| 审计四件套         | —               | 否  | —           | 同上                                                                                                                                             |
+
+索引另有 `idx_uwoc_repair_site_dept (dept_id, enabled)`。坐标 CHECK 是第二道，应用层 42287 是第一道（与参考仓「先本地校验后落库」同序）。
+
+**`uwoc_wo_dispatch_config`** · 工单处置人 / 审核人配置（迁移 V203；一行 = 一个「工单类型 × 范围」轴）
+
+| 列                       | 类型           | 空  | 默认        | 键 / 约束                                                                            |
+| ------------------------ | -------------- | --- | ----------- | ------------------------------------------------------------------------------------ |
+| `id`                     | `BIGINT`       | 否  | identity    | PK                                                                                   |
+| `tenant_id`              | `VARCHAR(32)`  | 否  | `'DEFAULT'` | —                                                                                    |
+| `work_order_type`        | `VARCHAR(32)`  | 否  | —           | 业务键第一段；**不校验工单类型字典**（承参考仓：配置先于类型建立是常态）             |
+| `scope_type`             | `VARCHAR(16)`  | 否  | —           | `CHECK IN ('GRID','REPAIR_SITE','DEFAULT')`；库里出现闭集外的值抛 42288 不静默当兜底 |
+| `scope_key`              | `VARCHAR(64)`  | 否  | `''`        | `ck_uwoc_wodc_scope_key`：`DEFAULT` 档 ⇔ 空串，非 `DEFAULT` 档 ⇔ 非空（双向）        |
+| `scope_name`             | `VARCHAR(128)` | 否  | `''`        | 解析主数据后落**权威规范名**（不是用户填的原文）                                     |
+| `scope_id`               | `VARCHAR(64)`  | 否  | `''`        | 主数据 id，只作漂移展示，**⛔ 不参与匹配**                                           |
+| `handler_usernames`      | `JSONB`        | 否  | `'[]'`      | 处置人账号数组；四列同构，去重后总数受 `uwoc.config.max-usernames-per-row` 约束      |
+| `a_plus_1_reviewer_list` | `JSONB`        | 否  | `'[]'`      | A+1 审核人                                                                           |
+| `a_plus_2_reviewer_list` | `JSONB`        | 否  | `'[]'`      | A+2 审核人                                                                           |
+| `a_plus_3_reviewer_list` | `JSONB`        | 否  | `'[]'`      | A+3 审核人                                                                           |
+| `enabled`                | `BOOLEAN`      | 否  | `TRUE`      | 匹配 SQL 内带 `ENABLED = TRUE` ⇒ 停用行在匹配时**视为不存在**                        |
+| `remark`                 | `VARCHAR(512)` | 否  | `''`        | 自由文本                                                                             |
+| `version_no`             | `INTEGER`      | 否  | `0`         | 乐观锁 CAS                                                                           |
+| 审计四件套               | —              | 否  | —           | 同上                                                                                 |
+
+唯一键 `uk_uwoc_wodc_scope (work_order_type, scope_type, scope_key)` = 匹配轴本体；IDX
+`idx_uwoc_wodc_scope (scope_type, scope_key)` 服务「精确命中 → 该类型 DEFAULT 兜底 → 无」三级匹配的两次探测。
+`GRID` 档的 `scope_key` 经 `uwoc-common` 的 `UwocGridDirectory` 端口解析（**不跨模块依赖 `:uwoc-grid`**），
+`REPAIR_SITE` 档查本地 `uwoc_repair_site.site_code`；解析不到就抛 42288，不静默落一行永远匹配不上的配置。
+
 ### 6.8 消息通知域
 
 事件发件箱 → 规则匹配 → 待发消息 → 投递日志/站内信的完整管道；运行态表无审计四件套。
@@ -3352,35 +3493,44 @@ WHERE state IN ('READY'`, `'LOCKED'`）
 
 迁移链共 27 个脚本（V1–V28，缺 V6；其中 V13 / V26 / V27 为 dev seed）：
 
-| 版本      | 内容                                                       | 表数        |
-| --------- | ---------------------------------------------------------- | ----------- |
-| V1        | 表结构建模六表                                             | 6           |
-| V2        | 表单定义六表（含 `kx_wo_type`）                            | 6           |
-| V3        | 平台横切三表（幂等 / 发件箱 / 数据变更）                   | 3           |
-| V4        | 运行态工单五表 + `kx_form_def.publish_config`              | 5           |
-| V5        | 字典两表                                                   | 2           |
-| V7        | 分派域七表 + 区域/分派器种子                               | 7           |
-| V8        | 审计双表 + 只追加授权                                      | 2           |
-| V9        | 接入凭证                                                   | 1           |
-| V10       | 人员组织五表                                               | 5           |
-| V11       | 发件箱匹配五列 + 索引                                      | 0（增列）   |
-| V12       | 角色 / 人员角色 / 代理 / 负载四表 + 排他约束               | 4           |
-| V13       | dev seed（人员组织演示数据）                               | 0           |
-| V14       | SLA 策略 / 升级链 / 工单时钟三表                           | 3           |
-| V15       | 工单草稿                                                   | 1           |
-| V16       | 工单首响钟列                                               | 0（增列）   |
-| V17       | 流程核心十一表 + 行号序列                                  | 11          |
-| V18       | 表组 / 节点绑定 / 联合发布三表 + `release_id` 列           | 3           |
-| V19       | 流程定义草稿两列                                           | 0（增列）   |
-| V20       | `columnType` wire 值规范化（数据修复）                     | 0           |
-| V21       | 流程实例变量                                               | 1           |
-| V22       | 消息渠道 / 模板 / 规则三表 + 17 规则与模板种子             | 3           |
-| V23       | 待发消息 / 死信 / 发送日志 / 站内信 / 探活五表             | 5           |
-| V24       | 工单审批闸位实例                                           | 1           |
-| V25       | 催办 / 升级执行 / 任务时钟三表 + 首响越限列                | 3           |
-| V26 / V27 | dev seed：远传表报警、异常上报（动态表示例 + 表单 + 类型） | 2（业务表） |
-| V28       | 人员办理台账 `kx_wo_handle_record` + 存量迁移日志回填      | 1           |
-| V29–V31   | 工单分派草稿、联合发布引用、建单钉版三列（可空、不回填）   | 0           |
+| 版本      | 内容                                                                                                                             | 表数        |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| V1        | 表结构建模六表                                                                                                                   | 6           |
+| V2        | 表单定义六表（含 `kx_wo_type`）                                                                                                  | 6           |
+| V3        | 平台横切三表（幂等 / 发件箱 / 数据变更）                                                                                         | 3           |
+| V4        | 运行态工单五表 + `kx_form_def.publish_config`                                                                                    | 5           |
+| V5        | 字典两表                                                                                                                         | 2           |
+| V7        | 分派域七表 + 区域/分派器种子                                                                                                     | 7           |
+| V8        | 审计双表 + 只追加授权                                                                                                            | 2           |
+| V9        | 接入凭证                                                                                                                         | 1           |
+| V10       | 人员组织五表                                                                                                                     | 5           |
+| V11       | 发件箱匹配五列 + 索引                                                                                                            | 0（增列）   |
+| V12       | 角色 / 人员角色 / 代理 / 负载四表 + 排他约束                                                                                     | 4           |
+| V13       | dev seed（人员组织演示数据）                                                                                                     | 0           |
+| V14       | SLA 策略 / 升级链 / 工单时钟三表                                                                                                 | 3           |
+| V15       | 工单草稿                                                                                                                         | 1           |
+| V16       | 工单首响钟列                                                                                                                     | 0（增列）   |
+| V17       | 流程核心十一表 + 行号序列                                                                                                        | 11          |
+| V18       | 表组 / 节点绑定 / 联合发布三表 + `release_id` 列                                                                                 | 3           |
+| V19       | 流程定义草稿两列                                                                                                                 | 0（增列）   |
+| V20       | `columnType` wire 值规范化（数据修复）                                                                                           | 0           |
+| V21       | 流程实例变量                                                                                                                     | 1           |
+| V22       | 消息渠道 / 模板 / 规则三表 + 17 规则与模板种子                                                                                   | 3           |
+| V23       | 待发消息 / 死信 / 发送日志 / 站内信 / 探活五表                                                                                   | 5           |
+| V24       | 工单审批闸位实例                                                                                                                 | 1           |
+| V25       | 催办 / 升级执行 / 任务时钟三表 + 首响越限列                                                                                      | 3           |
+| V26 / V27 | dev seed：远传表报警、异常上报（动态表示例 + 表单 + 类型）                                                                       | 2（业务表） |
+| V28       | 人员办理台账 `kx_wo_handle_record` + 存量迁移日志回填                                                                            | 1           |
+| V29–V31   | 工单分派草稿、联合发布引用、建单钉版三列（可空、不回填）                                                                         | 0           |
+| V200      | UWOC 段首表 `uwoc_workforce_proxy_config` + 三索引 + 排他约束                                                                    | 1           |
+| V201      | UWOC 网格版本 + 版本内网格（几何 jsonb/无 PostGIS）+ partial unique 生效版本键                                                   | 2           |
+| V202      | UWOC 抢修站点 `uwoc_repair_site` + 编码唯一键 + 经纬度成对值域 CHECK                                                             | 1           |
+| V203      | UWOC 工单处置人/审核人配置 `uwoc_wo_dispatch_config` + 轴唯一键 + 档位与范围键两条 CHECK                                         | 1           |
+| V204      | `uwoc_grid` 补四张名单列（网格长 / 网格员 / 抄表员 / 其他人员，jsonb 默认 `'[]'` + 数组形态 CHECK）                              | 0           |
+| V205      | 重定义 `ck_uwoc_repair_site_lonlat`：成对臂补 `IS NOT NULL`（原式含 NULL 操作数 ⇒ CHECK 得 NULL 而放行单侧坐标）+ 存量半对行归一 | 0           |
+
+> V200+ = UWOC 业务层保留段（表名不带 `kx_` 前缀，见 §6.7「UWOC 自有表」）。本表之后 V32/V33 两行的
+> 登记滞后（存量清单未随流程批补齐），补齐属文档债，不影响 runner 按数值升序应用。
 
 ### 7.2 结构治理规则
 

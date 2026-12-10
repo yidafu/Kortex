@@ -1,4 +1,4 @@
-// 业务建模入口页（P1 + L2a 左树——路由布局方案 §6.2：页头 + 类型树搜索 + E2E 命名空间默认隐藏；
+// 业务建模入口页（P1 + L2a 左树——：页头 + 类型树搜索 + E2E 命名空间默认隐藏；
 // R14：入口 = 类型树导航，会话本体在 /design/modeling/$typeCode（type-session 壳 + 页签子路由））。
 // 树筛选本地态（modeling 入口路由未注册 validateSearch——URL 槽位缺位，本地过滤即可）。
 import { useNavigate } from "@tanstack/react-router";

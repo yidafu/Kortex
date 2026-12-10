@@ -15,7 +15,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * 分派解析通用入口 HTTP 镜像（§7-4 已裁定随 D2 落码增补——/dispatch/resolve）：触发方编排层
+ * 分派解析通用入口 HTTP 镜像（已裁定随 D2 落码增补——/dispatch/resolve）：触发方编排层
  * 组装 DispatchTrigger 直调的联调/通用通道；工单域走进程内 WorkOrderDispatchPort。决策行照写。
  */
 

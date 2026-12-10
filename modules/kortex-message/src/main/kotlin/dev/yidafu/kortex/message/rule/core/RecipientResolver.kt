@@ -13,7 +13,7 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Component
 
 /*
- * 接收人解析（消息通知域核心设计 §2.5.1 六类口径 = 七分支 RecipientRuleDef；原仓
+ * 接收人解析（六类口径 = 七分支 RecipientRuleDef；原仓
  * RecipientRuleDef.kt:19-99 行为基线 = RuleMatcherService.kt:522-689 解析族）：
  * - INITIATOR：payload.initiator（空落 actor 快照兜底，:675-689）
  * - FIXED_USERS：直取人员键集
@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component
  *   契约缺位/异常降级空集（:579-591）
  * - EXPRESSION：QuickJS function evaluate(ctx) 返回人员键数组或 CSV 串，宽容归一；异常 = 空集留痕（:599-616）
  * 入集纪律（:559-564）：LinkedHashSet 去重、空白值剪枝（防 `recipient_id=''` 空收件消息行）。
- * 姓名/联系快照批反查（§2.5.10⑩）：batchByUsername——契约缺位/失败降级空映射（:297-312）。
+ * 姓名/联系快照批反查：batchByUsername——契约缺位/失败降级空映射（297-312）。
  */
 @Component
 class RecipientResolver(
@@ -41,7 +41,7 @@ class RecipientResolver(
     /**
      * 七分支解析（TO 与 CC 共用入口——CC 独立配置块传 cc_rules）。
      * 单分支异常不塌整规则：解析面内部降级空集，只有意外形态向上抛由决策段逐规则隔离
-     * （§2.5.7 RouteKernel 异常分层）。
+     * （RouteKernel 异常分层）。
      */
     fun resolve(
         defs: List<RecipientRuleDef>,
@@ -67,7 +67,7 @@ class RecipientResolver(
             .toCollection(LinkedHashSet())
     }
 
-    /** 姓名快照批反查（落库时点固化防主数据漂移；契约缺位/失败降级空映射，§2.5.10⑩） */
+    /** 姓名快照批反查（落库时点固化防主数据漂移；契约缺位/失败降级空映射）*/
     fun resolveNames(usernames: Collection<String>): Map<String, String> {
         if (usernames.isEmpty()) return emptyMap()
         val profile = personProfile ?: return emptyMap()
@@ -94,7 +94,7 @@ class RecipientResolver(
             .filter { it.isNotEmpty() && !it.startsWith(GROUP_PREFIX) }
 
     /**
-     * DISPATCH_RESULT 取数三序（:627-633——2026-10-15 修复锚 M10 §4.5）：
+     * DISPATCH_RESULT 取数三序（627-633——2026-10-15 修复锚 M10）：
      * ① `dispatch.<roleKey>` → ② targets → ③ resolvedApprovers；键值兼收字符串与数组两形态，
      * 有值即止（前序键在但无人员值 = 视同缺位顺延）。
      */
@@ -193,7 +193,7 @@ class RecipientResolver(
 }
 
 /**
- * 扁平面投影（§2.4.2——值节点 asText；数组逗号 join；对象展开 `name.role` 键逗号 join；
+ * 扁平面投影（值节点 asText；数组逗号 join；对象展开 `name.role` 键逗号 join；
  * 超深对象整体串化降级）。条件 ctx 与模板渲染上下文同源取数（RuleMatcherService.kt:658-673 实码口径）。
  */
 internal fun flattenPayload(

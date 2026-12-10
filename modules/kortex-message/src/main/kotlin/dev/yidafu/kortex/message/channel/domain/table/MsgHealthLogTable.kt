@@ -6,9 +6,9 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_msg_health_log 渠道健康留痕（消息通知域核心设计 §2.3.1 列集 1:1——建表 = kortex-app V23；
+ * kx_msg_health_log 渠道健康留痕（列集 1:1——建表 = kortex-app V23；
  * N2 渠道三表已随 V22 落建，本表为 N4 health-check 承载体）。
- * 只追加：每次 health-check 一行，成功失败均留痕（管理端「健康记录」数据源，§2.6.1 #15）。
+ * 只追加：每次 health-check 一行，成功失败均留痕（管理端「健康记录」数据源）。
  */
 
 object MsgHealthLogTable : LongIdTable("kx_msg_health_log") {

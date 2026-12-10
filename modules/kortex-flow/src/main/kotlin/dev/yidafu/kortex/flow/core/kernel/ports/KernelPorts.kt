@@ -2,16 +2,19 @@ package dev.yidafu.kortex.flow.core.kernel.ports
 
 import dev.yidafu.kortex.flow.core.definition.ir.IrNode
 import dev.yidafu.kortex.flow.core.definition.ir.ProcessIr
+import dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskIr
+import dev.yidafu.kortex.message.api.KEvent
 import kotlinx.datetime.Instant
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /*
- * 内核端口（流程引擎核心设计 §2.5.5 端口表）：域内聚合直连 ExecutionStore；跨域 / 技术面走本包端口。
+ * 内核端口：域内聚合直连 ExecutionStore；跨域 / 技术面走本包端口。
  * 供给方随批次落码（infra/QuickJS / 表单运行态 / 消息域 / 分派域 / app 装配）——内核零实现依赖，
- * 单测以 fake 供给（行为实现无状态，差分与单测替身面就绪，§2.5.7）。
+ * 单测以 fake 供给（行为实现无状态，差分与单测替身面就绪）。
  */
 
-/** 条件求值端口（FL2：QuickJS 沙箱，表单域 §4.3 同底座）。异常 / 超时按假 + 告警（§2.4 沙箱边界）。 */
+/** 条件求值端口（FL2：QuickJS 沙箱，表单域同底座）。异常 / 超时按假 + 告警（沙箱边界）。*/
 fun interface ConditionEvaluatorPort {
     /**
      * @param source JS 表达式源（UEL 条件经内核 UelTranslator 单点翻译后进入）
@@ -29,7 +32,7 @@ fun interface SnapshotProjectionPort {
     fun project(businessKey: String): JsonObject?
 }
 
-/** 时钟端口：due_at / entered_at / env.now 单源（差分测试钉固定钟——确定性执行迹，§2.5.5） */
+/** 时钟端口：due_at / entered_at / env.now 单源（差分测试钉固定钟——确定性执行迹）*/
 fun interface FlowClock {
     fun now(): Instant
 }
@@ -52,13 +55,13 @@ data class AssignmentQuery(
 
 /** 候选集与 MI 基数唯一解析入口（供给方 = app 装配 DispatchAssignmentAdapter——fixedUsers 直带 ∥ 分派管道候选直取） */
 fun interface AssignmentPort {
-    /** @return 候选集（MI 基数 = 候选集 size——不开放 loopCardinality 字面量，§2.3） */
+    /** @return 候选集（MI 基数 = 候选集 size——不开放 loopCardinality 字面量）*/
     fun resolve(query: AssignmentQuery): List<String>
 }
 
-/** 事件发布端口（供给方 = 消息域平台 kx_outbox_event；事务内收集、事务尾写入，§2.5.5） */
+/** 事件发布端口（供给方 = 消息域平台 kx_outbox_event；事务内收集、事务尾写入）*/
 fun interface EventPublisherPort {
-    fun publish(event: dev.yidafu.kortex.message.api.KEvent)
+    fun publish(event: KEvent)
 }
 
 /** 发布定义装载端口（START 钉定 IR + 定义态守卫；供给方 = core/definition 发布面，F1 批） */
@@ -91,15 +94,15 @@ data class TaskHookContext(
 )
 
 /**
- * R12-c 任务生命周期同步钩子（表单域 E18——流程域核心设计 §2.14）：
+ * R12-c 任务生命周期同步钩子（表单域 E18）：
  * - [onTaskCreated] = 任务行创建后、聚合 flush 前（返回值落 kx_flow_task.seed_json——任务行展示面
  *   载荷，非引擎变量回写，I5 同款）；
  * - [onTaskSubmit] = 任务完成 / 驳回命令前置 veto 位（抛 KortexException 409xx 即整体回滚、任务停留
- *   原状态）。钩子异常 = 不可重试失败（不进乐观锁重试通道，直接透出——§2.14）。
+ *   原状态）。钩子异常 = 不可重试失败（不进乐观锁重试通道，直接透出）。
  * 缺省无钩子（null = 零挂点开销；注册通道 = Spring bean / ServiceLoader，typeKey task-form-hook）。
  */
 interface TaskFormHook {
-    fun onTaskCreated(ctx: TaskHookContext): kotlinx.serialization.json.JsonElement? = null
+    fun onTaskCreated(ctx: TaskHookContext): JsonElement? = null
 
     fun onTaskSubmit(ctx: TaskHookContext) = Unit
 }
@@ -110,7 +113,7 @@ fun interface RowIdSequence {
 }
 
 /**
- * 服务任务同步直执端口（§2.3 serviceTask 卡——T1，2026-11-21 裁定同步档）：
+ * 服务任务同步直执端口（serviceTask 卡——T1，2026-11-21 裁定同步档）：
  * 重试 / 超时钳制 / 载体路由（SPI·HTTP）全在实现侧（app 装配），内核只消费成败结论；
  * 失败按 failureMode 处置（首批 CONTINUE——告警走默认出线不阻塞）。
  * 实现纪律：不得回调流程命令（命令事务内同步执行——同事务重入）；
@@ -128,7 +131,7 @@ data class ServiceTaskRequest(
     val instanceId: String,
     val businessKey: String,
     val startedBy: String?,
-    val config: dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskIr,
+    val config: ServiceTaskIr,
 )
 
 /** 服务任务执行结论（success=false = 重试穷尽 / 载体失败；outputs = 顶层字符串 ≤20 项透传投影） */

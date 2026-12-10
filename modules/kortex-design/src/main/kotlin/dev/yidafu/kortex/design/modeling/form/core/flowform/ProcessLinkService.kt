@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 流程定义创建/绑定服务（R15-3——流程表单设计核心设计 §5/§12.1#5，工作台第 ④ 步写缝）：
+ * 流程定义创建/绑定服务（R15-3，工作台第 ④ 步写缝）：
  * 1:1 绑定（approvalKey 已存在且 ≠ 请求 = 42201）；createIfAbsent 通道（ensureDefinition——查无且
  * 未请求创建 = 40412 经 FlowApiErrorCodes 收口）；绑定写面 = publishConfig.approvalKey
  * （FormDefRepository.updatePublishConfig 既有通道，同值幂等跳过）；返回绑定后投影。

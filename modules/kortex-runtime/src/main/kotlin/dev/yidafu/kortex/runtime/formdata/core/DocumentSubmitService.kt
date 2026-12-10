@@ -14,9 +14,11 @@ import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.KEventScope
 import dev.yidafu.kortex.message.api.OutboxPublisher
 import dev.yidafu.kortex.runtime.api.ActorInfo
+import dev.yidafu.kortex.runtime.api.DocumentSource
 import dev.yidafu.kortex.runtime.api.FormDataWriteTrigger
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
 import dev.yidafu.kortex.runtime.api.OrgMembershipPort
+import dev.yidafu.kortex.runtime.api.PublishedSnapshot
 import dev.yidafu.kortex.runtime.api.SlaDocumentClockPort
 import dev.yidafu.kortex.runtime.api.SubmitPackage
 import dev.yidafu.kortex.runtime.api.WoTypeApi
@@ -27,21 +29,29 @@ import dev.yidafu.kortex.runtime.formdata.core.takeover.WriteTakeoverDispatcher
 import dev.yidafu.kortex.runtime.formdata.core.validation.SubmitValidationOutcome
 import dev.yidafu.kortex.runtime.formdata.core.validation.SubmitValidator
 import dev.yidafu.kortex.runtime.formdata.core.validation.SubmitViewRequest
+import dev.yidafu.kortex.runtime.formdata.core.workorder.GateService
+import dev.yidafu.kortex.runtime.formdata.core.workorder.WoAction
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoState
+import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommand
+import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandResult
+import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
+import dev.yidafu.kortex.runtime.formdata.domain.repository.requireCas
 import dev.yidafu.kortex.runtime.formdata.infra.gateway.GatewayBusinessDataWritePort
 import java.time.OffsetDateTime
 import kotlinx.datetime.Instant
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 提交编排（§4.12.1——创建/更新两时点，单事务）：幂等 → 校验管线 → 发号（创建）→ R11 CREATE
+ * 提交编排（创建/更新两时点，单事务）：幂等 → 校验管线 → 发号（创建）→ R11 CREATE
  * 命令特化（主表骨架 + R5 盖戳 + dept 固化 + deadline/坐标提取 + SLA onCreated + wo.created）→
- * 接管/默认级联 → 版本快照写（更新）→ diff 审计 → 发件箱。生命周期时点不经提交管线（§4.11.4）。
+ * 接管/默认级联 → 版本快照写（更新）→ diff 审计 → 发件箱。生命周期时点不经提交管线。
  */
 
 /** 建单/更新命令（web 层装配——FormDataSubmitRequest 的域形态） */
@@ -65,7 +75,7 @@ data class DocumentSubmitCommand(
     val assignee: String? = null,
 )
 
-@kotlinx.serialization.Serializable
+@Serializable
 data class DocumentMutationResult(
     val businessKey: String,
     val docVersion: Int,
@@ -75,16 +85,14 @@ data class DocumentMutationResult(
     val poolKey: String? = null,
 ) {
     companion object {
-        fun json(result: DocumentMutationResult): kotlinx.serialization.json.JsonElement =
-            KJson.default.encodeToJsonElement(serializer(), result)
+        fun json(result: DocumentMutationResult): JsonElement = KJson.default.encodeToJsonElement(serializer(), result)
 
-        fun ofJson(snapshot: kotlinx.serialization.json.JsonElement): DocumentMutationResult =
-            KJson.default.decodeFromJsonElement(serializer(), snapshot)
+        fun ofJson(snapshot: JsonElement): DocumentMutationResult = KJson.default.decodeFromJsonElement(serializer(), snapshot)
     }
 }
 
 @Service
-@Suppress("LongParameterList") // 编排事务聚合面 = §4.12.1 依赖全集（快照/发号前置/仓二件/接管/校验/平台件四/组织/命令）
+@Suppress("LongParameterList") // 编排事务聚合面 = 依赖全集（快照/发号前置/仓二件/接管/校验/平台件四/组织/命令）
 class DocumentSubmitService(
     private val snapshotApi: FormSnapshotApi,
     private val woTypeApi: WoTypeApi,
@@ -98,8 +106,8 @@ class DocumentSubmitService(
     private val audit: AuditRecorder,
     private val slaClock: SlaDocumentClockPort,
     private val orgPort: OrgMembershipPort,
-    private val commandService: dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService,
-    private val gateService: dev.yidafu.kortex.runtime.formdata.core.workorder.GateService,
+    private val commandService: WorkOrderCommandService,
+    private val gateService: GateService,
     private val dispatchPort: WorkOrderDispatchPort,
 ) {
     // 幂等胶水单源（WriteIdempotencySupport 收敛批——回放形态注入：首响应 = DocumentMutationResult 快照）
@@ -108,9 +116,9 @@ class DocumentSubmitService(
             DocumentMutationResult.ofJson(KJson.default.parseToJsonElement(snapshot))
         }
 
-    /** 创建（原 START 时点——§4.12.1） */
+    /** 创建（原 START 时点）*/
     @Transactional(rollbackFor = [Exception::class])
-    @Suppress("LongMethod", "SwallowedException") // 单事务编排 = §4.12.1 步序原文（拆段割裂事务叙事；分派异常吸收 = PRD 硬约束 3）
+    @Suppress("LongMethod", "SwallowedException") // 单事务编排 = 步序原文（拆段割裂事务叙事；分派异常吸收 = PRD 硬约束 3）
     fun create(cmd: DocumentSubmitCommand): DocumentMutationResult {
         val idemCreate =
             idemSupport.begin(
@@ -131,18 +139,20 @@ class DocumentSubmitService(
         // 坐标同链。策略计算 = 60100 等级时限（18h/24h）与 20100 报文截止的类型时限入口。
         val deadlineAt =
             cmd.deadlineAt
-                ?: extractDeadline(snapshot, cmd.payload)
-                ?: slaClock.deadlineFor(snapshot.publishConfig.slaKey, now.toString())?.let(::parseInstantOrNull)
+                ?: DocumentSubmitSupport.extractDeadline(snapshot, cmd.payload)
+                ?: slaClock
+                    .deadlineFor(snapshot.publishConfig.slaKey, now.toString())
+                    ?.let(DocumentSubmitSupport::parseInstantOrNull)
         val longitude = cmd.longitude
         val latitude = cmd.latitude
-        checkCoord(longitude, latitude)
+        DocumentSubmitSupport.checkCoord(longitude, latitude)
         if (deadlineAt != null && deadlineAt.isBefore(now)) {
             throw KortexException(RuntimeErrorCodes.WO_DEADLINE_PAST, "截止时间早于当前时刻")
         }
-        val businessKey = issueNo(prefix, now)
+        val businessKey = DocumentSubmitSupport.issueNo(prefix, now)
         val dept = orgPort.deptOf(cmd.actor.username)
         // R11-f 审批绑定判定（切片 D 真实化）：声明面单源 = publishConfig.approvalKey 非空
-        // （流程域核心设计 §2.13——审批前置段引用面，值 = 流程定义键；缺省 null = 无审批直进待分派）
+        // （审批前置段引用面，值 = 流程定义键；缺省 null = 无审批直进待分派）
         val approvalBound = !snapshot.publishConfig.approvalKey.isNullOrBlank()
         // E-1 / A-10：外部初始态与指定处理人（建单即处理中复合命令）。审批绑定单不接受外部初始态——
         // 审批前置段必须先走；显式初始态只在无审批单据上生效。
@@ -179,7 +189,7 @@ class DocumentSubmitService(
         )
         val order = orderRepo.requireByBusinessKey(businessKey)
         hookCreateSla(businessKey, status, deadlineAt, now, snapshot.publishConfig.slaKey, approvalBound)
-        // R11-f 审批前置段（切片 D）+ 闸位化归并（§4.11.13——PRE 闸位行建单即插行，结论路径全对齐）：
+        // R11-f 审批前置段（切片 D）+ 闸位化归并（PRE 闸位行建单即插行，结论路径全对齐）：
         // 审批绑定单据建审批流程实例（PRE 引擎键 = businessKey 直通——uk_flow_business_key 一单据一实例
         // 语义保持；引擎命令经 FlowApprovalAdapter 纯转发走 CommandDispatcher 单事务，I6 无旁路），
         // 自动派单随审批通过经 GateService 结论路由驱动（命令事务内同事务编排）
@@ -187,7 +197,7 @@ class DocumentSubmitService(
             gateService.openPreGate(order, snapshot, cmd.actor, now)
         }
 
-        // 表单数据行（Port 读写域不含 ORDER 根——§4.3-22）
+        // 表单数据行（Port 读写域不含 ORDER 根）
         val port = portFactory.forSnapshot(snapshot, businessKey, now)
         takeover.dispatch(
             WriteInvocation(
@@ -196,8 +206,7 @@ class DocumentSubmitService(
                 orderRow = order.toOrderSnapshot(),
                 actor = cmd.actor,
                 documentSource =
-                    dev.yidafu.kortex.runtime.api
-                        .DocumentSource(snapshot.formKey, snapshot.woTypeCode, snapshot.bizPrefix),
+                    DocumentSource(snapshot.formKey, snapshot.woTypeCode, snapshot.bizPrefix),
                 normalized = outcome.normalized,
                 publishConfig = snapshot.publishConfig,
                 portImpl = port,
@@ -205,42 +214,9 @@ class DocumentSubmitService(
         )
         val tree = port.readTree(businessKey)
         dataVersionRepo.insert(businessKey, order.docVersion, tree, cmd.actor.username, now)
-        val eventId = CryptoBox.sha256Hex("$businessKey|CREATE|${cmd.actor.username}|${cmd.idemKey.orEmpty()}")
-        outbox.publish(
-            KEvent(
-                eventId = eventId,
-                eventType = RuntimeEvents.FORM_DATA_CREATED,
-                occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
-                actor = ActorSnapshot(username = cmd.actor.username),
-                scope = KEventScope(businessKey = businessKey, formKey = snapshot.formKey),
-                payload = buildJsonObject { put("status", status) },
-            ),
-        )
-        outbox.publish(
-            KEvent(
-                // 域事件 id 独立确定性构造（64 上限内——A4 期 "$eventId-wo" 64+3=67 溢出实证坑，A4 期
-                // outbox 尚为 stub 未及爆，D 批全链 E2E 首踩；输入异源即异 id，与数据事件同族不同锚）
-                eventId = CryptoBox.sha256Hex("$businessKey|CREATE-WO|${cmd.actor.username}|${cmd.idemKey.orEmpty()}"),
-                eventType = RuntimeEvents.ofAction("CREATE"),
-                occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
-                actor = ActorSnapshot(username = cmd.actor.username),
-                scope = KEventScope(businessKey = businessKey, formKey = snapshot.formKey),
-                payload = buildJsonObject { put("status", status) },
-            ),
-        )
-        audit
-            .record(
-                AuditEntry(
-                    action = "FORM_DATA_CREATE",
-                    businessKey = businessKey,
-                    actor = cmd.actor.username,
-                    detail =
-                        buildJsonObject {
-                            put("docVersion", order.docVersion)
-                        },
-                ),
-            )
-        // 自动派单触发（无审批面；§4.12.1 dispatchHook——分派异常/空结果不阻塞，PRD 硬约束；
+        publishCreateEvents(businessKey, snapshot.formKey, cmd.actor.username, cmd.idemKey, status)
+        auditCreate(businessKey, cmd.actor.username, order.docVersion)
+        // 自动派单触发（无审批面；dispatchHook——分派异常/空结果不阻塞，PRD 硬约束；
         // 唯一处置人 = 派单即接单直达 PROCESSING，见 dispatchOnCreate）
         val dispatchOutcome = dispatchOnCreate(businessKey, cmd, status, deadlineAt)
         val result =
@@ -256,7 +232,62 @@ class DocumentSubmitService(
         return result
     }
 
-    /** 更新（原 COMPLETE 时点——§4.12.1） */
+    /**
+     * 建单事件双发（同事务内出箱，事务边界不拆——只是把发射载荷的构造从步序主叙事里挪出来）。
+     *
+     * 域事件 id 独立确定性构造（64 上限内——A4 期 "$eventId-wo" 64+3=67 溢出实证坑，A4 期
+     * outbox 尚为 stub 未及爆，D 批全链 E2E 首踩；输入异源即异 id，与数据事件同族不同锚）。
+     */
+    private fun publishCreateEvents(
+        businessKey: String,
+        formKey: String,
+        actor: String,
+        idemKey: String?,
+        status: String,
+    ) {
+        outbox.publish(
+            KEvent(
+                eventId = CryptoBox.sha256Hex("$businessKey|CREATE|$actor|${idemKey.orEmpty()}"),
+                eventType = RuntimeEvents.FORM_DATA_CREATED,
+                occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
+                actor = ActorSnapshot(username = actor),
+                scope = KEventScope(businessKey = businessKey, formKey = formKey),
+                payload = buildJsonObject { put("status", status) },
+            ),
+        )
+        outbox.publish(
+            KEvent(
+                eventId = CryptoBox.sha256Hex("$businessKey|CREATE-WO|$actor|${idemKey.orEmpty()}"),
+                eventType = RuntimeEvents.ofAction("CREATE"),
+                occurredAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
+                actor = ActorSnapshot(username = actor),
+                scope = KEventScope(businessKey = businessKey, formKey = formKey),
+                payload = buildJsonObject { put("status", status) },
+            ),
+        )
+    }
+
+    /** 建单审计（FORM_DATA_CREATE 明细 = 落库后的 docVersion） */
+    private fun auditCreate(
+        businessKey: String,
+        actor: String,
+        docVersion: Int,
+    ) {
+        audit
+            .record(
+                AuditEntry(
+                    action = "FORM_DATA_CREATE",
+                    businessKey = businessKey,
+                    actor = actor,
+                    detail =
+                        buildJsonObject {
+                            put("docVersion", docVersion)
+                        },
+                ),
+            )
+    }
+
+    /** 更新（原 COMPLETE 时点）*/
     @Transactional(rollbackFor = [Exception::class])
     fun update(cmd: DocumentSubmitCommand): DocumentMutationResult {
         val businessKey =
@@ -293,17 +324,16 @@ class DocumentSubmitService(
                 orderRow = order.toOrderSnapshot(),
                 actor = cmd.actor,
                 documentSource =
-                    dev.yidafu.kortex.runtime.api
-                        .DocumentSource(snapshot.formKey, snapshot.woTypeCode, snapshot.bizPrefix),
+                    DocumentSource(snapshot.formKey, snapshot.woTypeCode, snapshot.bizPrefix),
                 normalized = outcome.normalized,
                 publishConfig = snapshot.publishConfig,
                 portImpl = port,
             ),
         )
-        // 版本快照写 + docVersion++（固定时点壳件——接管不可达，§4.6）
+        // 版本快照写 + docVersion++（固定时点壳件——接管不可达）
         val tree = port.readTree(businessKey)
         val updated =
-            dev.yidafu.kortex.runtime.formdata.domain.repository.requireCas(
+            requireCas(
                 orderRepo.bumpDocVersion(businessKey, order.versionNo, order.docVersion, cmd.actor.username, now),
                 "更新单据",
             )
@@ -337,7 +367,7 @@ class DocumentSubmitService(
     // ------------------------------------------------------------ 内部
 
     private fun validate(
-        snapshot: dev.yidafu.kortex.runtime.api.PublishedSnapshot,
+        snapshot: PublishedSnapshot,
         cmd: DocumentSubmitCommand,
         trigger: FormDataWriteTrigger,
     ): SubmitValidationOutcome =
@@ -350,53 +380,6 @@ class DocumentSubmitService(
                 actor = cmd.actor.username,
             ),
         )
-
-    /** deadline 提取（快照 semantic_role='deadline' 字段值——extractDeadlineAt 同构） */
-    private fun extractDeadline(
-        snapshot: dev.yidafu.kortex.runtime.api.PublishedSnapshot,
-        payload: SubmitPackage,
-    ): OffsetDateTime? {
-        val field = snapshot.fields.firstOrNull { it.semanticRole == "deadline" } ?: return null
-        val value = payload.fields.main[field.fieldKey] ?: return null
-        val text = (value as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return null
-        return parseInstantOrNull(text)
-    }
-
-    @Suppress("SwallowedException") // 宽松提取面：非 ISO 形态 = 无值（extractDeadlineAt 同构语义）
-    private fun parseInstantOrNull(text: String): OffsetDateTime? =
-        try {
-            OffsetDateTime.parse(text)
-        } catch (ex: Exception) {
-            null
-        }
-
-    private fun checkCoord(
-        longitude: Double?,
-        latitude: Double?,
-    ) {
-        if (longitude != null && (longitude < -180.0 || longitude > 180.0)) {
-            throw KortexException(RuntimeErrorCodes.WO_COORD_INVALID, "经度越界（±180）：$longitude")
-        }
-        if (latitude != null && (latitude < -90.0 || latitude > 90.0)) {
-            throw KortexException(RuntimeErrorCodes.WO_COORD_INVALID, "纬度越界（±90）：$latitude")
-        }
-    }
-
-    /** 发号（编排内置壳件 §4.6——前缀 + 日期 + 随机尾；uk 兜底唯一性） */
-    private fun issueNo(
-        prefix: String,
-        now: OffsetDateTime,
-    ): String {
-        val date = now.toLocalDate().toString().replace("-", "")
-        val tail =
-            java.util.UUID
-                .randomUUID()
-                .toString()
-                .replace("-", "")
-                .take(10)
-                .uppercase()
-        return "$prefix$date$tail"
-    }
 
     /** 建单状态载体（E-1/A-10 解析产物——是否落处理人/首响时点/终态时点） */
     private data class CreateState(
@@ -448,7 +431,7 @@ class DocumentSubmitService(
             WoState.CLOSED, WoState.CANCELLED -> slaClock.onClosed(businessKey, status)
 
             else -> {
-                // R11-e 首响钟武装（§4.11.5——创建（无审批）时点 arm；审批路径 arm 随 APPROVE 钩点；
+                // R11-e 首响钟武装（创建（无审批）时点 arm；审批路径 arm 随 APPROVE 钩点；
                 // null = SLA 域按绑定策略 TTO 自算，执行器不计算策略）
                 if (!approvalBound) slaClock.arm(businessKey, null)
             }
@@ -462,16 +445,16 @@ class DocumentSubmitService(
         cmd: DocumentSubmitCommand,
         status: String,
         deadlineAt: OffsetDateTime?,
-    ): dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandResult? {
+    ): WorkOrderCommandResult? {
         if (status != WoState.PENDING_DISPATCH.name) return null
         // A-10：报文自带执行人（status=0 等）不改初始态，作为指定处理人走分派（PENDING_DISPATCH → PENDING_ACCEPT）
         val manualAssignee = cmd.assignee?.trim()?.takeIf { it.isNotEmpty() }
         val outcome =
             try {
                 commandService.dispatchForWorkOrder(
-                    dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommand(
+                    WorkOrderCommand(
                         businessKey = businessKey,
-                        action = dev.yidafu.kortex.runtime.formdata.core.workorder.WoAction.DISPATCH,
+                        action = WoAction.DISPATCH,
                         actor = cmd.actor,
                         targetHandlerActor = manualAssignee,
                         dispatchTriggerType = DispatchTriggerType.WO_CREATED,
@@ -487,9 +470,9 @@ class DocumentSubmitService(
         if (manualAssignee == null && outcome.assigneeKey != null && outcome.toStatus == WoState.PENDING_ACCEPT.name) {
             runCatching {
                 commandService.dispatchForWorkOrder(
-                    dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommand(
+                    WorkOrderCommand(
                         businessKey = businessKey,
-                        action = dev.yidafu.kortex.runtime.formdata.core.workorder.WoAction.ACCEPT,
+                        action = WoAction.ACCEPT,
                         actor = ActorInfo(outcome.assigneeKey),
                     ),
                 )

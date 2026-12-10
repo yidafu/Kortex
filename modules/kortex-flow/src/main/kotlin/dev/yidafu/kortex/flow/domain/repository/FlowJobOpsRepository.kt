@@ -13,8 +13,9 @@ import org.springframework.jdbc.core.JdbcTemplate
 
 /*
  * 作业调度仓（FL4 认领/回收/重试/死信——调度器专用直写面，不经内核聚合：内核命令侧 job DONE
- * 走聚合 CAS；认领、回收和失败写回也推进同一 rev，使过期命令的 CAS 失效）：
- * - 认领 = SKIP LOCKED 条件置 LOCKED（§2.7 认领 SQL 形态）——Exposed DSL 超表达面，JdbcTemplate
+ * 走聚合 CAS；认领、回收和失败写回也推进同一 rev，使过期命令的 CAS 失效。管理面的死信处置
+ * 不在此面——它经命令面随聚合 CAS 落库，本仓不留第二写面）：
+ * - 认领 = SKIP LOCKED 条件置 LOCKED（认领 SQL 形态）——Exposed DSL 超表达面，JdbcTemplate
  *   参数绑定 raw SQL（DynamicTableGateway 同款先例；调度 tx = TransactionExecutor 短事务内执行）；
  * - 锁过期回收 = 非失败不计数（retry_count 不动）；退避重试 / 死信 = retry_count + due_at 推进。
  */
@@ -92,7 +93,7 @@ class FlowJobOpsRepository(
             it[FlowJobTable.rev] = FlowJobTable.rev + 1L
         } > 0
 
-    /** 仅当前认领者可写死信；管理面重放/丢弃见 replayDead / discard。 */
+    /** 仅当前认领者可写死信；管理面处置（重放 / 丢弃）经命令面写，本仓不再代管。 */
     fun markDead(
         jobId: Long,
         owner: String,
@@ -109,29 +110,7 @@ class FlowJobOpsRepository(
         owner: String,
     ) = (FlowJobTable.id eq jobId) and (FlowJobTable.state eq "LOCKED") and (FlowJobTable.lockOwner eq owner)
 
-    /** 死信重放（管理面 F5 契约——DEAD → READY 立即入队，锁面清空；@return false = 非 DEAD 态守卫拒绝） */
-    fun replayDead(
-        jobId: Long,
-        now: OffsetDateTime,
-    ): Boolean =
-        FlowJobTable.update({ (FlowJobTable.id eq jobId) and (FlowJobTable.state eq "DEAD") }) {
-            it[FlowJobTable.state] = "READY"
-            it[FlowJobTable.lockOwner] = null
-            it[FlowJobTable.lockExpiresAt] = null
-            it[FlowJobTable.dueAt] = now
-            it[FlowJobTable.rev] = FlowJobTable.rev + 1L
-        } > 0
-
-    /** 死信丢弃（管理面 F5 契约——DEAD → DONE 终结不执行；@return false = 非 DEAD 态守卫拒绝） */
-    fun discard(jobId: Long): Boolean =
-        FlowJobTable.update({ (FlowJobTable.id eq jobId) and (FlowJobTable.state eq "DEAD") }) {
-            it[FlowJobTable.state] = "DONE"
-            it[FlowJobTable.lockOwner] = null
-            it[FlowJobTable.lockExpiresAt] = null
-            it[FlowJobTable.rev] = FlowJobTable.rev + 1L
-        } > 0
-
-    /** 作业行视图（管理面 wire 载体——含状态/期限/锁面全列） */
+    /** 死信作业读面（管理面处置后的响应源——写面唯一入口是命令 + 聚合 CAS，本仓只余调度直写） */
     fun findJob(jobId: Long): JobWireRow? =
         FlowJobTable
             .selectAll()
@@ -159,7 +138,7 @@ class FlowJobOpsRepository(
         val lockOwner: String?,
     )
 
-    /** 作业行 wire 投影（replay / discard 响应源） */
+    /** 作业行读面载体（死信运维响应源——含状态/期限/锁面全列） */
     data class JobWireRow(
         val id: Long,
         val type: String,

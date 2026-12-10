@@ -14,7 +14,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * /roles 3 path 4 op 控制器（§2.5.1 #31-33 + 引用反查）：C3 W3 面接线。
+ * /roles 3 path 4 op 控制器（-33 + 引用反查）：C3 W3 面接线。
  * controller 只做协议适配——DSL 解析（白名单 42201）在 core RolePageQuery，命令/事务在 RoleService。
  */
 @RestController

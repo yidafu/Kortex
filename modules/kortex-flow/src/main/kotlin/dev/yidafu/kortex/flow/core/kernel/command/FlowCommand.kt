@@ -1,9 +1,11 @@
 package dev.yidafu.kortex.flow.core.kernel.command
 
+import dev.yidafu.kortex.flow.core.definition.ir.ProcessIr
+import dev.yidafu.kortex.flow.core.kernel.Vote
 import kotlinx.serialization.Serializable
 
 /**
- * 命令目录（§2.5.1 逐一成命令对象 + 命令元数据——幂等 scope / 审计 trigger）。
+ * 命令目录（逐一成命令对象 + 命令元数据——幂等 scope / 审计 trigger）。
  * 一切状态变更 = 命令（I6 无旁路：web / 调度器 / SLA 回调 / 迁移全经 CommandDispatcher）。
  *
  * 幂等键通道（I2 双通道）：web / SLA 回调族命令携 [idemKey]；调度器命令（Job 族）无键——
@@ -17,9 +19,9 @@ sealed interface FlowCommand {
     val idemKey: String?
 
     /**
-     * START 启动（§2.5.1 表行 1）。
+     * START 启动。
      *
-     * [releaseId] = 联合发布快照钉版（R15-6 §9.2——发起入口解析 (formKey, processDefKey) 最新台账行
+     * [releaseId] = 联合发布快照钉版（R15-6 ——发起入口解析 (formKey, processDefKey) 最新台账行
      * 产物；null = 无联合发布基线〔独立表单 / 纯审批流程 / 存量实例〕，回落 form_version + process_version
      * 既有语义）。审计摘要随全字段 toString() 变化——START 幂等键短生命周期，无历史比对依赖。
      */
@@ -41,13 +43,13 @@ sealed interface FlowCommand {
     /** TASK_COMPLETE 任务完成（带 vote；MI 子任务 = 计数推进 + 收敛评估） */
     data class TaskComplete(
         val taskId: Long,
-        val vote: dev.yidafu.kortex.flow.core.kernel.Vote,
+        val vote: Vote,
         val comment: String? = null,
         override val actor: String,
         override val idemKey: String? = null,
     ) : FlowCommand
 
-    /** REJECT 打回（complete vote = REJECT 触发；域级打断 §2.5.2①；意见必填） */
+    /** REJECT 打回（complete vote = REJECT 触发；域级打断；意见必填）*/
     data class Reject(
         val taskId: Long,
         val targetNodeKey: String,
@@ -134,13 +136,30 @@ sealed interface FlowCommand {
         override val idemKey: String? = null,
     ) : FlowCommand
 
-    /** MIGRATE 迁移单单执行体（§2.5.8⑦；预检 BLOCKING = 本前置校验规则复用，dry-run 同规则单源） */
+    /** MIGRATE 迁移单单执行体（预检 BLOCKING = 本前置校验规则复用，dry-run 同规则单源）*/
     data class Migrate(
         val businessKey: String,
         val targetDefKey: String,
         val targetVersion: Int,
-        val targetIr: dev.yidafu.kortex.flow.core.definition.ir.ProcessIr,
+        val targetIr: ProcessIr,
         val activityMapping: Map<String, String>,
+        override val actor: String,
+        override val idemKey: String? = null,
+    ) : FlowCommand
+
+    /**
+     * REPLAY_DEAD_JOB 死信重放（管理面 F5——DEAD → READY，到期时刻重排到当下立即入队）。
+     * 写走聚合：rev CAS 随变更集落库，与调度器认领写互相失效化；管理闸在内核守卫，不在协议层。
+     */
+    data class ReplayDeadJob(
+        val jobId: Long,
+        override val actor: String,
+        override val idemKey: String? = null,
+    ) : FlowCommand
+
+    /** DISCARD_DEAD_JOB 死信丢弃（管理面 F5——DEAD → DONE 终结不执行，作业不再被认领） */
+    data class DiscardDeadJob(
+        val jobId: Long,
         override val actor: String,
         override val idemKey: String? = null,
     ) : FlowCommand

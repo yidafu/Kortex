@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 草稿写读面（工单工作台读面核心设计 §2-2-1 WB3 行——两步向导 30s 自动暂存载体；发起人本人可见性
+ * 草稿写读面（WB3 行——两步向导 30s 自动暂存载体；发起人本人可见性
  * 「deleted ∨ actor 不符同码 40491」防枚举；PUT version_no CAS 失配 40902；formKey 反查恢复 P2-08）。
  * wire draftId 为 string（kx_wo_draft.draft_id 业务列；id 内部代理键不外露）。
  */

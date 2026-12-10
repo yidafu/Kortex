@@ -1,6 +1,6 @@
 // MessageEvents 常量注册表前端静态投影（规则编辑器事件下拉源）。
 // wire 值权威 = modules/kortex-api dev.yidafu.kortex.message.api.MessageEvents（后端单一出处）；
-// 本投影随域落码同步维护——后端扩常量时本表补行（设计文档 §4.1：事件下拉 = MessageEvents
+// 本投影随域落码同步维护——后端扩常量时本表补行（事件下拉 = MessageEvents
 // 常量注册表接口或静态投影）。清单 = MessageEvents.kt 33 常量起步集 wire 值。
 export interface MessageEventOption {
   value: string;

@@ -1,6 +1,6 @@
 /**
  * 本地行键工具（React key 专用）：动态行列表无稳定业务键时在创建行时生成本地行 id
- * （options / linkage / agg 三卡动态行共用——表单设计器核心设计 §2-10-4⑧）。
+ * （options / linkage / agg 三卡动态行共用）。
  * 键只留在组件内状态，不得泄入线格式 / onChange 载荷 / 保存指纹。
  * （与 form-runtime 同构副本——包间不得相互 import，各自持有）
  */

@@ -1,4 +1,4 @@
-// 流程表单工作台会话推导（R15 §11.2 七步硬锁——流程表单设计核心设计）。
+// 流程表单工作台会话推导（R15 七步硬锁）。
 // 纯函数零请求：页面从 Query 层喂入 FlowFormDetail.readiness / blocks / nodeBindings，
 // 推导步骤条五态、硬锁解锁位（「当前就绪」口径——判据 = readiness[i].ready 直读，≠ 资产态推导）、
 // 矩阵三态循环与 issue 分组。单测锚 = session.test.ts。
@@ -39,7 +39,7 @@ export function readinessMap(
 }
 
 /**
- * 硬锁解锁位（R15 §11.2「当前就绪」口径）：从步①起连续 ready 的步数（0..7）。
+ * 硬锁解锁位（R15「当前就绪」口径）：从步①起连续 ready 的步数（0..7）。
  * 消费 = Stepbar mode="wizard" 的 unlockedThrough = count - 1（index 0 基）：
  * 连续就绪步可回看重编辑，首个未就绪步 = 当前行动步（解锁），其后全部锁定。
  */
@@ -100,7 +100,7 @@ export function deriveFlowSteps(
   });
 }
 
-// ---- 步⑤ 矩阵三态循环（§11.3⑤：单元格三态「— / 展示 / 编辑」点击循环） ----
+// ---- 步⑤ 矩阵三态循环（单元格三态「— / 展示 / 编辑」点击循环）----
 
 export type BindingMode = "VIEW" | "EDIT";
 

@@ -1,5 +1,6 @@
 package dev.yidafu.kortex
 
+import dev.yidafu.kortex.assembly.flow.SpiHttpServiceTaskExecutor
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.spi.SpiRegistry
 import dev.yidafu.kortex.common.spi.SpiTypeKeys
@@ -11,11 +12,15 @@ import dev.yidafu.kortex.flow.core.definition.FlowDefinitionService
 import dev.yidafu.kortex.flow.core.kernel.TaskState
 import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
 import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
+import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort
 import dev.yidafu.kortex.flow.infra.ExposedExecutionStore
 import javax.sql.DataSource
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -27,7 +32,7 @@ import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 
 /**
- * T1 serviceTask 同步直执全链 IT（流程引擎核心设计 §2.3 serviceTask 卡——原仓
+ * T1 serviceTask 同步直执全链 IT（serviceTask 卡——原仓
  * ServiceTaskExecutionIntegrationTest 锚点平移）：noop SPI 推进 / HTTP 失败 CONTINUE 不阻塞 /
  * SPI 键未备案发布拦 42271 / 已备案键发布直通。
  */
@@ -120,11 +125,11 @@ class ServiceTaskExecutionIT {
         }
 
     @Autowired
-    lateinit var serviceTaskExecutor: dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort
+    lateinit var serviceTaskExecutor: ServiceTaskExecutorPort
 
     @Test
     fun `装配换真——执行器为 SPI·HTTP 适配器（KernelDeps noop 缺省让位）`() {
-        assertTrue(serviceTaskExecutor is dev.yidafu.kortex.assembly.flow.SpiHttpServiceTaskExecutor)
+        assertTrue(serviceTaskExecutor is SpiHttpServiceTaskExecutor)
     }
 
     @Test
@@ -147,7 +152,7 @@ class ServiceTaskExecutionIT {
         seedForm()
         val defKey = "it-svc-http"
         val xml = serviceProcessXml(defKey, """<kortex:serviceTask carrier="HTTP" url="http://127.0.0.1:1/hook"/>""")
-        val ex = kotlin.test.assertFailsWith<KortexException> { publish(defKey, xml) }
+        val ex = assertFailsWith<KortexException> { publish(defKey, xml) }
         assertEquals(42271, ex.errorCode.code)
         assertTrue(ex.issues.orEmpty().any { it.field.contains("V3_SERVICE_TASK_HTTP_SYNC") })
     }
@@ -187,8 +192,8 @@ class ServiceTaskExecutionIT {
         override fun invoke(ctx: ServiceTaskInvokeContext): ServiceTaskInvokeResult =
             ServiceTaskInvokeResult(
                 outputs =
-                    kotlinx.serialization.json.buildJsonObject {
-                        put("echo", kotlinx.serialization.json.JsonPrimitive(ctx.businessKey))
+                    buildJsonObject {
+                        put("echo", JsonPrimitive(ctx.businessKey))
                     },
             )
     }

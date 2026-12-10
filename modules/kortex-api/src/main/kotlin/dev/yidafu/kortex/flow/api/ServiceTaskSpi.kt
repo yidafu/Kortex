@@ -3,7 +3,7 @@ package dev.yidafu.kortex.flow.api
 import kotlinx.serialization.json.JsonObject
 
 /**
- * 服务任务 SPI 载体契约（原仓 M11 §4.11 ServiceTaskInvoker 平移——typeKey = service-task，
+ * 服务任务 SPI 载体契约（原仓 M11 ServiceTaskInvoker 平移——typeKey = service-task，
  * SpiTypeKeys.SERVICE_TASK）：
  * - 实现经 SpiRegistry 注册（键 = spiTypeKey；可用实现清单 = noop ∪ 注册表启用条目）；
  * - 调用发生在流程命令事务内（同步直执）——实现不得回调流程命令（同事务重入）；

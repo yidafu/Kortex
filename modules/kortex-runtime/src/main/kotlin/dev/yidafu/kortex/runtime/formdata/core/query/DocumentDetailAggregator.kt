@@ -2,10 +2,14 @@ package dev.yidafu.kortex.runtime.formdata.core.query
 
 import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.flow.api.FlowViewResolutionApi
+import dev.yidafu.kortex.flow.api.TaskViewRef
 import dev.yidafu.kortex.runtime.api.FlowExecutionApi
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
+import dev.yidafu.kortex.runtime.api.SlaDocumentProjection
 import dev.yidafu.kortex.runtime.api.SlaProjectionPort
 import dev.yidafu.kortex.runtime.formdata.core.extension.parseApprovers
+import dev.yidafu.kortex.runtime.formdata.core.workorder.GateService
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoState
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderStateMachine
 import dev.yidafu.kortex.runtime.formdata.domain.repository.ExtensionRepository
@@ -13,6 +17,7 @@ import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepos
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.table.ExtensionRow
 import dev.yidafu.kortex.runtime.formdata.domain.table.WorkOrderRow
+import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonObject
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
@@ -20,7 +25,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 详情一次聚合（工单工作台读面核心设计 §2-4-1 装配表 / §2-11-⑤ 拼装序——顺序装配单 readOnly 事务；
+ * 详情一次聚合（装配表 / 拼装序——顺序装配单 readOnly 事务；
  * 原仓 DetailAggregator 去流程化改造承接）：
  * order 首查（40490 即终止——防枚举与不存在同码）→ formData（E3 路由：接管路径异常原样透出不回落；
  * 默认组装失败 runCatching 段 null + warn 带栈；docVersion 携带 = 快照读不走接管）→ renderPackage
@@ -39,15 +44,15 @@ class DocumentDetailAggregator(
     private val renderBuilder: RenderDataSegmentBuilder,
     @Autowired(required = false) private val slaPort: SlaProjectionPort? = null,
     @Autowired(required = false) private val flowApi: FlowExecutionApi? = null,
-    @Autowired(required = false) private val flowViewApi: dev.yidafu.kortex.flow.api.FlowViewResolutionApi? = null,
-    private val gateService: dev.yidafu.kortex.runtime.formdata.core.workorder.GateService,
+    @Autowired(required = false) private val flowViewApi: FlowViewResolutionApi? = null,
+    private val gateService: GateService,
 ) {
     private val log = LoggerFactory.getLogger(DocumentDetailAggregator::class.java)
 
     /**
-     * 详情聚合（§2-11-⑤ 拼装序单点；[docVersion] 携带 = HISTORY 快照读）。
+     * 详情聚合（拼装序单点；[docVersion] 携带 = HISTORY 快照读）。
      *
-     * R15-6 §10.3：[viewMode] 显式视角（START/TASK/HISTORY，缺省按 docVersion 推断既有 EDIT/HISTORY）；
+     * R15-6：[viewMode] 显式视角（START/TASK/HISTORY，缺省按 docVersion 推断既有 EDIT/HISTORY）；
      * [taskId] = 任务锚（TASK 视角按任务反查节点绑定；缺省由流程侧解析当前待办）。视角为 TASK 时
      * 结构段按节点绑定块裁剪；流程端口缺位 / 解析失败 = 裁剪零执行 + renderPackage.degraded（如实降级）。
      */
@@ -59,7 +64,7 @@ class DocumentDetailAggregator(
         viewMode: String? = null,
         taskId: Long? = null,
     ): DetailAggregate {
-        val order = orderRepo.requireByBusinessKey(businessKey) // 首查失败即终止（§2-4-1 order 行）
+        val order = orderRepo.requireByBusinessKey(businessKey) // 首查失败即终止（order 行）
         val history = docVersion != null
         val coreMode = viewModeOf(viewMode, history)
         val formData = formDataOf(order, docVersion, actor)
@@ -93,7 +98,7 @@ class DocumentDetailAggregator(
         )
     }
 
-    /** formData 段（§2-11-⑤——接管路径透出不回落；默认组装失败降级 null 可渲染） */
+    /** formData 段（接管路径透出不回落；默认组装失败降级 null 可渲染）*/
     private fun formDataOf(
         order: WorkOrderRow,
         docVersion: Int?,
@@ -105,7 +110,7 @@ class DocumentDetailAggregator(
         } else {
             val readKey = snapshotApi.snapshotOf(order.businessKey).publishConfig.dataReadKey
             if (readKey != null) {
-                // E3 接管路径：未备案 40959 / handler 异常原样透出不回落（表单域 §4.5 逐条承接）
+                // E3 接管路径：未备案 40959 / handler 异常原样透出不回落（表单域逐条承接）
                 queryService.readTreeOf(order, actor)
             } else {
                 runCatching { queryService.readTreeOf(order, actor) }
@@ -140,7 +145,7 @@ class DocumentDetailAggregator(
             )
         }
 
-    /** operations 三键守卫（§2-11-⑥——update 最小自持判定〔E8 收口挂账〕/ apply 两判据自持 / decide 固化审批人含我）。
+    /** operations 三键守卫（update 最小自持判定〔E8 收口挂账〕/ apply 两判据自持 / decide 固化审批人含我）。
      * 终态归零修正（WB5 操作批实证）：终态出边零（WorkOrderStateMachine.isTerminal——CLOSED/CANCELLED
      * 无 from 行），update/apply 双键随终态归零——呈现面不得为终态单据亮操作位 */
     private fun operationsOf(
@@ -190,7 +195,7 @@ class DocumentDetailAggregator(
         }
 
     /**
-     * 块级投影（R15-6 §10.3——流程域节点视图解析；端口缺位 / 解析异常 / 无 rel = null 裁剪零执行，
+     * 块级投影（R15-6 ——流程域节点视图解析；端口缺位 / 解析异常 / 无 rel = null 裁剪零执行，
      * 详情端点不因流程域缺席而失败）。
      */
     private fun projectionOf(
@@ -204,7 +209,7 @@ class DocumentDetailAggregator(
         val view =
             runCatching {
                 api.resolve(
-                    dev.yidafu.kortex.flow.api.TaskViewRef(
+                    TaskViewRef(
                         businessKey = businessKey,
                         taskId = taskId,
                         assignee = actor,
@@ -216,7 +221,7 @@ class DocumentDetailAggregator(
         return RenderDataSegmentBuilder.BlockProjection(view.displayBlocks, view.editableBlocks)
     }
 
-    /** 闸位段（§4.11.13-六——读失败降级 null 如实呈现） */
+    /** 闸位段（读失败降级 null 如实呈现）*/
     private fun gatesSegmentOf(businessKey: String): List<GateData>? =
         runCatching { gateService.listGates(businessKey) }
             .onFailure { log.warn("gates 段装配失败降级 null businessKey={}", businessKey, it) }
@@ -241,7 +246,7 @@ class DocumentDetailAggregator(
         const val VIEW_HISTORY = "HISTORY"
     }
 
-    /** 详情聚合 core 载体（web 层 FormDataDetail wire 投影源；段语义见 §2-4-1 装配表） */
+    /** 详情聚合 core 载体（web 层 FormDataDetail wire 投影源；段语义见装配表）*/
     data class DetailAggregate(
         val order: WorkOrderRow,
         val formData: JsonObject?,
@@ -253,7 +258,7 @@ class DocumentDetailAggregator(
         val slaDegraded: Boolean,
     )
 
-    /** 闸位段成员（§4.11.13-六——GateView wire 投影源） */
+    /** 闸位段成员（GateView wire 投影源）*/
     data class GateData(
         val gateId: String,
         val gate: String,
@@ -262,12 +267,12 @@ class DocumentDetailAggregator(
         val submitDocVersion: Int,
         val status: String,
         val decidedBy: String?,
-        val decidedAt: java.time.OffsetDateTime?,
+        val decidedAt: OffsetDateTime?,
         val comment: String?,
     )
 
     data class DeadlineData(
-        val deadlineAt: java.time.OffsetDateTime?,
+        val deadlineAt: OffsetDateTime?,
         val sla: SlaData?,
         val pendingExtension: PendingExtensionData?,
         val degraded: Boolean,
@@ -280,8 +285,8 @@ class DocumentDetailAggregator(
 
     data class PendingExtensionData(
         val appliedBy: String,
-        val appliedAt: java.time.OffsetDateTime,
-        val proposedUntil: java.time.OffsetDateTime,
+        val appliedAt: OffsetDateTime,
+        val proposedUntil: OffsetDateTime,
         val reason: String,
     )
 
@@ -305,7 +310,7 @@ class DocumentDetailAggregator(
     )
 
     private data class SlaResolution(
-        val projection: dev.yidafu.kortex.runtime.api.SlaDocumentProjection?,
+        val projection: SlaDocumentProjection?,
         val degraded: Boolean,
     )
 }

@@ -1,34 +1,50 @@
 package dev.yidafu.kortex.assembly.flow
 
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
+import dev.yidafu.kortex.common.spi.SpiRegistry
 import dev.yidafu.kortex.design.api.FormReleasePort
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepository
 import dev.yidafu.kortex.dispatch.api.DispatchRuleCompilePort
 import dev.yidafu.kortex.dispatch.api.TaskAssignmentPort
+import dev.yidafu.kortex.flow.api.ApprovalDecisionPort
+import dev.yidafu.kortex.flow.api.FlowDispatchBindingPort
 import dev.yidafu.kortex.flow.api.FlowFormAssetReadPort
 import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
+import dev.yidafu.kortex.flow.api.FlowViewResolutionApi
 import dev.yidafu.kortex.flow.compiler.BpmnCompiler
 import dev.yidafu.kortex.flow.core.definition.*
+import dev.yidafu.kortex.flow.core.definition.FlowDispatchBindingService
 import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
 import dev.yidafu.kortex.flow.core.kernel.command.KernelConfig
 import dev.yidafu.kortex.flow.core.kernel.command.KernelDeps
 import dev.yidafu.kortex.flow.core.kernel.command.TransactionExecutor
 import dev.yidafu.kortex.flow.core.kernel.ports.*
+import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort
+import dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook
+import dev.yidafu.kortex.flow.core.scheduler.FlowDeadJobService
 import dev.yidafu.kortex.flow.core.scheduler.FlowJobScheduler
 import dev.yidafu.kortex.flow.core.scheduler.FlowSchedulerConfig
+import dev.yidafu.kortex.flow.core.task.FlowInstanceQueryService
+import dev.yidafu.kortex.flow.core.task.FlowTaskQueryService
 import dev.yidafu.kortex.flow.core.task.FlowTaskService
+import dev.yidafu.kortex.flow.core.task.FlowViewResolutionService
 import dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository
+import dev.yidafu.kortex.flow.domain.repository.FlowInstanceUsageRepository
 import dev.yidafu.kortex.flow.domain.repository.FlowJobOpsRepository
 import dev.yidafu.kortex.flow.domain.repository.FlowTaskQueryRepository
 import dev.yidafu.kortex.flow.domain.repository.ProcessDefinitionRepository
 import dev.yidafu.kortex.flow.infra.ExposedExecutionStore
 import dev.yidafu.kortex.flow.infra.FlowTaskAssignmentAdapter
+import dev.yidafu.kortex.intake.api.IdempotencyPort
 import dev.yidafu.kortex.message.api.OutboxPublisher
+import dev.yidafu.kortex.runtime.api.DocumentRelApi
 import dev.yidafu.kortex.runtime.formdata.domain.repository.FormDataVersionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.script.BoundScriptEvaluator
+import java.time.Clock
 import javax.sql.DataSource
+import kotlinx.datetime.Instant
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.context.SmartLifecycle
 import org.springframework.context.annotation.Bean
@@ -43,7 +59,7 @@ import org.springframework.transaction.support.TransactionTemplate
  * V17 迁移链随 kortex-app migrations 目录自动纳入；V18 审批种子见 FlowApprovalSeed。
  */
 
-/** kortex.flow.* 配置键（§2.12 子集——调度器 + 内核重试纵深 + 候选直取开关；低频配置重启生效） */
+/** kortex.flow.* 配置键（调度器 + 内核重试纵深 + 候选直取开关；低频配置重启生效）*/
 @ConfigurationProperties("kortex.flow")
 data class FlowProperties(
     val scheduler: SchedulerProps = SchedulerProps(),
@@ -76,7 +92,7 @@ data class FlowProperties(
     data class SeedProps(
         val enabled: Boolean = false,
         val defKey: String = "std-approval",
-        /** 会签种子模板键（§4.11.13-九补全二——并行 MI + kortex:approval ALL 双审批人；todo 11 P0-1） */
+        /** 会签种子模板键（并行 MI + kortex:approval ALL 双审批人；P0-1 批）*/
         val countersignKey: String = "countersign-approval",
         /** 审批人固定候选（V13 dev 种子 onDuty 人员） */
         val approver: String = "demo-alice",
@@ -109,8 +125,8 @@ class FlowWiring {
     @Bean
     fun flowClock(): FlowClock =
         FlowClock {
-            kotlinx.datetime.Instant.fromEpochMilliseconds(
-                java.time.Clock
+            Instant.fromEpochMilliseconds(
+                Clock
                     .systemUTC()
                     .millis(),
             )
@@ -160,9 +176,7 @@ class FlowWiring {
 
     /** 节点分派绑定查询（dispatch_refs 运行期消费单点——S1 候选直取接线） */
     @Bean
-    fun flowDispatchBindingService(repository: FlowFormReleaseRepository): dev.yidafu.kortex.flow.api.FlowDispatchBindingPort =
-        dev.yidafu.kortex.flow.core.definition
-            .FlowDispatchBindingService(repository)
+    fun flowDispatchBindingService(repository: FlowFormReleaseRepository): FlowDispatchBindingPort = FlowDispatchBindingService(repository)
 
     // ------------------------------------------------------------ 内核 + 任务面
 
@@ -171,7 +185,7 @@ class FlowWiring {
         outbox: OutboxPublisher,
         store: ExposedExecutionStore,
         orderRepo: WorkOrderRepository,
-        decisions: dev.yidafu.kortex.flow.api.ApprovalDecisionPort,
+        decisions: ApprovalDecisionPort,
     ): FlowInstanceEventBridge = FlowInstanceEventBridge(outbox, store, decisions, orderRepo)
 
     @Bean
@@ -184,12 +198,13 @@ class FlowWiring {
         assignment: AssignmentPort,
         snapshotPort: SnapshotProjectionPort,
         ids: RowIdSequence,
-        idempotency: dev.yidafu.kortex.intake.api.IdempotencyPort,
+        idempotency: IdempotencyPort,
         tx: TransactionExecutor,
         props: FlowProperties,
         eventBridge: FlowInstanceEventBridge,
-        taskHook: dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook?,
-        serviceTaskExecutor: dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort,
+        taskHook: TaskFormHook?,
+        serviceTaskExecutor: ServiceTaskExecutorPort,
+        access: FlowOperationsAccess,
     ): CommandDispatcher =
         CommandDispatcher(
             KernelDeps(
@@ -208,47 +223,66 @@ class FlowWiring {
                         commandRetryMax = props.command.retryMax,
                         maxAdvanceSteps = props.kernel.maxAdvanceSteps,
                     ),
-                // R12-c E18 闸位 seed 供给（§4.11.13-三-1——GateTaskSeedHook 反查闸位行产 seed_json；
+                // R12-c E18 闸位 seed 供给（GateTaskSeedHook 反查闸位行产 seed_json；
                 // 缺省 null = 零挂点，bean 在场即挂）
                 taskHook = taskHook,
-                // T1 serviceTask 同步直执执行器（§2.3 卡——SPI·HTTP 适配，缺省 noop 由 KernelDeps 自带）
+                // T1 serviceTask 同步直执执行器（SPI·HTTP 适配，缺省 noop 由 KernelDeps 自带）
                 serviceTaskExecutor = serviceTaskExecutor,
+                // 管理型命令（跳步 / 强终 / 死信处置）的身份闸——与 HTTP 面同一供给方，
+                // 两套管理员口径必出偏差，故同一端口注入
+                operationsAccess = access,
             ),
         )
 
-    /** 服务任务同步直执执行器（T1——SPI 经 SpiRegistry 路由 + HTTP RestClient；原仓 M11 §4.11 口径） */
+    /** 服务任务同步直执执行器（T1——SPI 经 SpiRegistry 路由 + HTTP RestClient；原仓 M11 口径）*/
     @Bean
-    fun serviceTaskExecutor(
-        spiRegistry: dev.yidafu.kortex.common.spi.SpiRegistry,
-    ): dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort = SpiHttpServiceTaskExecutor(spiRegistry)
+    fun serviceTaskExecutor(spiRegistry: SpiRegistry): ServiceTaskExecutorPort = SpiHttpServiceTaskExecutor(spiRegistry)
 
     @Bean
     fun flowTaskQueryRepository(): FlowTaskQueryRepository = FlowTaskQueryRepository()
 
     /**
      * R12-a 节点视图解析默认实现（E8 PermissionSetProvider 委托源——R15-6 起以 release 钉版为权威：
-     * 台账仓注入供 §10.2 降级链首臂读）。
+     * 台账仓注入供降级链首臂读）。
      */
     @Bean
     fun flowViewResolutionApi(
         store: ExposedExecutionStore,
-        relApi: dev.yidafu.kortex.runtime.api.DocumentRelApi,
+        relApi: DocumentRelApi,
         directory: FlowFormDirectoryPort,
-        releaseRepo: dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository,
-    ): dev.yidafu.kortex.flow.api.FlowViewResolutionApi =
-        dev.yidafu.kortex.flow.core.task
-            .FlowViewResolutionService(store, relApi, directory, releaseRepo)
+        releaseRepo: FlowFormReleaseRepository,
+    ): FlowViewResolutionApi = FlowViewResolutionService(store, relApi, directory, releaseRepo)
 
     @Bean
     fun flowTaskService(
         dispatcher: CommandDispatcher,
         queryRepo: FlowTaskQueryRepository,
         store: ExposedExecutionStore,
-        tx: dev.yidafu.kortex.flow.core.kernel.command.TransactionExecutor,
-    ): FlowTaskService = FlowTaskService(dispatcher, queryRepo, store, tx)
+        tx: TransactionExecutor,
+        access: FlowOperationsAccess,
+    ): FlowTaskService = FlowTaskService(dispatcher, queryRepo, store, tx, access)
 
     /**
-     * D2 写回真实化——TaskAssignmentPort 生产适配器（§7-8 裁定：实现绑定 kx_flow_task = 流程域
+     * 任务清单读面（待办 / 已办的谓词过滤、排序、分页与入参钳制）——与写面同前缀成对：写面只管命令
+     * 落点与写后回读，清单形状（含 defKey 逐实例装载所需的事务）由本门面负责。
+     */
+    @Bean
+    fun flowTaskQueryService(
+        queryRepo: FlowTaskQueryRepository,
+        store: ExposedExecutionStore,
+        tx: TransactionExecutor,
+    ): FlowTaskQueryService = FlowTaskQueryService(queryRepo, store, tx)
+
+    /** 实例读面（实例视图含 di 图形原文 + 轨迹三族合流分页） */
+    @Bean
+    fun flowInstanceQueryService(
+        store: ExposedExecutionStore,
+        definitions: ProcessDefinitionRepository,
+        tx: TransactionExecutor,
+    ): FlowInstanceQueryService = FlowInstanceQueryService(store, definitions, tx)
+
+    /**
+     * D2 写回真实化——TaskAssignmentPort 生产适配器（裁定：实现绑定 kx_flow_task = 流程域
      * 任务面唯一表，kortex-flow 为任务面所有方；装配让位口径 = DispatchPortDefaults
      * noOpTaskAssignmentPort @ConditionalOnMissingBean——本 bean 在场即 stub 不落池）。
      */
@@ -267,8 +301,12 @@ class FlowWiring {
     @Bean
     fun publishBindingValidator(
         directory: FlowFormDirectoryPort,
-        spiRegistry: dev.yidafu.kortex.common.spi.SpiRegistry,
+        spiRegistry: SpiRegistry,
     ): PublishBindingValidator = PublishBindingValidator(directory, spiRegistry)
+
+    /** 在途实例存在性读仓（发布响应的「有没有在途实例」唯一读出口——直读执行树根行，不过命令面） */
+    @Bean
+    fun flowInstanceUsageRepository(): FlowInstanceUsageRepository = FlowInstanceUsageRepository()
 
     @Bean
     @Suppress("LongParameterList") // 发布管线依赖束 DI 面——同上口径
@@ -279,7 +317,15 @@ class FlowWiring {
         validator: PublishBindingValidator,
         clock: FlowClock,
         tx: TransactionExecutor,
-    ): FlowDefinitionService = FlowDefinitionService(repo, compiler, directory, validator, clock, tx)
+        usage: FlowInstanceUsageRepository,
+    ): FlowDefinitionService = FlowDefinitionService(repo, compiler, directory, validator, clock, tx, usage)
+
+    /** 定义面读门面（清单翻页 / 详情 / 版本清单 / 单版本明细——钳制与事务边界在这一层，协议层只投影） */
+    @Bean
+    fun flowDefinitionQueryService(
+        repo: ProcessDefinitionRepository,
+        tx: TransactionExecutor,
+    ): FlowDefinitionQueryService = FlowDefinitionQueryService(repo, tx)
 
     /** R15-3 流程图草稿轴服务（PUT draft + 节点扩展合并 + ensureDefinition——FlowDefinitionService 同款装配形） */
     @Bean
@@ -290,13 +336,13 @@ class FlowWiring {
     ): ProcessDraftService = ProcessDraftService(repo, compiler, tx)
 
     /**
-     * R15-4 联合发布编排（§8.2 单事务——design FormReleasePort / dispatch DispatchRuleCompilePort
+     * R15-4 联合发布编排（design FormReleasePort / dispatch DispatchRuleCompilePort
      * 双端口 app 桥注入，flow 本体 definition/draft 服务直连；outbox/audit 同事务入箱）。
      */
     @Bean
-    @Suppress("LongParameterList") // 编排依赖束 DI 面（§14.1 双向端口 + 同事务横切四件——参数打包已废止口径同上）
+    @Suppress("LongParameterList") // 编排依赖束 DI 面（双向端口 + 同事务横切四件——参数打包已废止口径同上）
     fun flowFormReleaseService(
-        releaseRepo: dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository,
+        releaseRepo: FlowFormReleaseRepository,
         defRepo: ProcessDefinitionRepository,
         draftService: ProcessDraftService,
         definitionService: FlowDefinitionService,
@@ -323,6 +369,17 @@ class FlowWiring {
     @Bean
     fun flowJobOpsRepository(dataSource: DataSource): FlowJobOpsRepository = FlowJobOpsRepository(dataSource)
 
+    /**
+     * 死信运维门面（F5 管理面）——重放 / 丢弃一律走命令面：身份闸在内核守卫、rev CAS 在聚合刷写，
+     * 协议层不再直写作业表，也不再自带管理员口径。
+     */
+    @Bean
+    fun flowDeadJobService(
+        dispatcher: CommandDispatcher,
+        jobOps: FlowJobOpsRepository,
+        tx: TransactionExecutor,
+    ): FlowDeadJobService = FlowDeadJobService(dispatcher, jobOps, tx)
+
     @Bean
     fun flowJobScheduler(
         repo: FlowJobOpsRepository,
@@ -341,7 +398,6 @@ class FlowWiring {
                 lockTtlMs = props.scheduler.lockTtlMs,
                 retryMax = props.scheduler.retryMax,
                 retryBaseDelayMs = props.scheduler.retryBaseDelayMs,
-                commandRetryMax = props.command.retryMax,
             ),
         )
 

@@ -6,55 +6,52 @@ import dev.yidafu.kortex.flow.core.FIXED_CLOCK
 import dev.yidafu.kortex.flow.core.definition.FlowDefinitionService
 import dev.yidafu.kortex.flow.core.definition.PublishBindingValidator
 import dev.yidafu.kortex.flow.domain.repository.ProcessDefinitionRepository
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
 
 /*
  * 发布管线边界面 IT（切片 D 补口）：FIXED 版本锚定两臂 / 未发布 WARN 发布保形 / 缺省事务执行器构造面。
  */
-class FlowPublishEdgeIT {
-    private val repo = ProcessDefinitionRepository()
+class FlowPublishEdgeIT :
+    FunSpec({
+        val repo = ProcessDefinitionRepository()
 
-    private val directory =
-        FormDirectoryStub().apply {
-            register(
-                "fixed-form",
-                version = 2,
-                blocks = listOf("b1"),
-                fieldsByBlock = mapOf("b1" to listOf("f1")),
-            )
-            register("unpublished-form", version = null, blocks = listOf("b1"))
-            register("absent-version-form", version = null, blocks = listOf("b1"))
+        val directory =
+            FormDirectoryStub().apply {
+                register(
+                    "fixed-form",
+                    version = 2,
+                    blocks = listOf("b1"),
+                    fieldsByBlock = mapOf("b1" to listOf("f1")),
+                )
+                register("unpublished-form", version = null, blocks = listOf("b1"))
+                register("absent-version-form", version = null, blocks = listOf("b1"))
+            }
+
+        fun serviceWithTx() =
+            FlowDefinitionService(repo, BpmnCompiler, directory, PublishBindingValidator(directory), FIXED_CLOCK, ExposedTx)
+
+        /** 缺省事务执行器构造面（app 恒传 Spring tx 桥——缺省 no-op 形为测试/嵌入场景容位） */
+        val serviceDefaultTx =
+            FlowDefinitionService(repo, BpmnCompiler, directory, PublishBindingValidator(directory), FIXED_CLOCK)
+
+        beforeTest {
+            PgHarness.boot()
+            truncateFlowTables()
         }
 
-    private fun serviceWithTx() =
-        FlowDefinitionService(repo, BpmnCompiler, directory, PublishBindingValidator(directory), FIXED_CLOCK, ExposedTx)
+        afterTest {
+            truncateFlowTables()
+        }
 
-    /** 缺省事务执行器构造面（app 恒传 Spring tx 桥——缺省 no-op 形为测试/嵌入场景容位） */
-    private val serviceDefaultTx =
-        FlowDefinitionService(repo, BpmnCompiler, directory, PublishBindingValidator(directory), FIXED_CLOCK)
-
-    @BeforeTest
-    fun setUp() {
-        PgHarness.boot()
-        truncateFlowTables()
-    }
-
-    @AfterTest
-    fun tearDown() {
-        truncateFlowTables()
-    }
-
-    private fun bpmn(
-        defKey: String,
-        policyAttrs: String,
-    ): String =
-        """<?xml version="1.0" encoding="UTF-8"?>
+        fun bpmn(
+            defKey: String,
+            policyAttrs: String,
+        ): String =
+            """<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
                   xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
                   xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
@@ -83,67 +80,60 @@ class FlowPublishEdgeIT {
   </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
 </bpmn:definitions>"""
 
-    @Test
-    fun `FIXED 版本锚定——发布回填钉 fixedVersion 且版本行块目录校验通过`() {
-        serviceWithTx().createDefinition("fx-ok", "x", actor = "sys:it")
-        val result =
-            serviceWithTx().publish(
-                "fx-ok",
-                bpmn("fx-ok", """formKey="fixed-form" versionPolicy="FIXED" fixedVersion="2" blocks="b1" """.trim()),
-                BpmnCompiler.COMPILER_VERSION,
-                "sys:it",
-            )
-        assertEquals(1, result.version)
-        val row = assertNotNull(inTx { repo.latestPublishedVersion("fx-ok") })
-        assertEquals(
-            2,
-            row.ir.nodes
-                .first { it.key == "t1" }
-                .formBinding
-                ?.formVersion,
-        )
-    }
-
-    @Test
-    fun `FIXED 锚定版本不存在——V2_FORM_VERSION_MISSING ERROR`() {
-        serviceWithTx().createDefinition("fx-bad", "x", actor = "sys:it")
-        val ex =
-            assertFailsWith<KortexException> {
+        test("FIXED 版本锚定——发布回填钉 fixedVersion 且版本行块目录校验通过") {
+            serviceWithTx().createDefinition("fx-ok", "x", actor = "sys:it")
+            val result =
                 serviceWithTx().publish(
-                    "fx-bad",
-                    bpmn("fx-bad", """formKey="fixed-form" versionPolicy="FIXED" fixedVersion="99" blocks="b1" """.trim()),
+                    "fx-ok",
+                    bpmn("fx-ok", """formKey="fixed-form" versionPolicy="FIXED" fixedVersion="2" blocks="b1" """.trim()),
                     BpmnCompiler.COMPILER_VERSION,
                     "sys:it",
                 )
-            }
-        assertTrue(ex.issues.orEmpty().any { it.field.startsWith("V2_FORM_VERSION_MISSING") })
-    }
-
-    @Test
-    fun `未发布 WARN——发布保形通过且快照节点段缺位（formVersion null）`() {
-        serviceWithTx().createDefinition("warn-pub", "x", actor = "sys:it")
-        val result =
-            serviceWithTx().publish(
-                "warn-pub",
-                bpmn("warn-pub", """formKey="unpublished-form" versionPolicy="FOLLOW_LATEST" blocks="b1" """.trim()),
-                BpmnCompiler.COMPILER_VERSION,
-                "sys:it",
-            )
-        assertEquals(1, result.version)
-        val row = assertNotNull(inTx { repo.latestPublishedVersion("warn-pub") })
-        assertEquals(
-            null,
+            result.version shouldBe 1
+            val row = inTx { repo.latestPublishedVersion("fx-ok") }.shouldNotBeNull()
             row.ir.nodes
                 .first { it.key == "t1" }
                 .formBinding
-                ?.formVersion,
-        )
-    }
+                ?.formVersion shouldBe 2
+        }
 
-    @Test
-    fun `缺省事务执行器构造面——create 全链可跑（no-op tx 嵌入宿主须自带事务）`() {
-        inTx { serviceDefaultTx.createDefinition("default-tx", "x", actor = "sys:it") }
-        val def = assertNotNull(inTx { repo.findDef("default-tx") })
-        assertEquals("EDITING", def.status)
-    }
-}
+        test("FIXED 锚定版本不存在——V2_FORM_VERSION_MISSING ERROR") {
+            serviceWithTx().createDefinition("fx-bad", "x", actor = "sys:it")
+            // 登记（作弊审查）：本臂断言面 = 紧邻 :121 的 issues 前缀 V2_FORM_VERSION_MISSING；异常类型可再钉
+            // 码 42271（FlowDefinitionService.kt:252/255 publishFailed 单源），it/ 目录不改断言 → 待 IT 复跑批落码钉
+            val ex =
+                shouldThrow<KortexException> {
+                    serviceWithTx().publish(
+                        "fx-bad",
+                        bpmn("fx-bad", """formKey="fixed-form" versionPolicy="FIXED" fixedVersion="99" blocks="b1" """.trim()),
+                        BpmnCompiler.COMPILER_VERSION,
+                        "sys:it",
+                    )
+                }
+            ex.issues.orEmpty().any { it.field.startsWith("V2_FORM_VERSION_MISSING") } shouldBe true
+        }
+
+        test("未发布 WARN——发布保形通过且快照节点段缺位（formVersion null）") {
+            serviceWithTx().createDefinition("warn-pub", "x", actor = "sys:it")
+            val result =
+                serviceWithTx().publish(
+                    "warn-pub",
+                    bpmn("warn-pub", """formKey="unpublished-form" versionPolicy="FOLLOW_LATEST" blocks="b1" """.trim()),
+                    BpmnCompiler.COMPILER_VERSION,
+                    "sys:it",
+                )
+            result.version shouldBe 1
+            val row = inTx { repo.latestPublishedVersion("warn-pub") }.shouldNotBeNull()
+            row.ir.nodes
+                .first { it.key == "t1" }
+                .formBinding
+                ?.formVersion
+                .shouldBeNull()
+        }
+
+        test("缺省事务执行器构造面——create 全链可跑（no-op tx 嵌入宿主须自带事务）") {
+            inTx { serviceDefaultTx.createDefinition("default-tx", "x", actor = "sys:it") }
+            val def = inTx { repo.findDef("default-tx") }.shouldNotBeNull()
+            def.status shouldBe "EDITING"
+        }
+    })

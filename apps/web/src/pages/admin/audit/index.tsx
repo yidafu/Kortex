@@ -1,4 +1,4 @@
-// 操作日志清单页（/admin/audit/op-logs——路由布局方案 §6.3 接入与审计段：筛选
+// 操作日志清单页（/admin/audit/op-logs——接入与审计段：筛选
 // logType/操作人/时间/关键词 + 详情字段级明细与数据变更 row 级四态；单据轨迹按 traceId
 // 聚合时间线独立路由）。模板 A：PageHeader + FilterBar + DataTable + Pagination。
 // 分页/筛选暂用本地态——路由未挂（C1 主会话接线后 validateSearch listSearch 收编 URL）。

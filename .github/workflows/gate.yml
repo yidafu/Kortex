@@ -1,4 +1,4 @@
-# 门禁 CI（2026-11-15 测试可信度审查修复）：此前门禁只在 AGENTS.md / README 里定义，
+# 门禁 CI（2026-11-15 测试可信度审查修复）：此前门禁只写在仓库约定里、没有执行器，
 # 全仓无任何 CI 配置，「全绿」仅靠人工本地跑，无可复核的历史报告。
 # 三条权威门禁在这里强制并归档产物：
 #   前端全链 pnpm gate / 后端全链 ./gradlew clean build / Playwright E2E pnpm e2e
@@ -129,7 +129,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      # 与 application.yaml 缺省一致；禁止代理变量干扰 127.0.0.1 直连（AGENTS.md 环境坑）
+      # 与 application.yaml 缺省一致；禁止代理变量干扰 127.0.0.1 直连（环境坑：宿主代理会劫持本地直连）
       KORTEX_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:5432/kortex2
       KORTEX_DATASOURCE_USERNAME: postgres
       KORTEX_DATASOURCE_PASSWORD: admin123
@@ -161,7 +161,7 @@ jobs:
           ./gradlew --version
           PGPASSWORD=admin123 psql -h 127.0.0.1 -U postgres -c "SELECT 1" >/dev/null
       - name: 创建 UTF8 / C collation 的 kortex2 库
-        # 迁移脚本含中文正文；继承集群缺省编码会报 EUC_CN 类错误（e2e/README.md 前置）
+        # 迁移脚本含中文正文；继承集群缺省编码会报 EUC_CN 类错误，故须显式 UTF8 建库
         run: |
           PGPASSWORD=admin123 psql -h 127.0.0.1 -U postgres -c \
             "CREATE DATABASE kortex2 ENCODING 'UTF8' TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C';"

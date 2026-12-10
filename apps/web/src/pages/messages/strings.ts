@@ -1,6 +1,6 @@
 import { i18next } from "@kortex/i18n";
 
-// 消息通知域文案（messages.* 键段——六管理页 + 通知中心，todo-list 任务 9b）。
+// 消息通知域文案（messages.* 键段——六管理页 + 通知中心）。
 // 首包预算钉 ≤160KB gzip（P6.5 口径，余量仅 ~2.4KB）——本键段**不进** packages/i18n 同步资源，
 // 改经 addResourceBundle 随惰性 chunk 注册：各页面模块渲染前调 ensureMessagesStrings()
 // （幂等布尔闸），键随页面 lazy chunk 装载，首包零增量。AppShell 角标/导航仅 3 个壳级键

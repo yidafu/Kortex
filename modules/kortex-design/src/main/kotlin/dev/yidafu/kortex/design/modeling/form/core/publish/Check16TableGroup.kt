@@ -10,9 +10,9 @@ import dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryRow
 import org.springframework.stereotype.Component
 
 /*
- * #16 表组校验（R15-2——流程表单设计核心设计 §8.1 行 16，checkId=16 severity=E，step="2" 表组口径）：
+ *  表组校验（R15-2，checkId=16 severity=E，step="2" 表组口径）：
  * 主表恰 1；角色合法（行载体枚举封闭集——脏数据防御臂）；SUB 有 parent+join 且父表在场；表 ACTIVE；
- * 无重复；跨族 owner 未锁定（2026-11-14 用户裁定②四类全独占——覆盖 §3.2-4 MANAGED/ASSOC 共享豁免，
+ * 无重复；跨族 owner 未锁定（2026-11-14 用户裁定②四类全独占——覆盖 MANAGED/ASSOC 共享豁免，
  * 任何角色被他族锁定即拦，42249 语义）；join 列类型与父表 business_key 相容（相容矩阵唯一出处）。
  * drift 无阻断 = #11 既有漂移闸语义（表组表已入 ctx.tableEntries，本检查不重复报）。
  * 独立表单零回归：表组草稿行空 = 非流程表单，本检查跳过（MAIN 恰 1 语义不适用）。
@@ -119,7 +119,7 @@ class Check16TableGroup : FormPublishCheck {
         }
     }
 
-    /** 表组 issue（step="2" 表组步骤口径——§8.1 issue 定位结构） */
+    /** 表组 issue（step="2" 表组步骤口径——issue 定位结构）*/
     private fun issue(
         message: String,
         fieldKey: String? = null,

@@ -1,5 +1,5 @@
-// 工单详情页纯函数模型（WB5——§4-1 详情聚合段投影 / 渲染包回落装配；组件侧只消费，
-// 单测直测本文件——工单工作台读面核心设计 §2-4-1 装配表的 FE 镜像）。
+// 工单详情页纯函数模型（WB5——详情聚合段投影 / 渲染包回落装配；组件侧只消费，
+// 单测直测本文件——装配表的 FE 镜像）。
 import { rowsToFields } from "@kortex/form-designer";
 import type {
   FormBlockDef,
@@ -42,7 +42,7 @@ export function statusWordOf(
 }
 
 /* ---------- 列表 deadlineMark（wire 词表 = EXTENSION_PENDING/URGED/OVERDUE/NONE 四值；
- * UI 规范 §6 的 ON_TIME→success 档在 wire 枚举中不存在——按时态 = mark 缺省/NONE 不渲染） ---------- */
+ * 的 ON_TIME→success 档在 wire 枚举中不存在——按时态 = mark 缺省/NONE 不渲染）---------- */
 
 const LIST_MARK_TONE: Record<ServerDeadlineMark, TagTone> = {
   URGED: "warning",
@@ -63,7 +63,7 @@ export function listMarkWordOf(t: (key: string) => string, mark: ServerDeadlineM
 /* ---------- deadline 段：mark 四态客户端合成 ---------- */
 
 /**
- * 详情段无服务端 mark 字段（DeadlineMark 只在列表 / 摘要富化下发）——按 §2-4-1 合成语义
+ * 详情段无服务端 mark 字段（DeadlineMark 只在列表 / 摘要富化下发）——按合成语义
  * 做详情侧镜像：EXTENSION_PENDING（在途延期存在性，优先级最高）＞ OVERDUE（SLA 结论）＞
  * URGED（SLA 升级标记）＞ NONE。降级态（degraded）只作标注不改判定权（主表 deadline_at
  * 已过与否由 SLA 域 / 列表富化权威，详情页不重复判钟）。
@@ -194,7 +194,7 @@ export function assembleHistoryPackage(options: {
 
 /* ---------- flow 段 ---------- */
 
-/** 流程段可呈现判定（null / 缺 hasFlow / hasFlow=false 三态走空态卡——§2-4-1 段省略语义） */
+/** 流程段可呈现判定（null / 缺 hasFlow / hasFlow=false 三态走空态卡——段省略语义）*/
 export function flowPresentable(flow: FlowSegment | null | undefined): boolean {
   return flow != null && flow.hasFlow === true;
 }

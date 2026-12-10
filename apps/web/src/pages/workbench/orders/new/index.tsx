@@ -1,4 +1,4 @@
-// 发起工单 · 第一步 选择类型（路由布局方案 §4.1 / §5.6 模板 F / §6.1——自原 launch/index.tsx
+// 发起工单 · 第一步选择类型（自原 launch/index.tsx
 // 平移换挂载：类型栅格 L4 卡 + 搜索 + 最近使用 chips + 草稿箱入口改链接 /workbench/drafts；
 // 「我发起的」速览弹框退役——由工单列表「我发起」谓词页签承接）。
 // 反查 40422 / data null → 卡「未配置表单」禁用态（mutation 事件回调置位，勿 effect setState）；
@@ -35,7 +35,7 @@ const styles = stylex.create({
   grid: { display: "flex", flexDirection: "column", gap: 16 },
   group: { display: "flex", flexDirection: "column", gap: 8 },
   groupTitle: { color: "var(--kx-fg-muted)", fontSize: 12.5, fontWeight: 600, margin: 0 },
-  // L4 均分网格（§5：repeat(N, minmax(0,1fr))）——flex wrap 在卡少时整行空白（截图实证）
+  // L4 均分网格（repeat(N, minmax(0,1fr))）——flex wrap 在卡少时整行空白（截图实证）
   cards: { display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" },
   cardName: { fontSize: 13, fontWeight: 500 },
   cardCode: { color: "var(--kx-fg-muted)", fontSize: 12 },
@@ -48,10 +48,10 @@ export function WorkbenchOrderNewPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [keyword, setKeyword] = useState("");
-  // 反查失败（40422 / data null）→ 卡「未配置表单」禁用态（事件回调置位——§2-5-1 失败路径）
+  // 反查失败（40422 / data null）→ 卡「未配置表单」禁用态（事件回调置位——失败路径）
   const [unconfigured, setUnconfigured] = useState<Record<string, true>>({});
 
-  // §4-1 键族：["wo-types", "tree"]（scope=enabled——wotype 聚合面；长 staleTime 懒失效）
+  //  键族：["wo-types", "tree"]（scope=enabled——wotype 聚合面；长 staleTime 懒失效）
   const tree = useQuery({
     queryKey: ["wo-types", "tree"],
     queryFn: async () => {
@@ -63,7 +63,7 @@ export function WorkbenchOrderNewPage() {
     retry: false,
     staleTime: 60_000,
   });
-  // §4-1 键族：["order-drafts", "count"] 角标（失败静默——查询错误不渲染徽标、不冒泡告警）
+  //  键族：["order-drafts", "count"] 角标（失败静默——查询错误不渲染徽标、不冒泡告警）
   const draftCount = useQuery({
     queryKey: ["order-drafts", "count"],
     queryFn: async () => {
@@ -74,7 +74,7 @@ export function WorkbenchOrderNewPage() {
     staleTime: 15_000,
   });
 
-  // 选定后单查反查（§4-1 键族名 ["wo-type-form", typeCode] 保留为 mutation 键——
+  // 选定后单查反查（键族名 ["wo-type-form", typeCode] 保留为 mutation 键
   // 点击驱动的一次性动作语义，导航 / 置位均在事件回调收口）
   const resolveForm = useMutation({
     mutationKey: ["wo-type-form"],

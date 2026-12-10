@@ -22,7 +22,7 @@ import { errText, exportDeadLettersCsv, useDeadLetterMutations, useDeadLetters }
 import type { DeadLetter } from "./api-types";
 import { ensureMessagesStrings } from "./strings";
 
-// 死信管理页（/admin/messages/dead-letters——路由布局方案 §6.3 消息段：列表 + 重发/丢弃/导出；
+// 死信管理页（/admin/messages/dead-letters——消息段：列表 + 重发/丢弃/导出；
 // 2026-11-24 W5 批自 outbox 页迁出扩为整页，outbox 状态机视图退役 = 投递记录由审计页承载、
 // 状态分布由统计页承载）。旧 /messages/outbox → 本页重定向已在路由表保留一个版本周期。
 // 复用 messages/api.ts 客户端 hooks（useDeadLetters 固定 page 1 size 100——本页 URL page/size
@@ -136,7 +136,7 @@ export function DeadLettersPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
-  // URL 状态（validateSearch listSearch：status/keyword/page/size——§3.4 筛选值进 URL）
+  // URL 状态（validateSearch listSearch：status/keyword/page/size——筛选值进 URL）
   const search = useSearch({ strict: false }) as {
     status?: string;
     keyword?: string;

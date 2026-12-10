@@ -1,10 +1,17 @@
 package dev.yidafu.kortex.flow.core
 
+import dev.yidafu.kortex.flow.core.definition.ir.ApprovalIr
+import dev.yidafu.kortex.flow.core.definition.ir.ApprovalPolicyIr
 import dev.yidafu.kortex.flow.core.definition.ir.ConditionIr
 import dev.yidafu.kortex.flow.core.definition.ir.IrEdge
 import dev.yidafu.kortex.flow.core.definition.ir.IrNode
 import dev.yidafu.kortex.flow.core.definition.ir.NodeType
 import dev.yidafu.kortex.flow.core.definition.ir.ProcessIr
+import dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskCarrierIr
+import dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskIr
+import dev.yidafu.kortex.flow.core.definition.ir.TimeoutActionIr
+import dev.yidafu.kortex.flow.core.definition.ir.TimeoutIr
+import dev.yidafu.kortex.flow.core.definition.ir.TimerIr
 import dev.yidafu.kortex.flow.core.kernel.ActivityInstState
 import dev.yidafu.kortex.flow.core.kernel.ExecutionState
 import dev.yidafu.kortex.flow.core.kernel.JobState
@@ -12,6 +19,7 @@ import dev.yidafu.kortex.flow.core.kernel.JobType
 import dev.yidafu.kortex.flow.core.kernel.TaskState
 import dev.yidafu.kortex.flow.core.kernel.TimeoutJobPayload
 import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
+import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
 import dev.yidafu.kortex.flow.core.kernel.command.KernelConfig
 import dev.yidafu.kortex.flow.core.kernel.command.KernelDeps
 import dev.yidafu.kortex.flow.core.kernel.command.TransactionExecutor
@@ -19,24 +27,30 @@ import dev.yidafu.kortex.flow.core.kernel.engine.ActivityInstRow
 import dev.yidafu.kortex.flow.core.kernel.engine.AggregateChangeSet
 import dev.yidafu.kortex.flow.core.kernel.engine.ExecutionRow
 import dev.yidafu.kortex.flow.core.kernel.engine.ExecutionStore
+import dev.yidafu.kortex.flow.core.kernel.engine.HiActivityRow
+import dev.yidafu.kortex.flow.core.kernel.engine.HiJobRow
+import dev.yidafu.kortex.flow.core.kernel.engine.HiTaskRow
 import dev.yidafu.kortex.flow.core.kernel.engine.InstanceSnapshot
 import dev.yidafu.kortex.flow.core.kernel.engine.JobRow
 import dev.yidafu.kortex.flow.core.kernel.engine.MiRole
 import dev.yidafu.kortex.flow.core.kernel.engine.OptimisticConflictException
 import dev.yidafu.kortex.flow.core.kernel.engine.ScopeType
 import dev.yidafu.kortex.flow.core.kernel.engine.TaskRow
+import dev.yidafu.kortex.flow.core.kernel.engine.TransitionLogRow
 import dev.yidafu.kortex.flow.core.kernel.ports.AssignmentPort
 import dev.yidafu.kortex.flow.core.kernel.ports.AssignmentQuery
 import dev.yidafu.kortex.flow.core.kernel.ports.ConditionEvaluatorPort
 import dev.yidafu.kortex.flow.core.kernel.ports.DefinitionSnapshotPort
 import dev.yidafu.kortex.flow.core.kernel.ports.EventPublisherPort
 import dev.yidafu.kortex.flow.core.kernel.ports.FlowClock
+import dev.yidafu.kortex.flow.core.kernel.ports.FlowOperationsAccess
 import dev.yidafu.kortex.flow.core.kernel.ports.PublishedDefinition
 import dev.yidafu.kortex.flow.core.kernel.ports.RowIdSequence
 import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort
 import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskRequest
 import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskResult
 import dev.yidafu.kortex.flow.core.kernel.ports.SnapshotProjectionPort
+import dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook
 import dev.yidafu.kortex.intake.api.IdempotencyBegin
 import dev.yidafu.kortex.intake.api.IdempotencyPort
 import dev.yidafu.kortex.intake.api.IdempotencyScope
@@ -155,7 +169,7 @@ fun forkJoinIr(): ProcessIr =
     )
 
 /** MI 会签图：start → mi(并行 ALL) → end */
-fun miIr(approval: dev.yidafu.kortex.flow.core.definition.ir.ApprovalIr): ProcessIr =
+fun miIr(approval: ApprovalIr): ProcessIr =
     irOf(
         nodes =
             listOf(
@@ -187,9 +201,9 @@ fun subprocessIr(): ProcessIr =
 
 /** 服务任务图：start → svc → t1 → end（svcEndDirect = svc 直连 end——实例完成传播用） */
 fun serviceTaskIr(
-    config: dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskIr =
-        dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskIr(
-            dev.yidafu.kortex.flow.core.definition.ir.ServiceTaskCarrierIr.SPI,
+    config: ServiceTaskIr =
+        ServiceTaskIr(
+            ServiceTaskCarrierIr.SPI,
             spiTypeKey = "noop",
         ),
     svcEndDirect: Boolean = false,
@@ -233,12 +247,11 @@ fun boundaryIr(cancelActivity: Boolean = true): ProcessIr =
                 nodeOf("t1", NodeType.USER_TASK) {
                     copy(
                         timeout =
-                            dev.yidafu.kortex.flow.core.definition.ir.TimeoutIr(
-                                actions = listOf(dev.yidafu.kortex.flow.core.definition.ir.TimeoutActionIr.REMIND),
+                            TimeoutIr(
+                                actions = listOf(TimeoutActionIr.REMIND),
                             ),
                         timer =
-                            dev.yidafu.kortex.flow.core.definition.ir
-                                .TimerIr("PT1H"),
+                            TimerIr("PT1H"),
                     )
                 },
                 nodeOf("bd", NodeType.BOUNDARY_TIMER) {
@@ -246,8 +259,7 @@ fun boundaryIr(cancelActivity: Boolean = true): ProcessIr =
                         attachedTo = "t1",
                         cancelActivity = cancelActivity,
                         timer =
-                            dev.yidafu.kortex.flow.core.definition.ir
-                                .TimerIr("PT2H"),
+                            TimerIr("PT2H"),
                     )
                 },
                 nodeOf("end", NodeType.END),
@@ -291,8 +303,7 @@ fun timerIr(): ProcessIr =
                 nodeOf("wait", NodeType.INTERMEDIATE_TIMER) {
                     copy(
                         timer =
-                            dev.yidafu.kortex.flow.core.definition.ir
-                                .TimerIr("PT10M"),
+                            TimerIr("PT10M"),
                     )
                 },
                 nodeOf("end", NodeType.END),
@@ -310,10 +321,10 @@ class FakeStore : ExecutionStore {
         val activityInsts: LinkedHashMap<Long, ActivityInstRow> = LinkedHashMap(),
         val tasks: LinkedHashMap<Long, TaskRow> = LinkedHashMap(),
         val jobs: LinkedHashMap<Long, JobRow> = LinkedHashMap(),
-        val transitionLogs: MutableList<dev.yidafu.kortex.flow.core.kernel.engine.TransitionLogRow> = mutableListOf(),
-        val hiActivities: MutableList<dev.yidafu.kortex.flow.core.kernel.engine.HiActivityRow> = mutableListOf(),
-        val hiTasks: MutableList<dev.yidafu.kortex.flow.core.kernel.engine.HiTaskRow> = mutableListOf(),
-        val hiJobs: MutableList<dev.yidafu.kortex.flow.core.kernel.engine.HiJobRow> = mutableListOf(),
+        val transitionLogs: MutableList<TransitionLogRow> = mutableListOf(),
+        val hiActivities: MutableList<HiActivityRow> = mutableListOf(),
+        val hiTasks: MutableList<HiTaskRow> = mutableListOf(),
+        val hiJobs: MutableList<HiJobRow> = mutableListOf(),
     )
 
     val states = LinkedHashMap<String, State>()
@@ -497,9 +508,10 @@ class Harness(
     val publisher: RecordingPublisher = RecordingPublisher(),
     val idempotency: FakeIdempotency = FakeIdempotency(),
     assignment: AssignmentPort = FakeAssignment(),
-    val taskHook: dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook? = null,
+    val taskHook: TaskFormHook? = null,
     evaluator: ConditionEvaluatorPort = TEST_EVALUATOR,
-    serviceTaskExecutor: dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskExecutorPort = FakeServiceTaskExecutor(),
+    serviceTaskExecutor: ServiceTaskExecutorPort = FakeServiceTaskExecutor(),
+    operationsAccess: FlowOperationsAccess = FlowOperationsAccess { false },
 ) {
     val definitions = FakeDefinitions(defKey, ir)
 
@@ -521,6 +533,7 @@ class Harness(
             config = config,
             taskHook = taskHook,
             serviceTaskExecutor = serviceTaskExecutor,
+            operationsAccess = operationsAccess,
         )
 
     val dispatcher = CommandDispatcher(deps)
@@ -530,7 +543,7 @@ class Harness(
         businessKey: String = "BK-1",
         idemKey: String? = null,
     ) = dispatcher.dispatch(
-        dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
+        FlowCommand
             .Start(businessKey, "proc", ACTOR, idemKey),
     )
 
@@ -676,17 +689,11 @@ fun seedTimeoutJob(
     )
 
 /** MI 会签 ApprovalIr 快捷构造 */
-fun approvalAll() =
-    dev.yidafu.kortex.flow.core.definition.ir
-        .ApprovalIr(dev.yidafu.kortex.flow.core.definition.ir.ApprovalPolicyIr.ALL)
+fun approvalAll() = ApprovalIr(ApprovalPolicyIr.ALL)
 
-fun approvalAny() =
-    dev.yidafu.kortex.flow.core.definition.ir
-        .ApprovalIr(dev.yidafu.kortex.flow.core.definition.ir.ApprovalPolicyIr.ANY)
+fun approvalAny() = ApprovalIr(ApprovalPolicyIr.ANY)
 
-fun approvalM(m: Int) =
-    dev.yidafu.kortex.flow.core.definition.ir
-        .ApprovalIr(dev.yidafu.kortex.flow.core.definition.ir.ApprovalPolicyIr.M_OF_N, m = m)
+fun approvalM(m: Int) = ApprovalIr(ApprovalPolicyIr.M_OF_N, m = m)
 
 /** json 载体快捷 */
 fun jsonObject(vararg pairs: Pair<String, String>): JsonObject = buildJsonObject { pairs.forEach { (k, v) -> put(k, JsonPrimitive(v)) } }

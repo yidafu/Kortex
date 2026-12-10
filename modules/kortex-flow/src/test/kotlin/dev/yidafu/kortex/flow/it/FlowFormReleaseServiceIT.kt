@@ -1,5 +1,6 @@
 package dev.yidafu.kortex.flow.it
 
+import dev.yidafu.kortex.common.api.ErrorCode
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
@@ -12,6 +13,8 @@ import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
 import dev.yidafu.kortex.dispatch.api.DispatchDslStep
 import dev.yidafu.kortex.dispatch.api.DispatchRuleCompilePort
 import dev.yidafu.kortex.dispatch.api.NodeDispatchSpec
+import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
+import dev.yidafu.kortex.flow.api.FormDirectoryRef
 import dev.yidafu.kortex.flow.api.NodeRuleRef
 import dev.yidafu.kortex.flow.api.ReleaseResultValue
 import dev.yidafu.kortex.flow.compiler.BpmnCompiler
@@ -24,6 +27,7 @@ import dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRow
 import dev.yidafu.kortex.flow.domain.repository.ProcessDefinitionRepository
 import dev.yidafu.kortex.flow.domain.table.FlowFormReleaseTable
 import dev.yidafu.kortex.flow.domain.table.NodeBindingTable
+import dev.yidafu.kortex.flow.domain.table.ProcessDefTable
 import dev.yidafu.kortex.flow.domain.table.ProcessVersionTable
 import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.OutboxPublisher
@@ -35,6 +39,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.datetime.Instant
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -43,11 +50,12 @@ import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 
 /*
- * 联合发布编排 IT（R15-4 验收门禁——§8.2 单事务原子性〔失败零行〕/ 幂等回放 / 草稿置发布基线 /
+ * 联合发布编排 IT（R15-4 验收门禁——单事务原子性〔失败零行〕/ 幂等回放 / 草稿置发布基线 /
  * 无脏稿复用 process_version / 台账只增 / validateForRelease 编译臂；真 PG + V17+V18+V19 迁移真身，
  * FormReleasePort/DispatchRuleCompilePort 契约 fake（design/dispatch 真身归各自模块自测 + app 装配
  * IT/E2E 承载——模块边界同 FlowFormNodeIT 口径））。
@@ -127,9 +135,9 @@ private class ItAudit : AuditRecorder {
  * 真身归 design 侧 FlowFormDirectoryBridge，app 装配 IT/E2E 承载）
  */
 private val STUB_DIRECTORY =
-    object : dev.yidafu.kortex.flow.api.FlowFormDirectoryPort {
-        override fun resolve(formKey: String): dev.yidafu.kortex.flow.api.FormDirectoryRef? =
-            dev.yidafu.kortex.flow.api.FormDirectoryRef(
+    object : FlowFormDirectoryPort {
+        override fun resolve(formKey: String): FormDirectoryRef? =
+            FormDirectoryRef(
                 formKey = formKey,
                 publishedVersion = 1,
                 disabled = false,
@@ -146,7 +154,7 @@ private val STUB_DIRECTORY =
 class FlowFormReleaseServiceIT {
     private val releaseRepo = FlowFormReleaseRepository()
 
-    @org.junit.jupiter.api.AfterEach
+    @AfterEach
     fun cleanup() {
         transaction {
             FlowFormReleaseTable.deleteWhere { formKey eq IT_FORM }
@@ -170,7 +178,7 @@ class FlowFormReleaseServiceIT {
             BpmnCompiler,
             STUB_DIRECTORY,
             PublishBindingValidator(STUB_DIRECTORY),
-            { kotlinx.datetime.Instant.fromEpochMilliseconds(IT_NOW.toInstant().toEpochMilli()) },
+            { Instant.fromEpochMilliseconds(IT_NOW.toInstant().toEpochMilli()) },
             ExposedTx,
         )
 
@@ -209,8 +217,7 @@ class FlowFormReleaseServiceIT {
         )
     }
 
-    private fun buildJsonArrayOf(vararg elements: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonArray =
-        kotlinx.serialization.json.JsonArray(elements.toList())
+    private fun buildJsonArrayOf(vararg elements: JsonElement): JsonArray = JsonArray(elements.toList())
 
     @Test
     fun `联合发布主链——三步落库 + 台账 manifest + 节点绑定行 + outbox 审计同事务`() {
@@ -239,7 +246,7 @@ class FlowFormReleaseServiceIT {
             assertTrue(row.dispatchRefs.toString().contains("ff:"))
             // 节点绑定行（UK upsert 落位——task_a 绑 basic×EDIT；task_b 无绑定零行）
             val bindingRows = NodeBindingTable.selectAll().where { NodeBindingTable.formKey eq IT_FORM }
-            assertEquals(1, bindingRows.count(), "task_a 绑定行")
+            assertEquals(1L, bindingRows.count(), "task_a 绑定行")
         }
         assertEquals(listOf("flowform.released"), outbox.events.map { it.eventType })
         assertEquals(listOf("FLOW_FORM_RELEASED"), audit.entries.map { it.action })
@@ -312,8 +319,7 @@ class FlowFormReleaseServiceIT {
         val artifact = base()
         val failure =
             KortexException(
-                dev.yidafu.kortex.common.api
-                    .ErrorCode(42253, "DISPATCH_RULE_CONDITION_INVALID"),
+                ErrorCode(42253, "DISPATCH_RULE_CONDITION_INVALID"),
                 "无分派配置",
             )
         if (workOrder) {
@@ -327,8 +333,9 @@ class FlowFormReleaseServiceIT {
         assertEquals(42253, ex.errorCode.code)
         transaction {
             assertEquals(null, releaseRepo.latestReleaseVersion(IT_FORM), "台账零落行")
-            assertEquals(0, NodeBindingTable.selectAll().where { NodeBindingTable.formKey eq IT_FORM }.count(), "绑定行零落库")
-            assertEquals(0, ProcessVersionTable.selectAll().where { ProcessVersionTable.processDefKey eq IT_PROC }.count(), "流程版本零落行")
+            // Exposed `Query.count()` 返回 Long，钉值一律 Long 字面量（Int 字面量与 Long 的装箱比较不可靠）
+            assertEquals(0L, NodeBindingTable.selectAll().where { NodeBindingTable.formKey eq IT_FORM }.count(), "绑定行零落库")
+            assertEquals(0L, ProcessVersionTable.selectAll().where { ProcessVersionTable.processDefKey eq IT_PROC }.count(), "流程版本零落行")
         }
         assertTrue(outbox.events.isEmpty())
     }
@@ -389,8 +396,7 @@ class FlowFormReleaseServiceIT {
         // 表单校验失败 42271 透传（fake port 抛 = 设计侧 FormReleasePortAdapter 真身同码）
         formPort.failure =
             KortexException(
-                dev.yidafu.kortex.common.api
-                    .ErrorCode(42271, "PROC_PUBLISH_VALIDATION_FAILED"),
+                ErrorCode(42271, "PROC_PUBLISH_VALIDATION_FAILED"),
                 "校验未通过",
             )
         formPort.artifact = base()
@@ -515,9 +521,9 @@ class FlowFormReleaseServiceIT {
 
 /** 测试侧插行（kx_process_def 最小列集——草稿两列随 V19 缺省填充；ProcessDraftIT 同形） */
 private fun insertDefRow(defKey: String) {
-    dev.yidafu.kortex.flow.domain.table.ProcessDefTable.insert {
+    ProcessDefTable.insert {
         it[processDefKey] = defKey
-        it[dev.yidafu.kortex.flow.domain.table.ProcessDefTable.name] = defKey
+        it[ProcessDefTable.name] = defKey
         it[createBy] = "it"
         it[createTime] = IT_NOW
         it[updateBy] = "it"

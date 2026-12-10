@@ -1,6 +1,16 @@
 package dev.yidafu.kortex
 
+import dev.yidafu.kortex.assembly.WorkOrderDispatchBridge
+import dev.yidafu.kortex.assembly.dispatch.DispatchOutboxBridge
+import dev.yidafu.kortex.assembly.flow.DispatchAssignmentAdapter
+import dev.yidafu.kortex.common.actor.CurrentUserPort
 import dev.yidafu.kortex.common.json.KJson
+import dev.yidafu.kortex.dispatch.api.DispatchEventPublisher
+import dev.yidafu.kortex.dispatch.api.TaskAssignmentPort
+import dev.yidafu.kortex.flow.core.kernel.ports.AssignmentPort
+import dev.yidafu.kortex.flow.infra.FlowTaskAssignmentAdapter
+import dev.yidafu.kortex.intake.api.ExternalDictPort
+import dev.yidafu.kortex.runtime.api.WorkOrderDispatchPort
 import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -12,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.context.ApplicationContext
 import org.springframework.web.client.RestClient
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
@@ -49,33 +60,53 @@ class ScaffoldBootIT {
     }
 
     @Autowired
-    lateinit var workOrderDispatchPort: dev.yidafu.kortex.runtime.api.WorkOrderDispatchPort
+    lateinit var workOrderDispatchPort: WorkOrderDispatchPort
 
     @Autowired
-    lateinit var taskAssignmentPort: dev.yidafu.kortex.dispatch.api.TaskAssignmentPort
+    lateinit var taskAssignmentPort: TaskAssignmentPort
 
     @Autowired
-    lateinit var dispatchEventPublisher: dev.yidafu.kortex.dispatch.api.DispatchEventPublisher
+    lateinit var dispatchEventPublisher: DispatchEventPublisher
 
     @Test
     fun `dispatch 装配换真——runtime 派单端口由 app 桥供给（stub 让位 R11-c）`() {
-        assertTrue(workOrderDispatchPort is dev.yidafu.kortex.assembly.WorkOrderDispatchBridge)
+        assertTrue(workOrderDispatchPort is WorkOrderDispatchBridge)
     }
 
     /** D2 写回真实化：TaskAssignmentPort = flow 生产适配器（NoOp stub 让位）+ 出箱归一桥（尽力而为档让位） */
     @Test
     fun `任务写回端口与出箱桥装配换真（stub 让位 D2）`() {
-        assertTrue(taskAssignmentPort is dev.yidafu.kortex.flow.infra.FlowTaskAssignmentAdapter)
-        assertTrue(dispatchEventPublisher is dev.yidafu.kortex.assembly.dispatch.DispatchOutboxBridge)
+        assertTrue(taskAssignmentPort is FlowTaskAssignmentAdapter)
+        assertTrue(dispatchEventPublisher is DispatchOutboxBridge)
     }
 
     /** S1 候选直取接线：AssignmentPort 换真 + 防静默回退（DefaultAssignmentPort fixedUsers-only 退役） */
     @Autowired
-    lateinit var assignmentPort: dev.yidafu.kortex.flow.core.kernel.ports.AssignmentPort
+    lateinit var assignmentPort: AssignmentPort
 
     @Test
     fun `候选集解析端口装配换真且无缺省回退（S1）`() {
-        assertTrue(assignmentPort is dev.yidafu.kortex.assembly.flow.DispatchAssignmentAdapter)
+        assertTrue(assignmentPort is DispatchAssignmentAdapter)
+    }
+
+    /**
+     * 公司接入面（`uwoc-intranet`）本仓未引入：成品上下文仍须证明缺省形态下字典端口与登录态端口
+     * 都没有实现（本仓无 `ExternalDictPort` / `CurrentUserPort` 供给方）。探针上下文的同名义由
+     * assembly/DeploymentGateDefaultsTest 承担（那条另含 Nacos 自动注册缺席）。
+     */
+    @Autowired
+    lateinit var context: ApplicationContext
+
+    @Test
+    fun `缺省开关下公司接入面扫到但不激活（成品装配口径）`() {
+        assertTrue(
+            context.getBeanNamesForType(ExternalDictPort::class.java).isEmpty(),
+            "缺省装配不该有字典端口实现：${context.getBeanNamesForType(ExternalDictPort::class.java).toList()}",
+        )
+        assertTrue(
+            context.getBeanNamesForType(CurrentUserPort::class.java).isEmpty(),
+            "缺省装配不该有登录态端口实现：${context.getBeanNamesForType(CurrentUserPort::class.java).toList()}",
+        )
     }
 
     @Test

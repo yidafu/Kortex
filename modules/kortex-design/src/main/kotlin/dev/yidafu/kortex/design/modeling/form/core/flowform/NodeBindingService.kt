@@ -28,7 +28,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 节点 × 块绑定写/读服务（R15-3——流程表单设计核心设计 §6 + §12.1#6/#7）：
+ * 节点 × 块绑定写/读服务（R15-3）：
  * - 读（GET #6）：草稿扩展投影 = kortex:formBinding 展开（flow 装配桥解析——design 零 XML 依赖），
  *   按 userTask 文档序对齐 nodeName；未绑流程 / flow 端口缺位 / 无草稿 = 空数组诚实降级；
  * - 写（PUT #7）：全量替换 + 草稿 CAS（versionNo = kx_process_def.draft_version_no，失配 40980
@@ -67,10 +67,10 @@ internal object NodeExtensionCodec {
         )
 }
 
-/** 块 × 模式词表（§6.1 两态封闭集——VIEW 只读展示 / EDIT 可编辑） */
+/** 块 × 模式词表（两态封闭集——VIEW 只读展示 / EDIT 可编辑）*/
 val NODE_BINDING_MODES: Set<String> = setOf("VIEW", "EDIT")
 
-/** 绑定投影节点类型恒值（草稿集锚 = BPMN userTask——网关/系统任务不绑块，§6.1） */
+/** 绑定投影节点类型恒值（草稿集锚 = BPMN userTask——网关/系统任务不绑块）*/
 const val NODE_TYPE_USER_TASK = "userTask"
 
 @Service

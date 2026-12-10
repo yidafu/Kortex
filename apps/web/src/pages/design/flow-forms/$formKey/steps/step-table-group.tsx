@@ -1,4 +1,4 @@
-// 步② 表组与关系（R15 §11.3② 三栏——左=可选表〔搜索 + ACTIVE + owner 占用禁选〕+ 角色口径卡；
+// 步② 表组与关系（R15 三栏——左=可选表〔搜索 + ACTIVE + owner 占用禁选〕+ 角色口径卡；
 // 中=表组卡〔主表置顶 → 子表缩进 → 托管/关联〕+ 关系摘要只读 ER 行 + 底部动作条 pinned；
 // 右=表详情〔显示名 / join 配置落卡后可改〕。PUT /flow-forms/{formKey}/table-group
 // 全量替换 + versionNo CAS 40902 冲突横幅。CAS 期望值 = 服务端出参 TableGroupView.versionNo

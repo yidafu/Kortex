@@ -1,5 +1,5 @@
 /**
- * field-tree 基元单测（语义对照原仓 apps/web modeling/field-tree.test 268 行——§2-6
+ * field-tree 基元单测（语义对照原仓 apps/web modeling/field-tree.test 268 行
  * 测试要点矩阵 model/ 行；存储展示段 storageTypeText 用例随 R6 换轨废止不迁移）。
  */
 import { describe, expect, it } from "vitest";

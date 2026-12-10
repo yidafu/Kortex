@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional
  * 消费 = kortex-design 发布校验 #15 Check15SlaPolicyKeys）：
  * 声明键直查两注册表键位（kx_sla_policy / kx_escalation_policy——键 UQ 权威，物理删即退场）；
  * 存在性闸非可用性闸——停用行在注册表即在场（停用缺位退化由运行期 resolveEnabled 承接，
- * SLA域核心设计 §2.4）。
+ * ）。
  */
 @Component
 class SlaPolicyExistenceAdapter(

@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 字典管理服务（表单域 §5.2/§5.9.1——DictService 行为对齐）：
+ * 字典管理服务（DictService 行为对齐）：
  * 树维护全内存判定（整字典加载，项数量级小）：FLAT 拒 parent 42231 / 防环 42232 / 超深 42233；
  * dict_key/structure/item_code/parent_code 创建后不可改（42230 structure 面）；
  * 无物理删除（启停制）；停用返回引用清单提示不阻断（kx_form_field.dict_key 聚合）。

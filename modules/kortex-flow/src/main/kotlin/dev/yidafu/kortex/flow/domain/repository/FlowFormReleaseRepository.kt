@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component
 
 /*
  * 流程表单 R15 仓（kx_flow_form_release / kx_node_binding——R15-1 只读投影 + R15-4 写面落位）。
- * INSERT-only 台账零逻辑删位（§9.1 不可变）；仓不发起新事务，事务边界在 core 服务层（平台定式）。
+ * INSERT-only 台账零逻辑删位；仓不发起新事务，事务边界在 core 服务层（平台定式）。
  */
 
 /** release 行载体（INSERT-only 台账读投影——manifest jsonb 五段 + 指针三件 + 审计三尾） */
@@ -59,7 +59,7 @@ data class NodeBindingRow(
 @Component
 class FlowFormReleaseRepository {
     /**
-     * 节点绑定行读（R15-6 §10.2 降级链第二臂——(processDefKey, processVersion, nodeKey) UK 单行；
+     * 节点绑定行读（R15-6 降级链第二臂——(processDefKey, processVersion, nodeKey) UK 单行；
      * 查无 = null 续下一臂）。[NodeBindingRow.blocks] = `[{blockKey, mode}]` JSON 数组原文。
      */
     fun findNodeBinding(
@@ -83,7 +83,7 @@ class FlowFormReleaseRepository {
                 )
             }
 
-    /** 最新发布版本号（INSERT-only 台账 latest = max(release_version)——§8.3；无发布 = null） */
+    /** 最新发布版本号（INSERT-only 台账 latest = max(release_version)；无发布 = null）*/
     fun latestReleaseVersion(formKey: String): Int? =
         FlowFormReleaseTable
             .select(FlowFormReleaseTable.releaseVersion)
@@ -100,7 +100,7 @@ class FlowFormReleaseRepository {
             .firstOrNull()
             ?.get(FlowFormReleaseTable.processDefKey)
 
-    /** 幂等回放读（§8.2 同键回放首结果——idempotency_key UK；查无 = null 首发通道） */
+    /** 幂等回放读（同键回放首结果——idempotency_key UK；查无 = null 首发通道）*/
     fun findByIdempotencyKey(idempotencyKey: String): FlowFormReleaseRow? =
         FlowFormReleaseTable
             .selectAll()
@@ -108,7 +108,7 @@ class FlowFormReleaseRepository {
             .firstOrNull()
             ?.let(::of)
 
-    /** 快照详情读（§12.1#13——查无 = null 消费方 40440 收口） */
+    /** 快照详情读（查无 = null 消费方 40440 收口）*/
     fun findByVersion(
         formKey: String,
         releaseVersion: Int,
@@ -120,7 +120,7 @@ class FlowFormReleaseRepository {
             ?.let(::of)
 
     /**
-     * 钉版解析读（R15-6 §9.2——(formKey, processDefKey) 组合的最新台账行；发起入口写 kx_flow_execution
+     * 钉版解析读（R15-6 ——(formKey, processDefKey) 组合的最新台账行；发起入口写 kx_flow_execution
      * .release_id 的唯一取值源）。按组合查而非「formKey 最新行」再比 defKey——换绑流程后排他，避免新单
      * 错钉旧组合。查无 = null（无联合发布基线：独立表单 / 纯审批流程合法形态，不 fail-fast）。
      */
@@ -137,7 +137,7 @@ class FlowFormReleaseRepository {
             .firstOrNull()
             ?.let(::of)
 
-    /** 按发布 ID 读（R15-6 §10.2——实例头钉版 release_id 反查台账行，视图解析首选臂） */
+    /** 按发布 ID 读（R15-6 ——实例头钉版 release_id 反查台账行，视图解析首选臂）*/
     fun findByReleaseId(releaseId: String): FlowFormReleaseRow? =
         FlowFormReleaseTable
             .selectAll()
@@ -215,7 +215,7 @@ class FlowFormReleaseRepository {
     }
 
     /**
-     * 节点绑定行 upsert（§8.2 幂等——UK (process_def_key, process_version, node_key) 同版本重发幂等；
+     * 节点绑定行 upsert（UK (process_def_key, process_version, node_key) 同版本重发幂等；
      * blocks = `[{blockKey, mode}]` JSON 数组原文）
      */
     @Suppress("LongParameterList") // 列集插入面（Exposed 列位直映——收参数对象只加解包噪音，ProcessDefinitionRepository 同款口径）

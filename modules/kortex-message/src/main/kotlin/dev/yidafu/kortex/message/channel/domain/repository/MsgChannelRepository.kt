@@ -12,7 +12,7 @@ import org.springframework.stereotype.Repository
 
 /*
  * 渠道仓（N2 数据面只读——C-36 回退链 default_template_key 与投递守卫启停承载；N4 管理端
- * update（字段级合并 + version_no CAS）/ healthCheck（健康位更新）面补齐 §2.6.1 #11-15）。
+ * update（字段级合并 + version_no CAS）/ healthCheck（健康位更新）面补齐 -15）。
  * 仓不发起新事务（事务由 core 服务层收口，规则 5）。
  */
 @Repository
@@ -25,7 +25,7 @@ class MsgChannelRepository {
             .firstOrNull()
             ?.let(MsgChannelRow::of)
 
-    /** 全量（目录缓存装载源——渠道资产规模小，§2.7「key="all" 全量装载」同口径） */
+    /** 全量（目录缓存装载源——渠道资产规模小，按 key="all" 全量装载同口径）*/
     fun listAll(): List<MsgChannelRow> =
         MsgChannelTable
             .selectAll()
@@ -33,10 +33,10 @@ class MsgChannelRepository {
             .map(MsgChannelRow::of)
 
     /**
-     * 字段级合并更新（§2.6.1 #12——name/defaultTemplateKey/rateLimitPerMin/retryMax/
+     * 字段级合并更新（name/defaultTemplateKey/rateLimitPerMin/retryMax/
      * sendTimeoutSec/status 六面合并由服务层归并后直传；version_no CAS——0 行 = 冲突）。
      */
-    @Suppress("LongParameterList") // 字段级合并六面一次写齐（§2.6.1 #12——合并归并后直传，打包只会加解包噪音）
+    @Suppress("LongParameterList") // 字段级合并六面一次写齐（合并归并后直传，打包只会加解包噪音）
     fun updateDetails(
         channelKey: String,
         name: String,
@@ -65,7 +65,7 @@ class MsgChannelRepository {
         return findByKey(channelKey)
     }
 
-    /** 健康位更新（health-check 与留痕行同事务——§2.3.1 kx_msg_channel 行注记） */
+    /** 健康位更新（health-check 与留痕行同事务——kx_msg_channel 行注记）*/
     fun updateHealth(
         channelKey: String,
         healthStatus: String,

@@ -9,14 +9,14 @@ import dev.yidafu.kortex.design.modeling.form.domain.table.TableGroupRole
 import dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryRow
 
 /*
- * 由列生成块计划器（R15 §4.1 生成规则的纯函数面——R15-2 B 交付）：
+ * 由列生成块计划器（R15 生成规则的纯函数面——R15-2 B 交付）：
  * 输入 = 表组草稿行 + 注册中心现状 + 既有字段键集 + 控件解析函数；输出 = 块目录 + 字段行 + 绑定行计划。
  * 幂等语义 = 既有字段键（含废弃行——uk 含废弃）全数让位：计划只补新键，已存在键不重复生成。
  *
- * 生成规则（§4.1 表）：MAIN → basic 块（平台字段 + MAIN 非系统列）；每个 SUB → sub_<tableName> 块
+ * 生成规则：MAIN → basic 块（平台字段 + MAIN 非系统列）；每个 SUB → sub_<tableName> 块
  * （容器字段 + 子表非系统列，块形态 TABLE 默认由 table-editor 默认组件承载）；MANAGED/ASSOC 不生成；
- * 系统列不自动生成字段行（默认隐藏可补入——裁定①/§2.2）。
- * 键冲突消解（§4.3）：fieldKey 默认 = 列名，冲突时回退 <表名>_<列名>（平台字段回退 wo_<键>），
+ * 系统列不自动生成字段行（默认隐藏可补入）。
+ * 键冲突消解：fieldKey 默认 = 列名，冲突时回退 <表名>_<列名>（平台字段回退 wo_<键>），
  * 仍冲突时数字后 suffix 递增——跨表同名 / 与平台字段同名 / 与既有行同名三源统一收敛。
  */
 
@@ -51,7 +51,7 @@ data class BlockPlanInput(
     val group: List<FormTableGroupRow>,
     val registries: Map<String, TableRegistryRow>,
     val existingFieldKeys: Set<String>,
-    /** 既有绑定来源集（"表名.列名"——同源字段已存在 = 幂等跳过不重复生成，裁定①/§4.1 去重语义） */
+    /** 既有绑定来源集（"表名.列名"——同源字段已存在 = 幂等跳过不重复生成，裁定①/ 去重语义）*/
     val existingSources: Set<String> = emptySet(),
     val widgetOf: (String) -> String,
 )

@@ -1,4 +1,4 @@
-// 动态条件条（§2-10 data-query 条件条状态机：ConditionDraft 编辑态 / applied 应用态分离；
+// 动态条件条（data-query 条件条状态机：ConditionDraft 编辑态 / applied 应用态分离；
 // 值控件随 dataType×算子矩阵切换——原仓 filter-bar / filter-value-editor 同名形态承接）。
 import type { DataSchemaColumn } from "../runtime-client";
 import { Button, Input, Select } from "@kortex/ui";

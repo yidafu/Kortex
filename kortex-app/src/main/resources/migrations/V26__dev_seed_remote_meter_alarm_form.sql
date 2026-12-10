@@ -1,13 +1,13 @@
 -- V26 dev 演示种子：远传表报警（小表 90600）流程表单（design 资产 + 流程草稿，dev 门控）
 --
--- 业务出处：docs/工单业务流程/计漏/90500-远传表报警.md §二 字段定义 / §三 流程定义
+-- 业务出处：计漏域 90500 远传表报警口径——字段定义 + 流程定义
 --   （90500 大表 / 90600 小表同表单同流程；本例取 90600 小表口径 ≤40）。
 -- 门控：文件名描述段 dev_seed_ → kortex.migration.dev-seed=true（env KORTEX_MIGRATION_DEVSEED）
 --   时随正常序应用；门控关时整体跳过（不应用、不记历史表）。IT / 生产不载。
 --
 -- 本脚本落「设计态资产 + 流程草稿」五组，可空库一键起演示：
 --   ① 工单类型树：900000 计漏·远传表报警族（一级）/ 900600 小表报警（二级，前缀 SBCS）
---      —— 平台 AABBCC 六位码；业务文档五位码 90600 ↔ 平台码 900600（90+06+00）。
+--      —— 平台 AABBCC 六位码；业务侧五位码 90600 ↔ 平台码 900600（90+06+00）。
 --   ② 数据表：wo_remote_meter_alarm（MAIN，物理表 + kx_table_registry + kx_schema_version 结构版本 1）
 --      —— 本文件自带实体表 DDL，免走建模器审核通道（演示资产口径；生产仍走 generate→approve→execute）。
 --   ③ 表单：remote-meter-alarm（7 字段 / 2 块：block_1 报警信息、block_2 处置反馈）
@@ -20,8 +20,8 @@
 --   → 工作台「发起」建单（SBCS 前缀）→ 待办按节点渲染办理。
 --   ⚠ 流程版本（IR 编译产物 + ir_hash）与联合发布台账（manifest_hash）不可由 SQL 伪造——
 --   故本种子停在「草稿就绪」态，首次 ⑦ 发布由真实发布管线完成（编译 + V1/V2 校验 + 三元快照）。
---   ⚠ publish_config 声明 approvalGates[COMPLETION]=std-approval（审核 = 独立审批实例，00-公共约定
---   §7.1 C-1）：该模板由 FlowApprovalSeed 供给，需同时开 kortex.flow.approval-seed.enabled=true；
+--   ⚠ publish_config 声明 approvalGates[COMPLETION]=std-approval（审核 = 独立审批实例，全局口径
+--   C-1）：该模板由 FlowApprovalSeed 供给，需同时开 kortex.flow.approval-seed.enabled=true；
 --   未开时表单校验（⑦ 校验）会报 #20 闸位键未就绪，发布（复用臂）不受影响。
 --
 -- 幂等：全部 INSERT ... ON CONFLICT DO NOTHING + CREATE TABLE IF NOT EXISTS——重复应用零报错零重复；
@@ -40,7 +40,7 @@ ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- ② 数据表：远传表报警主表（表结构先行 R6——物理表 + 注册中心 + 结构版本）
---    列集 = 业务文档 §2.1 建单字段 + 环节字段「处置结果」；business_key 为平台链接列（非系统列
+--    列集 = 建单字段 + 环节字段「处置结果」；business_key 为平台链接列（非系统列
 --    由块生成器跳过，故不生成字段行）。
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS wo_remote_meter_alarm (
@@ -209,9 +209,9 @@ ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- ④ 流程定义 + 草稿图（kortex:formBinding / kortex:dispatch 草稿扩展 = 节点⑤矩阵 / ⑥分派唯一来源）
---    形态对齐流程表单设计核心设计 §6.3：发布读通道草稿优先——首次 ⑦ 发布即用本图编译。
+--    形态对齐发布读通道口径：草稿优先——首次 ⑦ 发布即用本图编译。
 --    审核环节驳回 = kortex:operations rejectEnabled + rejectToNodes="Activity_1eoldaa"（退回处置上报，
---    不退回接单：业务文档 §3.2 审核驳回口径）。
+--    不退回接单：审核驳回口径）。
 -- ---------------------------------------------------------------------------
 INSERT INTO kx_process_def (process_def_key, name, description, category_key, source, status, deleted, version_no,
                             create_by, create_time, update_by, update_time, draft_xml, draft_version_no)

@@ -13,13 +13,13 @@ import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
 import dev.yidafu.kortex.dispatch.api.DispatchDslSpec
 
 /*
- * 发布校验链 SPI（表单域 §2.4-5 责任链 + §2.7.3 链表）：
- * Spring 注入 List<FormPublishCheck>，order 为运行时唯一排序权威（M03 §4.6 编号沿语义供前端检索定位）；
- * issue 聚合顺序不变、ERROR 一票否决 published=false / WARN 放行进结果（R15 §8.1 修正；HTTP 200 不抛错）。
+ * 发布校验链 SPI（表单域责任链 + 链表）：
+ * Spring 注入 List<FormPublishCheck>，order 为运行时唯一排序权威（M03 编号沿语义供前端检索定位）；
+ * issue 聚合顺序不变、ERROR 一票否决 published=false / WARN 放行进结果（R15 修正；HTTP 200 不抛错）。
  * A2 落 #1/#2/#3·4/#5/#7/#8/#10/#11/#12；#6 字典引用随 C1（dict 子域）、#9 脚本试算随 A3（P3.1）。
  */
 
-/** 发布校验 issue（与线格式 PublishIssue 同构；checkId = M03 §4.6 编号字符串；step/tableName/blockKey/nodeKey = R15 §8.1 issue 定位扩展——定位面随 R15-5 前端消费） */
+/** 发布校验 issue（与线格式 PublishIssue 同构；checkId = M03 编号字符串；step/tableName/blockKey/nodeKey = R15 issue 定位扩展——定位面随 R15-5 前端消费）*/
 data class PublishIssueValue(
     val checkId: String,
     val level: String,
@@ -31,7 +31,7 @@ data class PublishIssueValue(
     val nodeKey: String? = null,
 ) {
     companion object {
-        /** WARN 放行词表值（R15-4 §8.1——ERROR 一票否决 / WARN 放行进结果；publish 闸按 level 过滤） */
+        /** WARN 放行词表值（R15-4 ——ERROR 一票否决 / WARN 放行进结果；publish 闸按 level 过滤）*/
         const val LEVEL_WARN = "WARN"
 
         fun error(
@@ -43,7 +43,7 @@ data class PublishIssueValue(
 }
 
 /** 校验上下文（对草稿现态只读；惰性成员由 publish 编排注入） */
-@Suppress("LongParameterList") // 上下文一次性装配（§2.4-5 PublishContext 既定形态）
+@Suppress("LongParameterList") // 上下文一次性装配（PublishContext 既定形态）
 class PublishContext(
     val def: FormDefRow,
     val rows: List<FormFieldRow>,

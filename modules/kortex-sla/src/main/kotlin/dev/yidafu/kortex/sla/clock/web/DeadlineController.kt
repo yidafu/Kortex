@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.sla.api.model.DocumentDeadline
 import dev.yidafu.kortex.sla.api.model.TaskDeadlineRecord
+import dev.yidafu.kortex.sla.api.model.UrgeDocumentRequest
 import dev.yidafu.kortex.sla.api.model.UrgeResult
 import dev.yidafu.kortex.sla.api.rest.SlaDeadlinesApi
 import dev.yidafu.kortex.sla.clock.domain.repository.TaskDeadlineRepository
@@ -15,7 +16,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * 单据时限端点（§2.6.1 #6 deadline 详情 = S2 落码；#7 task-deadlines = S6 落码〔时钟行事件供给
+ * 单据时限端点（deadline 详情 = S2 落码；#7 task-deadlines = S6 落码〔时钟行事件供给
  * 挂账——空集如实返回〕；#8 urge = S3 落码。生成接口三方法同面打包，端点就地补位——
  * 子域可裁层口径，urge 业务面 = urge/core/UrgeService）。
  * 行缺席 = 40490 WO_NOT_FOUND（2026-11-14 WB 批联裁定案——businessKey 权威查无此行同码防枚举，
@@ -45,7 +46,7 @@ class DeadlineController(
     override fun urgeDocument(
         businessKey: String,
         idempotencyKey: String?,
-        urgeDocumentRequest: dev.yidafu.kortex.sla.api.model.UrgeDocumentRequest?,
+        urgeDocumentRequest: UrgeDocumentRequest?,
     ): ResponseEntity<UrgeResult> {
         val pass =
             urgeService.urge(

@@ -1,9 +1,9 @@
--- V8 审计域双表首迁移（审计域核心设计 §2-2-1 权威列集；A1 批）：
+-- V8 审计域双表首迁移（权威列集见建表段；A1 批）：
 -- kx_op_log 主日志 + kx_op_detail 操作明细——三只追加表之二（kx_form_data_change 已在 V3 平台三表建）。
 -- 生成口径 = Table 对象人工对照（diff 生成工具随基建批挂账）；列名/类型/索引与
 -- domain/table/OpLogTable.kt、OpDetailTable.kt 逐列对照；时间列一律 timestamptz（D42）。
--- 复合主键 (id, create_time) 分区预留建表即用（day-one 不分区——按月分区与归档随 A7+ 量触发，§2 口径）；
--- 流程上下文五列与 engine_event_id 随 R1/路径 B 裁不建（§2-2-1 删列注记）。
+-- 复合主键 (id, create_time) 分区预留建表即用（day-one 不分区——按月分区与归档随 A7+ 量触发）；
+-- 流程上下文五列与 engine_event_id 随 R1/路径 B 裁不建（删列注记）。
 
 -- 主日志（actor 快照 + 溯源三元组 + 业务/表单上下文；索引 5 组 = 原仓 7 组删 instance/engine_event 两族）
 CREATE TABLE kx_op_log (
@@ -57,12 +57,12 @@ CREATE TABLE kx_op_detail (
 );
 CREATE INDEX idx_op_detail_log ON kx_op_detail (op_log_id);
 
--- 授权（§2-1-2 人工核对位，承原仓 0080-audit-007 口径；Exposed Migrations diff 不生成权限语句）：
+-- 授权（人工核对位，承原仓 0080-audit-007 口径；Exposed Migrations diff 不生成权限语句）：
 -- 只追加 = REVOKE UPDATE/DELETE/TRUNCATE + GRANT SELECT/INSERT；kx_audit_export_task /
 -- kx_archive_batch 的授权随 A6/A7+ 各自建表批（A1 时表未建，对不存在关系发 REVOKE 必报错）。
--- 双账号前提（§2-1-2）：REVOKE 对表 owner 不生效——生效 = 迁移执行账号（owner）≠ 应用运行账号；
+-- 双账号前提：REVOKE 对表 owner 不生效——生效 = 迁移执行账号（owner）≠ 应用运行账号；
 -- 单账号开发态本段为声明位不拦截（REVOKE 目标为占位角色而非 owner）。角色缺席先建 NOLOGIN 占位，
--- 双账号部署态以 LOGIN 运行账号预置先行（权限断言 IT 以 Testcontainers 双账号场景执行，§5 A1 行）。
+-- 双账号部署态以 LOGIN 运行账号预置先行（权限断言 IT 以 Testcontainers 双账号场景执行，A1 口径）。
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'kortex_app') THEN

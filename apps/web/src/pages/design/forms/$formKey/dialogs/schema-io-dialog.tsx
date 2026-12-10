@@ -1,4 +1,4 @@
-// Schema 导入导出弹框（§2-8：导出 = POST export → 结构化快照 JSON 下载 + 只读回显；
+// Schema 导入导出弹框（导出 = POST export → 结构化快照 JSON 下载 + 只读回显；
 // 导入 = 新 formKey 前端预检 + JSON.parse 原位报错 → POST /forms/import → 跳新 formKey；
 // 导入剥离绑定与前缀语义后端既定——绑定不继承、导入后重新绑定）。
 import { Button, Dialog, FieldHint, Input, Tabs, Textarea, toast } from "@kortex/ui";
@@ -146,7 +146,7 @@ export function SchemaIoDialog({ formKey, onClose }: { formKey: string; onClose:
                 }
                 try {
                   const parsed = JSON.parse(importText) as Record<string, unknown>;
-                  // 新 formKey 覆写进载荷（导入 = 新键草稿；快照内原 formKey 仅为溯源——M03 §4.9）
+                  // 新 formKey 覆写进载荷（导入 = 新键草稿；快照内原 formKey 仅为溯源）
                   doImport.mutate({ ...parsed, formKey: importKey.trim() });
                 } catch (error) {
                   setImportError(

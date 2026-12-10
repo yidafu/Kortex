@@ -1,5 +1,5 @@
 /**
- * rows⇄fields 树扁转换单测（§2-6 测试要点矩阵 model/ 行：withoutEmptyValues 四类空值、
+ * rows⇄fields 树扁转换单测（测试要点矩阵 model/ 行：withoutEmptyValues 四类空值、
  * 孤儿归主表尾、filterDeprecatedRows 级联——语义对照原仓 forms-api.ts :336-417 行为基线）。
  */
 import { describe, expect, test } from "vitest";

@@ -5,9 +5,9 @@ import dev.yidafu.kortex.dispatch.config.domain.repository.DispatcherStateReposi
 import org.springframework.stereotype.Component
 
 /*
- * Spring 注入注册表（§2.5）：List<AtomicDispatcher> → typeKey 归一映射（小写连字符）；
+ * Spring 注入注册表：List<AtomicDispatcher> → typeKey 归一映射（小写连字符）；
  * 停用过滤 = DispatcherState 停用行集（无行 = 启用，D25 缺省语义）。装配期构建运行期只读
- * （ServiceLoader 插件通道随生态引入 §6-8——接口签名不变零改管道）。
+ * （ServiceLoader 插件通道随生态引入 ——接口签名不变零改管道）。
  */
 
 @Component
@@ -39,7 +39,7 @@ class DispatchRegistrar(
     /** 注册表查询（未注册或停用 → null——管道空集留痕，40435 仅发布校验/启停端点） */
     fun lookup(typeKey: String): AtomicDispatcher? = registry[normalizeKey(typeKey)]?.takeIf { normalizeKey(it.typeKey) !in disabled() }
 
-    /** 全量注册（含停用条目——能力清单 enabled 叠加消费，§2.3.5） */
+    /** 全量注册（含停用条目——能力清单 enabled 叠加消费）*/
     fun all(): Collection<AtomicDispatcher> = registry.values
 
     fun isEnabled(typeKey: String): Boolean = normalizeKey(typeKey) !in disabled()

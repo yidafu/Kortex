@@ -19,9 +19,9 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 
 /*
- * 任务时钟仓（§2.3.4 / §2.5.7-⑨——insertStart 幂等〔查空 + ON CONFLICT 回读〕/ markEscalated /
+ * 任务时钟仓（insertStart 幂等〔查空 + ON CONFLICT 回读〕/ markEscalated /
  * markRemind / pause·resume CAS / stopClock / listRunningAfter）。幂等主闸 = 状态谓词 CAS；
- * 仓不发起事务。行为锚 = SlaRepositories.kt:166-323（Kortex2 Exposed 1.6 顶层函数收口）。
+ * 仓不发起事务。行为锚 = SlaRepositories.kt:166-323（Kortex Exposed 1.6 顶层函数收口）。
  */
 
 @Repository

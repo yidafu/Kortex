@@ -1,5 +1,7 @@
 # Gradle
 .gradle/
+# 本机构建沙箱用的隔离 Gradle home（`gradlew -g .gradle-local`，依赖缓存不落用户目录）
+.gradle-local/
 build/
 !gradle/wrapper/gradle-wrapper.jar
 
@@ -25,6 +27,9 @@ website/.docusaurus/
 .env
 .env.*
 local.sh
+# 本机启动配置（IDEA 运行配置经 -Dspring.config.additional-location 指向此目录：
+# kortex.crypto.key 等本机密钥/口令只落这里，密钥永不进仓库）
+.kortex/
 
 # 编辑器与系统
 .idea/

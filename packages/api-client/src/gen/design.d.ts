@@ -656,7 +656,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 表单字段元数据聚合（F-M11-03，tech M11 §5.2 / M03 §5 注记，C-37 补齐）：dataType×widget 兼容矩阵、默认组件、校验规则类型一次取齐——第三方前端动态渲染与未知组件按 dataType 默认 组件降级（D20）的元数据依据。数据源 = M03 kx_form_widget 注册表（仅 ENABLED 条目， 注册/停用 ≤1 分钟生效）。与 GET /form-widgets（管理端组件注册表面）双通道并存：管理面 面向设计器的组件治理（含 DISABLED 行与 CRUD），本端点面向渲染元数据消费的只读聚合。 */
+        /** 表单字段元数据聚合（F-M11-03，M11 / M03 注记，C-37 补齐）：dataType×widget 兼容矩阵、默认组件、校验规则类型一次取齐——第三方前端动态渲染与未知组件按 dataType 默认 组件降级（D20）的元数据依据。数据源 = M03 kx_form_widget 注册表（仅 ENABLED 条目， 注册/停用 ≤1 分钟生效）。与 GET /form-widgets（管理端组件注册表面）双通道并存：管理面 面向设计器的组件治理（含 DISABLED 行与 CRUD），本端点面向渲染元数据消费的只读聚合。 */
         get: operations["getFormMeta"];
         put?: never;
         post?: never;
@@ -724,7 +724,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 表清单（注册中心投影：状态/结构版本/owner_form_key/drift；R6 表结构先行——表单域 §4.10.4） */
+        /** 表清单（注册中心投影：状态/结构版本/owner_form_key/drift；R6 表结构先行） */
         get: operations["listTables"];
         put?: never;
         /** 新建草稿表（建模定义含列/索引；草稿期自由编辑；表名重复 40926） */
@@ -784,7 +784,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 手动 drift 检测（live 结构 ↔ 注册快照比对；手动触发优先，定时后置——§4.10 存续清单） */
+        /** 手动 drift 检测（live 结构 ↔ 注册快照比对；手动触发优先，定时后置——存续清单） */
         post: operations["driftCheckTable"];
         delete?: never;
         options?: never;
@@ -926,7 +926,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 流程定义清单（分页 + source/categoryKey/status 筛选；R15-3 起 PUT draft 草稿轴在场——POST 创建、GET versions/diff 仍裁二期随画布，§2.10） */
+        /** 流程定义清单（分页 + source/categoryKey/status 筛选；R15-3 起 PUT draft 草稿轴在场——POST 创建、GET versions/diff 仍裁二期随画布） */
         get: operations["listProcessDefinitions"];
         put?: never;
         post?: never;
@@ -965,7 +965,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 保存流程图草稿（R15 §5/§11.4——BPMN XML + DI 全量，节点绑定/分派 kortex:formBinding·kortex:dispatch moddle 扩展的唯一草稿源；乐观锁 draft_version_no CAS 失配 40980；40412 定义不存在；42304 XML 不可解析 〔PARSE 恒 ERROR——不可解析的草稿无从保存〕；规则级 V1–V6 保存档 = 告警不阻断） */
+        /** 保存流程图草稿（BPMN XML + DI 全量，节点绑定/分派 kortex:formBinding·kortex:dispatch moddle 扩展的唯一草稿源；乐观锁 draft_version_no CAS 失配 40980；40412 定义不存在；42304 XML 不可解析 〔PARSE 恒 ERROR——不可解析的草稿无从保存〕；规则级 V1–V6 保存档 = 告警不阻断） */
         put: operations["saveProcessDefinitionDraft"];
         post?: never;
         delete?: never;
@@ -1003,7 +1003,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 版本只读详情（bpmnXml 原文 + ext/flowConfig 扩展投影 + 发布快照引用；40412 版本不存在；IR 不进契约——内部运行时资产，§2.10） */
+        /** 版本只读详情（bpmnXml 原文 + ext/flowConfig 扩展投影 + 发布快照引用；40412 版本不存在；IR 不进契约——内部运行时资产） */
         get: operations["getProcessDefinitionVersion"];
         put?: never;
         post?: never;
@@ -1024,7 +1024,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 显式校验（V1–V6 发布校验链同口径；报告恒 200——valid:false + issues 分级；解析失败 42304。一期 body 直携 bpmnXml 必填——「缺省读草稿」随画布草稿轴二期恢复，§2.10 一期裁） */
+        /** 显式校验（V1–V6 发布校验链同口径；报告恒 200——valid:false + issues 分级；解析失败 42304。一期 body 直携 bpmnXml 必填——「缺省读草稿」随画布草稿轴二期恢复） */
         post: operations["validateProcessDefinition"];
         delete?: never;
         options?: never;
@@ -1043,7 +1043,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 发布（V1–V5 ERROR 阻断 42271 issues 随 data + 三元快照冻结；解析失败 42304；幂等键缺失 42202；重复发布 40981；乐观锁 40902。一期裁：body 直携 bpmnXml——一期无画布无草稿轴，§2.10「缺省读草稿」二期恢复） */
+        /** 发布（V1–V5 ERROR 阻断 42271 issues 随 data + 三元快照冻结；解析失败 42304；幂等键缺失 42202；重复发布 40981；乐观锁 40902。一期裁：body 直携 bpmnXml——一期无画布无草稿轴，二期恢复） */
         post: operations["publishProcessDefinition"];
         delete?: never;
         options?: never;
@@ -1096,7 +1096,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 实例状态 + 当前活动集（含 di 图形投影供流程进度卡——工单工作台读面 §2-4 flow 段明细直调；40413 实例不存在） */
+        /** 实例状态 + 当前活动集（含 di 图形投影供流程进度卡——工单工作台读面 flow 段明细直调；40413 实例不存在） */
         get: operations["getFlowInstance"];
         put?: never;
         post?: never;
@@ -1115,7 +1115,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 实例轨迹（活动/任务/审批/运维四类联查按时间序分页；审批行 = 场外审批词表预留位〔kx_flow_approval §7-11 悬置〕；40413 实例不存在） */
+        /** 实例轨迹（活动/任务/审批/运维四类联查按时间序分页；审批行 = 场外审批词表预留位〔kx_flow_approval 悬置〕；40413 实例不存在） */
         get: operations["listFlowInstanceTimeline"];
         put?: never;
         post?: never;
@@ -1151,7 +1151,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 待办任务（谓词 = assignee ∪ candidate_users ∪ candidate_groups × 活动 ACTIVE；join 工单主表富化标题/部门/类型/时限——流程引擎核心设计 §2.7） */
+        /** 待办任务（谓词 = assignee ∪ candidate_users ∪ candidate_groups × 活动 ACTIVE；join 工单主表富化标题/部门/类型/时限） */
         get: operations["listFlowTodoTasks"];
         put?: never;
         post?: never;
@@ -1168,7 +1168,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 已办任务（历史任务 assignee 维度——含转办前后记录 + 转移日志业务语义，流程引擎核心设计 §2.7；DEFAULT = 完成时刻倒序） */
+        /** 已办任务（历史任务 assignee 维度——含转办前后记录 + 转移日志业务语义；DEFAULT = 完成时刻倒序） */
         get: operations["listFlowDoneTasks"];
         put?: never;
         post?: never;
@@ -1299,7 +1299,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 流程表单清单（R15 §12.1#1——分页 + status/woType 筛选；实现随 R15-2 写面批） */
+        /** 流程表单清单（分页 + status/woType 筛选；实现随 R15-2 写面批） */
         get: operations["listFlowForms"];
         put?: never;
         post?: never;
@@ -1318,7 +1318,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 工作台聚合详情（R15 §12.1#2——form + tableGroup + blocks + process + bindings + dispatch + readiness 七步就绪态；R15-1 只读聚合真实现） */
+        /** 工作台聚合详情（form + tableGroup + blocks + process + bindings + dispatch + readiness 七步就绪态；R15-1 只读聚合真实现） */
         get: operations["getFlowForm"];
         put?: never;
         post?: never;
@@ -1337,9 +1337,9 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 读表组（R15 §12.1#3——草稿表组投影 + 注册中心现状富化；R15-1 只读真实现） */
+        /** 读表组（草稿表组投影 + 注册中心现状富化；R15-1 只读真实现） */
         get: operations["getFlowFormTableGroup"];
-        /** 保存表组（R15 §12.1#4——选表 + 关系全量替换 + CAS；实现随 R15-2） */
+        /** 保存表组（选表 + 关系全量替换 + CAS；实现随 R15-2） */
         put: operations["saveFlowFormTableGroup"];
         post?: never;
         delete?: never;
@@ -1358,7 +1358,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 创建/绑定流程定义（R15 §12.1#5——1:1 绑定 + createIfAbsent 建定义；R15-3 落码） */
+        /** 创建/绑定流程定义（1:1 绑定 + createIfAbsent 建定义；R15-3 落码） */
         put: operations["linkFlowFormProcess"];
         post?: never;
         /** 解绑流程定义（R15-3 补解绑路径——DRAFT 限定，已发布 40927 拒；未绑幂等；只清表单侧声明不动流程定义资产） */
@@ -1377,9 +1377,9 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 读节点绑定（R15 §12.1#6——设计态草稿绑定集；R15-3 落码） */
+        /** 读节点绑定（设计态草稿绑定集；R15-3 落码） */
         get: operations["listFlowFormNodeBindings"];
-        /** 批量保存节点绑定（R15 §12.1#7——块集合 × 两态全量替换；R15-3 落码） */
+        /** 批量保存节点绑定（块集合 × 两态全量替换；R15-3 落码） */
         put: operations["saveFlowFormNodeBindings"];
         post?: never;
         delete?: never;
@@ -1397,9 +1397,9 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 读节点分派（R15 §12.1#8——原子分派器步骤管道 + 组合规则草稿；R15-3 落码） */
+        /** 读节点分派（原子分派器步骤管道 + 组合规则草稿；R15-3 落码） */
         get: operations["listFlowFormNodeDispatchers"];
-        /** 批量保存节点分派（R15 §12.1#9——步骤管道 + 多人策略 + 兜底链 + 条件；R15-3 落码） */
+        /** 批量保存节点分派（步骤管道 + 多人策略 + 兜底链 + 条件；R15-3 落码） */
         put: operations["saveFlowFormNodeDispatchers"];
         post?: never;
         delete?: never;
@@ -1438,7 +1438,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 发布前校验（R15 §12.1#10——#16–#20 全链只读跑一次，不落任何行；实现随 R15-3/4） */
+        /** 发布前校验（#16–#20 全链只读跑一次，不落任何行；实现随 R15-3/4） */
         post: operations["validateFlowForm"];
         delete?: never;
         options?: never;
@@ -1457,7 +1457,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 联合发布（R15 §12.1#11——表单版本 + 表结构版本集 + 流程版本 + 节点绑定 + 分派规则版本单事务快照；实现随 R15-4） */
+        /** 联合发布（表单版本 + 表结构版本集 + 流程版本 + 节点绑定 + 分派规则版本单事务快照；实现随 R15-4） */
         post: operations["publishFlowForm"];
         delete?: never;
         options?: never;
@@ -1474,7 +1474,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 发布历史（R15 §12.1#12——release_version 倒序分页；实现随 R15-4） */
+        /** 发布历史（release_version 倒序分页；实现随 R15-4） */
         get: operations["listFlowFormReleases"];
         put?: never;
         post?: never;
@@ -1494,7 +1494,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 快照详情（R15 §12.1#13——manifest 全量只读投影；实现随 R15-4） */
+        /** 快照详情（manifest 全量只读投影；实现随 R15-4） */
         get: operations["getFlowFormRelease"];
         put?: never;
         post?: never;
@@ -1513,7 +1513,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 设计态按节点预览（R15 §12.1#14——结构段裁剪 + 样例数据；R15-j §10.4，不落库不走运行态权限；实现随 R15-3/5） */
+        /** 设计态按节点预览（结构段裁剪 + 样例数据；R15-j，不落库不走运行态权限；实现随 R15-3/5） */
         get: operations["previewFlowForm"];
         put?: never;
         post?: never;
@@ -1663,7 +1663,7 @@ export interface components {
             /** @description 绑定的二级/三级类型码（可空=草稿期暂缓） */
             woTypeCode?: string | null;
         };
-        /** @description 表单定义（kx_form_def；wo_type_code 绑定唯一存表单侧，v0.42；乐观锁 version_no 为主锁，tech M03 §4.1） */
+        /** @description 表单定义（kx_form_def；wo_type_code 绑定唯一存表单侧，v0.42；乐观锁 version_no 为主锁，tech ） */
         FormDef: {
             formKey: string;
             name: string;
@@ -1719,7 +1719,7 @@ export interface components {
         FormDiffReport: {
             entries: components["schemas"]["FormDiffEntry"][];
         };
-        /** @description 草稿字段行（扁平形态——子表列经 parentFieldKey 关联，tech M03 §3.2） */
+        /** @description 草稿字段行（扁平形态——子表列经 parentFieldKey 关联） */
         FormFieldRow: {
             /** @description 子表列以 `父键.子键` 路径表示层级 */
             fieldKey: string;
@@ -1739,7 +1739,7 @@ export interface components {
             /** Format: int32 */
             sortNo?: number;
             groupName?: string | null;
-            /** @description 字段级业务配置 + 组件配置项（fieldConfig 平铺 + widgetConfig 子对象；校验规则服务端权威执行，M03 §2.2 ext_json 载体）。 column 子对象（与 widgetConfig 同构）承载数据建模字段级列属性，随字段定稿进表结构 DDL—— `column.type` 物理类型调色板 11 值：varchar（varchar(maxLength||255)，钳 1..255）/ text / smallint / int（渲染 integer）/ bigint / decimal（decimal(20,precision||dataType 缺省 MONEY→2 其余→6），钳 0..18）/ boolean / date / timestamp / timestamptz / jsonb， 未知值忽略走 dataType 标准映射；`column.nullable`（JSON boolean，显式 false = NOT NULL， 缺省可空；新增列恒可空、属性收紧走 ALTER_COL_ATTR）；`column.default`（列默认值字面量： 整数/小数或单引号包裹字符串，钳长 256，非法忽略）；`column.comment`（列注释， 敏感级非 NONE 时 `KX:SENSITIVE=<LEVEL>;LABEL=<label>` 标记殿后 `;` 拼接）。 */
+            /** @description 字段级业务配置 + 组件配置项（fieldConfig 平铺 + widgetConfig 子对象；校验规则服务端权威执行，M03 ext_json 载体）。column 子对象（与 widgetConfig 同构）承载数据建模字段级列属性，随字段定稿进表结构 DDL—— `column.type` 物理类型调色板 11 值：varchar（varchar(maxLength||255)，钳 1..255）/ text / smallint / int（渲染 integer）/ bigint / decimal（decimal(20,precision||dataType 缺省 MONEY→2 其余→6），钳 0..18）/ boolean / date / timestamp / timestamptz / jsonb， 未知值忽略走 dataType 标准映射；`column.nullable`（JSON boolean，显式 false = NOT NULL， 缺省可空；新增列恒可空、属性收紧走 ALTER_COL_ATTR）；`column.default`（列默认值字面量： 整数/小数或单引号包裹字符串，钳长 256，非法忽略）；`column.comment`（列注释， 敏感级非 NONE 时 `KX:SENSITIVE=<LEVEL>;LABEL=<label>` 标记殿后 `;` 拼接）。 */
             extJson?: Record<string, unknown> | null;
             /** @description 废弃标记（key 永不复用） */
             deprecated?: boolean;
@@ -1881,7 +1881,7 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description 流程定义（kx_process_def；草稿/版本链见 kx_process_draft/kx_process_def_version；状态机 = M02 §4.4 EDITING→PUBLISHED⇄SUSPENDED→DELETED；status/latestVersion/source 响应面字段——创建请求仅携 defKey/name/categoryKey/description） */
+        /** @description 流程定义（kx_process_def；草稿/版本链见 kx_process_draft/kx_process_def_version；状态机 = M02 EDITING→PUBLISHED⇄SUSPENDED→DELETED；status/latestVersion/source 响应面字段——创建请求仅携 defKey/name/categoryKey/description） */
         ProcessDefinition: {
             defKey: string;
             name: string;
@@ -1906,7 +1906,7 @@ export interface components {
             /** Format: date-time */
             updateTime?: string;
         };
-        /** @description 流程图草稿保存载荷（R15 §5——BPMN 2.0 XML + DI 全量；kortex:formBinding/kortex:dispatch 扩展随文） */
+        /** @description 流程图草稿保存载荷（BPMN 2.0 XML + DI 全量；kortex:formBinding/kortex:dispatch 扩展随文） */
         DraftSaveRequest: {
             /** @description BPMN 2.0 XML 全文（bpmn-js 画布原生产物） */
             bpmnXml: string;
@@ -1921,14 +1921,14 @@ export interface components {
             /** Format: int64 */
             draftVersionNo: number;
         };
-        /** @description 发布校验明细（tech M03 §4.6 流水线项，checkId 1–10；流程域发布校验链 V1–V6 同构复用——checkId = V1..V6，fieldKey = 问题节点键〔XML/DI 级问题 null〕；§2.10） */
+        /** @description 发布校验明细（M03 流水线项，checkId 1–10；流程域发布校验链 V1–V6 同构复用——checkId = V1..V6，fieldKey = 问题节点键〔XML/DI 级问题 null〕） */
         PublishIssue: {
             checkId: string;
             /** @enum {string} */
             level: "ERROR" | "WARN";
             /** @description 表单字段键（流程域复用 = BPMN 节点键） */
             fieldKey?: string | null;
-            /** @description 流程节点键（R15 §8.1 issue 定位扩展——#18/#19 节点绑定/分派臂；独立表单发布恒 null） */
+            /** @description 流程节点键（R15 issue 定位扩展——#18/#19 节点绑定/分派臂；独立表单发布恒 null） */
             nodeKey?: string | null;
             message: string;
         };
@@ -1938,11 +1938,11 @@ export interface components {
             /** Format: int32 */
             version?: number | null;
             issues: components["schemas"]["PublishIssue"][];
-            /** @description 编译确定性校验哈希（流程域发布成功回传；IR 本体不进契约——§2.10；表单域发布恒 null） */
+            /** @description 编译确定性校验哈希（流程域发布成功回传；IR 本体不进契约；表单域发布恒 null） */
             irHash?: string | null;
             /** @description 是否首次发布（流程域发布面扩展；表单域发布恒 null） */
             firstPublish?: boolean | null;
-            /** @description 在途实例存在标记（提示迁移入口——续跑旧版默认策略，流程引擎核心设计 §2.9；表单域发布恒 null） */
+            /** @description 在途实例存在标记（提示迁移入口——续跑旧版默认策略；表单域发布恒 null） */
             hasInFlightInstances?: boolean | null;
         };
         /** @description 通用启停请求（乐观锁 CAS，冲突 40902） */
@@ -2236,7 +2236,7 @@ export interface components {
             }[];
         };
         /**
-         * @description 方案状态机（M04 §4.5 语义照搬；NO_CHANGE = 空变更集短路终态）
+         * @description 方案状态机（M04 语义照搬；NO_CHANGE = 空变更集短路终态）
          * @enum {string}
          */
         SchemaPlanStatus: "PENDING_REVIEW" | "APPROVED" | "EXECUTING" | "SUCCESS" | "FAILED" | "REJECTED" | "NO_CHANGE";
@@ -2394,12 +2394,12 @@ export interface components {
             slaKey?: string | null;
             /** @description 升级链绑定声明（C4 并入） */
             escalationKey?: string | null;
-            /** @description 审批流程定义键引用（R11-f 审批绑定声明面，切片 D——指向 /process-definitions 定义键； 声明在 = 提交链挂审批前置段，缺省 null = 无审批直入状态机。闸位化归并 §4.11.13：本键 = PRE 闸位特例，保持原样向后兼容） */
+            /** @description 审批流程定义键引用（R11-f 审批绑定声明面，切片 D——指向 /process-definitions 定义键； 声明在 = 提交链挂审批前置段，缺省 null = 无审批直入状态机。闸位化归并：本键 PRE 闸位特例，保持原样向后兼容） */
             approvalKey?: string | null;
-            /** @description 中后置审批闸声明（§4.11.13-二 裁定⑤ 数组形——[{gate, approvalKey}]，扩闸位零 schema 改动； 存在性校验 = 发布校验第二十号 Check20GateKeys——引用存在 + 已发布 + 未挂起；缺省空 = 未声明， CLOSE/CANCEL/TRANSFER/REPORT 直通现行语义） */
+            /** @description 中后置审批闸声明（裁定⑤ 数组形——[{gate, approvalKey}]，扩闸位零 schema 改动； 存在性校验 = 发布校验第二十号 Check20GateKeys——引用存在 + 已发布 + 未挂起；缺省空 = 未声明， CLOSE/CANCEL/TRANSFER/REPORT 直通现行语义） */
             approvalGates?: {
                 /**
-                 * @description 闸位词值封闭集（§4.11.13-一裁定①；扩值走评审）
+                 * @description 闸位词值封闭集（扩值走评审）
                  * @enum {string}
                  */
                 gate: "PRE" | "COMPLETION" | "TERMINATION" | "TRANSFER" | "RETURN_ORDER" | "REPORT";
@@ -2419,7 +2419,7 @@ export interface components {
             /** Format: int32 */
             totalPages: number;
         };
-        /** @description 定义详情（ProcessDefinition 全量 + 最新已发布版本指针——§2.10「定义详情（含最新版本指针）」） */
+        /** @description 定义详情（ProcessDefinition 全量 + 最新已发布版本指针——含最新版本指针） */
         DefinitionDetail: components["schemas"]["ProcessDefinition"] & {
             /** @description 最新已发布版本编译哈希（从未发布 = null） */
             latestIrHash?: string | null;
@@ -2452,7 +2452,7 @@ export interface components {
             publishedBy?: string | null;
             compilerVersion?: string | null;
         };
-        /** @description 版本只读详情（§2.10——IR 不进契约，设计器读 bpmnXml；ext = kortex 扩展投影 FlowExtSnapshot〔formBinding 块集合/assignee/会签/超时动作等〕；flowConfig = 流程级配置收窄集〔不承载 slaKey 声明——仅可引用键值， §7-13〕；snapshotRef = 发布快照标识） */
+        /** @description 版本只读详情（IR 不进契约，设计器读 bpmnXml；ext = kortex 扩展投影 FlowExtSnapshot〔formBinding 块集合/assignee/会签/超时动作等〕；flowConfig = 流程级配置收窄集〔不承载 slaKey 声明——仅可引用键值， 〕；snapshotRef = 发布快照标识） */
         VersionDetail: {
             defKey: string;
             /** Format: int32 */
@@ -2479,7 +2479,7 @@ export interface components {
             valid: boolean;
             issues: components["schemas"]["PublishIssue"][];
         };
-        /** @description 发布载荷（一期裁——body 直携 bpmnXml；§2.10 原语义「缺省读草稿」随画布草稿轴二期恢复） */
+        /** @description 发布载荷（一期裁——body 直携 bpmnXml；原语义「缺省读草稿」随画布草稿轴二期恢复） */
         BpmnPublishRequest: {
             bpmnXml: string;
         };
@@ -2496,7 +2496,7 @@ export interface components {
             /** @description 发起人（审批表单场景 = 工单 started_by——R11 审批前置段） */
             initiator: string;
         };
-        /** @description 流程实例状态（含当前活动集 + di 图形投影——工单工作台读面 §2-4 flow 段明细直调载体；IR 不进契约） */
+        /** @description 流程实例状态（含当前活动集 + di 图形投影——工单工作台读面 flow 段明细直调载体；IR 不进契约） */
         InstanceState: {
             businessKey: string;
             /** @description 实例根执行 id（kx_flow_execution 根行标识） */
@@ -2558,7 +2558,7 @@ export interface components {
              */
             seq?: number | null;
             /**
-             * @description 审批行 = 场外审批词表预留位（kx_flow_approval §7-11 悬置不建）
+             * @description 审批行 = 场外审批词表预留位（kx_flow_approval 悬置不建）
              * @enum {string}
              */
             entryType: "ACTIVITY" | "TASK" | "APPROVAL" | "OPERATION";
@@ -2576,7 +2576,7 @@ export interface components {
             /** @description 明细投影（TransitionDetail〔actor 快照/reason/vote/被取消活动·任务·作业清单〕/任务 cancel 原因码等自由形态面） */
             detail?: Record<string, unknown> | null;
         };
-        /** @description 实例运维操作载荷（§2.10 运维面——reason 必填审计留痕 kx_flow_transition_log.detail；身份守卫拒绝 40950〔DenyReason 四类随 data〕） */
+        /** @description 实例运维操作载荷（reason 必填审计留痕 kx_flow_transition_log.detail；身份守卫拒绝 40950〔DenyReason 四类随 data〕） */
         FlowInstanceOperationRequest: {
             /** @enum {string} */
             op: "SKIP" | "FORCE_TERMINATE" | "SUSPEND" | "RESUME" | "RECALL";
@@ -2595,7 +2595,7 @@ export interface components {
             /** Format: int32 */
             totalPages: number;
         };
-        /** @description 任务行投影（kx_flow_task 读面 + 工单主表 join 富化——流程引擎核心设计 §2.7） */
+        /** @description 任务行投影（kx_flow_task 读面 + 工单主表 join 富化） */
         TaskSummary: {
             taskId: string;
             instanceId: string;
@@ -2709,7 +2709,7 @@ export interface components {
             /** @description 作业载荷投影（JobPayload 自由形态面——timer/timeoutAction 目标等） */
             payload?: Record<string, unknown> | null;
         };
-        /** @description 流程表单清单项（R15 §12.2；status = DRAFT/READY/PUBLISHED 裸字符串——READY 判据随 R15-3/4 校验链接入） */
+        /** @description 流程表单清单项（status = DRAFT/READY/PUBLISHED 裸字符串——READY 判据随 R15-3/4 校验链接入） */
         FlowFormSummary: {
             formKey: string;
             name: string;
@@ -2738,7 +2738,7 @@ export interface components {
             /** Format: int32 */
             totalPages: number;
         };
-        /** @description 七步就绪态单步（R15 §11.2 硬锁判据——step = "1".."7" 裸字符串对应 ①表结构..⑦校验与发布） */
+        /** @description 七步就绪态单步（R15 硬锁判据——step = "1".."7" 裸字符串对应 ①表结构..⑦校验与发布） */
         FlowFormReadinessStep: {
             /** @description 步骤序号（"1".."7"——①表结构 ②表组与关系 ③表单块 ④流程图 ⑤节点×块 ⑥节点分派 ⑦校验与发布） */
             step: string;
@@ -2746,7 +2746,7 @@ export interface components {
             /** @description 未就绪原因（就绪时为空串） */
             reason: string;
         };
-        /** @description 工作台聚合详情（R15 §12.2——summary + tableGroup + blocks + processDraft + bindings + dispatch + readiness 七步；R15-3 起 nodeBindings/nodeDispatchers 投影流程草稿扩展） */
+        /** @description 工作台聚合详情（summary + tableGroup + blocks + processDraft + bindings + dispatch + readiness 七步；R15-3 起 nodeBindings/nodeDispatchers 投影流程草稿扩展） */
         FlowFormDetail: {
             summary: components["schemas"]["FlowFormSummary"];
             tableGroup: components["schemas"]["TableGroupView"];
@@ -2772,7 +2772,7 @@ export interface components {
             /** Format: int32 */
             sortNo: number;
         };
-        /** @description 表组成员（R15 §3.1 角色封闭集；role = MAIN/SUB/MANAGED/ASSOC 裸字符串） */
+        /** @description 表组成员（R15 角色封闭集；role = MAIN/SUB/MANAGED/ASSOC 裸字符串） */
         TableGroupEntry: {
             tableName: string;
             /** @description MAIN / SUB / MANAGED / ASSOC（裸字符串词表） */
@@ -2794,7 +2794,7 @@ export interface components {
             /** @description owner 首绑锁定方（一表一次——MAIN/SUB 发布期锁定；MANAGED/ASSOC 恒 null） */
             ownerFormKey?: string | null;
         };
-        /** @description 表组视图（R15 §3.3——草稿投影 + 注册中心现状富化） */
+        /** @description 表组视图（草稿投影 + 注册中心现状富化） */
         TableGroupView: {
             tables: components["schemas"]["TableGroupEntry"][];
             /**
@@ -2803,7 +2803,7 @@ export interface components {
              */
             versionNo: number;
         };
-        /** @description 表组保存载荷（R15 §12.1#4——全量替换 + CAS） */
+        /** @description 表组保存载荷（全量替换 + CAS） */
         TableGroupSave: {
             tables: {
                 tableName: string;
@@ -2821,14 +2821,14 @@ export interface components {
              */
             versionNo: number;
         };
-        /** @description 流程创建/绑定载荷（R15 §12.1#5） */
+        /** @description 流程创建/绑定载荷 */
         ProcessLinkRequest: {
             processDefKey: string;
             /** @description createIfAbsent 建定义时的名称 */
             name?: string | null;
             createIfAbsent: boolean;
         };
-        /** @description 流程引用视图（R15 §12.1#5 出参） */
+        /** @description 流程引用视图（R15 出参） */
         ProcessLinkView: {
             formKey: string;
             processDefKey: string;
@@ -2847,7 +2847,7 @@ export interface components {
             /** @description VIEW（只读展示）/ EDIT（可编辑）——裸字符串词表 */
             mode: string;
         };
-        /** @description 节点绑定视图（R15 §12.2——设计态草稿集） */
+        /** @description 节点绑定视图（设计态草稿集） */
         NodeBindingView: {
             nodeKey: string;
             nodeName?: string | null;
@@ -2855,24 +2855,24 @@ export interface components {
             nodeType: string;
             blocks: components["schemas"]["NodeBindingBlock"][];
         };
-        /** @description 节点绑定保存载荷（R15 §12.1#7——全量替换 + CAS） */
+        /** @description 节点绑定保存载荷（全量替换 + CAS） */
         NodeBindingSave: {
             bindings: components["schemas"]["NodeBindingView"][];
             /** Format: int64 */
             versionNo: number;
         };
-        /** @description 原子分派器步骤（R15 §7.1 层①——dispatcher/op/runIf 裸字符串；config 自由 object 分派域 D48 边界） */
+        /** @description 原子分派器步骤（R15 层①——dispatcher/op/runIf 裸字符串；config 自由 object 分派域 D48 边界） */
         NodeDispatchStep: {
             /** @description 原子分派器类型（12 类封闭集词表——ORG/ROLE/CREW/PERSON/... 裸字符串） */
             dispatcher: string;
-            /** @description REPLACE / UNION / INTERSECT（分派域 §2.4.2 代数——裸字符串） */
+            /** @description REPLACE / UNION / INTERSECT（分派域代数——裸字符串） */
             op: string;
             /** @description ALWAYS / ONLY_IF_EMPTY（裸字符串） */
             runIf: string;
             /** @description 分派器配置（schema 来自分派器 configSchema 词表——自由 object，D48 边界口径） */
             config: Record<string, unknown>;
         };
-        /** @description 节点分派视图（R15 §7.2 配置 DSL 投影；condition 自由 object） */
+        /** @description 节点分派视图（R15 配置 DSL 投影；condition 自由 object） */
         NodeDispatchView: {
             nodeKey: string;
             steps: components["schemas"]["NodeDispatchStep"][];
@@ -2884,7 +2884,7 @@ export interface components {
             condition?: Record<string, unknown> | null;
             enabled: boolean;
         };
-        /** @description 节点分派保存载荷（R15 §12.1#9——全量替换 + CAS） */
+        /** @description 节点分派保存载荷（全量替换 + CAS） */
         NodeDispatchSave: {
             nodes: components["schemas"]["NodeDispatchView"][];
             /** Format: int64 */
@@ -2914,12 +2914,12 @@ export interface components {
             versionNo: number;
             spec: components["schemas"]["WorkOrderDispatchSpec"] | null;
         };
-        /** @description 发布前校验载荷（R15 §12.1#10——scope 缺省全链） */
+        /** @description 发布前校验载荷（scope 缺省全链） */
         FlowFormValidateRequest: {
             /** @description 校验范围（缺省全链；预留分步校验——裸字符串） */
             scope?: string | null;
         };
-        /** @description 流程表单校验 issue（R15 §8.1——checkId */
+        /** @description 流程表单校验 issue（checkId */
         FlowFormIssue: {
             /** @description 检查项 ID（Check16TableGroup 等 + 表单侧 */
             checkId: string;
@@ -2933,13 +2933,13 @@ export interface components {
             tableName?: string | null;
             message: string;
         };
-        /** @description 流程表单校验报告（R15 §12.2——独立 schema 不复用流程域 ValidationReport〔V1–V6 形态〕，避免破坏既有 /process-definitions validate 契约） */
+        /** @description 流程表单校验报告（独立 schema 不复用流程域 ValidationReport〔V1–V6 形态〕，避免破坏既有 /process-definitions validate 契约） */
         FlowFormValidationReport: {
             issues: components["schemas"]["FlowFormIssue"][];
             /** @description 人读摘要（如 "2 errors, 1 warning"） */
             summary: string;
         };
-        /** @description 节点分派规则引用（R15 §7.3 release dispatchRefs 成员） */
+        /** @description 节点分派规则引用（R15 release dispatchRefs 成员） */
         DispatchRef: {
             nodeKey: string;
             /** @description 分派规则键（"ff:" + sha256 截断——确定性稳定） */
@@ -2957,7 +2957,7 @@ export interface components {
             multiPersonStrategy?: string | null;
             fallbackChain: string[];
         } | null;
-        /** @description 联合发布结果（R15 §8.4） */
+        /** @description 联合发布结果 */
         ReleaseResult: {
             /** Format: int32 */
             releaseVersion: number;
@@ -2971,7 +2971,7 @@ export interface components {
             firstPublish: boolean;
             warnings: string[];
         };
-        /** @description 发布历史条目（R15 §12.1#12 出参） */
+        /** @description 发布历史条目（R15 出参） */
         ReleaseSummary: {
             /** Format: int32 */
             releaseVersion: number;
@@ -2997,7 +2997,7 @@ export interface components {
             /** Format: int32 */
             totalPages: number;
         };
-        /** @description 发布快照详情（R15 §12.1#13——manifest 全量只读投影；快照不可变 R15-i） */
+        /** @description 发布快照详情（manifest 全量只读投影；快照不可变 R15-i） */
         ReleaseDetail: {
             /** @description 发布快照 ID（ULID/UUID） */
             releaseId?: string;
@@ -3024,7 +3024,7 @@ export interface components {
             /** Format: date-time */
             publishedAt: string;
         };
-        /** @description 设计态按节点预览（R15 §10.4——结构段裁剪 + 样例数据；不落库不走运行态权限） */
+        /** @description 设计态按节点预览（结构段裁剪 + 样例数据；不落库不走运行态权限） */
         PreviewView: {
             formKey: string;
             nodeKey?: string | null;
@@ -5894,7 +5894,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 幂等键（联合发布必选——同键回放首结果不重复发版；R15-h §8.2） */
+                /** @description 幂等键（联合发布必选——同键回放首结果不重复发版；R15-h） */
                 "Idempotency-Key": string;
             };
             path: {

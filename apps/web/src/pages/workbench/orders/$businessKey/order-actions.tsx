@@ -1,7 +1,7 @@
 // 工单状态机动作矩阵（WB5 操作批启用——R11 六态命令面 UI 承载）。按 docStatus 呈现候选动作：
 // 待派单 = 指派/取消 · 待接单 = 接单/退回池/转派/取消 · 处理中 = 办结/转派/取消 ·
 // 待审批 = 待办指引 · 终态 = 无。呈现只做候选过滤，权威 = 后端资格 guard（40302）与闸位互斥（40928）——拒绝经
-// toast 透出，不前端复制状态机（§2-2 写护栏）。命令面 = POST /form-data/{businessKey}/actions
+// toast 透出，不前端复制状态机。命令面 = POST /form-data/{businessKey}/actions
 // （Idempotency-Key 必填——common.yaml 平台公共参数）。
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";

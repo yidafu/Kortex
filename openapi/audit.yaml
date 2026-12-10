@@ -1,16 +1,16 @@
-# Kortex2 契约（spec-first，前后端唯一接口来源）。
-# 审计域 A1 起步三读端点（审计域核心设计 §2-8）：op-logs 清单/详情 + trace-logs 链路串联。
+# Kortex 契约（spec-first，前后端唯一接口来源）。
+# 审计域 A1 起步三读端点：op-logs 清单/详情 + trace-logs 链路串联。
 # A3 查询端点实现一期顺延（契约先行，web 控制器不落码）；后续批次端点：A4 data-changes ×2、
-# A5 timeline、A6 export-tasks ×2。OperationLog 投影 = §2-8 十九字段——流程五列
-# （processDefKey/processVersion/processInstanceId/taskId/nodeKey）不携带（R1 列裁 §2-2-1）。
-# 改接口先改本文件再生成（AGENTS.md 契约优先）；破坏性变更过 oasdiff 门禁。
+# A5 timeline、A6 export-tasks ×2。OperationLog 投影 = 十九字段——流程五列
+# （processDefKey/processVersion/processInstanceId/taskId/nodeKey）不携带（R1 列裁）。
+# 改接口先改本文件再生成（契约优先）；破坏性变更过 oasdiff 门禁。
 openapi: 3.1.0
 info:
-  title: Kortex2 审计域 API（A1 三读端点）
+  title: Kortex 审计域 API（A1 三读端点）
   version: 0.1.0
 tags:
   - name: OperationLogs
-    description: 操作日志读面（只追加；数据视角双档 §2-7——审计员全量 / 参与关系自证）
+    description: 操作日志读面（只追加；数据视角双档 ——审计员全量 / 参与关系自证）
 paths:
   /audit/op-logs:
     get:
@@ -24,7 +24,7 @@ paths:
         - "$ref": "#/components/parameters/ActorId"
         - name: keyword
           in: query
-          description: 模糊匹配（business_key ∨ trace_id，两列收敛——§2-7 #2）
+          description: 模糊匹配（business_key ∨ trace_id，两列收敛）
           schema:
             type: string
         - name: businessKey
@@ -33,7 +33,7 @@ paths:
             type: string
         - name: actorId
           in: query
-          description: 操作人透传标识（参数名 actorId，匹配列 actor_key——§2-7 #6）
+          description: 操作人透传标识（参数名 actorId，匹配列 actor_key）
           schema:
             type: string
         - name: logType
@@ -135,7 +135,7 @@ components:
       required: true
       schema:
         type: string
-      description: 平台统一身份头（viewer 数据视角判定——§2-7 数据面纪律入参显传；缺失/未知 40101/40102）
+      description: 平台统一身份头（viewer 数据视角判定——数据面纪律入参显传；缺失/未知 40101/40102）
   schemas:
     AuditLogType:
       type: string
@@ -144,7 +144,7 @@ components:
         - FORM_DATA
         - CONFIG
         - AUDIT_ACCESS
-      description: 日志类型四值（§2-1-6：DOCUMENT_OP 承接任务动作去任务化 / FORM_DATA / CONFIG / AUDIT_ACCESS）
+      description: 日志类型四值（DOCUMENT_OP 承接任务动作去任务化 / FORM_DATA / CONFIG / AUDIT_ACCESS）
     OpResult:
       type: string
       enum:
@@ -158,7 +158,7 @@ components:
       description: 数据视角（F-M09-05：审计员全量 / 参与关系自证——服务端权威过滤，缺省降级 PARTICIPANT）
     OperationLog:
       type: object
-      description: 操作日志行投影（kx_op_log 只追加；update_* 恒等 create_*；流程五列不携带——§2-8）
+      description: 操作日志行投影（kx_op_log 只追加；update_* 恒等 create_*；流程五列不携带）
       required:
         - id
         - logType

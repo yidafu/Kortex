@@ -19,7 +19,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * 通知中心消费面端点（消息通知域核心设计 §2.6.1 #22-29 / §2.5.6——全部读写在 recipient =
+ * 通知中心消费面端点（全部读写在 recipient
  * 当前操作人维度〔ActorContext.require()〕；越权/不存在同码 40406 不暴露存在性；已读回执
  * 三前置条件 UPDATE 重复幂等 M3；深链解析 jump-target 前端路由单形态 DETAIL 起步）。
  */

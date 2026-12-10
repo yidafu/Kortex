@@ -12,13 +12,13 @@ import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /*
- * 管道端口缺省装配（§2.4.5 端口表）：
+ * 管道端口缺省装配：
  * - TaskAssignmentPort = 降级注入缺位形态（NoOp：写回仅留痕、getTask 恒 null——决策日志
- *   兜底可见；真实适配器随流程域任务面落码批接入，§7-8）；
+ *   兜底可见；真实适配器随流程域任务面落码批接入）；
  * - DispatchEventPublisher = Spring 事件 afterCommit 尽力而为档（outbox 持久化档随消息域
  *   N1 升档，端口不变）；
  * - DispatchConfigSource = 平台缺省档（@ConfigurationProperties 动态档随配置面落码——
- *   键面 §2.8，三级解析语义 K2 起步恒 rule）。
+ *   三级解析语义 K2 起步恒 rule）。
  */
 
 @Configuration
@@ -70,7 +70,7 @@ class DispatchPortDefaults {
                     TransactionSynchronizationManager.registerSynchronization(
                         object : TransactionSynchronization {
                             override fun afterCommit() {
-                                // 尽力而为档：事件丢失 = 决策表聚合权威自愈（§2.6）
+                                // 尽力而为档：事件丢失 = 决策表聚合权威自愈
                             }
                         },
                     )

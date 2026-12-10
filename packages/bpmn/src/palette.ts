@@ -1,12 +1,12 @@
 /**
  * KortexPaletteProvider（左侧组件栏）：分组标题 + 图标上/标签下卡片网格，文案走
- * @kortex/i18n 字典（bpmn.palette.* 键段），顶部工具条（放大/缩小/框选）对齐设计稿画布左上
+ * @kortex/i18n 字典（bpmn.palette.* 键段），顶部工具条（放大/缩小/框选）为画布左上
  * 按钮排；边界事件不进组件栏（BPMN 边界事件必须挂接宿主——创建入口收口在
  * KortexContextPadProvider「挂接边界事件」）。
  *
  * diagram-js 的 palette provider 按注册优先级降序执行（高优先级先产出）：内置 bpmn
  * palette（默认 1000）先生成英文窄条，本 provider 以低优先级（500）注册并返回 updater
- * ——接收累计 entries 后整体丢弃、返回设计稿条目，保证不与内置条目混排。
+ * ——接收累计 entries 后整体丢弃、返回自定义条目，保证不与内置条目混排。
  * 自定义 entry.html 的根元素保留 .entry 类（diagram-js click/dragstart 事件委托按它
  * 命中，data-action 由 palette 落在根上），内部子元素点击冒泡即可触发。
  */
@@ -48,7 +48,7 @@ type PaletteEntries = Record<string, PaletteEntry>;
 const ZOOM_IN_STEP = 1.1;
 const ZOOM_OUT_STEP = 1 / 1.1;
 
-/** 组标题（设计稿：事件/任务/网关小节标题）；action 留空由 palette 吞掉点击 */
+/** 组标题（事件/任务/网关小节标题）；action 留空由 palette 吞掉点击 */
 function heading(group: string, label: string): [string, PaletteEntry] {
   return [
     `kx-heading-${group}`,
@@ -60,7 +60,7 @@ function heading(group: string, label: string): [string, PaletteEntry] {
   ];
 }
 
-/** 画布工具小按钮（设计稿 [+][−][框选] 横排，无文字标签） */
+/** 画布工具小按钮（[+][−][框选] 横排，无文字标签） */
 function toolButton(
   id: string,
   title: string,

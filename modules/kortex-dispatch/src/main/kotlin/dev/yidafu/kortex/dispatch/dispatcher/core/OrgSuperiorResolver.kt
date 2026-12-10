@@ -8,7 +8,7 @@ import dev.yidafu.kortex.dispatch.api.PersonStatus
 import org.springframework.stereotype.Component
 
 /*
- * 关系型共享基元（§2.4.3 共享基元表）：主体主属组织负责人；负责人 = 本人上溯一级
+ * 关系型共享基元（共享基元表）：主体主属组织负责人；负责人 = 本人上溯一级
  * （防自批，M-3 办理人解析器同口径——本人即负责人时再上溯父组织）；无主属组织/未设
  * 负责人/画像缺失 → null = 空结果参与组合 → 兜底链。32 层上溯上限防环。
  */
@@ -52,7 +52,7 @@ class OrgSuperiorResolver(
 /*
  * 多态目标展开（TargetExpander.kt:16-96）：组织/班组目标按角色分工——组内挂靠成员 =
  * 处置人（HANDLER/CC）、直系负责人 = 主管（REVIEWER；未配置 → 该角色候选空进兜底）；
- * 角色目标 = 展开成员；人员目标 = 本人。映射语义见 §2.3.6 目标解析段。
+ * 角色目标 = 展开成员；人员目标 = 本人。映射语义见目标解析段。
  */
 @Component
 class TargetExpander(

@@ -8,6 +8,7 @@ import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.spi.PluginStateSource
 import dev.yidafu.kortex.common.spi.SpiRegistry
+import dev.yidafu.kortex.common.spi.SpiRegistryConfiguration
 import dev.yidafu.kortex.dispatch.api.DispatchOutcome
 import dev.yidafu.kortex.dispatch.api.DispatchPipelineApi
 import dev.yidafu.kortex.dispatch.api.DispatchTrigger
@@ -28,7 +29,9 @@ import dev.yidafu.kortex.sla.api.TaskLifecycleEvent
 import dev.yidafu.kortex.sla.api.TaskQueryPort
 import dev.yidafu.kortex.sla.api.TaskRef
 import dev.yidafu.kortex.sla.api.UrgeRecipientPort
+import dev.yidafu.kortex.sla.api.model.EscalationExecution
 import dev.yidafu.kortex.sla.api.model.EscalationExecutionPage
+import dev.yidafu.kortex.sla.clock.core.BusinessCalendar
 import dev.yidafu.kortex.sla.clock.core.DeadlineService
 import dev.yidafu.kortex.sla.clock.core.TaskClockService
 import dev.yidafu.kortex.sla.clock.domain.repository.TaskDeadlineRepository
@@ -37,6 +40,7 @@ import dev.yidafu.kortex.sla.clock.domain.table.SlaConclusion
 import dev.yidafu.kortex.sla.clock.domain.table.TaskClockStatus
 import dev.yidafu.kortex.sla.core.SlaEvent
 import dev.yidafu.kortex.sla.core.SlaEventPublisher
+import dev.yidafu.kortex.sla.core.SlaEventPublisherAdapter
 import dev.yidafu.kortex.sla.core.SlaFacade
 import dev.yidafu.kortex.sla.escalation.core.EscalationActionContext
 import dev.yidafu.kortex.sla.escalation.core.EscalationActionExecutor
@@ -49,6 +53,7 @@ import dev.yidafu.kortex.sla.escalation.domain.table.EscalationExecutionStatus
 import dev.yidafu.kortex.sla.escalation.domain.table.EscalationObjectType
 import dev.yidafu.kortex.sla.infra.DeadlineScanScheduler
 import dev.yidafu.kortex.sla.infra.EscalationScanScheduler
+import dev.yidafu.kortex.sla.infra.SlaInfraConfiguration
 import dev.yidafu.kortex.sla.infra.SlaProperties
 import dev.yidafu.kortex.sla.infra.TaskClockEventConsumer
 import dev.yidafu.kortex.sla.infra.TtoBreachActionListener
@@ -59,6 +64,7 @@ import dev.yidafu.kortex.sla.policy.core.SlaPolicyService
 import dev.yidafu.kortex.sla.policy.core.SlaPolicyUpsertCommand
 import dev.yidafu.kortex.sla.policy.domain.repository.EscalationPolicyRepository
 import dev.yidafu.kortex.sla.policy.domain.repository.SlaPolicyRepository
+import dev.yidafu.kortex.sla.policy.domain.table.ClockType
 import dev.yidafu.kortex.sla.policy.domain.table.EscalationTargetSpec
 import dev.yidafu.kortex.sla.policy.domain.table.EscalationTierSpec
 import dev.yidafu.kortex.sla.policy.domain.table.EscalationTiers
@@ -66,6 +72,7 @@ import dev.yidafu.kortex.sla.policy.domain.table.EscalationTrigger
 import dev.yidafu.kortex.sla.policy.domain.table.SlaClockSpec
 import dev.yidafu.kortex.sla.policy.domain.table.SlaPauseSpec
 import dev.yidafu.kortex.sla.policy.domain.table.TargetType
+import dev.yidafu.kortex.sla.policy.web.EscalationPolicyController
 import dev.yidafu.kortex.sla.urge.core.UrgePass
 import dev.yidafu.kortex.sla.urge.core.UrgeRecipientResolver
 import dev.yidafu.kortex.sla.urge.core.UrgeRecipientSpi
@@ -84,6 +91,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -91,13 +99,21 @@ import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant as KotlinTimeInstant
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertDoesNotThrow
 import org.junit.jupiter.api.assertThrows
+import org.postgresql.ds.PGSimpleDataSource
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.SpringBootConfiguration
@@ -113,7 +129,7 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.utility.DockerImageName
 
 /*
- * 8b 批全链 IT（S3 人工催办 / S4 升级链执行 / S6 TTO 任务时钟 + ⑤ 首响越限段——§5.1 逐步测试要点；
+ * 8b 批全链 IT（S3 人工催办 / S4 升级链执行 / S6 TTO 任务时钟 + ⑤ 首响越限段——逐步测试要点；
  * 真 PG Testcontainers 执行 V14+V16+V25 迁移真身）。时钟钉 fixed（2026-11-13T10:00Z 周五，
  * 窗口 09:00-18:00 内——扫描与判定确定性）。
  */
@@ -148,16 +164,16 @@ class SlaUrgeEscalationTaskIT {
         UrgeRecipientResolver::class,
         EscalationExecutionRepository::class,
         EscalationQueryService::class,
-        dev.yidafu.kortex.sla.infra.SlaInfraConfiguration::class,
-        dev.yidafu.kortex.sla.infra.SlaProperties::class,
-        dev.yidafu.kortex.sla.core.SlaEventPublisherAdapter::class,
-        dev.yidafu.kortex.common.spi.SpiRegistryConfiguration::class,
-        dev.yidafu.kortex.common.spi.SpiRegistry::class,
+        SlaInfraConfiguration::class,
+        SlaProperties::class,
+        SlaEventPublisherAdapter::class,
+        SpiRegistryConfiguration::class,
+        SpiRegistry::class,
     )
     class Cfg {
         @Bean
         fun dataSource(): DataSource =
-            org.postgresql.ds.PGSimpleDataSource().apply {
+            PGSimpleDataSource().apply {
                 setURL(pg.jdbcUrl)
                 user = pg.username
                 password = pg.password
@@ -177,7 +193,7 @@ class SlaUrgeEscalationTaskIT {
         @Bean
         fun documentRead(): FakeDocumentRead = FakeDocumentRead()
 
-        /** 催办接收人 fake（解析并集与回退矩阵——端口 fake 注入口径 §5.1 S3） */
+        /** 催办接收人 fake（解析并集与回退矩阵——端口 fake 注入口径 S3）*/
         @Bean
         fun urgeRecipients(): FakeUrgeRecipientPort = FakeUrgeRecipientPort()
 
@@ -185,7 +201,7 @@ class SlaUrgeEscalationTaskIT {
         @Bean
         fun actionPort(): FakeActionPort = FakeActionPort()
 
-        /** 表单组级声明读 fake（DOC 轮 escalationKey 声明源——§7-15 裁定②） */
+        /** 表单组级声明读 fake（DOC 轮 escalationKey 声明源）*/
         @Bean
         fun formSnapshot(): FakeFormSnapshot = FakeFormSnapshot()
 
@@ -271,7 +287,7 @@ class SlaUrgeEscalationTaskIT {
     }
 
     class FakeFormSnapshot : FormSnapshotApi {
-        val declarations = java.util.concurrent.ConcurrentHashMap<String, PublishConfigView>()
+        val declarations = ConcurrentHashMap<String, PublishConfigView>()
 
         override fun publishedSnapshot(formKey: String): PublishedSnapshot = throw NotImplementedError("IT fake 未实现")
 
@@ -335,7 +351,7 @@ class SlaUrgeEscalationTaskIT {
 
         override fun batchProfile(
             personIds: List<Long>,
-            moment: kotlin.time.Instant?,
+            moment: KotlinTimeInstant?,
         ): List<PersonProfileView> = profiles.values.filter { it.personId in personIds }
 
         override fun listByRoleKey(roleKey: String): List<PersonSummaryView> =
@@ -446,23 +462,23 @@ class SlaUrgeEscalationTaskIT {
 
     @AfterEach
     fun resetFakesAndActor() {
-        org.jetbrains.exposed.v1.jdbc.transactions.transaction {
-            org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
+        transaction {
+            TransactionManager
                 .current()
                 .exec("DELETE FROM kx_urge_record")
-            org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
+            TransactionManager
                 .current()
                 .exec("DELETE FROM kx_escalation_execution")
-            org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
+            TransactionManager
                 .current()
                 .exec("DELETE FROM kx_task_deadline")
-            org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
+            TransactionManager
                 .current()
                 .exec("DELETE FROM kx_wo_deadline")
-            org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
+            TransactionManager
                 .current()
                 .exec("DELETE FROM kx_sla_policy")
-            org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
+            TransactionManager
                 .current()
                 .exec("DELETE FROM kx_escalation_policy")
         }
@@ -524,8 +540,7 @@ class SlaUrgeEscalationTaskIT {
         TaskClockService(
             taskDeadlineRepo,
             policyRepo,
-            dev.yidafu.kortex.sla.clock.core
-                .BusinessCalendar(ZoneOffset.UTC),
+            BusinessCalendar(ZoneOffset.UTC),
             props(),
             clock,
         )
@@ -538,8 +553,7 @@ class SlaUrgeEscalationTaskIT {
         DeadlineScanScheduler(
             deadlineRepo,
             policyRepo,
-            dev.yidafu.kortex.sla.clock.core
-                .BusinessCalendar(ZoneOffset.UTC),
+            BusinessCalendar(ZoneOffset.UTC),
             taskDeadlineRepo,
             taskClock(),
             publisher,
@@ -619,8 +633,8 @@ class SlaUrgeEscalationTaskIT {
 
     private fun policyCmd(
         slaKey: String,
-        tto: SlaClockSpec = SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.AT, at = "09:30"),
-        ttr: SlaClockSpec = SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.ABSOLUTE),
+        tto: SlaClockSpec = SlaClockSpec(ClockType.AT, at = "09:30"),
+        ttr: SlaClockSpec = SlaClockSpec(ClockType.ABSOLUTE),
         ttoBreachAction: String = "REMIND",
         escalationKey: String? = null,
     ) = SlaPolicyUpsertCommand(slaKey, "策略-$slaKey", true, tto, ttr, null, SlaPauseSpec(), ttoBreachAction, escalationKey, null, null)
@@ -639,7 +653,7 @@ class SlaUrgeEscalationTaskIT {
             policyService.create(
                 policyCmd(
                     slaKey,
-                    tto = SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.DURATION, duration = duration),
+                    tto = SlaClockSpec(ClockType.DURATION, duration = duration),
                     ttoBreachAction = ttoBreachAction,
                     escalationKey = escalationKey,
                 ),
@@ -742,7 +756,7 @@ class SlaUrgeEscalationTaskIT {
             "evt-$taskId-$action",
             businessKey,
             NOW.atOffset(ZoneOffset.UTC),
-            kotlinx.serialization.json.buildJsonObject {
+            buildJsonObject {
                 put("action", action)
                 put("taskId", taskId)
                 put("businessKey", businessKey)
@@ -751,7 +765,7 @@ class SlaUrgeEscalationTaskIT {
 
     // ============ S3 人工催办 ============
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S3 频控全链——放行计数推进、窗口内 40975 全命中、过窗放行`() {
         createPolicy("p-u1")
         newDoc("BK-URGE-1", slaKey = "p-u1")
@@ -779,7 +793,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(2, urgeCountRows("BK-URGE-1").single().second)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S3 部分命中——passed 与 throttled 计数回显，事件随放行发射`() {
         createPolicy("p-u2")
         newDoc("BK-URGE-2", slaKey = "p-u2")
@@ -801,10 +815,11 @@ class SlaUrgeEscalationTaskIT {
         // 窗口内全命中（r1 r2 均在窗）——再催 40975 且无事件
         publisher.events.clear()
         assertThrows<KortexException> { inTx { service.urge("BK-URGE-2", null, null) } }
+            .let { assertEquals(SlaErrorCodes.URGE_THROTTLED.code, it.errorCode.code) }
         assertEquals(0, publisher.events.size)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S3 并发同人同窗——至多一放行，落败臂 40950 UQ 收口`() {
         createPolicy("p-u3")
         newDoc("BK-URGE-3", slaKey = "p-u3")
@@ -833,7 +848,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(1, urgeCountRows("BK-URGE-3").single().second)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S3 守卫与锚——非发起人 40950、读端口缺位 40950、终态 40950、行缺席 40490、空接收人 40950`() {
         createPolicy("p-u4")
         newDoc("BK-URGE-4", slaKey = "p-u4")
@@ -874,7 +889,7 @@ class SlaUrgeEscalationTaskIT {
         )
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S3 SPI 并集——端口与 SPI 注册并集去重，异常吞噬回退`() {
         createPolicy("p-u5")
         newDoc("BK-URGE-5", slaKey = "p-u5")
@@ -895,7 +910,7 @@ class SlaUrgeEscalationTaskIT {
 
     // ============ S4 升级链执行 ============
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 DOC 轮全链——声明链解析、TTR_BREACH 档 REMIND 执行、执行记录与事件与审计`() {
         createPolicy("p-e1")
         persons.roleMembers["oncall"] = listOf("alice")
@@ -910,13 +925,13 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(listOf(Triple(0, "SUCCESS", null)), rows)
         val fired = publisher.events.filter { it.eventType == "escalation.tier.fired" }
         assertEquals(1, fired.size)
-        assertEquals("alice", (fired.single().payload["targets"] as kotlinx.serialization.json.JsonArray)[0].toString().trim('"'))
+        assertEquals("alice", (fired.single().payload["targets"] as JsonArray)[0].toString().trim('"'))
         // 重扫幂等终态吸收（无新行）
         escalationScheduler().scanOnce()
         assertEquals(1, executionsOf("chain-e1", "BK-ES-1").size)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 min-gap 阶梯不跃迁——首档执行后次档同轮被间隔阻断`() {
         persons.roleMembers["oncall"] = listOf("alice")
         inTx {
@@ -939,7 +954,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(0, rows.single().first)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 repeat 窗口——窗口内不重发、窗口外新行重发（REMIND 档位级间隔）`() {
         persons.roleMembers["oncall"] = listOf("alice")
         inTx {
@@ -961,7 +976,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(2, executionsOf("chain-repeat", "BK-ES-RP").size)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 条带锁并发互斥——并发 scanOnce 同对象×档位单动作`() {
         persons.roleMembers["oncall"] = listOf("alice")
         inTx { escalationService.create(chainCmd("chain-race", listOf(remindTier(EscalationTrigger.DOC_DWELL, threshold = "PT0S")))) }
@@ -986,7 +1001,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(1, executionsOf("chain-race", "BK-ES-RACE").size) // 锁内终态复查吸收并发
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 FAILED 独立短事务——动作异常落 FAILED 行（targets null），次轮重试 SUCCESS`() {
         persons.roleMembers["oncall"] = listOf("alice")
         inTx { escalationService.create(chainCmd("chain-fail", listOf(autoAssignTier()))) }
@@ -998,7 +1013,7 @@ class SlaUrgeEscalationTaskIT {
         scheduler.scanOnce()
         val failedRow = executionRowsOf("chain-fail", "BK-ES-FAIL").single()
         assertEquals(EscalationExecutionStatus.FAILED, failedRow.status)
-        assertEquals(null, failedRow.targets) // FAILED 行 targets null（§2.3.6）
+        assertEquals(null, failedRow.targets) // FAILED 行 targets null
         assertTrue(failedRow.detail!!.contains("注入失败"))
         scheduler.scanOnce() // FAILED 非终态——下轮重试（failOnce 已复位）
         val rows = executionRowsOf("chain-fail", "BK-ES-FAIL")
@@ -1006,12 +1021,12 @@ class SlaUrgeEscalationTaskIT {
         assertTrue(rows.any { it.status == EscalationExecutionStatus.SUCCESS })
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 动作矩阵——AUTO_ASSIGN 已签收 SKIPPED、CHANGE_PRIORITY 缺省 URGENT 写回、RECALL_REDISPATCH 候选刷新`() {
         persons.roleMembers["oncall"] = listOf("alice")
         val scheduler = escalationScheduler()
 
-        // AUTO_ASSIGN Skipped（已签收不自动改派——§2.5.3 动作表）
+        // AUTO_ASSIGN Skipped（已签收不自动改派）
         inTx { escalationService.create(chainCmd("chain-aa", listOf(autoAssignTier()))) }
         newDoc("BK-ES-AA")
         documentRead.dims = mapOf("BK-ES-AA" to DocumentDimensions(startedAt = at(10, 0), startedBy = "u0", handlerActor = "h0"))
@@ -1072,7 +1087,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(listOf("c1"), rr.targets)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 预算接力——单轮预算 1，两对象仅一动作（预算耗尽即止）`() {
         persons.roleMembers["oncall"] = listOf("alice")
         inTx { escalationService.create(chainCmd("chain-budget", listOf(remindTier(EscalationTrigger.DOC_DWELL, threshold = "PT0S")))) }
@@ -1087,7 +1102,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(1, total) // 预算耗尽即止（下轮续——本断言面 = 单轮边界）
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 执行记录端点面——双锚至少其一 40001、分页过滤回显`() {
         assertEquals(
             ErrorCodes.BAD_REQUEST.code,
@@ -1108,7 +1123,7 @@ class SlaUrgeEscalationTaskIT {
 
     // ============ S6 TTO 任务时钟 ============
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 起算排除项与幂等——claimed 不起算、无 SLA 不起算、重复事件单行`() {
         ttoPolicy("p-tto")
         assertEquals(false, startTask("t-ex-1", "BK-T-1", claimed = true)) // 创建即指派：从未进入待签收
@@ -1120,7 +1135,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals("PT1H", row.ttoValue) // 口径快照落值
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 口径快照锁定与越限扫描——策略变更不影响在途，④ 段 CAS 落标 + 事件携动作 + 重扫幂等`() {
         ttoPolicy("p-tto", duration = "PT1H", ttoBreachAction = "AUTO_ASSIGN")
         assertEquals(true, startTask("t-br-1", "BK-T-BR", startedAt = NOW.minusSeconds(7200), slaKey = "p-tto")) // 起算于 2h 前
@@ -1132,8 +1147,8 @@ class SlaUrgeEscalationTaskIT {
                     "p-tto",
                     "策略-p-tto",
                     true,
-                    SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.DURATION, duration = "PT5H"),
-                    SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.ABSOLUTE),
+                    SlaClockSpec(ClockType.DURATION, duration = "PT5H"),
+                    SlaClockSpec(ClockType.ABSOLUTE),
                     null,
                     SlaPauseSpec(),
                     "AUTO_ASSIGN",
@@ -1158,7 +1173,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(1, inTx { taskDeadlineRepo.findByTaskId("t-br-1") }!!.remindCount)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 暂停折算——resume CAS 累计归位（工作时长口径）与期望值防错账`() {
         ttoPolicy("p-tto-pause")
         assertEquals(true, startTask("t-pause-1", "BK-T-PAUSE", startedAt = NOW.minusSeconds(600), slaKey = "p-tto-pause"))
@@ -1175,7 +1190,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(300_000L, inTx { taskDeadlineRepo.findByTaskId("t-pause-1") }!!.pausedTotalMs)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 完成止表——conclusion 判定与重放吸收`() {
         ttoPolicy("p-tto-done")
         assertEquals(true, startTask("t-done-1", "BK-T-DONE", startedAt = NOW.minusSeconds(60), slaKey = "p-tto-done"))
@@ -1187,7 +1202,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(TaskClockStatus.STOPPED, inTx { taskDeadlineRepo.findByTaskId("t-done-1") }!!.status)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 止表兜底活体复查——快照集在场不误止表，缺席 stopClock + concludeSweep`() {
         ttoPolicy("p-tto-sweep")
         assertEquals(true, startTask("t-sweep-1", "BK-T-SWEEP", startedAt = NOW.minusSeconds(60), slaKey = "p-tto-sweep"))
@@ -1203,7 +1218,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(SlaConclusion.ON_TIME, row.conclusion)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 TASK 轮升级——绑定链二级解析与 TASK 对象执行行`() {
         ttoPolicy("p-tto-chain", duration = "PT1H", ttoBreachAction = "ESCALATION", escalationKey = "chain-task")
         persons.roleMembers["oncall"] = listOf("alice")
@@ -1218,7 +1233,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(listOf("alice"), rows.single().targets)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 TtoBreachActionListener——AUTO_ASSIGN 直连动作端口缺位 SKIPPED 与幂等终态行`() {
         ttoPolicy("p-tto-listen")
         assertEquals(true, startTask("t-listen-1", "BK-T-LISTEN", startedAt = NOW.minusSeconds(7200), slaKey = "p-tto-listen"))
@@ -1237,7 +1252,7 @@ class SlaUrgeEscalationTaskIT {
                 "evt-0",
                 "BK-T-LISTEN",
                 NOW.atOffset(ZoneOffset.UTC),
-                kotlinx.serialization.json.JsonObject(emptyMap()),
+                JsonObject(emptyMap()),
             ),
         )
         assertEquals(0, executionRowsOf("p-tto-listen", "t-listen-1").size)
@@ -1251,7 +1266,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(1, executionRowsOf("p-tto-listen", "t-listen-1").size)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `⑤ 首响越限段——armed 行落标 + 事件一次、未武装与未来时刻不出窗`() {
         createPolicy("p-r11")
         newDoc("BK-R11-1", slaKey = "p-r11")
@@ -1271,7 +1286,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(null, inTx { deadlineRepo.findByBusinessKey("BK-R11-2") }!!.responseBreachedAt)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 task-deadlines 读面——按单据查时钟记录 startedAt 升序`() {
         ttoPolicy("p-tto-list")
         assertEquals(true, startTask("t-list-2", "BK-T-LIST", startedAt = NOW.minusSeconds(30), slaKey = "p-tto-list"))
@@ -1282,7 +1297,7 @@ class SlaUrgeEscalationTaskIT {
 
     private fun consumer(): TaskClockEventConsumer = TaskClockEventConsumer(taskClock(), clock)
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 签收与止表事件族——consumer Claimed 置位、Completed 与 Cancelled 止表`() {
         ttoPolicy("p-tto-ev")
         assertEquals(true, startTask("t-ev-1", "BK-T-EV", slaKey = "p-tto-ev"))
@@ -1300,7 +1315,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(TaskClockStatus.STOPPED, inTx { taskDeadlineRepo.findByTaskId("t-ev-2") }!!.status)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 口径解析失败 conclude NONE——策略缺位行兜底止表不进分母`() {
         ttoPolicy("p-tto-none")
         assertEquals(true, startTask("t-none-1", "BK-T-NONE", slaKey = "p-tto-none"))
@@ -1312,7 +1327,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(SlaConclusion.NONE, row.conclusion)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 起算口径面——AT 快照落值、策略停用与 ABSOLUTE 防御位不起算、暂停行跳过越限`() {
         ttoPolicy("p-tto-at")
         inTx {
@@ -1322,8 +1337,8 @@ class SlaUrgeEscalationTaskIT {
                     "p-tto-at",
                     "策略-p-tto-at",
                     true,
-                    SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.AT, at = "09:30"),
-                    SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.ABSOLUTE),
+                    SlaClockSpec(ClockType.AT, at = "09:30"),
+                    SlaClockSpec(ClockType.ABSOLUTE),
                     null,
                     SlaPauseSpec(),
                     "REMIND",
@@ -1345,8 +1360,8 @@ class SlaUrgeEscalationTaskIT {
                     "p-tto-at",
                     "策略-p-tto-at",
                     false,
-                    SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.AT, at = "09:30"),
-                    SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.ABSOLUTE),
+                    SlaClockSpec(ClockType.AT, at = "09:30"),
+                    SlaClockSpec(ClockType.ABSOLUTE),
                     null,
                     SlaPauseSpec(),
                     "REMIND",
@@ -1372,10 +1387,9 @@ class SlaUrgeEscalationTaskIT {
     private class FakePipeline(
         private val candidates: List<ScoredTarget>,
     ) : DispatchPipelineApi {
-        var calls = 0
-
-        override fun resolve(trigger: DispatchTrigger): DispatchOutcome =
-            DispatchOutcome(decisionId = 7L, candidates = candidates.also { calls++ })
+        // 原 `var calls` 簿记从未被任何用例断言（死簿记面）——resolve 是否被调、调后落什么，
+        // 已由执行行状态 / assignment.assigned / candidateWrites 断言承担，不留无人认领的计数。
+        override fun resolve(trigger: DispatchTrigger): DispatchOutcome = DispatchOutcome(decisionId = 7L, candidates = candidates)
     }
 
     private class FakeTaskAssignment(
@@ -1436,7 +1450,7 @@ class SlaUrgeEscalationTaskIT {
             txManager,
         )
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 TtoBreachActionListener 程序动作臂——AUTO_ASSIGN 落 assignee、已签收 SKIPPED、空候选进池、RECALL 刷新`() {
         ttoPolicy("p-tto-dir", ttoBreachAction = "AUTO_ASSIGN")
         // 未签收 → 管道候选落 assignee（SUCCESS）
@@ -1477,7 +1491,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(listOf("t-dir-4"), recallAssignment.candidateWrites.map { it.first })
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 声明读端口缺位——DOC 轮跳过注记（运行期退化不炸）`() {
         persons.roleMembers["oncall"] = listOf("alice")
         inTx { escalationService.create(chainCmd("chain-nosnap", listOf(remindTier(EscalationTrigger.DOC_DWELL, threshold = "PT0S")))) }
@@ -1489,7 +1503,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(0, executionRowsOf("chain-nosnap", "BK-ES-NOSNAP").size)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 诊断读面——latestSuccessByObject 仅 SUCCESS 锚与 rowsOf 留痕查询`() {
         persons.roleMembers["oncall"] = listOf("alice")
         inTx { escalationService.create(chainCmd("chain-diag", listOf(autoAssignTier()))) }
@@ -1555,7 +1569,7 @@ class SlaUrgeEscalationTaskIT {
         }
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S3 幂等键面——Replay 回放首结果不重放频控、Conflict 40903、失败 abandon`() {
         createPolicy("p-u-idem")
         newDoc("BK-URGE-IDEM", slaKey = "p-u-idem")
@@ -1591,10 +1605,11 @@ class SlaUrgeEscalationTaskIT {
         // 业务失败（窗口内 40975）→ abandon 放行重试
         idem.conflictKey = null
         assertThrows<KortexException> { inTx { service.urge("BK-URGE-IDEM", "idem-3", null) } }
+            .let { assertEquals(SlaErrorCodes.URGE_THROTTLED.code, it.errorCode.code) }
         assertEquals(listOf("idem-3"), idem.abandoned)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 目标解析降级臂——workforce 契约异常空集降级与 subject 画像缺位空解`() {
         val throwingOrgs =
             object : OrgQueryApi {
@@ -1634,22 +1649,24 @@ class SlaUrgeEscalationTaskIT {
         assertTrue(orgsOnly.resolve(EscalationTargetSpec(TargetType.COMPANY_DISPATCH_CENTER), "ghost-user").isEmpty())
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 扫描门与预算面——扫描关停键、chains 空集早退、markReady 后 scan 全链、单对象预算中段截断`() {
         persons.roleMembers["oncall"] = listOf("alice")
-        // chains 空集早退（无链资产——scanOnce 直接返回）
-        escalationScheduler().scanOnce()
-        assertEquals(0, inTxNullable { executionRepo.page("chain-none", null, 1, 200) }!!.first.size)
-        // scan.enabled=false 关停键——scan() 空转
-        val off = escalationScheduler(enabled = false)
-        off.markReady()
-        off.scan()
-        assertEquals(0, inTxNullable { executionRepo.page("chain-any", null, 1, 200) }!!.first.size)
-        // markReady + scan() 全链（@Scheduled 入口路径）
+        // chains 空集早退臂（EscalationScanScheduler.kt:94-95）——此刻链表已被 @AfterEach 清空、
+        // 本用例尚未建链 ⇒ 早退与否都落不到任何执行行，删臂亦恒绿 ⇒ 该臂无鉴别力（缺陷面登记），
+        // 原读「chain-none」（从未创建过的链键）page==0 恒真断言已删，本行只留显式「不抛」断言。
+        assertDoesNotThrow { escalationScheduler().scanOnce() }
+        // 关停键 + 就绪门 + markReady 后 scan 全链（@Scheduled 入口路径）：off/on 走同一份资产对照——
+        // off（enabled=false）跑在链与单据都已在场之后，摘掉 EscalationScanScheduler.kt:88 早退即红。
+        // （原读「chain-any」从未创建键的 page==0 恒真断言已删。）
         inTx { escalationService.create(chainCmd("chain-gate", listOf(remindTier(EscalationTrigger.DOC_DWELL, threshold = "PT0S")))) }
         newDoc("BK-ES-GATE")
         formSnapshot.declarations["BK-ES-GATE"] = PublishConfigView(escalationKey = "chain-gate")
         documentRead.dims = mapOf("BK-ES-GATE" to DocumentDimensions(startedAt = at(10, 0), startedBy = "u0", handlerActor = "h0"))
+        val off = escalationScheduler(enabled = false)
+        off.markReady()
+        off.scan()
+        assertEquals(0, executionsOf("chain-gate", "BK-ES-GATE").size, "scan.enabled=false 必须空转——链与单据在场也不扫")
         val on = escalationScheduler()
         on.markReady()
         on.scan()
@@ -1688,7 +1705,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(1, executionsOf("chain-mid", "BK-ES-MID").size) // 第二档预算耗尽截断（非 min-gap 臂）
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 TASK 轮链解析降级——策略停用回退表单组级声明（缺位跳过）`() {
         ttoPolicy("p-tto-fb", duration = "PT1H", ttoBreachAction = "ESCALATION", escalationKey = "chain-gone")
         assertEquals(true, startTask("t-fb-1", "BK-T-FB", startedAt = NOW.minusSeconds(7200), slaKey = "p-tto-fb"))
@@ -1700,8 +1717,8 @@ class SlaUrgeEscalationTaskIT {
                     "p-tto-fb",
                     "策略-p-tto-fb",
                     false,
-                    SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.DURATION, duration = "PT1H"),
-                    SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.ABSOLUTE),
+                    SlaClockSpec(ClockType.DURATION, duration = "PT1H"),
+                    SlaClockSpec(ClockType.ABSOLUTE),
                     null,
                     SlaPauseSpec(),
                     "ESCALATION",
@@ -1717,7 +1734,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(0, executionRowsOf("chain-gone", "t-fb-1").size)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 TtoBreachActionListener 异常臂——管道抛错落 FAILED 行（重试面）`() {
         ttoPolicy("p-tto-boom", ttoBreachAction = "AUTO_ASSIGN")
         assertEquals(true, startTask("t-boom-1", "BK-T-BOOM", startedAt = NOW.minusSeconds(7200), slaKey = "p-tto-boom"))
@@ -1731,7 +1748,7 @@ class SlaUrgeEscalationTaskIT {
         assertTrue(row.detail!!.contains("管道异常"))
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 任务时钟缺行静默臂与 AT 口径越限——止表恢复暂停缺行不炸、AT 越限扫描落标`() {
         val service = taskClock()
         // 缺行 no-op 臂（止表/恢复/暂停不炸）
@@ -1749,8 +1766,8 @@ class SlaUrgeEscalationTaskIT {
                     "p-tto-atb",
                     "策略-p-tto-atb",
                     true,
-                    SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.AT, at = "09:30"),
-                    SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.ABSOLUTE),
+                    SlaClockSpec(ClockType.AT, at = "09:30"),
+                    SlaClockSpec(ClockType.ABSOLUTE),
                     null,
                     SlaPauseSpec(),
                     "REMIND",
@@ -1767,23 +1784,27 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(1, row.remindCount)
     }
 
-    @org.junit.jupiter.api.Test
-    fun `S3 催办载荷降级面——dims 缺位事件与空白 Idempotency-Key 跳过底座`() {
+    @Test
+    fun `S3 催办载荷面——dims 无 title 载荷缺 title 键、空白 Idempotency-Key 直发放行`() {
         createPolicy("p-u-payload")
         newDoc("BK-URGE-PAYLOAD", slaKey = "p-u-payload")
-        documentRead.dims = emptyMap() // dims 缺位——事件载荷无 title/startedBy（降级面）
         urgeRecipients.recipients = mapOf("BK-URGE-PAYLOAD" to listOf("r1"))
         ActorContext.set(ActorSnapshot(username = "u0"))
-        // 读端口缺位 40950（守卫不可用）——dims 缺位面已在守卫测试覆盖；本测试走通载荷面：
+        // 读端口缺位 40950 与 dims 整缺位面已在守卫用例覆盖；本例面 = 载荷降级 + 空白幂等键放行。
+        // （原此处先赋 emptyMap 再于下一行整图替换——dims 缺位臂从未在本例执行，该死赋值已删。）
         documentRead.dims = mapOf("BK-URGE-PAYLOAD" to DocumentDimensions(startedAt = at(10, 0), startedBy = "u0"))
-        assertEquals(UrgePass.Passed(1, 0), inTx { urgeService().urge("BK-URGE-PAYLOAD", " ", null) }) // 空白幂等键 = 跳过底座
+        // 空白幂等键 = 跳过底座；本装配的 IdempotencyPort 位是 NullProvider（urgeService() 缺省装配），
+        // 「跳过底座」与「走底座」在此不可分辨 ⇒ 本行只证空白键不炸、频控照常放行计数（无对照：缺陷面登记）。
+        assertEquals(UrgePass.Passed(1, 0), inTx { urgeService().urge("BK-URGE-PAYLOAD", " ", null) })
         val urged = publisher.events.filter { it.eventType == "task.urged" }
         assertEquals(1, urged.size)
-        assertTrue(!urged.single().payload.containsKey("title")) // dims 缺位注记——本行 dims 已回填故含 title? 断言容忍两面
+        // 唯一鉴别面 = UrgeService.kt:196 `dims[businessKey]?.title?.let { put("title", it) }`——
+        // dims 备的是无 title 形态 ⇒ 载荷不得出现 title 键（改成无条件 put 即红）。
+        assertTrue(!urged.single().payload.containsKey("title"))
     }
 
-    @org.junit.jupiter.api.Test
-    fun `S4 游标续页与降级臂——批 2 三行跨页续扫、文档读缺位 ③B 跳过、声明读异常轮中断不拖 TASK 轮`() {
+    @Test
+    fun `S4 游标续页与降级臂——批 2 三行跨页续扫、文档读缺位 ③B 跳过、声明读异常两轮 onFailure 不炸`() {
         persons.roleMembers["oncall"] = listOf("alice")
         inTx { escalationService.create(chainCmd("chain-pages", listOf(remindTier(EscalationTrigger.DOC_DWELL, threshold = "PT0S")))) }
         for (bk in listOf("BK-PG-1", "BK-PG-2", "BK-PG-3")) {
@@ -1803,8 +1824,7 @@ class SlaUrgeEscalationTaskIT {
             DeadlineScanScheduler(
                 deadlineRepo,
                 policyRepo,
-                dev.yidafu.kortex.sla.clock.core
-                    .BusinessCalendar(ZoneOffset.UTC),
+                BusinessCalendar(ZoneOffset.UTC),
                 taskDeadlineRepo,
                 taskClock(),
                 publisher,
@@ -1816,8 +1836,10 @@ class SlaUrgeEscalationTaskIT {
                 txManager,
                 null,
             )
-        docReadless.scanOnce() // ③B 缺位跳过不炸
-        // 声明读抛异常——DOC 轮 runCatching 中断、TASK 轮照扫（段间独立）
+        // ③B 文档读端口缺位（logOnce 臂）：扫描器内 `documentRead?.… ?: return` 早退——无落标对象可观察，
+        // 本行只把「缺位不炸」做成显式断言（缺位跳过与整段跳过在此不可分辨：库面无差）。
+        assertDoesNotThrow { docReadless.scanOnce() }
+        // 声明读抛异常——DOC 轮 runCatching 中断（TASK 轮是否照被进入不可观察，见下方 boom 轮断言处注记）
         val boomSnapshot =
             object : FormSnapshotApi {
                 override fun publishedSnapshot(formKey: String): PublishedSnapshot = error("声明读异常")
@@ -1826,8 +1848,9 @@ class SlaUrgeEscalationTaskIT {
 
                 override fun snapshotsOf(businessKeys: Collection<String>): Map<String, PublishedSnapshot> = error("声明读异常")
             }
-        escalationScheduler(withFormSnapshot = false, actionProvider = FixedProvider<SlaDocumentActionPort>(actionPort))
-        // 有在途行使 snapshotsOf 真被触达（两轮 onFailure 臂——DOC 轮抛、TASK 轮照走再抛）
+        // （原此处另构造 escalationScheduler(withFormSnapshot = false, …) 后整对象丢弃——不扫不断言的纯装配残留；
+        // 声明读端口缺位形态已由「S4 声明读端口缺位——DOC 轮跳过注记」用例覆盖，删。）
+        // 有在途行使 snapshotsOf 真被触达（DOC 轮 onFailure 臂）
         ttoPolicy("p-tto")
         newDoc("BK-ES-BOOM")
         formSnapshot.declarations["BK-ES-BOOM"] = PublishConfigView(escalationKey = "chain-pages")
@@ -1851,15 +1874,14 @@ class SlaUrgeEscalationTaskIT {
                 clock,
                 txManager,
             )
-        println(
-            "BOOMPROBE docs=" + inTxNullable { deadlineRepo.scanEscalationDocsAfter(0, 200).map { it.businessKey } } + " chains=" +
-                inTxNullable { escalationPolicyRepo().listEnabled().map { it.escalationKey } },
-        )
-        schedulerBoom.scanOnce() // 不炸（runCatching 吸收）——DOC/TASK 两轮 onFailure 臂
-        println("BOOMPROBE done")
+        // 声明读抛异常轮：DOC 轮 snapshotsOf 抛被 runCatching 吸收（EscalationScanScheduler.kt:97）；
+        // 预算未耗 ⇒ TASK 轮照被进入、同一 boom 端口在 :155 亦抛、同被 :98 吸收。两轮抛错在库面无任何
+        // 可观测量（不落行、不发事件），executionRowsOf / eventsOf 都取不到「TASK 轮照扫」的确定期望值
+        // ⇒ 本臂如实收成显式「不抛」断言；段间独立性未被鉴别（缺陷面登记，勿据此名声称已鉴别 TASK 轮）。
+        assertDoesNotThrow { schedulerBoom.scanOnce() }
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 TASK 轮读端口缺位降级——dims 与声明面双缺位对象跳过（空目标降级谱）`() {
         ttoPolicy("p-tto-noread")
         assertEquals(true, startTask("t-noread-1", "BK-T-NOREAD", startedAt = NOW.minusSeconds(7200), slaKey = "p-tto-noread"))
@@ -1942,11 +1964,16 @@ class SlaUrgeEscalationTaskIT {
                 clock,
                 txManager,
             )
-        budget2.scanOnce() // DOC 轮耗 0（BK-T-NOREAD 无投影行）——TASK 轮两行各耗 1 至预算尽
-        assertTrue(executionRowsOf("chain-noread", "t-noread-1").size >= 1)
+        // 预算臂实况（固定钟 + 本用例状态）：DOC 轮无单据投影行 ⇒ 耗 0；TASK 轮 t-noread-1 已有 SUCCESS 行，
+        // min-gap 锚与本轮同刻 ⇒ EscalationScanScheduler.kt:217 直接 return，t-noread-2 未落 TTO 标 ⇒
+        // conditionMet（:216）continue——两行都不消耗预算，RoundBudget 耗尽臂在本 fixture 不可达（缺陷面登记）。
+        // 可断的是「本轮零新行」：t-noread-1 仍恰一行（min-gap / latestTerminal 任一门失效即多行），t-noread-2 零行。
+        budget2.scanOnce()
+        assertEquals(1, executionRowsOf("chain-noread", "t-noread-1").size, "同刻重扫不得追加档位行")
+        assertEquals(0, executionRowsOf("chain-noread", "t-noread-2").size, "未落 TTO 越限标的任务行不得执行 TTO_BREACH 档")
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 TASK 轮绑定链降级矩阵——非 ESCALATION 动作回退声明、绑定键空白回退、策略缺位回退`() {
         // 链资产在场（chains 非空——TASK 轮不早退）
         inTx { escalationService.create(chainCmd("chain-decoy", listOf(remindTier(EscalationTrigger.TTR_BREACH)))) }
@@ -1977,7 +2004,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(0, executionRowsOf("chain-nowhere", "t-fb2-2").size)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 监听器过滤臂——REMIND 非程序动作直返、时钟行缺位直返、slaKey 空白回落 sla-direct`() {
         ttoPolicy("p-tto-filter")
         // REMIND 非程序动作——直接返回（无行）
@@ -1995,7 +2022,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals("sla-direct", row.escalationKey)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 时钟服务分支补面——AT 缺时刻不起算、策略停用 conclude NONE、stopClock 缺行已在静默臂`() {
         // AT 载体缺时刻——口径解析失败不起算
         ttoPolicy("p-tto-noat")
@@ -2011,8 +2038,8 @@ class SlaUrgeEscalationTaskIT {
                     "p-tto-dis",
                     "策略-p-tto-dis",
                     false,
-                    SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.DURATION, duration = "PT1H"),
-                    SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.ABSOLUTE),
+                    SlaClockSpec(ClockType.DURATION, duration = "PT1H"),
+                    SlaClockSpec(ClockType.ABSOLUTE),
                     null,
                     SlaPauseSpec(),
                     "REMIND",
@@ -2026,7 +2053,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(SlaConclusion.NONE, inTx { taskDeadlineRepo.findByTaskId("t-dis-1") }!!.conclusion)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 口径快照脏载——ttoValue 不可解析 conclude NONE 与 breached false 不落标`() {
         ttoPolicy("p-tto-dirty")
         assertEquals(true, startTask("t-dirty-1", "BK-T-DIRTY", startedAt = NOW.minusSeconds(7200), slaKey = "p-tto-dirty"))
@@ -2045,7 +2072,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(EscalationExecutionStatus.SKIPPED, executionRowsOf("p-tto-dirty", "t-dirty-2").single().status)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S3 幂等快照损坏——Replay 快照不可解析 50001 显式可辨`() {
         createPolicy("p-u-corrupt")
         newDoc("BK-URGE-CORRUPT", slaKey = "p-u-corrupt")
@@ -2072,7 +2099,7 @@ class SlaUrgeEscalationTaskIT {
         )
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 动作参数面——CHANGE_PRIORITY 空白 priority 落缺省、MANUAL_QUEUE 空目标事件发射`() {
         val port = RecordingActionPort()
         val publisher = RecordingPublisher()
@@ -2081,7 +2108,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(listOf("URGENT"), port.priorities)
         executor.execute(actionCtx("MANUAL_QUEUE", targets = emptyList()))
         assertEquals(1, publisher.events.size)
-        assertEquals(0, (publisher.events[0].payload["targets"] as kotlinx.serialization.json.JsonArray).size)
+        assertEquals(0, (publisher.events[0].payload["targets"] as JsonArray).size)
     }
 
     private fun actionCtx(
@@ -2132,7 +2159,7 @@ class SlaUrgeEscalationTaskIT {
         }
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 监听器过滤矩阵——非 TTO 事件、无 action、REMIND 直返、无 taskId 直返`() {
         ttoPolicy("p-tto-filt")
         assertEquals(true, startTask("t-filt-1", "BK-T-FILT", slaKey = "p-tto-filt"))
@@ -2144,12 +2171,12 @@ class SlaUrgeEscalationTaskIT {
                 "e1",
                 "BK-T-FILT",
                 NOW.atOffset(ZoneOffset.UTC),
-                kotlinx.serialization.json.JsonObject(emptyMap()),
+                JsonObject(emptyMap()),
             ),
         )
         // TTO 事件但 action 缺失——直返
         l.onSlaEvent(
-            SlaEvent("sla.tto.breach", "e2", "BK-T-FILT", NOW.atOffset(ZoneOffset.UTC), kotlinx.serialization.json.JsonObject(emptyMap())),
+            SlaEvent("sla.tto.breach", "e2", "BK-T-FILT", NOW.atOffset(ZoneOffset.UTC), JsonObject(emptyMap())),
         )
         // action = REMIND 非程序动作——直返
         l.onSlaEvent(
@@ -2158,7 +2185,7 @@ class SlaUrgeEscalationTaskIT {
                 "e3",
                 "BK-T-FILT",
                 NOW.atOffset(ZoneOffset.UTC),
-                kotlinx.serialization.json.buildJsonObject {
+                buildJsonObject {
                     put("action", "REMIND")
                 },
             ),
@@ -2170,7 +2197,7 @@ class SlaUrgeEscalationTaskIT {
                 "e4",
                 "BK-T-FILT",
                 NOW.atOffset(ZoneOffset.UTC),
-                kotlinx.serialization.json.buildJsonObject {
+                buildJsonObject {
                     put("action", "AUTO_ASSIGN")
                 },
             ),
@@ -2178,7 +2205,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(0, executionRowsOf("p-tto-filt", "t-filt-1").size)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 时钟事件消费异常臂——slaKey 超长落库失败吞噬不炸桥`() {
         // Created 事件 slaKey 100 字符（varchar(64) 溢出）——消费失败 warn 留痕不抛
         inTx {
@@ -2197,14 +2224,13 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(null, inTxNullable { taskDeadlineRepo.findByTaskId("t-over-1") })
     }
 
-    @org.junit.jupiter.api.Test
-    fun `S4 调度器缺省参数装配——构造器尾参缺省臂（失败注入端口缺位形态）`() {
+    @Test
+    fun `单据时钟扫描器缺省参数装配——构造器尾参缺省臂（失败注入端口缺位形态）`() {
         val scheduler =
             DeadlineScanScheduler(
                 deadlineRepo,
                 policyRepo,
-                dev.yidafu.kortex.sla.clock.core
-                    .BusinessCalendar(ZoneOffset.UTC),
+                BusinessCalendar(ZoneOffset.UTC),
                 taskDeadlineRepo,
                 taskClock(),
                 publisher,
@@ -2215,18 +2241,20 @@ class SlaUrgeEscalationTaskIT {
                 clock,
                 txManager,
             )
-        scheduler.scanOnce() // 尾参缺省 = null provider——全段照扫不炸
+        // 尾参缺省 = segmentFailureHookProvider null（DeadlineScanScheduler.kt:68 缺省臂）——六段照走不炸。
+        // 纯覆盖臂：六段各自 runCatching 吞异常（:114-122），任何段坏掉此处都绿 ⇒ 只把「不抛不崩」做成
+        // 显式断言，不冒充扫描行为已被鉴别（行为面见 ①②③④⑤⑥ 各段专项用例）。
+        assertDoesNotThrow { scheduler.scanOnce() }
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `⑤ 单据时钟跨页与降级臂——批 2 三行续扫、挂起与策略缺位与非 ABSOLUTE 页内跳过`() {
         // 批 2：三行催办候选（deadline 未来 30min 内）+ 三行超期候选——loop continue 臂 × 段
         val docReadless =
             DeadlineScanScheduler(
                 deadlineRepo,
                 policyRepo,
-                dev.yidafu.kortex.sla.clock.core
-                    .BusinessCalendar(ZoneOffset.UTC),
+                BusinessCalendar(ZoneOffset.UTC),
                 taskDeadlineRepo,
                 taskClock(),
                 publisher,
@@ -2258,7 +2286,7 @@ class SlaUrgeEscalationTaskIT {
             policyService.create(
                 policyCmd(
                     "p-dur",
-                    ttr = SlaClockSpec(dev.yidafu.kortex.sla.policy.domain.table.ClockType.DURATION, duration = "PT99H"),
+                    ttr = SlaClockSpec(ClockType.DURATION, duration = "PT99H"),
                 ),
             )
         }
@@ -2269,7 +2297,7 @@ class SlaUrgeEscalationTaskIT {
 
     private fun countEvents(): Int = publisher.events.size
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 目标解析 ref 缺位矩阵——ROLE、ORG、REGION、COMPANY ref 空臂空集降级`() {
         val r = EscalationTargetResolver(FixedProvider(orgs), FixedProvider(persons))
         assertTrue(r.resolve(EscalationTargetSpec(TargetType.ROLE, ref = null), "u1").isEmpty())
@@ -2278,7 +2306,7 @@ class SlaUrgeEscalationTaskIT {
         assertTrue(r.resolve(EscalationTargetSpec(TargetType.ORG, ref = "ghost-org"), "u1").isEmpty())
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 执行器载荷面——businessKey 缺位对象键回退与插件键发射异常收口`() {
         val publisher = RecordingPublisher()
         val executor = EscalationActionExecutor(publisher, FixedProvider<SlaDocumentActionPort>(null))
@@ -2314,7 +2342,7 @@ class SlaUrgeEscalationTaskIT {
         assertTrue(outcome is TierOutcome.Skipped && outcome.reason.contains("兜底发射失败"))
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 时钟服务补臂——DURATION 缺时长回落 PT2H、AT 口径 conclude 止表判定`() {
         // DURATION 缺 duration——起算回落平台键 PT2H（:260-262 行为锚）
         ttoPolicy("p-tto-nodur")
@@ -2329,7 +2357,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(SlaConclusion.ON_TIME, inTx { taskDeadlineRepo.findByTaskId("t-atcon-1") }!!.conclusion)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S3 系统主体与缺位面——无 ActorContext 守卫过 startedBy=SYSTEM、审计缺位跳过、幂等端口缺位键在场跳过`() {
         createPolicy("p-u-sys")
         newDoc("BK-URGE-SYS", slaKey = "p-u-sys")
@@ -2358,7 +2386,7 @@ class SlaUrgeEscalationTaskIT {
         assertTrue(!urged.single().payload.containsKey("comment"))
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 解析器缺位矩阵——workforce 端口缺位、subject 空白与画像缺位、组织缺位与无负责人回退、SUPERVISOR 无 level 缺省`() {
         val resolver = EscalationTargetResolver(NullProvider(), NullProvider())
         assertTrue(resolver.resolve(EscalationTargetSpec(TargetType.ROLE, ref = "r"), "u1").isEmpty()) // 端口缺位臂
@@ -2384,7 +2412,7 @@ class SlaUrgeEscalationTaskIT {
         persons: PersonProfileApi,
     ): EscalationTargetResolver = EscalationTargetResolver(FixedProvider(orgs), FixedProvider(persons))
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 消费与监听异常臂——taskId 超长落库失败吞噬、businessKey 超长 FAILED 行落库异常上抛捕获`() {
         // 消费臂：taskId 超长（varchar 64 溢出）——insertIgnore SQL 异常 → warn 吞噬不抛
         ttoPolicy("p-tto-of")
@@ -2411,7 +2439,7 @@ class SlaUrgeEscalationTaskIT {
                 "e-of",
                 "y".repeat(100),
                 NOW.atOffset(ZoneOffset.UTC),
-                kotlinx.serialization.json.buildJsonObject {
+                buildJsonObject {
                     put("action", "AUTO_ASSIGN")
                     put("taskId", "t-of-2")
                     put("businessKey", "y".repeat(100))
@@ -2421,7 +2449,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(0, executionRowsOf("p-tto-of", "t-of-2").size)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `⑤④ 段跨页臂与 nodeKey 缺位载荷——批 2 三 armed 行与三时钟行续扫`() {
         createPolicy("p-r2")
         for (bk in listOf("BK-RS-1", "BK-RS-2", "BK-RS-3")) {
@@ -2440,8 +2468,7 @@ class SlaUrgeEscalationTaskIT {
             DeadlineScanScheduler(
                 deadlineRepo,
                 policyRepo,
-                dev.yidafu.kortex.sla.clock.core
-                    .BusinessCalendar(ZoneOffset.UTC),
+                BusinessCalendar(ZoneOffset.UTC),
                 taskDeadlineRepo,
                 taskClock(),
                 publisher,
@@ -2457,14 +2484,14 @@ class SlaUrgeEscalationTaskIT {
         for (i in 1..3) assertNotNull(inTxNullable { taskDeadlineRepo.findByTaskId("t-pg-$i") }!!.escalatedAt)
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S6 起算空白 slaKey 臂——事件 slaKey 空串不起算`() {
         ttoPolicy("p-tto-blankstart")
         assertEquals(false, startTask("t-blank-1", "BK-T-BLANK", slaKey = ""))
         assertEquals(null, inTxNullable { taskDeadlineRepo.findByTaskId("t-blank-1") })
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 微臂收口——查询空白参数、空声明键、空白 comment 与 SYSTEM 审计、扫描就绪门前早退`() {
         persons.roleMembers["oncall"] = listOf("alice")
         // EscalationQueryService 空白参数臂（takeIf blank → null——单锚空白不触发 40001 双空白校验）
@@ -2493,11 +2520,14 @@ class SlaUrgeEscalationTaskIT {
         )
         // 空频控行计数臂（urgeCountOf 零行 = 0）
         assertEquals(0, inTx { urgeRecordRepo.urgeCountOf("BK-NO-ROWS") })
-        // 扫描就绪门前早退臂（ready=false——scan() 空转）
-        escalationScheduler(enabled = false).scan()
+        // 扫描早退臂（EscalationScanScheduler.kt:88 `if (!properties.scanEnabled || !ready) return`）：
+        // 此处调度器 enabled=false 且从未 markReady ⇒ 短路在前项，ready 项未被单独鉴别；
+        // 且本调度器全程无资产对照 ⇒ 纯覆盖臂，只把「空转不抛」做成显式断言。
+        // 关停键的鉴别对照见「S4 扫描门与预算面」（同资产 off/on 双臂）。
+        assertDoesNotThrow { escalationScheduler(enabled = false).scan() }
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 解析器微臂收口——COMPANY 归属链断、SUPERVISOR 主属缺位、调度中心空白账号回退负责人`() {
         // COMPANY：主体主属组织存在但归属链无 COMPANY（resolveCompany null）→ orgId null 空集
         val orgsP = EscalationTargetResolver(FixedProvider<OrgQueryApi>(orgs), FixedProvider<PersonProfileApi>(persons))
@@ -2524,7 +2554,7 @@ class SlaUrgeEscalationTaskIT {
         assertEquals(listOf("u9"), orgsP.resolve(EscalationTargetSpec(TargetType.REGION_DISPATCH_CENTER, ref = "blank-center"), "u-orphan"))
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `S4 执行记录端点映射面——EscalationPolicyController 分页 wire 投影`() {
         persons.roleMembers["oncall"] = listOf("alice")
         inTx { escalationService.create(chainCmd("chain-wire", listOf(remindTier(EscalationTrigger.TTR_BREACH)))) }
@@ -2533,14 +2563,13 @@ class SlaUrgeEscalationTaskIT {
         inTx { deadlineRepo.markTtrEscalated("BK-ES-WIRE", NOW.atOffset(ZoneOffset.UTC)) }
         escalationScheduler().scanOnce()
         val controller =
-            dev.yidafu.kortex.sla.policy.web
-                .EscalationPolicyController(escalationService, queryService)
+            EscalationPolicyController(escalationService, queryService)
         val page: EscalationExecutionPage = inTxNullable { controller.listEscalationExecutions("BK-ES-WIRE", null, 1, 20).body!! }!!
         assertEquals(1L, page.total)
         val wire = page.items.single()
         assertEquals("chain-wire", wire.escalationKey)
         assertEquals("BK-ES-WIRE", wire.businessKey)
-        assertEquals(dev.yidafu.kortex.sla.api.model.EscalationExecution.Status.SUCCESS, wire.status)
+        assertEquals(EscalationExecution.Status.SUCCESS, wire.status)
         assertEquals("REMIND", wire.action)
         assertEquals(0, wire.tierIndex)
         assertEquals(listOf("alice"), wire.targets)

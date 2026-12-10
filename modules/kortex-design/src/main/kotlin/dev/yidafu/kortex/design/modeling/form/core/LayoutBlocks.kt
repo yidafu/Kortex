@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /*
- * 布局块目录载体（R13 表单侧，表单域 §4.14.1；C7 P6.3 最小批）：
+ * 布局块目录载体（R13 表单侧；C7 P6.3 最小批）：
  * 块不独立成资产（R13-c）——目录平铺承载于 kx_form_layout.layout_tree jsonb 的 blocks 段
  * （`{blocks:[{blockKey,title,sortNo}]}`），随 form_version 快照（FormSnapshot.blocks）。
  * 双闸同源本文件：草稿拦一次（FormLayoutService.saveLayout 形态守卫）+ 发布兜底存量

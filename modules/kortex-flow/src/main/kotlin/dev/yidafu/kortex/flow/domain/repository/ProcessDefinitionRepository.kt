@@ -7,6 +7,7 @@ import dev.yidafu.kortex.flow.domain.table.ProcessPublishSnapshotTable
 import dev.yidafu.kortex.flow.domain.table.ProcessVersionTable
 import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonElement
+import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -16,7 +17,7 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 
 /*
- * 定义资产仓储（kx_process_def / kx_process_version / kx_process_publish_snapshot——§2.6 列集；
+ * 定义资产仓储（kx_process_def / kx_process_version / kx_process_publish_snapshot；
  * 仓不发起新事务，事务边界在 core 服务层——平台定式）。行载体纯数据 + 唯一持久化接触点 = 伴生 of。
  */
 
@@ -42,7 +43,7 @@ data class ProcessDefRow(
         const val STATUS_SUSPENDED = "SUSPENDED"
         const val STATUS_DELETED = "DELETED"
 
-        fun of(r: org.jetbrains.exposed.v1.core.ResultRow): ProcessDefRow =
+        fun of(r: ResultRow): ProcessDefRow =
             ProcessDefRow(
                 id = r[ProcessDefTable.id].value,
                 processDefKey = r[ProcessDefTable.processDefKey],
@@ -140,7 +141,7 @@ class ProcessDefinitionRepository {
         } > 0
 
     /**
-     * 草稿置发布基线（R15-4 §8.2——联合发布消费草稿后清 draft_xml，draft_version_no 计数器保留
+     * 草稿置发布基线（R15-4 ——联合发布消费草稿后清 draft_xml，draft_version_no 计数器保留
      *〔CAS 连续性〕；CAS expectedDraftVersionNo 防并发 PUT draft 丢稿——0 行 = 并发新草稿在场，
      * 保留不动（发布钉住的是校验通过的版本，新草稿留待下一轮））
      */
@@ -165,6 +166,13 @@ class ProcessDefinitionRepository {
                 .where { ProcessVersionTable.processDefKey eq defKey }
                 .maxOfOrNull { it[ProcessVersionTable.version] } ?: 0
         ) + 1
+
+    /** 版本行数（「此前有没有版本行」的直接观测——首次发布判定不从号数推断） */
+    fun countVersions(defKey: String): Long =
+        ProcessVersionTable
+            .selectAll()
+            .where { ProcessVersionTable.processDefKey eq defKey }
+            .count()
 
     @Suppress("LongParameterList") // 列集插入面（同上）
     fun insertVersion(
@@ -266,7 +274,7 @@ class ProcessDefinitionRepository {
         }
     }
 
-    private fun toVersionRow(r: org.jetbrains.exposed.v1.core.ResultRow): ProcessVersionRow =
+    private fun toVersionRow(r: ResultRow): ProcessVersionRow =
         ProcessVersionRow(
             id = r[ProcessVersionTable.id].value,
             processDefKey = r[ProcessVersionTable.processDefKey],

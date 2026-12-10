@@ -532,7 +532,7 @@ export function orgLayerSorted(layer: OrgUnit[]): OrgUnit[] {
   return [...layer].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
 }
 
-/** 层级矩阵默认值（域 §2.4.1 WorkforceSupport 内置常量镜像——key = 子类型，value = 允许父类型集） */
+/** 层级矩阵默认值（域 WorkforceSupport 内置常量镜像——key = 子类型，value = 允许父类型集）*/
 export const ALLOWED_PARENTS: Record<OrgType, OrgType[]> = {
   GROUP: ["GROUP"],
   COMPANY: ["GROUP", "COMPANY"],

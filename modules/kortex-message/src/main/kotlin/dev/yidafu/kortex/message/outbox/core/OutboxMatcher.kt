@@ -16,22 +16,22 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
 /*
- * 发件箱匹配编排与事件状态机（落库外壳宿主——消息通知域核心设计 §2.5.7 OutboxMatcher 行 /
- * §2.5.8 匹配管线伪代码）：matchDueBatch 预筛 + 逐事件短事务「FOR UPDATE SKIP LOCKED 认领 +
+ * 发件箱匹配编排与事件状态机（落库外壳宿主——OutboxMatcher 行 /
+ *  匹配管线伪代码）：matchDueBatch 预筛 + 逐事件短事务「FOR UPDATE SKIP LOCKED 认领 +
  * RouteKernel 决策 + writeRouted 消息行落库 + 置 MATCHED + note」；markFailed 独立新事务（匹配
  * 异常不回滚业务面——事件行 FAILED 留痕不丢）。
  *
- * N3 接线（§2.5.1 步骤 5 落库外壳）：决策产物逐草稿 writeRouted——独立行 insertIgnore（unique_id
+ * N3 接线（步骤 5 落库外壳）：决策产物逐草稿 writeRouted——独立行 insertIgnore（unique_id
  * UQ 幂等）/ MERGE 行经 MergeWindowService（窗口关闭降级独立行）；max_retry 创建时取渠道 retry_max
- * 固化（§2.3.1——ChannelDirectory 缺行缺省 5）。匹配与落库同事务（claim 与匹配同事务 §2.5.1）。
+ * 固化（ChannelDirectory 缺行缺省 5）。匹配与落库同事务（claim 与匹配同事务）。
  *
  * 事务口径：matchOne = 单事件短事务（claim 与匹配同事务）；调度器直调无 @Transactional 入口
  * （防自调用代理失效，原仓 RuleMatcherService.kt:50-52 注记同款）——事务收口在 MessageTransactions 模板。
- * 状态机三态迁移见 §2.5.5（PENDING_MATCH → MATCHED / FAILED；FAILED → PENDING_MATCH 补偿置回）。
+ * 状态机三态迁移见（PENDING_MATCH → MATCHED / FAILED；FAILED → PENDING_MATCH 补偿置回）。
  */
 
 @Component
-@Suppress("LongParameterList") // 依赖直注（匹配编排汇聚点——事件仓/决策缝/消息仓/合并窗口/渠道目录/事务/钟，§2.5.7 匹配主链）
+@Suppress("LongParameterList") // 依赖直注（匹配编排汇聚点——事件仓/决策缝/消息仓/合并窗口/渠道目录/事务/钟，匹配主链）
 class OutboxMatcher(
     private val repository: OutboxEventRepository,
     private val routeKernel: RouteKernel,
@@ -77,7 +77,7 @@ class OutboxMatcher(
     // ------------------------------------------------------------------ internals
 
     /**
-     * 消息行落库外壳（§2.5.1 步骤 5 / §2.5.8 matchOne——匹配事务内）：
+     * 消息行落库外壳（步骤 5 / matchOne——匹配事务内）：
      * MERGE 草稿（mergeWindowSec 非空 = MERGE ∧ 窗口 > 0 承载，RuleMatcher 收口）经合并窗口
      * 三态（CREATED/APPENDED 幂等收口 / DOWNGRADED 降级独立行）；独立行 insertIgnore 幂等。
      */
@@ -96,7 +96,7 @@ class OutboxMatcher(
         }
     }
 
-    /** 独立行幂等落库（unique_id = sha256(event_id ␀ rule_key ␀ recipient_id ␀ recipient_type)，§2.5.10②；next_attempt_at NULL 立即到期） */
+    /** 独立行幂等落库（unique_id = sha256(event_id ␀ rule_key ␀ recipient_id ␀ recipient_type)；next_attempt_at NULL 立即到期）*/
     private fun insertIndependent(
         draft: RoutedMessage,
         event: OutboxEventRow,
@@ -149,7 +149,7 @@ class OutboxMatcher(
         }
     }
 
-    /** 决策内核入参快照投影（rule 子域零 outbox 依赖——壳 → 内核单向，§2.5.7 MessageRoutingEvent 行） */
+    /** 决策内核入参快照投影（rule 子域零 outbox 依赖——壳 → 内核单向，MessageRoutingEvent 行）*/
     private fun OutboxEventRow.toRoutingEvent(): MessageRoutingEvent =
         MessageRoutingEvent(
             eventId = eventId,

@@ -1,7 +1,7 @@
 package dev.yidafu.kortex.design.wotype.core
 
 /*
- * AABBCC 三级路径码规则（行为对齐原仓 WoTypeCodes.kt；表单域 §5.3）：
+ * AABBCC 三级路径码规则（行为对齐原仓 WoTypeCodes.kt）：
  * 编码即层级即路径——一级 AA0000 / 二级 AABB00 / 三级 AABBCC；段值 01–99（00 仅父级占位）；
  * parentOf 由定长码推导（至多两跳）。
  */

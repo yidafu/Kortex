@@ -19,7 +19,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Component
 
 /*
- * 字典类型仓（表单域 §5.2/§5.9.1）：仓不发起新事务；CAS 更新 = version_no 双条件（0 行交 core 抛 40902）。
+ * 字典类型仓：仓不发起新事务；CAS 更新 = version_no 双条件（0 行交 core 抛 40902）。
  */
 
 @Component

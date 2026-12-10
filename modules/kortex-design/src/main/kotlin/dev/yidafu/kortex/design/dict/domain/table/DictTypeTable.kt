@@ -7,7 +7,7 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_dict_type 字典类型（行为对齐原仓 FormChangelog 0030-form-001；表单域 §5.2）：
+ * kx_dict_type 字典类型（行为对齐原仓 FormChangelog 0030-form-001）：
  * dict_key/structure 创建后不可改；无物理删除（启停制）故无 deleted 列；
  * 层级上限不落本表（配置项 kortex.design.dict.max-depth，缺省 4）。
  */

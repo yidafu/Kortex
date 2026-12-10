@@ -1,7 +1,7 @@
 /**
- * 绑定编辑纯函数（R6 storage 卡换轨 = 绑定编辑器的模型面；权威 = 表单设计器核心设计
- * §2-4② + §2-10-4⑪，落点 = §2-10-1 model/binding 行）。wire 形状 = openapi/design.yaml
- * FormFieldBinding（fieldKey/tableName/columnName——§2-10-3 草案中 table/column 键名以
+ * 绑定编辑纯函数（R6 storage 卡换轨 = 绑定编辑器的模型面；
+ * 落点 = model/binding 行）。wire 形状 = openapi/design.yaml
+ * FormFieldBinding（fieldKey/tableName/columnName——草案中 table/column 键名以
  * 契约为准，契约优先规则 1）。完备性口径 = 全部叶子字段（主表 + 子 / 孙列，容器字段除外）
  * 均有绑定；共表守门为呈现谓词——前端引导不替代后端 422 闸（R6 子裁定③）。
  */

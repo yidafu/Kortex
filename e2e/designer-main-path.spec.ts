@@ -6,7 +6,7 @@
 // - 工单类型二级节点（Check03：恰 1 绑定 + 限二三级 + 前缀启用）；
 // - ACTIVE 注册表 + 两列（Check12：强制全绑定 + 类型相容）——建→审→执走真审核通道
 //   （POST /tables → generate → approve → execute，DDL 真执行）。
-// 表单↔类型绑定无 UI 入口（可测性缺口，见 e2e/README.md）→ 建单后经
+// 表单↔类型绑定无 UI 入口（可测性缺口）→ 建单后经
 // PUT /forms/{key}/binding 补位；发布校验链 Check01–13 全真。
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { E2E_RUN_ID, e2eWindowKey } from "./helpers/seed";
@@ -17,7 +17,7 @@ const API =
   process.env.E2E_BACKEND_URL ?? `http://127.0.0.1:${process.env.E2E_BACKEND_PORT ?? "8080"}/api`;
 
 /** 主链路运行窗口键（10..99 两数字段）：wo_type 段值语法 + 前缀 4 位 UQ + 分钟级滚动——
- * 90 个窗口循环复用；同窗重跑 / 跨窗残留数据冲突时清 kortex2 库重启后端即可（见 README）。
+ * 90 个窗口循环复用；同窗重跑 / 跨窗残留数据冲突时清 kortex2 库重启后端即可。
  * 2026-11-15 批次 3：窗口计算收口到 helpers/seed，CI 可设 E2E_WINDOW_KEY 钉死窗口做回归对照；
  * 本地不设时行为不变（仍按真实分钟滚动，以保留同窗幂等收养语义）。 */
 const windowKey = e2eWindowKey();
@@ -166,7 +166,7 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
     await expect(page).toHaveURL(new RegExp(`/design/forms/${formKey}`));
   });
 
-  // ---------- ② 工单类型绑定补位（无 UI 入口——Check03 前置；缺口登记见 README） ----------
+  // ---------- ② 工单类型绑定补位（无 UI 入口 → API 补位；Check03 前置，属已知缺口） ----------
   await test.step("绑定工单类型（API 补位）", async () => {
     if (adopted) return;
     await api(request, "PUT", `/forms/${formKey}/binding`, { woTypeCode: woChildCode });
@@ -216,7 +216,7 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
     await page.getByLabel("列绑定 issue_count").selectOption("issue_count");
   });
 
-  // ---------- ④b 布局断言（§2-10 面板三段落码批——页面满高 + 属性卡区独立滚） ----------
+  // ---------- ④b 布局断言（面板三段落码批——页面满高 + 属性卡区独立滚）----------
   await test.step("布局：页面满高不出滚动条 + 属性卡区独立滚", async () => {
     // 收养态未走 ③ 的 UI 建字段，深链直进设计器（被收养表单含同名字段——主链路种子恒有）
     if (adopted) await page.goto(`/design/forms/${formKey}`);

@@ -32,7 +32,7 @@ const DIST_ENTRY = resolve(WEB_DIR, "dist/index.html");
 // 既挡不住「壳渲染了但页面级 lazy chunk 全挂」，也挡不住「路由表未随产物打包而统一落 404 兜底」。
 // 三个分区各取代表性页面，逐个 goto 真 URL 而非点导航（才验得到 history fallback）。
 const KEY_ROUTES = [
-  // 新主链（路由布局方案 §4——2026-11-24 路由重排）
+  // 新主链（2026-11-24 路由重排）
   "/workbench/orders",
   "/workbench/todos",
   "/workbench/drafts",
@@ -59,7 +59,7 @@ const KEY_ROUTES = [
   "/admin/audit/op-logs",
   "/admin/dispatch/rules",
   "/messages",
-  // 旧 URL 重定向抽验（§4.4——落点渲染非 404 即过）
+  // 旧 URL 重定向抽验（落点渲染非 404 即过）
   "/workbench/launch",
   "/admin/sla",
   "/messages/rules",

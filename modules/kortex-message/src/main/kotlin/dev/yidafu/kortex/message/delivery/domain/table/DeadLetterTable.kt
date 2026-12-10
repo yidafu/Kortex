@@ -6,13 +6,13 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_msg_dead_letter 死信留痕（消息通知域核心设计 §2.3.1 列集 1:1——建表 = kortex-app V23）。
+ * kx_msg_dead_letter 死信留痕（列集 1:1——建表 = kortex-app V23）。
  * 只追加 + 人工处理更新：uk_msg_dead_letter_message 一消息一行——再死亡 UPSERT 更新既有行
  * （fail_reason/retry_count/dead_at 刷新 + 处理面复位 UNHANDLED + 留痕清空，createTime 保持
  * 首次死亡；无条件 INSERT 撞唯一键 → DEAD 推进整体回滚 → 无限重复外发循环，U6 #1 critical）。
  */
 
-/** 死信处理三态（§2.3.1——UNHANDLED 待处理 / RESENT 已重发 / DISCARDED 已丢弃） */
+/** 死信处理三态（UNHANDLED 待处理 / RESENT 已重发 / DISCARDED 已丢弃）*/
 enum class HandleStatus(
     val wire: String,
 ) {
@@ -33,7 +33,7 @@ object DeadLetterTable : LongIdTable("kx_msg_dead_letter") {
     /** 一消息一行（uk 唯一——再死亡 UPSERT 锚） */
     val messageId = long("message_id")
 
-    /** 冗余快照（消息本体保留在 kx_outbox_message，状态机连续 unique_id 不变——M10 §3.5） */
+    /** 冗余快照（消息本体保留在 kx_outbox_message，状态机连续 unique_id 不变）*/
     val uniqueId = varchar("unique_id", 64)
     val eventId = varchar("event_id", 64)
     val businessKey = varchar("business_key", 64).nullable()

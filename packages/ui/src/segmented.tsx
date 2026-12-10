@@ -1,4 +1,4 @@
-// 分段控件基线（UI 规范 §7 表单控件档——分组控件描边用 border-2 强边框承 §1.1；
+// 分段控件基线（表单控件档——分组控件描边用 border-2 强边框承；
 // 消费位：linkage 组合 AND/OR、workbench 模式切换等单层互斥组）。
 import * as stylex from "@stylexjs/stylex";
 import type { HTMLAttributes } from "react";

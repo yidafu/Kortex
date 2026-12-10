@@ -63,7 +63,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * N1 发件箱底座 IT（消息通知域核心设计 §5.1 N1 六条逐条断言；行为基线 = 原仓验收 1 前半）：
+ * N1 发件箱底座 IT（N1 六条逐条断言；行为基线 = 原仓验收 1 前半）：
  * ① 入箱同事务（MANDATORY——业务回滚零残留 / 无事务 error 不降级）
  * ② 入箱幂等（同 event_id 重发布 insertIgnore 忽略零副作用——含 afterCommit 唤醒不重复注册）
  * ③ 崩溃补扫（提交后停投递器 → 重启上下文 → 就绪门 + 启动补扫拾取 → MATCHED）
@@ -115,7 +115,7 @@ class OutboxN1IT {
                 password = pg.password
             }
 
-        /** 测试钉固定钟（退避序列断言单源——§2.5.7 MessageClock 端口口径）：可变底钟 + 域时钟包装双 bean */
+        /** 测试钉固定钟（退避序列断言单源——MessageClock 端口口径）：可变底钟 + 域时钟包装双 bean */
         @Bean
         fun mutableClock(): MutableClock = MutableClock(Instant.parse("2026-11-13T00:00:00Z"))
 
@@ -240,7 +240,7 @@ class OutboxN1IT {
     private lateinit var deadLetterRepository: DeadLetterRepository
 
     @Autowired
-    private lateinit var registrar: dev.yidafu.kortex.message.infra.MessageRegistrar
+    private lateinit var registrar: MessageRegistrar
 
     @Autowired
     private lateinit var mergeWindowService: MergeWindowService
@@ -432,18 +432,20 @@ class OutboxN1IT {
         assertEquals(0, throwingMatcher.rematchFailedBatch())
         assertEquals(EventMatchStatus.FAILED.wire, rowOf(terminalEvent.eventId).status)
 
-        // failed Gauge（TTL 采样首次直采；二次读取复用缓存值——采样器两臂；≥1 容 ④ 用例终态行共存）
+        // failed Gauge 首采样（≥1 容 ④ 用例终态行共存）。
+        // 「TTL 复用臂」二次同值读已删（原 `assertEquals(firstRead, failedGauge.value())`）：
+        // MessageScanScheduler.registerGauges 用 TtlSampler(SAMPLE_TTL_MS = 30_000) 缓存上次采样值，
+        // 而两读之间零写入 → 缓存臂与直采臂必然同值，该断言怎么写都不红（伪断言）。
+        // 证伪缓存臂需 seed 非零 backlog 并在两读之间改动行数（种库 + 期望值随动），本批未做。
         val failedGauge = meterRegistry.get("kortex.message.outbox.event.failed").gauge()
         val firstRead = failedGauge.value()
         assertTrue(firstRead >= 1.0, "FAILED 滞留量进 Gauge：$firstRead")
-        assertEquals(firstRead, failedGauge.value())
 
-        // backlog Gauge：旧断言 `value() >= 0.0` 恒真（计数型 Gauge 不可能为负）。
-        // 换成与发件箱真值对齐的首采样断言 + TTL 窗口内复用同值（采样器两臂的真实约束）。
+        // backlog Gauge：旧断言 `value() >= 0.0` 恒真（计数型 Gauge 不可能为负）→ 换与发件箱真值
+        // 对齐的首采样断言（期望值取 repository.countBacklog()）；同上的 TTL 复用二次同值读已删。
         val backlogGauge = meterRegistry.get("kortex.message.outbox.event.backlog").gauge()
         val expectedBacklog = transactions.readOnly { repository.countBacklog() }.toDouble()
         assertEquals(expectedBacklog, backlogGauge.value(), "backlog Gauge 必须等于待匹配行数")
-        assertEquals(expectedBacklog, backlogGauge.value(), "TTL 窗口内二次读取复用同一采样值")
     }
 
     // ------------------------------------------------------------------ ⑥ afterCommit wakeUp
@@ -649,11 +651,13 @@ class OutboxN1IT {
             ),
             registry.meters.map { it.id.name }.toSet(),
         )
-        // N3 扩域双 Gauge 首采样 + TTL 复用（lambda 采样面直证——堆积/死信真值对齐）
+        // N3 扩域双 Gauge 首采样（lambda 采样面直证——堆积/死信真值对齐）。
+        // 原「TTL 窗口内二次读取复用」同值读已删：本处 registry/调度器均为新建实例，
+        // TtlSampler(30_000ms) 首次采样即填缓存，两读之间零写入 → 二次读恒等值，零信息。
+        // 证伪缓存臂需 seed 非零 backlog 并在两读之间改动行数（种库 + 期望值随动），本批未做。
         val messageBacklogGauge = registry.get("kortex.message.outbox.message.backlog").gauge()
         val expectedMessageBacklog = transactions.readOnly { messageRepository.countBacklog() }.toDouble()
         assertEquals(expectedMessageBacklog, messageBacklogGauge.value(), "消息堆积 Gauge = 待投递行数")
-        assertEquals(expectedMessageBacklog, messageBacklogGauge.value(), "TTL 窗口内二次读取复用")
         val deadGauge = registry.get("kortex.message.dead.letter.count").gauge()
         assertEquals(transactions.readOnly { messageRepository.countDead() }.toDouble(), deadGauge.value(), "死信 Gauge = DEAD 行数")
         wired.shutdown()

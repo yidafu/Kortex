@@ -29,9 +29,9 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 
 /*
- * 发件箱仓（消息通知域核心设计 §2.5.7 outbox/domain/repository 行为面：insertIgnore 幂等 /
+ * 发件箱仓（outbox/domain/repository 行为面：insertIgnore 幂等 /
  * peekDueIds 无锁预筛 / claimForMatch FOR UPDATE SKIP LOCKED / markMatched / markFailed 退避族 /
- * resetExpiredFailed 子查询批置回——PG 无 UPDATE LIMIT，批界走 IN 子查询〔§2.5.1 FAILED 补偿〕/
+ * resetExpiredFailed 子查询批置回——PG 无 UPDATE LIMIT，批界走 IN 子查询〔FAILED 补偿〕/
  * Gauge 计数查询）。仓不发起新事务（事务由 core 服务层收口，规则 5）。
  */
 
@@ -58,7 +58,7 @@ class OutboxEventRepository {
                 row[createTime] = now
             }?.value
 
-    /** 无锁预筛候选集（真实认领在 matchOne 单事件事务内——§2.5.1 匹配算法步骤 1） */
+    /** 无锁预筛候选集（真实认领在 matchOne 单事件事务内——匹配算法步骤 1）*/
     fun peekDueIds(
         limit: Int,
         now: OffsetDateTime,
@@ -71,7 +71,7 @@ class OutboxEventRepository {
             .map { it[OutboxEventTable.eventId] }
 
     /**
-     * 单事件行级认领（FOR UPDATE SKIP LOCKED + 到期谓词——并发匹配器锁住即空手，§2.5.1 步骤 2）；
+     * 单事件行级认领（FOR UPDATE SKIP LOCKED + 到期谓词——并发匹配器锁住即空手）；
      * 认领与匹配同事务（matchOne 短事务内调用）。
      */
     fun claimForMatch(
@@ -105,7 +105,7 @@ class OutboxEventRepository {
             .firstOrNull()
             ?.get(OutboxEventTable.matchRetryCount)
 
-    /** 置 FAILED + 异常留痕 + 计数递增 + 退避时刻（markFailed 独立新事务，§2.5.7 方法面表） */
+    /** 置 FAILED + 异常留痕 + 计数递增 + 退避时刻（markFailed 独立新事务，方法面表）*/
     fun markFailed(
         eventId: String,
         error: String,
@@ -120,7 +120,7 @@ class OutboxEventRepository {
         } > 0
 
     /**
-     * FAILED 补偿重扫置回（§2.5.1 FAILED 补偿——PG 方言 UPDATE 无 LIMIT，批界走 IN 子查询；
+     * FAILED 补偿重扫置回（FAILED 补偿——PG 方言 UPDATE 无 LIMIT，批界走 IN 子查询；
      * 上限守卫 match_retry_count < [maxRetry]〔core 供给 MATCH_RETRY_MAX=8〕：超限行不置回，
      * 保持 FAILED 终态不丢）。领域层不反向依赖 core（规则 5）——策略常量经参数注入。
      */
@@ -154,7 +154,7 @@ class OutboxEventRepository {
             .where { OutboxEventTable.status inList EventMatchStatus.PICKABLE }
             .count()
 
-    /** FAILED 滞留量（Gauge 采样查询——上限耗尽终态「为什么没收到」告警面，§2.7） */
+    /** FAILED 滞留量（Gauge 采样查询——上限耗尽终态「为什么没收到」告警面）*/
     fun countFailed(): Long =
         OutboxEventTable
             .selectAll()
@@ -170,7 +170,7 @@ class OutboxEventRepository {
             .firstOrNull()
             ?.let(OutboxEventRow::of)
 
-    /** 留存清理批删（§6-2——审计三段同批时间窗，断链防护；N3 批新增） */
+    /** 留存清理批删（审计三段同批时间窗，断链防护；N3 批新增）*/
     fun purgeCreatedBefore(
         cut: OffsetDateTime,
         batch: Int,
@@ -186,7 +186,7 @@ class OutboxEventRepository {
 
     // ------------------------------------------------------------------ internals
 
-    /** 拾取谓词：待匹配（三态 + 切片 A 旧值）∧ 到期（next_match_at NULL = 立即到期，§2.5.4 认领谓词） */
+    /** 拾取谓词：待匹配（三态 + 切片 A 旧值）∧ 到期（next_match_at NULL = 立即到期，认领谓词）*/
     private fun pickableAndDue(now: OffsetDateTime) =
         (OutboxEventTable.status inList EventMatchStatus.PICKABLE) and
             (OutboxEventTable.nextMatchAt.isNull() or (OutboxEventTable.nextMatchAt lessEq now))

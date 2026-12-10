@@ -1,5 +1,5 @@
-// 路由壳冒烟（路由布局方案 M1——根路由 notFound + AppShell 分区切换钮；占位首页已删，
-// 登录默认落页 = /workbench/orders 重定向，§10-3）。
+// 路由壳冒烟（根路由 notFound + AppShell 分区切换钮；占位首页已删，
+// 登录默认落页 = /workbench/orders 重定向）。
 import { initLocale } from "@kortex/i18n";
 import { render, screen } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";

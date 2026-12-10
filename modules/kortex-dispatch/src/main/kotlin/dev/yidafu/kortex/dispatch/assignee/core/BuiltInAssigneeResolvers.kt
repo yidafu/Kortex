@@ -11,7 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.springframework.stereotype.Component
 
 /*
- * 办理人解析器族（§2.4.5 assignee/core——M-3 分支八类，契约对齐 M02 §4.5）：绑定集空时
+ * 办理人解析器族（assignee/core——M-3 分支八类，契约对齐 M02）：绑定集空时
  * 的解析分支（步 5②），结果同汇安全网/兜底/决策日志。SCRIPT 依赖 D3 QuickJS 栈；
  * CANDIDATE_GROUP/MULTI_INSTANCE_RATIO 为流程域形态（R1 去流程化起步空结果——键面保留）。
  */
@@ -177,7 +177,7 @@ private class ScriptResolver(
     }
 }
 
-/** 流程域形态占位（R1 去流程化起步空结果，键面保留——§2.4.5 assignee 注记） */
+/** 流程域形态占位（R1 去流程化起步空结果，键面保留——assignee 注记）*/
 private class NoopResolver(
     override val resolverKey: String,
 ) : AssigneeResolver {

@@ -1,5 +1,5 @@
 /**
- * basic 卡测试（§2-6「basic / default / validation 卡」行语义锚）：键三连校验拒写 +
+ * basic 卡测试（basic / default / validation 卡语义锚）：键三连校验拒写 +
  * 草稿态不回弹 / 失焦还原最后合法键 + 主记录模式 true 恒写 / false 剔键。
  * （键唯一域含子表列递归——原仓 U10 major-7 语义锚。）
  */

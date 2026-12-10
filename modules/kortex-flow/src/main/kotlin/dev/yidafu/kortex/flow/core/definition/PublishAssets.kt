@@ -3,7 +3,7 @@ package dev.yidafu.kortex.flow.core.definition
 import kotlinx.serialization.Serializable
 
 /*
- * 发布快照 JSONB 载体（流程引擎核心设计 §2.6「JSONB 载体 @Serializable 结构」——kortex-common KJson
+ * 发布快照 JSONB 载体（@Serializable 结构——kortex-common KJson
  * 单例共用；禁 String/Map 裸承载）。kx_process_publish_snapshot.snapshot_json 形态：
  * 三元锁定 = 每绑定节点 {formKey, formVersion, schemaVersions} + FlowConfigSnapshot（R6 三元 +
  * 节点绑定解析产物）。
@@ -26,17 +26,28 @@ data class NodeSnapshot(
     val schemaVersions: Map<String, Int> = emptyMap(),
 )
 
-/** 流程级配置快照（§2.6 FlowConfigSnapshot——不承载 slaKey 声明，仅可引用键值 §7-13） */
+/** 流程级配置快照（FlowConfigSnapshot——不承载 slaKey 声明，仅可引用键值）*/
 @Serializable
 data class FlowConfigSnapshot(
     val revokeEnabled: Boolean = true,
     val transferredHandlerVisibility: String = "ALL",
 )
 
-/** 发布产物（publish 返回值——版本号 + ir_hash + V6 报告位一期空） */
+/**
+ * 发布产物（publish 返回值——版本号 + ir_hash + 发布这一刻的两条事实）。
+ *
+ * `firstPublish` 与 `hasInFlightInstances` 都在发布事务内观测：前者数版本行（版本号虽由本管线
+ * 无洞递增、首号等价于「此前零版本行」，但那是分配规则的性质，不该让调用方拿号数反推事实）；
+ * 后者根本不在定义面上——在途实例住在执行树里，作者面那句「新版本不影响在途实例」必须有真身
+ * 支撑，取不到就不该报一个常量 false 冒充「没有在途」。
+ */
 data class PublishResult(
     val defKey: String,
     val version: Int,
     val irHash: String?,
     val warnings: List<String> = emptyList(),
+    /** 发布前该定义版本行数为零 = 首次发布 */
+    val firstPublish: Boolean,
+    /** 发布这一刻该定义存在未落终值的实例 */
+    val hasInFlightInstances: Boolean,
 )

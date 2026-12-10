@@ -3,12 +3,12 @@ package dev.yidafu.kortex.intake.api
 import dev.yidafu.kortex.intake.api.model.OpenFormDataCreateRequest
 
 /*
- * 开放面建单端口契约（接入集成域核心设计 §2-3-1：开放面（API 通道）= web/open 控制器直调
+ * 开放面建单端口契约（（API 通道）= web/open 控制器直调
  * Document* 端口——载荷 = 标准提交集不走映射/去重管道；进程内调用表单域创建步序，不走 HTTP 自环。
  * 模块解耦裁定跨域走契约接口：契约落本包（intake 侧调用），实现落 kortex-runtime
  * core/OpenFormDataSubmitAdapter（app 装配层 @Component 扫描即生效，域间零编译依赖））。
  *
- * 幂等判定单点 = 表单域创建步序内建（idemKey 透传 DocumentSubmitService.idemGuard——§2-4-3：
+ * 幂等判定单点 = 表单域创建步序内建（idemKey 透传 DocumentSubmitService.idemGuard
  * /open/form-data 的创建幂等不挂切面、HTTP 层仅供料键；控制器仅守缺键 42202，不重复挂幂等层）。
  */
 
@@ -20,7 +20,7 @@ data class OpenIntakeCredential(
     val systemKey: String,
     /** 通道显示名（started_by_name 快照源） */
     val displayName: String,
-    /** 接入通道（机器四值；开放面建单 sourceChannel 权威 = API 通道定值——本列仅凭证属性溯源参考，§2-1 渠道矩阵行） */
+    /** 接入通道（机器四值；开放面建单 sourceChannel 权威 = API 通道定值——本列仅凭证属性溯源参考，渠道矩阵行）*/
     val channel: String,
 )
 
@@ -36,10 +36,10 @@ data class OpenSubmissionResult(
  */
 interface OpenWorkOrderIntakePort {
     /**
-     * API 通道建单（§2-1 渠道矩阵「盖戳 channel=API / source_system=system_key /
+     * API 通道建单（渠道矩阵「盖戳 channel=API / source_system=system_key /
      * started_by = 「sys:」+ system_key / started_by_name = display_name」行）：
      * sourceChannel 强制 API 通道定值（开放面即 API 通道——凭证 channel 不改写盖戳），
-     * 主体 = sys:<system_key>（R5 机器主体，§2-1-4 system_key 粒度）。
+     * 主体 = sys:<system_key>（R5 机器主体，system_key 粒度）。
      *
      * @param formData 建单载荷（生成 DTO OpenFormDataCreateRequest——payload 为标准提交集线格式）
      * @param credential 验签通过凭证上下文（盖戳供料源）

@@ -1,8 +1,8 @@
 /**
- * 校验规则卡（§2-3 validation 行；原仓 property-validation-card.tsx 133 行承接）：
+ * 校验规则卡（validation 行；原仓 property-validation-card.tsx 133 行承接）：
  * 长度 / 数值区间 / 正则按 dataType 条件化出示 + 精度（decimal 0-18 / money 0-6）+
  * validateScript（无 dataType 门槛恒出）。条件化判据 = form-runtime DataTypeBehavior.family
- * （替代原 TEXTUAL / NUMERIC Set——表单域 §3.2-2 消费面）；规则间「与」组合。
+ * （替代原 TEXTUAL / NUMERIC Set——表单域消费面）；规则间「与」组合。
  * R6 涟漪：precision 保留为运行时录入精度语义（normalize precisionOf 消费），列精度段
  * 由表建模器定。服务端 BusinessValidationRule 权威执行（42296）。
  */
@@ -22,7 +22,7 @@ export function ValidationCard({ field, onChange }: PropertyCardProps): ReactNod
   const showPrecision = field.dataType === "decimal" || field.dataType === "money";
   const precisionMax = field.dataType === "money" ? 6 : 18;
   const script = typeof config?.validateScript === "string" ? config.validateScript : "";
-  // 折叠头摘要（§2-10 分节折叠）：已配置规则条数自证（折叠不藏配置）
+  // 折叠头摘要（分节折叠）：已配置规则条数自证（折叠不藏配置）
   const ruleCount = (
     ["minLength", "maxLength", "min", "max", "pattern", "precision", "validateScript"] as const
   ).filter((key) => {

@@ -1,4 +1,4 @@
-// 可选中行基线（UI 规范 §7 清单行项：hover 浅底，选中 = primary-soft 底 + 主色字；主从清单左列、
+// 可选中行基线（清单行项：hover 浅底，选中 = primary-soft 底 + 主色字；主从清单左列、
 // 树节点、chip、可选卡片、矩阵单元等「button 承载行选中语义」的统一载体——页面不得手写裸 button 行项）。
 // 形态三档：plain（缺省，透明底通栏行）/ card（描边卡片，选中 = 主色描边 + 1px 环）/
 // chip（药丸标签，按内容收宽）。原生属性全透传（aria-label / title / aria-expanded 等）。

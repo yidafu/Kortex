@@ -21,6 +21,7 @@ import dev.yidafu.kortex.sla.policy.domain.table.SlaClockSpec
 import dev.yidafu.kortex.sla.policy.domain.table.SlaPauseSpec
 import dev.yidafu.kortex.sla.policy.domain.table.SlaPolicyRow
 import dev.yidafu.kortex.sla.policy.domain.table.TargetType
+import java.time.Instant as JavaInstant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import kotlinx.datetime.Instant
@@ -28,13 +29,12 @@ import kotlinx.datetime.Instant
 /*
  * Wire↔Domain 映射收口（规则 5/6——mapper/ 包收口，生成 wire DTO 与领域行互转；
  * Instant 载体互转 = kotlinx ↔ OffsetDateTime UTC，OrgWebMappers 同款助手；
- * wire/domain 枚举名同串直映——存储形态与原仓逐字节一致，§2.3.9）。
+ * wire/domain 枚举名同串直映——存储形态与原仓逐字节一致）。
  */
 
 fun OffsetDateTime.toKotlinInstant(): Instant = Instant.fromEpochMilliseconds(toInstant().toEpochMilli())
 
-fun Instant.toOffsetDateTime(): OffsetDateTime =
-    OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(toEpochMilliseconds()), ZoneOffset.UTC)
+fun Instant.toOffsetDateTime(): OffsetDateTime = OffsetDateTime.ofInstant(JavaInstant.ofEpochMilli(toEpochMilliseconds()), ZoneOffset.UTC)
 
 // ============ 策略资产 ============
 

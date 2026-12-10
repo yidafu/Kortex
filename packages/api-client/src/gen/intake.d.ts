@@ -164,7 +164,7 @@ export interface components {
             /** @description 固定注入值（与 from 二选一） */
             value?: string | null;
         };
-        /** @description 推/开通道声明式映射配置（§2-1-3；零脚本） */
+        /** @description 推/开通道声明式映射配置（零脚本） */
         PayloadMapping: {
             /** @description 建单目标表单键（提交时表单域校验存在性 + 已发布快照） */
             formKey: string;
@@ -180,10 +180,10 @@ export interface components {
             businessKeyPath?: string | null;
             /** @description 事件级幂等键源 JSONPath（缺省回退 businessKeyPath） */
             idemKeyPath?: string | null;
-            /** @description 去重指纹字段声明（开窗凭证必填——§2-6-1） */
+            /** @description 去重指纹字段声明（开窗凭证必填） */
             fingerprintFields?: string[] | null;
         };
-        /** @description 拉模式源参数（仅 POLL_PULL 凭证可携——签发校验；结构与连接器配置面同构 §2-1-3） */
+        /** @description 拉模式源参数（仅 POLL_PULL 凭证可携——签发校验；结构与连接器配置面同构） */
         PullConfig: {
             /** @description 源列表端点（base-url + path） */
             endpoint: string;
@@ -257,7 +257,7 @@ export interface components {
             /** Format: date-time */
             updateTime: string;
         };
-        /** @description 签发入参（渠道四列 + 映射/拉取配置；校验 fail-fast 42201——§2-3-1） */
+        /** @description 签发入参（渠道四列 + 映射/拉取配置；校验 fail-fast 42201） */
         IntakeCredentialIssueRequest: {
             appName: string;
             systemKey: string;
@@ -700,7 +700,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 详情投影（结构随工作台读面 §2-4 定稿——I3 落码时细化为强类型 schema） */
+            /** @description 详情投影（结构随工作台读面定稿——I3 落码时细化为强类型 schema） */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 升级链资产服务（§1.2-5 资产面 / D27）：CRUD + 启停、乐观锁 CAS（0 行 40955）、键冲突 40954、
+ * 升级链资产服务（资产面 / D27）：CRUD + 启停、乐观锁 CAS（0 行 40955）、键冲突 40954、
  * 档位校验 ≤20（42278，EscalationSpecCodec）；停用 = 链不装载（listEnabled 过滤，S4 扫描侧）。
  * 引用关系（策略绑定 / 表单组级声明）不落本表——引用随发布配置锁定；删除后引用退化为不执行升级链。
  */

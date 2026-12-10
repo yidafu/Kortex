@@ -1,4 +1,4 @@
-// 最近发起 chips（§2-11-⑫——原仓 recent.ts 同名形态承接；localStorage 定长去重前列）。
+// 最近发起 chips（原仓 recent.ts 同名形态承接；localStorage 定长去重前列）。
 // 写入时机 = 提交成功跳转前（失败 / 暂存不写）；去重按 typeCode 置顶。
 export interface RecentLaunch {
   typeCode: string;

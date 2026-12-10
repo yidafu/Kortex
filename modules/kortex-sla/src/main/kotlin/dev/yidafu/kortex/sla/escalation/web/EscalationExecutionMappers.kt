@@ -7,7 +7,7 @@ import kotlinx.datetime.Instant
 /*
  * 执行记录 wire 映射（domain ↔ wire 收口——规则 6）。
  * 落位注记：生成接口 EscalationPoliciesApi 把 #13 执行记录查询与 #9-12 链 CRUD 同面打包，
- * 端点落 EscalationPolicyController（§2.2 escalation/web/EscalationExecutionController 独立文件
+ * 端点落 EscalationPolicyController（escalation/web/EscalationExecutionController 独立文件
  * 位因双 controller 同接口重复映射不可行——时限两端点「子域可裁层就近补位」同款口径）。
  */
 

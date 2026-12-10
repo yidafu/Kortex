@@ -1,5 +1,5 @@
 /**
- * 默认组件真相归一（§3.2-1 关键改良）。
+ * 默认组件真相归一（关键改良）。
  *
  * 兼容矩阵/默认组件真相唯一源 = 后端 form-meta（GET /form-meta，D20 权威源直读）；
  * 原仓 default-widget.ts 的 DEFAULT_WIDGET_BY_DATA_TYPE 静态降级副本废止——降级链的

@@ -1,5 +1,7 @@
 package dev.yidafu.kortex.dispatch.api
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -11,7 +13,7 @@ import kotlinx.serialization.json.put
  * 原子分派器 SPI（层①，D22；承原仓 kortex-api AtomicDispatcher 同名同语义——kotlinx 化：
  * JsonNode → JsonObject）。最基础、不可再分的「找人」单元：单向函数
  * user = fn(data, config, candidates, op)——实现只管产 S（收窄型以 candidates 为池过滤），
- * 集合代数 acc = op(acc, S) 全在管道 executeStepPipe——SPI 面零集合代数（分派域核心设计 §2.4.7）。
+ * 集合代数 acc = op(acc, S) 全在管道 executeStepPipe——SPI 面零集合代数。
  * 注册 = Spring 注入 List<AtomicDispatcher> → DispatchRegistrar typeKey 归一映射（插件通道随生态引入）。
  */
 
@@ -28,7 +30,7 @@ enum class DispatchRole { HANDLER, REVIEWER, CC }
 enum class RuleInputDataType { TEXT, NUMBER, BOOLEAN, DATE, DATETIME, DICT, REGION, COORD, PERSON, ORG }
 
 /** 投影变量声明（input_vars_json 数组元素，D14/D22——@Serializable 供 jsonb 载体绑定） */
-@kotlinx.serialization.Serializable
+@Serializable
 data class VarDecl(
     val varKey: String,
     val name: String,
@@ -53,7 +55,7 @@ interface AtomicDispatcher {
     /** 投影变量声明（规则 input_vars 声明与之对齐；配置留空时读投影同名变量的键面提示） */
     val inputSchema: List<VarDecl>
 
-    /** 类型配置 schema（真自由载荷自描述；前端 configSchema 词表渲染消费，§4.2） */
+    /** 类型配置 schema（真自由载荷自描述；前端 configSchema 词表渲染消费）*/
     val configSchema: JsonObject
 
     /**
@@ -82,19 +84,19 @@ interface AtomicDispatcher {
  * ruleInputs = 该规则投影变量扁平面（assembleInputs 后形态——触发直带 / 绑定映射投影），
  * kx = kx:\* 七键内置上下文，coordinate = GCJ02 归一坐标（D45），geoListKeys = 规则级地理匹配
  * 限定域（REGION_MAPPING/GRID 步骤并入步骤配置，D22）。notes/matchedRegion 为留痕收集面
- * （GRID 命中注记与 matched_region_key 决策行锚，§2.4.8⑥）。
+ * （GRID 命中注记与 matched_region_key 决策行锚）。
  */
 class DispatchStepContext(
     val role: DispatchRole,
-    val ruleInputs: Map<String, kotlinx.serialization.json.JsonElement> = emptyMap(),
-    val variables: Map<String, kotlinx.serialization.json.JsonElement> = emptyMap(),
-    val kx: Map<String, kotlinx.serialization.json.JsonElement> = emptyMap(),
+    val ruleInputs: Map<String, JsonElement> = emptyMap(),
+    val variables: Map<String, JsonElement> = emptyMap(),
+    val kx: Map<String, JsonElement> = emptyMap(),
     val coordinate: GeoPoint? = null,
     val geoListKeys: List<String> = emptyList(),
 ) {
     val notes: MutableList<String> = mutableListOf()
 
-    /** 地理命中区域键（GRID 记录——matched_region_key 决策行锚 + poolKey 派生锚，§2.4.8⑦） */
+    /** 地理命中区域键（GRID 记录——matched_region_key 决策行锚 + poolKey 派生锚）*/
     var matchedRegionKey: String? = null
 
     /** 命中 GRID 步骤的 mode（poolKey 派生分支，进程内携带不落列） */
@@ -118,7 +120,7 @@ data class GeoPoint(
     val lat: Double,
 )
 
-/** 内置原子分派器注册键（小写连字符归一形；11 类 + Kortex2 原生 GRID 第 12 类，§2.4-5） */
+/** 内置原子分派器注册键（小写连字符归一形；11 类 + Kortex 原生 GRID 第 12 类）*/
 object BuiltinDispatcherKeys {
     const val ORG = "org"
     const val ROLE = "role"
@@ -130,20 +132,20 @@ object BuiltinDispatcherKeys {
     const val SKILL = "skill"
     const val INITIATOR_SUPERIOR = "initiator-superior"
 
-    /** 随流程运行时批（§6-16——R1 去流程化后无「上一节点办理人」来源，SPI 缝保留） */
+    /** 随流程运行时批（R1 去流程化后无「上一节点办理人」来源，SPI 缝保留）*/
     const val PREV_HANDLER_SUPERIOR = "prev-handler-superior"
 
-    /** 容量维（起步 dispatcher_state 停用行，§7-9） */
+    /** 容量维（起步 dispatcher_state 停用行）*/
     const val CAPACITY = "capacity"
 
     /** 在职收窄器（安全网载体）：仅 INTERSECT */
     const val ACTIVE = "active"
 
-    /** 网格派单（Kortex2 原生第 12 类，2026-11-07 用户指令——分派域 §2.4.4） */
+    /** 网格派单（Kortex 原生第 12 类，2026-11-07 用户指令）*/
     const val GRID = "grid"
 }
 
-/** 配置 schema `x-keyCatalog` 注解值域（configSchema 词表，九类目录——前端 KeySetSelect 渲染消费，§4.2） */
+/** 配置 schema `x-keyCatalog` 注解值域（configSchema 词表，九类目录——前端 KeySetSelect 渲染消费）*/
 object DispatcherKeyCatalogs {
     const val ORG = "ORG"
     const val ROLE = "ROLE"

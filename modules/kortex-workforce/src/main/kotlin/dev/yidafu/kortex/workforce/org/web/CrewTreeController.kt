@@ -16,7 +16,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * /crew-trees 4 path 7 op 控制器（§2.5.1 #15-18）：W1 面全量实现。
+ * /crew-trees 4 path 7 op 控制器：W1 面全量实现。
  * 树内班组层级含 leaderName 读侧装配（namesByIds 批查）。
  */
 

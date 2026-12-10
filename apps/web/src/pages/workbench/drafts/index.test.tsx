@@ -1,4 +1,4 @@
-// 草稿箱页测试（路由布局方案 M2——列集渲染 / 继续填报导航（formKey 反查恢复语义迁移）/
+// 草稿箱页测试（列集渲染 / 继续填报导航（formKey 反查恢复语义迁移）/
 // 删除 Dialog 确认链（禁原生 confirm）/ 关键词客户端过滤 / E2E 数据卫生。
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

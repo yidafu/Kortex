@@ -6,8 +6,8 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /**
- * kx_op_detail 操作明细（审计域核心设计 §2-2-1；只追加）：意见类投影锚（comment / reason /
- * commentAttachments——时间线消费）与配置变更前后摘要；before/after 落库前脱敏（§2-3）+ 4000 截断。
+ * kx_op_detail 操作明细（只追加）：意见类投影锚（comment / reason /
+ * commentAttachments——时间线消费）与配置变更前后摘要；before/after 落库前脱敏+ 4000 截断。
  * 无审计四件套（仅 create_time——原仓同态）；复合主键 `(id, create_time)` 分区预留同款（V8__audit.sql）。
  */
 object OpDetailTable : LongIdTable("kx_op_detail") {

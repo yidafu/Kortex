@@ -24,7 +24,7 @@ import dev.yidafu.kortex.flow.core.definition.ir.TransferredHandlerVisibilityIr
 import dev.yidafu.kortex.flow.core.definition.ir.VersionPolicyIr
 
 /**
- * IR 发射器（§2.4 两段式第二段：ParsedProcess → [ProcessIr]，仅发布期）。
+ * IR 发射器（两段式第二段：ParsedProcess → [ProcessIr]，仅发布期）。
  *
  * - 值域随映射单源判定（[AttrParsers]）：非法值记 issue + 落缺省（发布档被 ERROR 拦截不落库；
  *   保存档 WARNING 降级后缺省值落 IR——草稿语义）；
@@ -137,7 +137,7 @@ internal object IrEmitter {
         )
 
     /**
-     * T1 服务任务（§2.3 serviceTask 卡——原仓 kortex:serviceTask 属性族收编，M11 §4.11 口径）：
+     * T1 服务任务（serviceTask 卡——原仓 kortex:serviceTask 属性族收编，M11 口径）：
      * 静态值域六规则（V3_SERVICE_TASK_*）；SPI 键存在性 = 跨域目录三态，归发布管线
      * PublishBindingValidator（V3_SERVICE_TASK_SPI_NOT_REGISTERED），此处只判静态携行面。
      */
@@ -267,10 +267,10 @@ internal object IrEmitter {
     }
 
     /**
-     * R13 块绑定词表发射（表单域 §4.14 / 流程域 §2.14——moddle 属性形态两类 CSV：
+     * R13 块绑定词表发射（表单域 / 流程域 ——moddle 属性形态两类 CSV：
      * `blocks` = 展示态块集；`editableBlocks` = 编辑态块集。编辑蕴含展示：editable-only 键并入展示态
      * 发射 editable=true；引用存在性（块 key ∈ 目标 form_version 块目录）为发布管线 V2 跨域检查面，
-     * 编译器本地不可判不查（§2.4 校验管线分工）。
+     * 编译器本地不可判不查（校验管线分工）。
      */
     private fun toBlockRefs(
         attrs: Map<String, String>,
@@ -296,7 +296,7 @@ internal object IrEmitter {
             expression = attrs["expression"]?.takeIf { it.isNotBlank() },
         )
 
-    /** MI approval 缺省 ALL（§2.5.1）；m 非整数 / 缺失记缺省 null（V5_M_RANGE 拦截发布） */
+    /** MI approval 缺省 ALL；m 非整数 / 缺失记缺省 null（V5_M_RANGE 拦截发布）*/
     private fun toApproval(node: ParsedNode): ApprovalIr {
         val attrs = node.ext?.approval ?: return ApprovalIr(ApprovalPolicyIr.ALL, null, node.miSequential)
         val policy = attrs["policy"]?.let { AttrParsers.parseApprovalPolicy(it) } ?: ApprovalPolicyIr.ALL

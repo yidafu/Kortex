@@ -164,13 +164,13 @@ CI（`.github/workflows/gate.yml`）把 `pnpm gate`、`./gradlew clean build --n
 
 ## 测试内前置资产（API 供给，非 UI）
 
-| 资产             | 端点链                                                            | 原因                                                                                                                                  |
-| ---------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 工单类型二级节点 | `POST /wo-types` ×2（根 + 子节点带 prefix）                       | Check03；类型管理页未落（随 C1 UI 批）                                                                                                |
-| ACTIVE 数据表    | `POST /tables` → `/schema-plans/generate` → `approve` → `execute` | Check12 强制全绑定；走真审核通道（真 DDL）                                                                                            |
-| 表单↔类型绑定    | `PUT /forms/{formKey}/binding`                                    | **无 UI 入口**（清单页 dialog 只有 formKey/名称；建模工作台绑定总览只读）——可测性缺口，登记待 UI 批                                   |
-| SLA 策略         | `POST /sla-policies`（ABSOLUTE TTR）                              | 全链超期支资产（sla.yaml S0）；键冲突 40993 容忍复用                                                                                  |
-| 操作人身份       | 页面请求统一携 `X-Actor-Id: SYSTEM`（流程操作切种子人）           | 前端 api-client 不带身份头；设计域写端点 `ActorContext.require()` 40101（auth 面落码前最小载体）——可测性缺口，登记待 auth/actor UI 批 |
+| 资产             | 端点链                                                            | 原因                                                                                                                                                                                                                                                    |
+| ---------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 工单类型二级节点 | `POST /wo-types` ×2（根 + 子节点带 prefix）                       | Check03；类型管理页未落（随 C1 UI 批）                                                                                                                                                                                                                  |
+| ACTIVE 数据表    | `POST /tables` → `/schema-plans/generate` → `approve` → `execute` | Check12 强制全绑定；走真审核通道（真 DDL）                                                                                                                                                                                                              |
+| 表单↔类型绑定    | `PUT /forms/{formKey}/binding`                                    | **无 UI 入口**（清单页 dialog 只有 formKey/名称；建模工作台绑定总览只读）——可测性缺口，登记待 UI 批                                                                                                                                                     |
+| SLA 策略         | `POST /sla-policies`（ABSOLUTE TTR）                              | 全链超期支资产（sla.yaml S0）；键冲突 40993 容忍复用                                                                                                                                                                                                    |
+| 操作人身份       | 页面请求统一携 `X-Actor-Id: SYSTEM`（流程操作切种子人）           | 前端 api-client 不带身份头；设计域写端点 `ActorContext.require()` 40101。公司登录态闸（`kortex.auth.enabled`）在 E2E 关闭（无网关头 / 无 base-service），故仍走 `X-Actor-Id` 载体——可测性缺口 = 前端不携身份头且无登录态注入面，登记待 auth/actor UI 批 |
 
 ## 已知限制
 

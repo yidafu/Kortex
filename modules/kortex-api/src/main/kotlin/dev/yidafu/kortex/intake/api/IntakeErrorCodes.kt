@@ -3,9 +3,9 @@ package dev.yidafu.kortex.intake.api
 import dev.yidafu.kortex.common.api.ErrorCode
 
 /*
- * 接入集成域错误码（核心设计 §2-8 段位纪律）：4014x 验签段 + 41302 + 40445/40944 凭证段 =
+ * 接入集成域错误码（段位纪律）：4014x 验签段 + 41302 + 40445/40944 凭证段
  * 原仓 extension 段位原值承接（ExtensionErrorCodes.kt:45-56——数值与 messageKey 不变，保对接方
- * 错误处理兼容）；**本域零新增码值**，全部既有段位映射（错误码占用表 2026-11-13 已逐行核对一致）。
+ * 错误处理兼容）；**本域零新增码值**，全部既有段位映射（2026-11-13 已逐行核对一致）。
  *
  * common 段复用（不在本对象重复声明，直接消费 [dev.yidafu.kortex.common.api.ErrorCodes]）：
  * - 40903 IDEMPOTENCY_DIGEST_MISMATCH（幂等键冲突——同键异摘要 / PROCESSING 5s 超时）

@@ -9,20 +9,20 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * kx_outbox_event 发件箱本体（消息通知域核心设计 §2.3.1——N1 收编 common PlatformTables 同表
+ * kx_outbox_event 发件箱本体（N1 收编 common PlatformTables 同表
  * 的域内 Table 对象；建表 = V3，匹配状态机列 = V11〔零新表 ALTER〕，本对象零建表职责 D21）。
  * 同表双 Table 对象临时并存（common 侧切片 A 版不动——物理收编由主会话集线批执行）。
  *
- * 与 §2.3.1 目标面的差异注记（列已存在/缺位的落位时序）：
+ * 与目标面的差异注记（列已存在/缺位的落位时序）：
  * - actor_snapshot 仍 varchar(128)（V3 面）——username 快照；jsonb ActorSnapshotCarrier 化随列宽需求增补；
  * - payload 仍 NOT NULL（V3 面）——KEvent.payload 可空 → 入箱空对象落库；
  * - doc_version 为切片 A 遗留列保留（common KEvent 载体面）——message.api KEvent 无此字段，恒 null；
  * - status 列 DEFAULT 仍 'PENDING'（V3 面）——本域入箱显式写 PENDING_MATCH；旧值 PENDING（common
  *   OutboxJdbcPublisher 写入）在拾取谓词兼容，收编完成后仅存三态；
- * - task_id 已建（V11）——站内信 target_type 推导取值源随任务面批启用（§2.3.1 注记）。
+ * - task_id 已建（V11）——站内信 target_type 推导取值源随任务面批启用。
  */
 
-/** 匹配三态（§2.5.5 迁移表；wire 即列值——枚举列 varchar 无 CHECK，值域权威 = 本 enum 就近声明） */
+/** 匹配三态（wire 即列值——枚举列 varchar 无 CHECK，值域权威 = 本 enum 就近声明）*/
 enum class EventMatchStatus(
     val wire: String,
 ) {
@@ -48,7 +48,7 @@ object OutboxEventTable : LongIdTable("kx_outbox_event") {
     val occurredAt = timestampWithTimeZone("occurred_at")
     val actorSnapshot = varchar("actor_snapshot", 128).nullable()
 
-    /** 事件载荷（自由 JSON 对象——跨域异构不建模强类型，§2.3.1 payload 行注记） */
+    /** 事件载荷（自由 JSON 对象——跨域异构不建模强类型，payload 行注记）*/
     val payload = jsonb("payload", JsonElementCarrier::serialize, JsonElementCarrier::deserialize)
     val traceId = varchar("trace_id", 64).nullable()
     val businessKey = varchar("business_key", 64).nullable()
@@ -63,7 +63,7 @@ object OutboxEventTable : LongIdTable("kx_outbox_event") {
     /** 匹配异常留痕（take(500)） */
     val matchError = varchar("match_error", 512).nullable()
 
-    /** 匹配补偿计数（上限 8——超限保持 FAILED 终态不丢，§2.5.5） */
+    /** 匹配补偿计数（上限 8——超限保持 FAILED 终态不丢）*/
     val matchRetryCount = integer("match_retry_count").default(0)
 
     /** 退避时刻（now + 60s×2^n 封顶 30min；NULL = 立即到期） */

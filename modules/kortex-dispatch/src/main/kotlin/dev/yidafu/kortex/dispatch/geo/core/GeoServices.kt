@@ -19,6 +19,7 @@ import dev.yidafu.kortex.dispatch.geo.domain.table.RegionOrgMappingRow
 import dev.yidafu.kortex.dispatch.geo.domain.table.RegionOrgMappingTable
 import dev.yidafu.kortex.dispatch.infra.JtsLinearScanMatcher
 import java.math.BigDecimal
+import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonElement
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -59,12 +60,12 @@ data class GeoRegionPatch(
     val radiusMeter: BigDecimal?,
     val priority: Int?,
     val status: String?,
-    val effectiveFrom: java.time.OffsetDateTime?,
-    val effectiveTo: java.time.OffsetDateTime?,
+    val effectiveFrom: OffsetDateTime?,
+    val effectiveTo: OffsetDateTime?,
 )
 
 /*
- * 区域三资产服务（§2.4.5 geo/core：三资产 CRUD + 40930-40933/42250-42252/42258 校验 +
+ * 区域三资产服务（geo/core：三资产 CRUD + 40930-40933/42250-42252/42258 校验 +
  * geo.region.changed 发布）。物理删除无逻辑删列；删除前置 = 引用反查为空。
  * Exposed 直写（D21：Table 对象即 schema 权威源）；CAS 面在资产行 version_no。
  */
@@ -90,7 +91,7 @@ class JtsGeometryValidator(
         regionType: String,
         geojson: JsonElement?,
     ) {
-        if (geojson == null) return // 无边界区域（片区可仅经网格父链触达，§2.4.4）
+        if (geojson == null) return // 无边界区域（片区可仅经网格父链触达）
         if (regionType == "ADMIN" || regionType == "CIRCLE_BUFFER") return // 区划码型无几何 / 圆心自由对象（lon/lat+radius）
         // parseGeometry 内建 buffer(0) 修复（无效面先修复再返回）——修复后仍空面（零面积
         // 塌缩/不可修复形）= 无效，拒绝；空几何 isValid=true 不可作有效性判据
@@ -283,7 +284,7 @@ class GeoRegionService(
         size: Int,
     ): Pair<List<GeoRegionRow>, Long> = geoRegionRepository.listByPredicate(listKey, regionType, status, page, size)
 
-    /** 列表级类型限定 + ADMIN 区划码必填（§2.3.6） */
+    /** 列表级类型限定 + ADMIN 区划码必填 */
     private fun validateAgainstList(
         list: RegionListRow,
         regionType: String,
@@ -298,7 +299,7 @@ class GeoRegionService(
         }
     }
 
-    /** 层级树限同列表内（§2.3.6 42251） */
+    /** 层级树限同列表内（42251）*/
     private fun validateParent(
         listKey: String,
         parentKey: String?,

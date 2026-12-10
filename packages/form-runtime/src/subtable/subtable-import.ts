@@ -2,7 +2,7 @@
  * 子表行导入解析（F-M05-02-02 最小行导入，纯函数）：CSV 文本 → 行集。表头按
  * 列键或列标签匹配子表字段定义（首个命中生效，重复表头取先）；值域不做 dataType
  * 强校验（提交侧 normalizeValue/服务端字段校验权威），仅做基础清洗。平台通用
- * Excel 上传通道（M07 §4.10 批量导入，P1）落码前以本通道兜底。
+ * Excel 上传通道（M07 批量导入，P1）落码前以本通道兜底。
  */
 
 import type { FormFieldDef } from "../contract/schema";

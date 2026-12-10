@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.flow.core.kernel.command.handlers
 
 import dev.yidafu.kortex.common.api.ErrorCodes
+import dev.yidafu.kortex.common.api.FieldIssue
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.flow.core.definition.ir.OperationsIr
 import dev.yidafu.kortex.flow.core.definition.ir.RejectModeIr
@@ -18,6 +19,7 @@ import dev.yidafu.kortex.flow.core.kernel.engine.AdvanceEngine
 import dev.yidafu.kortex.flow.core.kernel.engine.EngineOps
 import dev.yidafu.kortex.flow.core.kernel.engine.ScopeResolver
 import dev.yidafu.kortex.flow.core.kernel.engine.TaskRow
+import dev.yidafu.kortex.flow.core.kernel.ports.TaskHookContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -57,7 +59,7 @@ object TaskCompleteHandler : CommandHandler {
             throw KortexException(FlowErrorCodes.TASK_NOT_ACTIVE, "任务非活动（已完/已取消，40966）：${task.id}")
         }
         // R12-c onTaskSubmit（E18）：跨域写单编排前置 veto 位——抛 KortexException 即整体回滚
-        // （任务停留原状态；不可重试失败直接透出，§2.14）
+        // （任务停留原状态；不可重试失败直接透出）
         taskHookVeto(ctx, task)
         task.idempotencyKey = cmd.idemKey
         val outcome = EngineOps.completeTaskAndAdvance(ctx, task, cmd.vote, cmd.comment)
@@ -80,7 +82,7 @@ object TaskCompleteHandler : CommandHandler {
     }
 }
 
-/** REJECT 打回（§2.5.2① 域级打断）：JUMP = 作用域取消 + 目标重建；TERMINATE = 强终变体；意见必填 */
+/** REJECT 打回（域级打断）：JUMP = 作用域取消 + 目标重建；TERMINATE = 强终变体；意见必填 */
 object RejectHandler : CommandHandler {
     override fun apply(ctx: CommandContext): CommandReceipt {
         val cmd = ctx.command as FlowCommand.Reject
@@ -95,10 +97,11 @@ object RejectHandler : CommandHandler {
             throw KortexException(FlowErrorCodes.TASK_NOT_ACTIVE, "任务非活动（已完/已取消，40966）：${task.id}")
         }
         taskHookVeto(ctx, task)
-        val node = ctx.ir.node(task.nodeKey)
-        if (node == null) {
-            throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "任务节点缺失：${task.nodeKey}")
-        }
+        val node =
+            ctx.ir.node(task.nodeKey) ?: throw KortexException(
+                FlowErrorCodes.KERNEL_DEFENSIVE,
+                "任务节点缺失：${task.nodeKey}",
+            )
         val ops = node.operations ?: OperationsIr()
         if (!ops.rejectEnabled) {
             throw KortexException(FlowErrorCodes.OPERATION_NOT_ALLOWED, "驳回未开放（operations.reject = false）", denyIssues(DenyReason.TASK))
@@ -148,7 +151,7 @@ object RejectHandler : CommandHandler {
     }
 }
 
-/** TRANSFER 转派：assignee CAS + 旧候选收口（flowConfig.transferredHandlerVisibility 随读面，§2.5.1） */
+/** TRANSFER 转派：assignee CAS + 旧候选收口（flowConfig.transferredHandlerVisibility 随读面）*/
 object TransferHandler : CommandHandler {
     override fun apply(ctx: CommandContext): CommandReceipt {
         val cmd = ctx.command as FlowCommand.Transfer
@@ -197,8 +200,7 @@ internal fun replayReceipt(
 /** DenyReason 随 data（40950 issues 载体） */
 internal fun denyIssues(reason: DenyReason) =
     listOf(
-        dev.yidafu.kortex.common.api
-            .FieldIssue("denyReason", reason.name),
+        FieldIssue("denyReason", reason.name),
     )
 
 /** R12-c onTaskSubmit veto 位（E18——钩子缺省 null = 零挂点；抛出即整命令回滚，任务停留原状态） */
@@ -207,7 +209,7 @@ internal fun taskHookVeto(
     task: TaskRow,
 ) {
     ctx.taskHook?.onTaskSubmit(
-        dev.yidafu.kortex.flow.core.kernel.ports.TaskHookContext(
+        TaskHookContext(
             businessKey = task.businessKey,
             defKey = ctx.ir.processKey,
             nodeKey = task.nodeKey,

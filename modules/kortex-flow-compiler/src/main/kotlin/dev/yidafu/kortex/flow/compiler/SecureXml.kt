@@ -5,7 +5,7 @@ import javax.xml.parsers.DocumentBuilder
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * 安全 DOM 解析工厂（§2.4 解析安全基线）：DOCTYPE 禁收（DTD / 外部实体禁用）+ secure processing。
+ * 安全 DOM 解析工厂（解析安全基线）：DOCTYPE 禁收（DTD / 外部实体禁用）+ secure processing。
  *
  * XSD 校验随待裁定②（converter 库 vs 自写）定案——本实现 = 子集结构校验（V1）承载等价检查面，
  * kortex 扩展元素不在 BPMN 2.0 XSD 词汇内，严格 XSD 校验与扩展面天然互斥（待裁定后如启用须

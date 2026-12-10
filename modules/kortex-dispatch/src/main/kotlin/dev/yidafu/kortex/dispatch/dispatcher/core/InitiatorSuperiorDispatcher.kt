@@ -8,13 +8,14 @@ import dev.yidafu.kortex.dispatch.api.ScoredTarget
 import dev.yidafu.kortex.dispatch.api.StepOp
 import dev.yidafu.kortex.dispatch.api.VarDecl
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.springframework.stereotype.Component
 
 /*
- * 上级分派器族（§2.4.3——SuperiorDispatchers.kt:18-77 对齐）：INITIATOR_SUPERIOR =
+ * 上级分派器族（SuperiorDispatchers.kt:18-77 对齐）：INITIATOR_SUPERIOR
  * 主体 kx:initiator → OrgSuperiorResolver 单人产出；initiator 缺位（实例级触发）=
  * 空结果参与组合；免投影免配置（空 schema）。PREV_HANDLER_SUPERIOR 随流程运行时批
- * §6-16（R1 去流程化后无「上一节点办理人」来源，SPI 缝保留零改管道）。
+ * （R1 去流程化后无「上一节点办理人」来源，SPI 缝保留零改管道）。
  */
 
 @Component
@@ -44,6 +45,5 @@ class InitiatorSuperiorDispatcher(
     }
 
     /** kx:initiator 内置上下文键（管道组装步 0 投影） */
-    private fun initiatorOf(ctx: DispatchStepContext): String? =
-        (ctx.kx["kx:initiator"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+    private fun initiatorOf(ctx: DispatchStepContext): String? = (ctx.kx["kx:initiator"] as? JsonPrimitive)?.takeIf { it.isString }?.content
 }

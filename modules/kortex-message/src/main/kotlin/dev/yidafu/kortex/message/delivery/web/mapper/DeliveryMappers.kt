@@ -15,7 +15,10 @@ import dev.yidafu.kortex.message.delivery.domain.table.DeadLetterRow
 import dev.yidafu.kortex.message.delivery.domain.table.MessageStatus
 import dev.yidafu.kortex.message.delivery.domain.table.OutboxMessageRow
 import dev.yidafu.kortex.message.delivery.domain.table.SendLogRow
+import dev.yidafu.kortex.message.outbox.domain.table.OutboxEventRow
+import java.time.Instant as JavaInstant
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import kotlinx.datetime.Instant
 
 /*
@@ -27,8 +30,7 @@ import kotlinx.datetime.Instant
 fun OffsetDateTime.toKxInstant(): Instant = Instant.fromEpochMilliseconds(toInstant().toEpochMilli())
 
 /** 契约瞬时 → 领域时刻（UTC——createdFrom/createdTo 筛选入参换轨） */
-fun Instant.toOffsetDateTime(): OffsetDateTime =
-    OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(toEpochMilliseconds()), java.time.ZoneOffset.UTC)
+fun Instant.toOffsetDateTime(): OffsetDateTime = OffsetDateTime.ofInstant(JavaInstant.ofEpochMilli(toEpochMilliseconds()), ZoneOffset.UTC)
 
 /** 消息状态 wire 解析（审计 status 筛选——非法值 null = 不过滤，web 薄层宽容） */
 fun messageStatusOrNull(wire: String?): MessageStatus? =
@@ -84,7 +86,7 @@ fun Pair<List<AuditMessageView>, Long>.toWireAuditPage(page: Int): AuditMessageP
     )
 
 /** 事件段 wire 投影（事件行清理后整段 null——「为什么没收到」排查六步的归因边界） */
-fun dev.yidafu.kortex.message.outbox.domain.table.OutboxEventRow.toWireEvent(): AuditEventSegment =
+fun OutboxEventRow.toWireEvent(): AuditEventSegment =
     AuditEventSegment(
         eventId = eventId,
         eventType = eventType,

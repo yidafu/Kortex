@@ -1,6 +1,8 @@
 package dev.yidafu.kortex.design.modeling.form.core.flowform
 
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.common.api.audit.AuditRecorder
+import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
 import dev.yidafu.kortex.design.modeling.form.core.port.TableRegistryReadAdapter
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormLayoutRepository
@@ -16,6 +18,7 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.postgresql.ds.PGSimpleDataSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
@@ -64,14 +67,14 @@ class FlowFormReadIT {
     class Cfg {
         @Bean
         fun dataSource(): DataSource =
-            org.postgresql.ds.PGSimpleDataSource().apply {
+            PGSimpleDataSource().apply {
                 setURL(pg.jdbcUrl)
                 user = pg.username
                 password = pg.password
             }
 
         @Bean
-        fun auditRecorder(): dev.yidafu.kortex.common.api.audit.AuditRecorder = dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
+        fun auditRecorder(): AuditRecorder = NoOpAuditRecorder
 
         /** flow 端口缺位上下文（prod 独立 design 运行面同形——空防降级臂 IT 走查；在场装配真判据归 FlowFormNodeIT） */
         @Bean

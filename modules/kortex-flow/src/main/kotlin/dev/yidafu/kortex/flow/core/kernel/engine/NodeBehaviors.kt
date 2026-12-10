@@ -7,19 +7,21 @@ import dev.yidafu.kortex.flow.core.definition.ir.NodeType
 import dev.yidafu.kortex.flow.core.kernel.ExecutionState
 import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
 import dev.yidafu.kortex.flow.core.kernel.FlowEventTypes
+import dev.yidafu.kortex.flow.core.kernel.TimeoutJobPayload
 import dev.yidafu.kortex.flow.core.kernel.WaitReason
 import dev.yidafu.kortex.flow.core.kernel.command.CommandContext
 import dev.yidafu.kortex.flow.core.kernel.ports.AssignmentQuery
 import dev.yidafu.kortex.flow.core.kernel.ports.ServiceTaskRequest
+import dev.yidafu.kortex.flow.core.kernel.ports.TaskHookContext
 import kotlin.time.Duration
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * 行为模型（§2.5.7 NodeBehavior 契约）：enter = 停靠 / 穿越 / 收尾判定；行为实现无状态，
+ * 行为模型（NodeBehavior 契约）：enter = 停靠 / 穿越 / 收尾判定；行为实现无状态，
  * 状态全在聚合行（差分与单测替身面就绪）。完成触发（onComplete）归各命令 handler——
  * 触发源即命令（行为卡 onComplete 列 = TASK_COMPLETE / job 到点命令 / 到达分支推进）；
- * 取消集枚举单点 = [ExecutionAggregate.activeInScope]（CancelSet）——与 §2.5.7 行为卡逐行对应。
+ * 取消集枚举单点 = [ExecutionAggregate.activeInScope]（CancelSet）——与行为卡逐行对应。
  */
 sealed interface DockOrPass {
     /** 停靠等待点（userTask / MI / 定时捕获 / join 未满 / 子流程作用域） */
@@ -39,7 +41,7 @@ sealed interface DockOrPass {
     ) : DockOrPass
 }
 
-/** NodeType → Behavior 注册表（sealed 注册——T1 新型 = 增 Behavior 不改旧，§2.5.7） */
+/** NodeType → Behavior 注册表（sealed 注册——T1 新型 = 增 Behavior 不改旧）*/
 interface NodeBehavior {
     fun enter(
         ctx: CommandContext,
@@ -80,7 +82,7 @@ object StartBehavior : NodeBehavior {
     }
 }
 
-/** end：Complete（terminate 位由 IR 承载——§2.3 endEvent 卡；错误 end = T0 语义位同无类型处理） */
+/** end：Complete（terminate 位由 IR 承载——endEvent 卡；错误 end = T0 语义位同无类型处理）*/
 object EndBehavior : NodeBehavior {
     override fun enter(
         ctx: CommandContext,
@@ -129,7 +131,7 @@ object UserTaskBehavior : NodeBehavior {
         // R12-c onTaskCreated（E18）：任务行创建后、聚合 flush 前——seed 产物落 kx_flow_task.seed_json
         ctx.taskHook
             ?.onTaskCreated(
-                dev.yidafu.kortex.flow.core.kernel.ports.TaskHookContext(
+                TaskHookContext(
                     businessKey = ctx.aggregate.businessKey(),
                     defKey = ctx.ir.processKey,
                     nodeKey = node.key,
@@ -144,8 +146,8 @@ object UserTaskBehavior : NodeBehavior {
 }
 
 /**
- * MI：父实例（计数四列）+ 并行全展开 / 顺序仅首个（§2.5.8②）。基数 = 候选集 size——
- * 不开放 loopCardinality 字面量（§2.3 防漂移）；空候选 = 40950 同 userTask。
+ * MI：父实例（计数四列）+ 并行全展开 / 顺序仅首个。基数 = 候选集 size
+ * 不开放 loopCardinality 字面量；空候选 = 40950 同 userTask。
  */
 object MiTaskBehavior : NodeBehavior {
     override fun enter(
@@ -171,7 +173,7 @@ object MiTaskBehavior : NodeBehavior {
         return DockOrPass.Dock(WaitReason.MI)
     }
 
-    /** 顺序 MI 递产下一个子任务（完成推进时调用——§2.5.8②「完成递产下一个」） */
+    /** 顺序 MI 递产下一个子任务（完成推进时调用）*/
     fun spawnNext(
         ctx: CommandContext,
         node: IrNode,
@@ -278,7 +280,7 @@ object ParallelGatewayBehavior : NodeBehavior {
         return DockOrPass.Pass(outgoing, continuation = anchor)
     }
 
-    /** 到达记账（并发首达竞态 = 活跃记账行部分唯一索引拦一 → 冲突重试收敛，§2.5.8①） */
+    /** 到达记账（并发首达竞态 = 活跃记账行部分唯一索引拦一 → 冲突重试收敛）*/
     private fun arriveAtJoin(
         ctx: CommandContext,
         node: IrNode,
@@ -319,7 +321,7 @@ object BoundaryTimerBehavior : NodeBehavior {
 
 /**
  * 嵌入子流程：作用域锚活动实例（挂当前执行，当前执行停靠等待内部收尾）+ 作用域子执行进入
- * 内部 start 推进（§2.5.7 行为卡 SUBPROCESS 行）；内部 end → 作用域收尾续外层（ScopeResolver）。
+ * 内部 start 推进（行为卡 SUBPROCESS 行）；内部 end → 作用域收尾续外层（ScopeResolver）。
  */
 object SubprocessBehavior : NodeBehavior {
     override fun enter(
@@ -342,7 +344,7 @@ object SubprocessBehavior : NodeBehavior {
 }
 
 /**
- * 服务任务（T1，§2.5.7 行为卡 SERVICE_TASK 行）：同步直执瞬态节点——持久活动实例 + 命令事务内
+ * 服务任务（T1，行为卡 SERVICE_TASK 行）：同步直执瞬态节点——持久活动实例 + 命令事务内
  * 执行器调用（重试 / 超时钳制 / 载体路由全在 ServiceTaskExecutorPort 实现侧），完成后沿唯一出边续推。
  * 失败 CONTINUE 语义（首批）= 不抛不阻塞走默认出线，失败摘要与 outputs 经 flow.service.executed
  * 事件留痕（ACTIVITY_COMPLETED 保持单发——由 completeSingleAndAdvance 内标准发射）。
@@ -396,7 +398,7 @@ sealed interface DockResult {
         val wait: WaitReason,
     ) : DockResult
 
-    /** 根作用域收尾完成（§2.5.8⑤——根执行 COMPLETED + 无其余活跃执行） */
+    /** 根作用域收尾完成（根执行 COMPLETED + 无其余活跃执行）*/
     data object InstanceCompleted : DockResult
 
     /** terminate end / 全树终结 */
@@ -410,7 +412,7 @@ sealed interface DockResult {
         }
 }
 
-/** 宿主活动随行作业登记：边界定时（中断 / 非中断）+ M4③ 超时动作集（§2.5.7 行为卡） */
+/** 宿主活动随行作业登记：边界定时（中断 / 非中断）+ M4③ 超时动作集 */
 internal fun registerHostJobs(
     ctx: CommandContext,
     host: IrNode,
@@ -441,8 +443,7 @@ internal fun registerHostJobs(
                 host.key,
                 ctx.now() + parseDuration(timer.timeDuration, host.key),
                 task?.id,
-                dev.yidafu.kortex.flow.core.kernel
-                    .TimeoutJobPayload(action.name, task?.id, host.key),
+                TimeoutJobPayload(action.name, task?.id, host.key),
             )
         }
     }

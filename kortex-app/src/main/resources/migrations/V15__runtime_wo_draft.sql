@@ -1,4 +1,4 @@
--- V15 工单草稿（切片 C8 WB3——工单工作台读面核心设计 §2-2-3/§2-5-1：两步向导 30s 自动暂存载体；
+-- V15 工单草稿（切片 C8 WB3——两步向导 30s 自动暂存载体；
 -- 发起人本人可见性 = deleted ∨ actor 不符同码 40491 防枚举；PUT version_no CAS 失配 40902；
 -- formKey 反查恢复 P2-08）。生成口径：Table 对象人工对照（WorkOrderDraftTable）；时间列一律
 -- timestamptz（D42）；wire draftId 为 string（draft_id 业务列，id 内部代理键不外露）。

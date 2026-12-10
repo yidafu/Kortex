@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonClassDiscriminator
 /**
  * 结构化 DDL 变更集（spec: design.yaml SchemaPlanChange，oneOf + discriminator=changeType）。
  * spec 仍是形态唯一来源；后端单一密封类贯穿 wire → 领域 → jsonb 边界（形态同 dispatch ConditionNode——
- * @JsonClassDiscriminator + @SerialName）。白名单四类（R6 表结构先行，表单域 §4.10/§4.10.4）：
+ * @JsonClassDiscriminator + @SerialName）。白名单四类（R6 表结构先行）：
  * CREATE_TABLE / ADD_COLUMN / CREATE_INDEX / ALTER_COL_TYPE（仅无损放大形态可构造——
  * 放大校验在方案生成期 diff 引擎，构造即合法形态）；密封类外无变更形态可表达，外部输入 SQL 一律拒绝。
  *

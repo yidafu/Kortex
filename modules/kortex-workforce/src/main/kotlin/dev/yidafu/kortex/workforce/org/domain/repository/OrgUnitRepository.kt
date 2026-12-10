@@ -24,8 +24,8 @@ import org.springframework.stereotype.Component
 /*
  * kx_org_unit 仓（原仓 OrgUnitRepository 行为对齐；结构清理 = Insert/Update 载体收敛为仓内平铺签名）：
  * 树双模型（parent_id 直亲 + path 子树前缀）、CAS 更新（0 行交 core 抛 40902）、
- * 移动子树批量 path 改写（含停用节点——path 是存储内扫描键非引用，§2.4.8①）。
- * 仓不发起新事务（规则 7）；tenant_id 走列缺省不显式写（§2.3.1 D4 不展开）。
+ * 移动子树批量 path 改写（含停用节点——path 是存储内扫描键非引用）。
+ * 仓不发起新事务（规则 7）；tenant_id 走列缺省不显式写（D4 不展开）。
  */
 
 @Component

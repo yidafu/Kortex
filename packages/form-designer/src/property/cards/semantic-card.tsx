@@ -1,5 +1,5 @@
 /**
- * 业务语义标记 + 敏感级卡（§2-3 semantic 行；原仓 property-semantic-card.tsx 81 行承接）：
+ * 业务语义标记 + 敏感级卡（semantic 行；原仓 property-semantic-card.tsx 81 行承接）：
  * semanticRole 单值——deadline 与 computed 互斥，两处开关写同一字段；deadline 仅
  * datetime 字段有语义（42246 标记保存即校验；date 无时分精度不支撑催办），R4 消费链 =
  * 创建提取 → kx_work_order.deadline_at；sensitiveLevel 封闭四值（NONE 不落标记），
@@ -14,7 +14,7 @@ import { CardHint, CardRow, CardShell, type PropertyCardProps } from "../propert
 /** 语义角色字面量（form-runtime 契约常量未入导出面白名单——值与 contract/schema 同源） */
 const SEMANTIC_ROLE_DEADLINE = "deadline";
 
-/** 敏感级封闭集（M03 §4.11：NONE 不落标记，中/高触发日志掩码与禁入流程变量） */
+/** 敏感级封闭集（M03：NONE 不落标记，中/高触发日志掩码与禁入流程变量）*/
 const SENSITIVE_LEVEL_OPTIONS: { value: SensitiveLevel; label: string }[] = [
   { value: "NONE", label: "无" },
   { value: "LOW", label: "低" },

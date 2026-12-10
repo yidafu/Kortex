@@ -15,7 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 
 /*
- * #19 节点分派校验（R15-3——流程表单设计核心设计 §8.1 行 19 / §7.4 八臂，checkId=19，step="6" 分派口径）：
+ *  节点分派校验（R15-3——行 19 / 八臂，checkId=19，step="6" 分派口径）：
  * ① 用户任务节点无分派配置 ERROR（须有 ≥1 原子分派器步骤；enabled=false 同判——停用即无办理人来源）；
  * ② 分派器类型未注册/停用 ERROR（DispatcherTypeRegistryPort——dispatch 模块缺位 = 臂跳过诚实降级，
  *   @Autowired(required=false)；归一经 NodeDispatchDsl.normalizeDispatcher 单源）；
@@ -125,7 +125,7 @@ class Check19NodeDispatch(
         return declared.all { it is JsonPrimitive && !it.contentOrNull.isNullOrBlank() } && declared.isNotEmpty()
     }
 
-    /** 分派面 issue（step="6" 分派步骤口径——§8.1 issue 定位结构） */
+    /** 分派面 issue（step="6" 分派步骤口径——issue 定位结构）*/
     private fun issue(
         message: String,
         nodeKey: String?,

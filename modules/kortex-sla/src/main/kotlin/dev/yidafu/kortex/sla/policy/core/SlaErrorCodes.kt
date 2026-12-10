@@ -3,7 +3,7 @@ package dev.yidafu.kortex.sla.policy.core
 import dev.yidafu.kortex.common.api.ErrorCode
 
 /*
- * SLA 域错误码（§2.6.2 逐码清单——码值掘取自原仓 WorkorderErrorCodes.kt / RuntimeErrorCodes.kt，
+ * SLA 域错误码（逐码清单——码值掘取自原仓 WorkorderErrorCodes.kt / RuntimeErrorCodes.kt，
  * 掘取核对存档纪律已消账；42264 WO_DEADLINE_PAST 与 RuntimeErrorCodes 同码值同键名
  * 双对象共存——40101 UNAUTHORIZED 先例）；40950/40975 随 S3、40490 复用 common 平台段。
  */
@@ -36,6 +36,6 @@ object SlaErrorCodes {
     val URGE_THROTTLED = ErrorCode(40975, "URGE_THROTTLED")
 
     /** 操作不被允许（催办守卫拒绝 / 无在途对象可催办 / 频控行并发双插收口——detail 携细分；
-     *  40950 与流程域同码同义——原仓同常量承接，占用表双行登记） */
+     *  40950 与流程域同码同义——原仓同常量承接，双行登记）*/
     val URGE_OPERATION_NOT_ALLOWED = ErrorCode(40950, "OPERATION_NOT_ALLOWED")
 }

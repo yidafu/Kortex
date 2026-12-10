@@ -1,6 +1,8 @@
 import dev.yidafu.kortex.common.actor.ActorContext
 import dev.yidafu.kortex.common.actor.ActorSnapshot
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.common.api.audit.AuditRecorder
+import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
 import dev.yidafu.kortex.design.api.model.DriftStatus
 import dev.yidafu.kortex.design.api.model.PgColumnType
 import dev.yidafu.kortex.design.api.model.SchemaPlanStatus
@@ -8,6 +10,8 @@ import dev.yidafu.kortex.design.api.model.TableRole
 import dev.yidafu.kortex.design.api.model.TableStatus
 import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FieldBindingRepository
+import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
+import dev.yidafu.kortex.design.modeling.form.domain.repository.FormFieldRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FieldBindingTable
 import dev.yidafu.kortex.design.modeling.table.core.SchemaExecutionService
 import dev.yidafu.kortex.design.modeling.table.core.SchemaPlanService
@@ -26,7 +30,9 @@ import dev.yidafu.kortex.design.modeling.table.domain.table.SchemaPlanTable
 import dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryTable
 import dev.yidafu.kortex.design.modeling.table.domain.table.TableStructure
 import dev.yidafu.kortex.design.modeling.table.infra.ddl.DdlExecutor
+import dev.yidafu.kortex.design.modeling.table.infra.ddl.DdlRenderer
 import dev.yidafu.kortex.design.modeling.table.infra.introspect.CurrentSchemaReader
+import java.io.File
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import javax.sql.DataSource
@@ -84,8 +90,8 @@ class TableModelingIT {
         SchemaExecutionService::class,
         TableRegistryService::class,
         FieldBindingService::class,
-        dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository::class,
-        dev.yidafu.kortex.design.modeling.form.domain.repository.FormFieldRepository::class,
+        FormDefRepository::class,
+        FormFieldRepository::class,
         TableRegistryRepository::class,
         SchemaPlanRepository::class,
         SchemaChangeRepository::class,
@@ -105,11 +111,10 @@ class TableModelingIT {
             }
 
         @Bean
-        fun ddlRenderer(): dev.yidafu.kortex.design.modeling.table.infra.ddl.DdlRenderer =
-            dev.yidafu.kortex.design.modeling.table.infra.ddl.DdlRenderer
+        fun ddlRenderer(): DdlRenderer = DdlRenderer
 
         @Bean
-        fun auditRecorder(): dev.yidafu.kortex.common.api.audit.AuditRecorder = dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
+        fun auditRecorder(): AuditRecorder = NoOpAuditRecorder
 
         @Bean
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
@@ -123,7 +128,7 @@ class TableModelingIT {
             val sql =
                 java.io
                     .File(
-                        java.io.File("src/test/resources").let { _ ->
+                        File("src/test/resources").let { _ ->
                             // classpath 解析（gradle test 运行目录 = 模块根，资源已由 srcDir 直挂）
                             ""
                         },
@@ -206,8 +211,7 @@ class TableModelingIT {
     private fun structure(
         vararg cols: ColumnDef,
         indexes: List<IndexDef> = emptyList(),
-    ) = dev.yidafu.kortex.design.modeling.table.domain.table
-        .TableStructure(cols.toList(), indexes)
+    ) = TableStructure(cols.toList(), indexes)
 
     private val baseColumns =
         listOf(
@@ -582,7 +586,15 @@ class TableModelingIT {
             }
         }
         assertTrue(bindingService.getBindings("it-form-rb").isNotEmpty())
-        assertTrue(modelService.listTables(0, 999, null, null, null).first.isNotEmpty())
+        // listTables 钳制分支真判别：page=0 钳到 1（TableModelService.listTables safePage）——不钳制则
+        // offset=(0-1)*999 为负即抛错（PG：OFFSET must not be negative）⇒ 与 page=1/size=200 同页同 total
+        val (clampedPage, clampedTotal) = modelService.listTables(0, 999, null, null, null)
+        val (firstPage, firstPageTotal) = modelService.listTables(1, 200, null, null, null)
+        assertEquals(firstPage.map { it.row.tableName }, clampedPage.map { it.row.tableName })
+        assertEquals(firstPageTotal, clampedTotal)
+        assertContains(clampedPage.map { it.row.tableName }, "wo_it_rb")
+        // 上钳 200 分支不可判别（登记缺口，不写假判别）：两臂经 coerceIn 后同为 200，须 >200 注册行
+        // 才可观测，而造 200+ 注册行会污染同容器同库其它用例的读面断言
 
         // CurrentSchemaReader exotic 类型分支（调色板外列 → 跳过）
         ds.connection.use { conn ->
@@ -671,22 +683,52 @@ class TableModelingIT {
         assertEquals(SchemaPlanStatus.APPROVED, reApproved.status)
 
         // 读面全覆盖：列表（过滤参数三分支）/ 方案列表 / 台账列表 / seed 读面 / 绑定读面
-        val (listAll, _) = modelService.listTables(1, 50, null, null, null)
-        assertTrue(listAll.isNotEmpty())
-        val (listDraft, _) = modelService.listTables(1, 50, TableStatus.DRAFT, null, null)
-        assertTrue(listDraft.all { it.row.status == TableStatus.DRAFT })
-        val (listKw, _) = modelService.listTables(1, 50, null, null, "wo_it_fail")
-        assertTrue(listKw.isNotEmpty())
-        val (planList, planTotal) = planService.listPlans(1, 50, SchemaPlanStatus.FAILED, null)
-        assertTrue(planTotal >= 1 && planList.isNotEmpty())
-        val (logsAll, _) = planService.listLogs(1, 50, null, null)
-        assertTrue(logsAll.isNotEmpty())
-        val (logsFiltered, _) = planService.listLogs(1, 50, "wo_it_fail", "FAILED")
-        assertTrue(logsFiltered.isNotEmpty())
+        // seed 前置（幂等）：TableSeedCatalog 两行的 ACTIVE 态与用例执行序无关地在场
         registryService.ensureSeeded()
-        assertTrue(registryService.listActiveTables().isNotEmpty())
-        assertTrue(registryService.entriesOf(listOf("kx_work_order")).isNotEmpty())
-        assertTrue(registryService.findByNames(listOf("kx_work_order")).isNotEmpty())
+        val allNames = modelService.listTables(1, 50, null, null, null).first.map { it.row.tableName }
+        assertContains(allNames, "wo_it_fail") // 本用例注册行（唯一方案执行失败 ⇒ 未 markExecuted）
+        assertContains(allNames, "kx_work_order") // 平台种子行
+        val (listDraft, draftTotal) = modelService.listTables(1, 50, TableStatus.DRAFT, null, null)
+        val draftNames = listDraft.map { it.row.tableName }
+        assertContains(draftNames, "wo_it_fail")
+        assertTrue(listDraft.all { it.row.status == TableStatus.DRAFT })
+        // 状态过滤真判别：ACTIVE 种子不在 DRAFT 页（过滤失效即红）
+        assertTrue(draftNames.none { it == "kx_work_order" })
+        assertTrue(draftTotal >= listDraft.size.toLong())
+        // keyword = dataTable like %kw%（TableRegistryRepository.list）——本类无他表名含该子串 ⇒ 恰一行
+        val (listKw, kwTotal) = modelService.listTables(1, 50, null, null, "wo_it_fail")
+        assertEquals(listOf("wo_it_fail"), listKw.map { it.row.tableName })
+        assertEquals(1L, kwTotal)
+        // FAILED 方案带表名钉精确条数：wo_it_fail 仅 1 条方案且该方案 FAILED。全局 FAILED 数随用例执行序
+        // 漂移（部分回滚 / 幽灵列用例亦产 FAILED），故按表名等值过滤钉死，不钉全局数
+        val (failPlans, failPlanTotal) = planService.listPlans(1, 50, SchemaPlanStatus.FAILED, "wo_it_fail")
+        assertEquals(listOf("wo_it_fail"), failPlans.map { it.tableName })
+        assertEquals(1L, failPlanTotal)
+        // 台账无参读面倒序锚：此刻最后一条台账 = 本用例 wo_it_cas 的 GENERATE 行（其后的 reject/approve
+        // 陈旧 CAS 与 execute 陈旧版本均在落台账前抛出，SchemaExecutionService 锁检查在 startExecuting 前）
+        val (logsAll, logsAllTotal) = planService.listLogs(1, 50, null, null)
+        assertEquals("wo_it_cas", logsAll.first().tableName)
+        assertEquals("GENERATE", logsAll.first().operation)
+        assertContains(logsAll.map { it.tableName }, "wo_it_fail")
+        assertTrue(logsAllTotal >= logsAll.size.toLong())
+        // FAILED 台账钉精确条数：wo_it_fail 唯一变更 CREATE_TABLE 首条即失败 ⇒ executed 空 ⇒
+        // rollback 零台账，失败仅 finishAndLog 落 1 条 EXECUTE_FAILED
+        val (logsFiltered, logsFilteredTotal) = planService.listLogs(1, 50, "wo_it_fail", "FAILED")
+        assertEquals(1, logsFiltered.size)
+        assertEquals("EXECUTE_FAILED", logsFiltered.single().operation)
+        assertEquals(1L, logsFilteredTotal)
+        val activeNames = registryService.listActiveTables().map { it.tableName }
+        assertContains(activeNames, "kx_work_order")
+        assertContains(activeNames, "wo_alarm_record")
+        assertTrue(activeNames.none { it == "wo_it_fail" })
+        assertEquals(
+            listOf("kx_work_order"),
+            registryService.entriesOf(listOf("kx_work_order")).map { it.tableName },
+        )
+        assertEquals(
+            listOf("kx_work_order"),
+            registryService.findByNames(listOf("kx_work_order")).map { it.tableName },
+        )
         assertTrue(registryService.entriesOf(listOf("wo_none_x")).isEmpty())
         assertEquals(TableStatus.DRAFT, modelService.getTable("wo_it_lock_b").status)
         // drift 非 ACTIVE 短路（DRAFT 恒空报告）
@@ -758,19 +800,62 @@ class TableModelingIT {
         assertEquals(40923, delActive.errorCode.code)
         val genPlatform = assertFailsWith<KortexException> { planService.generate("kx_work_order") }
         assertEquals(40923, genPlatform.errorCode.code)
-        assertTrue(planService.listPlans(2, 5, null, null).second >= 0)
-        // page=0 钳制 + 台账 page=0 + impact 置 null 后 detail 走重查 + 平台表删除拒
-        assertTrue(planService.listPlans(0, 5, null, null).second >= 0)
-        assertTrue(planService.listLogs(0, 5, null, null).second >= 0)
+        // 分页确定性（SchemaPlanRepository.list / DdlChangeLogRepository.list = orderBy(id, DESC)
+        // .limit(size).offset((page-1)*size)，total = 同条件 count）⇒ 窄页 = 宽页同序切片。
+        // 宽页取 size=200 = 上钳值，本类方案/台账行数远小于 200 ⇒ 宽页 = 全量同序集。
+        val widePlans = planService.listPlans(1, 200, null, null)
+        val widePlanIds = widePlans.first.map { it.id }
+        val plansP1 = planService.listPlans(1, 5, null, null)
+        val plansP2 = planService.listPlans(2, 5, null, null)
+        assertEquals(widePlanIds.take(5), plansP1.first.map { it.id })
+        assertEquals(widePlanIds.drop(5).take(5), plansP2.first.map { it.id })
+        // page=0 钳制的可观察证据：与 page=1 同页（不钳制则 offset=(0-1)*5 为负 → PG 抛错）
+        assertEquals(plansP1.first.map { it.id }, planService.listPlans(0, 5, null, null).first.map { it.id })
+        assertEquals(widePlans.second, plansP1.second)
+        assertEquals(widePlans.second, plansP2.second)
+        assertEquals(widePlans.second, planService.listPlans(0, 5, null, null).second)
+        assertTrue(plansP1.first.size <= 5 && plansP2.first.size <= 5)
+        // 命中锚：p1/p2 是本方法自建且当下最新两单（其间无其它 generate）⇒ 倒序逐页精确落位，
+        // 同时钉死 DESC 序与 page=2 的偏移语义（不依赖他方法是否先跑，与用例执行序无关）
+        assertEquals(listOf(p2.id), planService.listPlans(1, 1, null, null).first.map { it.id })
+        assertEquals(listOf(p1.id), planService.listPlans(2, 1, null, null).first.map { it.id })
+        // 台账同型：page≥1 直通偏移 + page=0 钳制 + total 同条件
+        val wideLogs = planService.listLogs(1, 200, null, null)
+        val wideLogIds = wideLogs.first.map { it.id }
+        val logsP1 = planService.listLogs(1, 5, null, null)
+        val logsP2 = planService.listLogs(2, 5, null, null)
+        assertEquals(wideLogIds.take(5), logsP1.first.map { it.id })
+        assertEquals(wideLogIds.drop(5).take(5), logsP2.first.map { it.id })
+        assertEquals(logsP1.first.map { it.id }, planService.listLogs(0, 5, null, null).first.map { it.id })
+        assertEquals(wideLogs.second, logsP1.second)
+        assertEquals(wideLogs.second, logsP2.second)
+        assertTrue(logsP1.first.size <= 5 && logsP2.first.size <= 5)
+        // 台账命中锚（可静态确证）：此刻最后一条台账 = p2 唯一变更 CREATE_TABLE 的执行成功行——
+        // SchemaExecutionService 成功路径逐条落 SUCCESS 行后再不追加（登记/finish 不写台账），
+        // 且其后的 driftCheck / deleteTable / 平台表 generate（抛 40923 前无写）均零台账
+        assertEquals("wo_it_drift2", wideLogs.first.first().tableName)
+        assertEquals("CREATE_TABLE", wideLogs.first.first().operation)
+        // impact 置 null 后 detail 走重查臂：绑定行在置 null 之前直插（写法照本文件「影响面报告反查绑定」）
+        // ⇒ 存储报告本为空集，非空 referencedBy 只可能来自 impactOf 重查；摘掉 detail 的 ?: impactOf 臂即红
+        tx {
+            FieldBindingTable.insert {
+                it[formKey] = "it-form-drift"
+                it[fieldKey] = "a"
+                it[dataTable] = "wo_it_drift"
+                it[columnName] = "a"
+                it[createBy] = "it"
+                it[createTime] = OffsetDateTime.now(ZoneOffset.UTC)
+                it[updateBy] = "it"
+                it[updateTime] = OffsetDateTime.now(ZoneOffset.UTC)
+            }
+        }
         tx {
             SchemaPlanTable.update({ SchemaPlanTable.id eq p1.id }) { it[impactReport] = null }
         }
-        assertTrue(
-            planService
-                .detail(p1.id)
-                .impact.referencedBy
-                .isEmpty(),
-        )
+        val driftImpact = planService.detail(p1.id).impact
+        assertEquals(listOf("it-form-drift"), driftImpact.referencedBy.map { it.formKey })
+        assertEquals(1, driftImpact.referencedBy.single().fieldCount)
+        assertContains(driftImpact.note!!, "天然安全")
         val delPlatform = assertFailsWith<KortexException> { modelService.deleteTable("kx_work_order") }
         assertEquals(40923, delPlatform.errorCode.code)
 

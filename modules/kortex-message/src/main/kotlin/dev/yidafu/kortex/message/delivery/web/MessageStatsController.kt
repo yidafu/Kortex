@@ -8,7 +8,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * 管理端统计端点（消息通知域核心设计 §2.6.1 #10——11 字段摘要，KPI 条 + 状态分布条消费面）。
+ * 管理端统计端点（11 字段摘要，KPI 条 + 状态分布条消费面）。
  */
 @RestController
 class MessageStatsController(

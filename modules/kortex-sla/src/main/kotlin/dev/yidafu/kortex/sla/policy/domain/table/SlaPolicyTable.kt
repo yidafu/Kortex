@@ -9,9 +9,9 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * kx_sla_policy 策略资产（§2.3.3——sla_key UQ；内容变更实时生效不进版本三元组；
+ * kx_sla_policy 策略资产（sla_key UQ；内容变更实时生效不进版本三元组；
  * 停用/缺位 = resolveEnabled null 无 SLA 退化；删除 = 物理删 CAS，原仓同口径无逻辑删列）。
- * jsonb 载体 = kotlinx 强类型（§2.3.9）；枚举列 varchar 无 CHECK，值域权威 = 就近 enum。
+ * jsonb 载体 = kotlinx 强类型；枚举列 varchar 无 CHECK，值域权威 = 就近 enum。
  */
 
 object SlaPolicyTable : LongIdTable("kx_sla_policy"), AuditColumns {
@@ -93,7 +93,7 @@ data class SlaPolicyRow(
     }
 }
 
-/** kx_escalation_policy 升级链资产（§2.3.5——tiers_json 有序档位 ≤20 强类型；链级防风暴参数可空取平台键缺省） */
+/** kx_escalation_policy 升级链资产（tiers_json 有序档位 ≤20 强类型；链级防风暴参数可空取平台键缺省）*/
 object EscalationPolicyTable : LongIdTable("kx_escalation_policy"), AuditColumns {
     val escalationKey = varchar("escalation_key", 64)
     val name = varchar("name", 128)

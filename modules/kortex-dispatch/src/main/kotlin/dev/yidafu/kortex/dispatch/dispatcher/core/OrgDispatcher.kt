@@ -15,7 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import org.springframework.stereotype.Component
 
 /*
- * ORG 分派器（§2.4.3 行为卡——OrgDispatcher.kt:14-105 对齐）：orgKeys 组织键集 →
+ * ORG 分派器（OrgDispatcher.kt:14-105 对齐）：orgKeys 组织键集 →
  * 组内挂靠成员展开（角色分工 TargetExpander）；收窄 = orgKeys 首键为子树根，保留主属
  * 组织在子树内者（子树展开 32 层防环在 OrgQueryApi 供给面）；未声明或限定组织不存在 =
  * candidates 原样。兼职组织收窄面随 W 批画像补齐（画像仅 primaryOrgKey 起步）。

@@ -19,7 +19,7 @@ import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 
 /*
- * dev 门控种子 + actor 主数据解析 IT（W4 门禁 §5.1：dev 种子迁移门控断言「开 = 最小集在库」；
+ * dev 门控种子 + actor 主数据解析 IT（W4 门禁：dev 种子迁移门控断言「开 = 最小集在库」；
  * X-Actor-Id 拦截器矩阵——缺省匿名放行 / 未知 40102 / 离职 40103 / 在册解析通过回填规范快照）。
  * 独立 Spring 上下文（dev-seed=true 门控开——ScaffoldBootIT 恒关面互补；V13 种子 SQL 真身列对齐
  * 同证——V13 由 C3 代理盲写，真 PG 应用即列集校验）。
@@ -85,14 +85,16 @@ class DevSeedBootIT {
             // V22 消息域 N2 规则/模板/渠道三表 + 预置种子 17+17 入链——21 文件；
             // V23 消息域 N3/N4 投递五表（outbox_message/dead_letter/send_log/notification/health_log）
             // 入链——22 文件；
-            // V24 中后置审批闸 kx_wo_gate_instance（表单域核心设计 §4.11.13——todo 11 P0-1）入链——23 文件；
+            // V24 中后置审批闸 kx_wo_gate_instance（P0-1 批）入链——23 文件；
             // V25 SLA 8b 三表（kx_urge_record / kx_escalation_execution / kx_task_deadline）
             // + kx_wo_deadline.response_breached_at 入链——24 文件；
             // V26 远传表报警（小表 90600）流程表单演示种子入链——25 文件；
             // V27 异常上报（10100 族代表码 101000）流程表单演示种子入链——26 文件；
             // V28 人员办理台账 kx_wo_handle_record（我经手历史 + 人员统计）入链——27 文件；
             // V29–V31 工单族分派三域列/表入链——30 文件；
-            // V32 dev 种子表单发布配置固化 + V33 顺序会签冻结名单入链——32 文件
+            // V32 dev 种子表单发布配置固化 + V33 顺序会签冻结名单入链——32 文件（V6 号位空缺）；
+            // 本仓为 Kortex 核心侧，不含 UWOC 迁移段（V200+）⇒ 历史表 32 行
+            // （dev_seed 段不记历史，行数与文件数不同源，以 runner 记账为准）
             assertEquals(32, count("kx_migration_history"))
         }
     }
@@ -213,7 +215,7 @@ class DevSeedBootIT {
 
     @Test
     fun `V26 演示种子——远传表报警（小表）流程表单设计资产与流程草稿在库`() {
-        // §1 类型树 → §2 表 → §3 表单 → §4 表组 → §5 流程草稿 五组资产一次读证（V26 单文件自足：
+        //  类型树 → 表 → 表单 → 表组 → 流程草稿五组资产一次读证（V26 单文件自足：
         // 空库门控开即得「READY 待⑦发布」演示态；IR/台账不可 SQL 伪造，故此面只证设计态）
         dataSource.connection.use { conn ->
             fun scalar(sql: String): String? =
@@ -283,7 +285,7 @@ class DevSeedBootIT {
 
     @Test
     fun `V27 演示种子——异常上报流程表单设计资产与流程草稿在库`() {
-        // §1 类型树 → §2 表 → §3 表单 → §4 表组 → §5 流程草稿 五组资产一次读证（V27 单文件自足：
+        //  类型树 → 表 → 表单 → 表组 → 流程草稿五组资产一次读证（V27 单文件自足：
         // 空库门控开即得「READY 待⑦发布」演示态；IR/台账不可 SQL 伪造，故此面只证设计态）
         dataSource.connection.use { conn ->
             fun scalar(sql: String): String? =

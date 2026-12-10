@@ -1,5 +1,5 @@
 // 分派器目录页 API 层（照 pages/admin/meta/api.ts 口径：Query 键族 + mutation 定向 invalidate；
-// 启停失败 = toast + 开关回弹（非乐观置位——产品说明「目录页启停切换失败」分支））。
+// 启停失败 = toast + 开关回弹（非乐观置位——既定产品口径的启停切换失败分支））。
 import { createKortexClient, type dispatchPaths } from "@kortex/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 

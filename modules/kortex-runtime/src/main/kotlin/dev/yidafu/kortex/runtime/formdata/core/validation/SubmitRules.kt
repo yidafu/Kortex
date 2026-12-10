@@ -1,5 +1,6 @@
 package dev.yidafu.kortex.runtime.formdata.core.validation
 
+import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.runtime.api.FormDataWriteTrigger
 import dev.yidafu.kortex.runtime.api.PublishedSnapshot
 import dev.yidafu.kortex.runtime.api.RowOpType
@@ -18,14 +19,14 @@ import kotlinx.serialization.json.doubleOrNull
 import org.slf4j.LoggerFactory
 
 /*
- * 十一规则一文件一类（§4.3-25——order 与错误码承 M05 §4.2 提交校验链；行为基线原仓 SubmitRules；
+ * 十一规则一文件一类（order 与错误码承 M05 提交校验链；行为基线原仓 SubmitRules；
  * P3.2 增 60 默认值填充 / 65 计算重算——三键求值链序 defaultValue → compute → validateScript，
- * 表单域核心设计 §4.7 E6 / §6 共享真相「脚本三键」）：
+ *  E6 / 共享真相「脚本三键」）：
  * 10 视图权限装载 / 20 字段存在 / 30 截止锁 / 40 可编辑域 / 50 掩码剥离 / 60 默认值填充 /
  * 65 计算重算 / 70 必填 / 80 业务校验脚本 / 90 篡改检测 / 100 行操作。
  */
 
-/** 10 视图权限装载（原 HANDLER_CHECK 换轨——§4.4） */
+/** 10 视图权限装载（原 HANDLER_CHECK 换轨）*/
 class ViewPermissionRule : SubmitRule {
     override val order = 10
 
@@ -37,7 +38,7 @@ class ViewPermissionRule : SubmitRule {
         // 视图已由 PermissionSetProvider 装配进 state（SubmitValidator.validate 前置）；本规则
         // 承接换轨锚位：canSubmit = false 即拒（40302——越权提交面）
         if (!state.view.canSubmit) {
-            return SubmitVerdict.Reject(dev.yidafu.kortex.common.api.ErrorCodes.FORBIDDEN, "当前视图不可提交本单")
+            return SubmitVerdict.Reject(ErrorCodes.FORBIDDEN, "当前视图不可提交本单")
         }
         return SubmitVerdict.Pass
     }
@@ -79,7 +80,7 @@ class DeadlineLockRule : SubmitRule {
         pkg: SubmitPackage,
         state: SubmitState,
     ): SubmitVerdict {
-        if (state.trigger != dev.yidafu.kortex.runtime.api.FormDataWriteTrigger.UPDATE) return SubmitVerdict.Pass
+        if (state.trigger != FormDataWriteTrigger.UPDATE) return SubmitVerdict.Pass
         val deadlineFields = snapshot.fields.filter { it.semanticRole == "deadline" }.map { it.fieldKey }
         val touched = deadlineFields.filter { it in state.mainValues || it in state.clearedKeys }
         if (touched.isNotEmpty()) {
@@ -182,7 +183,7 @@ class DefaultValueFillRule(
 /**
  * 65 计算字段重算（computeScript——P3.2；提交时服务端以合并上下文〔当前树 ∪ 提交集〕求值并
  * 覆写字段值，客户端提交值永不采信——qty=7 携 total=999 落库 999 的原仓根因收口面）。求值
- * 拒绝/失败 = 按域降级口径字段值 null + WARN 不炸管线（§4.13.2 契约②消费面映射：ScriptReject
+ * 拒绝/失败 = 按域降级口径字段值 null + WARN 不炸管线（契约②消费面映射：ScriptReject
  * 与 ScriptEvaluationException/超时同降级谱——40958 面告警留痕）。前序重算结果即时回落变量面
  * 供后序计算字段级联引用（原仓 ComputedRecalculator 同款）。
  */
@@ -233,7 +234,7 @@ class RequiredFieldRule : SubmitRule {
         snapshot.fields.filter { it.required }.forEach { field ->
             val value = merged[field.fieldKey]
             if (SubmitScriptSupport.isBlank(value)) {
-                if (state.trigger == dev.yidafu.kortex.runtime.api.FormDataWriteTrigger.CREATE) {
+                if (state.trigger == FormDataWriteTrigger.CREATE) {
                     return SubmitVerdict.Reject(RuntimeErrorCodes.REQUIRED_FIELD, "必填缺失：${field.fieldKey}")
                 }
                 val authorityMissing =
@@ -248,7 +249,7 @@ class RequiredFieldRule : SubmitRule {
         return SubmitVerdict.Pass
     }
 
-    private fun mergeCurrent(state: SubmitState): Map<String, kotlinx.serialization.json.JsonElement> {
+    private fun mergeCurrent(state: SubmitState): Map<String, JsonElement> {
         val current = state.currentTree
         return state.mainValues + current.entries.associate { (key, value) -> key to value }.filterKeys { it !in state.mainValues }
     }
@@ -272,7 +273,7 @@ class BusinessValidationRule(
                 evaluator.evaluate(script, variables = variables + ("fieldKey" to field.fieldKey))
             } catch (ex: ScriptRejectException) {
                 return SubmitVerdict.Reject(RuntimeErrorCodes.BUSINESS_VALIDATION, "校验拒绝（${field.fieldKey}）：${ex.messageKey} ${ex.detail}")
-            } catch (ex: dev.yidafu.kortex.script.ScriptEvaluationException) {
+            } catch (ex: ScriptEvaluationException) {
                 return SubmitVerdict.Reject(RuntimeErrorCodes.BUSINESS_VALIDATION, "校验脚本失败（${field.fieldKey}）：${ex.message}")
             }
         }
@@ -289,7 +290,7 @@ class TamperDetectRule : SubmitRule {
         pkg: SubmitPackage,
         state: SubmitState,
     ): SubmitVerdict {
-        if (state.trigger != dev.yidafu.kortex.runtime.api.FormDataWriteTrigger.UPDATE ||
+        if (state.trigger != FormDataWriteTrigger.UPDATE ||
             !state.view.strictTamperCheck
         ) {
             return SubmitVerdict.Pass
@@ -307,8 +308,8 @@ class TamperDetectRule : SubmitRule {
 
     internal fun normalizedEquals(
         dataType: String,
-        current: kotlinx.serialization.json.JsonElement,
-        submitted: kotlinx.serialization.json.JsonElement,
+        current: JsonElement,
+        submitted: JsonElement,
     ): Boolean =
         when {
             current is JsonNull && submitted is JsonNull -> {

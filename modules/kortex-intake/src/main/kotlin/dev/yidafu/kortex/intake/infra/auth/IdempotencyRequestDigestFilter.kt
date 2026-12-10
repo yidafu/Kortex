@@ -11,7 +11,7 @@ import java.security.MessageDigest
 import org.springframework.web.filter.OncePerRequestFilter
 
 /**
- * 幂等请求体摘要过滤器（核心设计 §2-4-2 摘要两层——HTTP 面；承原仓同名 + HashingRequestWrapper
+ * 幂等请求体摘要过滤器（摘要两层——HTTP 面；承原仓同名 + HashingRequestWrapper
  * 语义）：挂 /api 前缀全域 order=0，**携 Idempotency-Key 才包装** [HashingRequestWrapper]
  * （body 流式 sha256——逐字节喂哈希，摘要相等蕴含整个 body 相等；内存有界不缓存 body），
  * 无键请求零包装零开销直通。链序位于 OpenApiAuthFilter（order=-10）之后——未鉴权请求零缓存工作。

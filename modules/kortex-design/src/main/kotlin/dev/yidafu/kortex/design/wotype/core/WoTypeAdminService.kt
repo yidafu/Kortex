@@ -3,6 +3,7 @@ package dev.yidafu.kortex.design.wotype.core
 import dev.yidafu.kortex.common.api.ErrorCode
 import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.design.modeling.form.core.FormErrorCodes
 import dev.yidafu.kortex.design.wotype.domain.repository.WoTypeRepository
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeSource
@@ -15,7 +16,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 工单类型管理服务（表单域 §5.3——F-M03-12-01 行为对齐）：
+ * 工单类型管理服务（F-M03-12-01 行为对齐）：
  * AABBCC 编码 42234 / 二三级前缀必填 42235 / 唯一（码·前缀·同父同名）42236；
  * 编码与前缀创建后不可改（更新面不含）；停用级联子树不可新发起（isLaunchable 祖先链判定）；
  * 无 BUILTIN seed（R10）——source 列承载资产来源筛选。
@@ -195,7 +196,7 @@ class WoTypeAdminService(
 
     private fun requireNode(typeCode: String): WoTypeRow =
         repository.findByCode(typeCode)
-            ?: throw KortexException(dev.yidafu.kortex.design.modeling.form.core.FormErrorCodes.WOTYPE_NOT_FOUND, "工单类型不存在：$typeCode")
+            ?: throw KortexException(FormErrorCodes.WOTYPE_NOT_FOUND, "工单类型不存在：$typeCode")
 
     /** 祖先链全启用且全在启用集内（编码即路径——至多两跳） */
     private fun ancestryAllPresent(

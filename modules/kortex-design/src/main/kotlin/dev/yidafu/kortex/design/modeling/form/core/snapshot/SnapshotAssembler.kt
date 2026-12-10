@@ -9,7 +9,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /*
- * 快照装配（表单域 §2.7.4 算法条目①-⑥评审对照锚）：
+ * 快照装配（表单域算法条目①-⑥评审对照锚）：
  * ① assemble 行重组树（含 R6 增补成员 bindings + tableVersions——二元锁定载体面；
  *   R13 增补成员 blocks——块目录随快照冻结，C7 P6.3）
  * ② deprecatedKeys = 上版字段键集 − 本版字段键集（字段键集口径，U3 修正）
@@ -56,7 +56,7 @@ data class SnapshotBlock(
     val sortNo: Int = 0,
 )
 
-/** 表组快照成员（R15 §3.4——表组定义拷贝随 form_version 不可变；structureVersion = 发布时注册中心现状） */
+/** 表组快照成员（表组定义拷贝随 form_version 不可变；structureVersion = 发布时注册中心现状）*/
 @Serializable
 data class SnapshotTableGroupEntry(
     val tableName: String,
@@ -73,7 +73,7 @@ data class SnapshotTableGroupEntry(
 data class FormSnapshot(
     val formKey: String,
     val version: Int,
-    /** 交换格式版本（M03 §4.9 快照骨架成员；v1 = R6 增补成员同体携带） */
+    /** 交换格式版本（M03 快照骨架成员；v1 = R6 增补成员同体携带）*/
     val schemaVersion: Int = 1,
     val woTypeCode: String? = null,
     val bizPrefix: String? = null,
@@ -81,13 +81,13 @@ data class FormSnapshot(
     val layout: JsonElement? = null,
     /** 块目录（R13：layout blocks 段投影，块随快照冻结——流程侧块绑定词表的解析权威） */
     val blocks: List<SnapshotBlock> = emptyList(),
-    /** 表组定义拷贝（R15 §3.4：结构+版本集随快照冻结——空表组 = 独立表单，encodeDefaults=false 零线格式扰动） */
+    /** 表组定义拷贝（R15：结构+版本集随快照冻结——空表组 = 独立表单，encodeDefaults=false 零线格式扰动）*/
     val tableGroup: List<SnapshotTableGroupEntry> = emptyList(),
     val bindings: List<BindingEntry> = emptyList(),
     val tableVersions: Map<String, Int> = emptyMap(),
 )
 
-/** kx_form_version.snapshot 列载体（§2.7.4③：冗余清单免解析全量快照） */
+/** kx_form_version.snapshot 列载体（冗余清单免解析全量快照）*/
 @Serializable
 data class SnapshotPayload(
     val json: JsonObject,
@@ -100,8 +100,8 @@ data class SnapshotPayload(
 object SnapshotAssembler {
     private val payloadSerializer = SnapshotPayload.serializer()
 
-    /** ① 行重组树 + R6 二元成员装配（bizPrefix 由发布编排经 WoTypeQueryPort 解析一次传入，§2.7.4①；blocks 同源发布 ctx 预载；tableGroup R15 表组拷贝） */
-    @Suppress("LongParameterList") // 装配输入 = §2.7.4① 算法签名（收参数对象只加解包噪音——表建模批同款口径）
+    /** ① 行重组树 + R6 二元成员装配（bizPrefix 由发布编排经 WoTypeQueryPort 解析一次传入；blocks 同源发布 ctx 预载；tableGroup R15 表组拷贝）*/
+    @Suppress("LongParameterList") // 装配输入 = 算法签名（收参数对象只加解包噪音——表建模批同款口径）
     fun assemble(
         def: FormDefRow,
         rows: List<FormFieldRow>,

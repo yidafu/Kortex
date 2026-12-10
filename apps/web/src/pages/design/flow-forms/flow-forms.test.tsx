@@ -1,4 +1,4 @@
-// 流程表单清单页组件测试（P1——stubFetch 只桩 fetch 层，表单设计器核心设计 §2-6 口径）。
+// 流程表单清单页组件测试（P1——stubFetch 只桩 fetch 层）。
 // 覆盖：501 占位降级横幅 / 行渲染与徽标 / 筛选请求形态 / 分页翻页重查 / 新建（POST /forms）载荷与工作台跳转。
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { initLocale } from "@kortex/i18n";

@@ -1,45 +1,41 @@
 package dev.yidafu.kortex.design.modeling.form.core.spec
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
+import io.kotest.core.spec.IsolationMode
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** 脚本键集：取键全臂 + 旧键递归扫描（含数组与标量形态） */
-class FormScriptKeysTest {
-    @Test
-    fun `词表常量`() {
-        assertEquals(listOf("validateScript", "computeScript", "defaultValueScript"), FormScriptKeys.ALL)
-        assertEquals(
-            listOf("validateExpression", "computeRule", "defaultValueExpression", "conditionExpression"),
-            FormScriptKeys.LEGACY_EXPRESSION_KEYS,
-        )
-    }
+class FormScriptKeysTest :
+    FunSpec({
+        isolationMode = IsolationMode.InstancePerTest
 
-    @Test
-    fun `取键全臂`() {
-        val ext = buildJsonObject { put("computeScript", "function evaluate(ctx){ return 1 }") }
-        assertEquals("function evaluate(ctx){ return 1 }", FormScriptKeys.scriptOf(ext, FormScriptKeys.COMPUTE))
-        assertNull(FormScriptKeys.scriptOf(null, FormScriptKeys.COMPUTE)) // null config
-        assertNull(FormScriptKeys.scriptOf(JsonPrimitive("scalar"), FormScriptKeys.COMPUTE)) // 非对象
-        assertNull(FormScriptKeys.scriptOf(buildJsonObject { put("validateScript", JsonPrimitive(1)) }, FormScriptKeys.VALIDATE)) // 非字符串
-        assertNull(FormScriptKeys.scriptOf(buildJsonObject { put("validateScript", "  ") }, FormScriptKeys.VALIDATE)) // 空白
-        assertNull(FormScriptKeys.scriptOf(ext, "missingKey")) // 键缺席
-    }
+        test("词表常量") {
+            FormScriptKeys.ALL shouldBe listOf("validateScript", "computeScript", "defaultValueScript")
+            FormScriptKeys.LEGACY_EXPRESSION_KEYS shouldBe
+                listOf("validateExpression", "computeRule", "defaultValueExpression", "conditionExpression")
+        }
 
-    @Test
-    fun `旧键递归扫描`() {
-        assertNull(FormScriptKeys.legacyKeyOf(buildJsonObject { put("a", 1) }))
-        assertNull(FormScriptKeys.legacyKeyOf(JsonPrimitive("x")))
-        assertEquals(
-            "computeRule",
-            FormScriptKeys.legacyKeyOf(buildJsonObject { put("nested", buildJsonObject { put("computeRule", "1") }) }),
-        )
-        assertEquals(
-            "conditionExpression",
+        test("取键全臂") {
+            val ext = buildJsonObject { put("computeScript", "function evaluate(ctx){ return 1 }") }
+            FormScriptKeys.scriptOf(ext, FormScriptKeys.COMPUTE) shouldBe "function evaluate(ctx){ return 1 }"
+            FormScriptKeys.scriptOf(null, FormScriptKeys.COMPUTE).shouldBeNull() // null config
+            FormScriptKeys.scriptOf(JsonPrimitive("scalar"), FormScriptKeys.COMPUTE).shouldBeNull() // 非对象
+            // 非字符串
+            FormScriptKeys.scriptOf(buildJsonObject { put("validateScript", JsonPrimitive(1)) }, FormScriptKeys.VALIDATE).shouldBeNull()
+            FormScriptKeys.scriptOf(buildJsonObject { put("validateScript", "  ") }, FormScriptKeys.VALIDATE).shouldBeNull() // 空白
+            FormScriptKeys.scriptOf(ext, "missingKey").shouldBeNull() // 键缺席
+        }
+
+        test("旧键递归扫描") {
+            FormScriptKeys.legacyKeyOf(buildJsonObject { put("a", 1) }).shouldBeNull()
+            FormScriptKeys.legacyKeyOf(JsonPrimitive("x")).shouldBeNull()
+            FormScriptKeys.legacyKeyOf(buildJsonObject { put("nested", buildJsonObject { put("computeRule", "1") }) }) shouldBe
+                "computeRule"
             FormScriptKeys.legacyKeyOf(
                 buildJsonObject {
                     put(
@@ -52,10 +48,7 @@ class FormScriptKeysTest {
                         ),
                     )
                 },
-            ),
-        )
-        assertNull(
-            FormScriptKeys.legacyKeyOf(buildJsonObject { put("list", JsonArray(listOf(JsonPrimitive("x")))) }),
-        )
-    }
-}
+            ) shouldBe "conditionExpression"
+            FormScriptKeys.legacyKeyOf(buildJsonObject { put("list", JsonArray(listOf(JsonPrimitive("x")))) }).shouldBeNull()
+        }
+    })

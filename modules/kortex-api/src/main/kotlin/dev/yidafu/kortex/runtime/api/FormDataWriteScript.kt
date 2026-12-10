@@ -1,5 +1,6 @@
 package dev.yidafu.kortex.runtime.api
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -8,7 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 /*
- * 载体 B 脚本契约（表单域核心设计 §4.3-24；语义承原仓 FormDataWriteScript.kt 逐行同构迁移，
+ * 载体 B 脚本契约（语义承原仓 FormDataWriteScript.kt 逐行同构迁移，
  * 换轨：Jackson → kotlinx JsonElement）。三件单源：契约常量（脚本作者面与执行面同源）+
  * 密封变更集 + codec（结构校验 + $ref 静态校验）。
  */
@@ -88,7 +89,7 @@ data class FormDataWriteChangeset(
  * 按声明序落库时校验——本解析器只做「引用必须有定义」的静态面。
  */
 object FormDataWriteChangesetCodec {
-    private val json = kotlinx.serialization.json.Json
+    private val json = Json
 
     /**
      * 解析脚本返回值。[raw] null/空白/字面 null/undefined/空 tables → null（无操作放行）；

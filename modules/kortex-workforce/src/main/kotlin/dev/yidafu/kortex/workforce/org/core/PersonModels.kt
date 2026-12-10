@@ -11,7 +11,7 @@ import dev.yidafu.kortex.workforce.org.domain.table.ProxyConfigRow
 import kotlinx.serialization.json.JsonElement
 
 /*
- * person 子域命令与视图载体（§2.4.5 文件树 PersonModels 面）。
+ * person 子域命令与视图载体（文件树 PersonModels 面）。
  */
 
 data class CreatePersonCommand(
@@ -47,7 +47,7 @@ data class PersonStatusChangeCommand(
 internal enum class StatusTransitionCheck { OK, SAME_STATE, TERMINAL_SOURCE }
 
 /**
- * 人员状态机迁移守卫纯函数（§2.4.2 迁移表——W2 单测九格逐格位）：
+ * 人员状态机迁移守卫纯函数（W2 单测九格逐格位）：
  * 同态迁移 → SAME_STATE；RESIGNED 终态源 → TERMINAL_SOURCE（离职不可逆）；
  * 其余（ACTIVE⇄LEAVE、ACTIVE/LEAVE→RESIGNED）OK。
  */
@@ -66,7 +66,7 @@ data class PersonSkillView(
     val level: Int,
 )
 
-/** 人员详情聚合五面（组织关系/组织/角色/技能/代理——§2.5.1 #20；角色/代理随 C3 W3 落地回填） */
+/** 人员详情聚合五面（组织关系/组织/角色/技能/代理；角色/代理随 C3 W3 落地回填）*/
 data class PersonDetail(
     val person: PersonRow,
     val orgRelations: List<OrgRelationView>,

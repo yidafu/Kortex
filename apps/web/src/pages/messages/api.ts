@@ -23,7 +23,7 @@ import type {
   UnreadCount,
 } from "./api-types";
 
-// 消息通知域 API 层（通知中心 /messages + 管理页族——todo-list 任务 9b）。
+// 消息通知域 API 层（通知中心 /messages + 管理页族）。
 // Query 键族前缀 ["message", …]（apps/web 既有键族 grep 核对：runtime/workforce/sla/design/
 // dispatch/widgets 均未占用）。分页走契约 Page/SizeParam 服务端分页（照 admin/meta 口径）；
 // 幂等键随写操作携带（api-client 中间件已全局注入 X-Actor-Id——setActorIdProvider 单点）。

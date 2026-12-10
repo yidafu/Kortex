@@ -24,9 +24,9 @@ import kotlinx.serialization.json.jsonObject
 import org.springframework.stereotype.Component
 
 /*
- * FormReleasePort 生产适配器（R15-4 §8.2/§14.1——kortex-design 供给、kortex-flow 联合发布单事务内
+ * FormReleasePort 生产适配器（R15-4 ——kortex-design 供给、kortex-flow 联合发布单事务内
  * 直调；MANDATORY 语义 = 零自开事务零自提交，发布管线 REQUIRED 加入调用方事务，失败抛 42271 全群
- * 回滚）。脏稿判定 = hasDraftChanges 公开面（§8.2「无脏稿 → 复用最新 form_version」复用口径）；
+ * 回滚）。脏稿判定 = hasDraftChanges 公开面（无脏稿 → 复用最新 form_version 的复用口径）；
  * manifest 拷贝段（tableVersions/tableGroup/blocks）自本次锁定版本行快照读回——同事务行不消失，
  * 段形态 = FormSnapshot 序列化原文（tableGroup/blocks 为数组段，wire 投影归消费侧 mapper）。
  */
@@ -47,7 +47,7 @@ class FormReleasePortAdapter(
         val def =
             defRepo.lockForDispatch(formKey) ?: throw KortexException(FormErrorCodes.FORM_DEF_NOT_FOUND, "表单不存在：$formKey")
         if (!publishService.hasDraftChanges(formKey)) {
-            // 无脏稿 = 复用最新 form_version（§8.2 组合快照口径）；v0 恒判脏稿（无前版可比对），
+            // 无脏稿 = 复用最新 form_version（组合快照口径）；v0 恒判脏稿（无前版可比对），
             // 复用臂可达时 currentVersion ≥ 1 成立——无需 <1 防御臂（引擎批死臂摘除同款）
             def.woDispatchSpec?.let { spec ->
                 val issues = check19.checkWorkOrder(spec, fieldRepo.listByFormKey(formKey, includeDeprecated = false))

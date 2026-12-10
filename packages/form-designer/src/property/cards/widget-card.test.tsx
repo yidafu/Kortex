@@ -1,5 +1,5 @@
 /**
- * 组件卡测试（§2-3 widget 行——compatibleWidgets 三条件兼容集）：空集呈现无可用提示 /
+ * 组件卡测试（widget 行——compatibleWidgets 三条件兼容集）：空集呈现无可用提示 /
  * dictKey 绑定 → 兼容集即时重滤（形态专用条目进出）。
  */
 

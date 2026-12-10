@@ -1,4 +1,4 @@
--- V2 表单子域七表（A2 表单设计态最小面；表单域核心设计 §2.1/§2.2 + §5.3 wotype 最小读面）
+-- V2 表单子域七表（A2 表单设计态最小面 + wotype 最小读面）
 -- 生成口径：Table 对象人工对照（diff 生成工具随基建批挂账）；列名/类型/索引与 FormDefTable.kt
 -- / FormFieldTable.kt / FormLayoutTable.kt / FormVersionTable.kt / FormWidgetTable.kt / WoTypeTable.kt
 -- 逐列对照；时间列一律 timestamptz（D42）；tenant_id 预留不建列（运行规模假设裁定）。

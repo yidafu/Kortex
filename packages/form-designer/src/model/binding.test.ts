@@ -1,6 +1,6 @@
 /**
- * 绑定完备性求值单测（§2-6 测试要点矩阵 storage 绑定编辑器行的纯函数面——完备性计数
- * 与共表守门呈现谓词；§2-10-4⑪）。
+ * 绑定完备性求值单测（测试要点矩阵 storage 绑定编辑器行的纯函数面——完备性计数
+ * 与共表守门呈现谓词）。
  */
 import { describe, expect, test } from "vitest";
 import type { FormFieldDef } from "@kortex/form-runtime";

@@ -1,4 +1,4 @@
-// 渲染输入组装（§7-⑨ 已裁定：前端组合三读——design 快照结构读 + /form-meta + /dicts 聚合面；
+// 渲染输入组装（已裁定：前端组合三读——design 快照结构读 + /form-meta + /dicts 聚合面；
 // 本文件 = 纯组装函数，queries 在 use-launch-session 中驱动；FD6 预览同款手法，
 // 差异位：formRef.formVersion = 已发布版本、schemaVersion 槽位承载草稿恢复身份、
 // data 载荷 = 草稿回填主表值（P2-08 语义——渲染期身份派生，勿 effect setState）。

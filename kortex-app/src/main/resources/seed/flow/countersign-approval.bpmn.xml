@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- 会签种子模板（todo 11 P0-1——§4.11.13-九补全二：闸位会签 = 模板并行 MI + kortex:approval ALL
+<!-- 会签种子模板（P0-1 批——补全二口径：闸位会签 = 模板并行 MI + kortex:approval ALL
      双审批人〔demo-alice × demo-bob，V13 种子 ACTIVE 人员〕；任一拒票短路 REJECT_TERMINATE——
      引擎 MiTaskBehavior 双收敛既有，闸位机制零感知）。与 std-approval 同源：演示表单
      seed-approval-sheet 两块绑定。 -->

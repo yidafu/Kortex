@@ -1,4 +1,4 @@
-// 详情双栏基线（路由布局方案 §5.2 模板 B：主内容 minmax(0,1fr) + 右栏 320（摘要/时间线/操作）；
+// 详情双栏基线（模板 B：主内容 minmax(0,1fr) + 右栏 320（摘要/时间线/操作）；
 // <1280 单列降级。无右栏内容时退回 L1——不为「有右栏」硬塞）。
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";

@@ -1,6 +1,6 @@
-// 分派规则列表页（/admin/dispatch/rules——路由布局方案 §6.3 分派段：名称/状态/版本/描述/更新时间
+// 分派规则列表页（/admin/dispatch/rules——分派段：名称/状态/版本/描述/更新时间
 // + 详情页签「概览/版本」；发布/停用/复制随详情页头）。模板 A：PageHeader + FilterBar + DataTable
-// + Pagination；行点击进详情。状态色照 UI 规范 §6 启停两轴（发布 success/停用 muted/草稿 draft）。
+// + Pagination；行点击进详情。状态色照启停两轴（发布 success/停用 muted/草稿 draft）。
 // 分页/筛选暂用本地态——路由未挂（C1 主会话接线后 validateSearch listSearch 收编 URL）。
 import {
   Button,

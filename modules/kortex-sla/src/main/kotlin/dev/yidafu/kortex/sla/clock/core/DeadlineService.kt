@@ -19,9 +19,9 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 单据时钟服务（§2.5.5 同事务直调管线——创建步序/延期批准/终态止表；调用方事务内 REQUIRED 加入，
- * 本域不自起事务）。next_due_at 反解 = DURATION 口径 advanceWorking(startedAt, duration)（§2.5.7-⑦）；
- * 重算时点 = 延期批准（startedAt 经 SlaDocumentReadPort live 读——§7-15 裁定②；缺位 = 保持原值降级）。
+ * 单据时钟服务（同事务直调管线——创建步序/延期批准/终态止表；调用方事务内 REQUIRED 加入，
+ * 本域不自起事务）。next_due_at 反解 = DURATION 口径 advanceWorking(startedAt, duration)；
+ * 重算时点 = 延期批准（startedAt 经 SlaDocumentReadPort live 读；缺位 = 保持原值降级）。
  * 过去时刻 42264 同事务拒（回滚提交——WorkorderWriteService.kt:199-206 行为对齐；与 runtime 侧
  * 建单预检同码值双防线）。
  */
@@ -126,8 +126,8 @@ class DeadlineService(
     }
 
     /**
-     * 首响钟武装（R11-e，§4.11.5）：显式目标优先（调用方已备时刻）；null = 按绑定策略 TTO 自算——
-     * DURATION 沿业务日历自 now 前推 / AT 当日 HH:mm 自然时刻（不因日历漂移，§2.4.1 提案形态）/
+     * 首响钟武装（R11-e）：显式目标优先（调用方已备时刻）；null = 按绑定策略 TTO 自算
+     * DURATION 沿业务日历自 now 前推 / AT 当日 HH:mm 自然时刻（不因日历漂移，提案形态）/
      * ABSOLUTE 防御位不落值（TTO 分侧值域已拦）。无行 / 无策略 / 无 TTO 可算口径 = no-op 不造值；
      * 重 arm 覆盖前值（幂等）。
      */
@@ -152,7 +152,7 @@ class DeadlineService(
     @Transactional(readOnly = true)
     fun expectedResponseAt(businessKey: String): String? = repository.findByBusinessKey(businessKey)?.expectedResponseAt?.toString()
 
-    /** 绑定策略 TTO 目标自算（SLA 域权威——执行器不计算策略，§4.11.5；无行/无策略/不可算 = null） */
+    /** 绑定策略 TTO 目标自算（SLA 域权威——执行器不计算策略；无行/无策略/不可算 = null）*/
     private fun computeTtoTarget(businessKey: String): OffsetDateTime? {
         val row = repository.findByBusinessKey(businessKey) ?: return null
         val policy = row.slaKey?.let { policyService.resolveEnabled(it) } ?: return null
@@ -164,7 +164,7 @@ class DeadlineService(
         }
     }
 
-    /** DURATION 预滤上界重算（live startedAt 经单据维度读端口；缺位 = 保持原值降级——§7-15 端口缺位面） */
+    /** DURATION 预滤上界重算（live startedAt 经单据维度读端口；缺位 = 保持原值降级——端口缺位面）*/
     private fun recomputeNextDue(
         businessKey: String,
         slaKey: String?,

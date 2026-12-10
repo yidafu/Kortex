@@ -13,7 +13,7 @@ import dev.yidafu.kortex.flow.core.kernel.engine.EngineOps
 import dev.yidafu.kortex.flow.core.kernel.engine.MiRole
 
 /**
- * ADD_SIGN 加签（§2.5.8②）：MI 计数扩张 + 子任务创建；M_OF_N 阈值随 total 动态重算（m 不变 total 变）。
+ * ADD_SIGN 加签：MI 计数扩张 + 子任务创建；M_OF_N 阈值随 total 动态重算（m 不变 total 变）。
  * 每主任务至多一 ACTIVE 加签门（原仓部分唯一索引同构）随并发治理批补，T0 内核串行命令天然无并发加签。
  */
 object AddSignHandler : CommandHandler {

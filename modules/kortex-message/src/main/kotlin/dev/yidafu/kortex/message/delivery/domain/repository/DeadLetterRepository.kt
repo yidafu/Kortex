@@ -20,14 +20,14 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 
 /*
- * 死信仓（消息通知域核心设计 §2.5.7 delivery/domain/repository 行为面：upsertDeadLetter——
- * 一消息一行再死亡 UPSERT 更新既有行防撞唯一键死循环〔U6 #1 critical，§2.3.1 kx_msg_dead_letter
- * 行〕；人工处理 CAS 族 40973 前置；留存清理已处理行批删 §6-2）。仓不发起新事务。
+ * 死信仓（delivery/domain/repository 行为面：upsertDeadLetter
+ * 一消息一行再死亡 UPSERT 更新既有行防撞唯一键死循环〔U6 critical，kx_msg_dead_letter
+ * 行〕；人工处理 CAS 族 40973 前置；留存清理已处理行批删）。仓不发起新事务。
  */
 @Repository
 class DeadLetterRepository {
     /**
-     * 死信 UPSERT（与消息 DEAD 推进同事务，§2.5.10⑧）：先查既有行（uk message_id）→ 有则 UPDATE
+     * 死信 UPSERT（与消息 DEAD 推进同事务）：先查既有行（uk message_id）→ 有则 UPDATE
      * （fail_reason/retry_count/dead_at 刷新 + 处理面复位 UNHANDLED + 留痕清空，create_time 保持
      * 首次死亡）无则 INSERT。返回写入行 id。
      */
@@ -87,7 +87,7 @@ class DeadLetterRepository {
             .firstOrNull()
             ?.let(DeadLetterRow::of)
 
-    /** 死信分页（handleStatus 可空 = 不过滤；dead_at 倒序——最新死亡在前，§2.6.1 #18） */
+    /** 死信分页（handleStatus 可空 = 不过滤；dead_at 倒序——最新死亡在前）*/
     fun page(
         handleStatus: HandleStatus?,
         page: Int,
@@ -134,14 +134,14 @@ class DeadLetterRepository {
             row[DeadLetterTable.handleTime] = handleTime
         }
 
-    /** 未处理死信量（stats deadUnhandled 口径 = 死信表 UNHANDLED 行数，§2.6.1 #10） */
+    /** 未处理死信量（stats deadUnhandled 口径 = 死信表 UNHANDLED 行数）*/
     fun countUnhandled(): Long =
         DeadLetterTable
             .selectAll()
             .where { DeadLetterTable.handleStatus eq HandleStatus.UNHANDLED.wire }
             .count()
 
-    /** 导出行集（§2.6.1 #19——上限 10000 行如实截断；dead_at 倒序） */
+    /** 导出行集（上限 10000 行如实截断；dead_at 倒序）*/
     fun exportRows(
         handleStatus: HandleStatus?,
         limit: Int,
@@ -153,7 +153,7 @@ class DeadLetterRepository {
             .limit(limit)
             .map(DeadLetterRow::of)
 
-    /** 留存清理：已处理死信批删（§6-2——UNHANDLED 待处理行不清，处置责任不因时间窗消失） */
+    /** 留存清理：已处理死信批删（UNHANDLED 待处理行不清，处置责任不因时间窗消失）*/
     fun purgeHandledBefore(
         cut: OffsetDateTime,
         batch: Int,

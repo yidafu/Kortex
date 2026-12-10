@@ -1,4 +1,4 @@
-// 分派器目录页纯函数层（2026-11-15 目录页——分派域核心设计 §2.4.5 / 产品说明「分派器目录页」节）。
+// 分派器目录页纯函数层（2026-11-15 目录页）。
 // 零硬编码纪律：12 类清单与全部参数规则来自接口（DispatcherCatalogItem / DispatcherDetail 契约类型），
 // 本模块只做派生——分组 / 检索筛选 / 配置键控件形态（x-* 注解唯一决定）。
 // 注解词表单源 = 后端 DispatcherConfigSchemas（kortex-api AtomicDispatcher.kt）。
@@ -9,7 +9,7 @@ export type CatalogItem = dispatchComponents["schemas"]["DispatcherCatalogItem"]
 export type DetailData = dispatchComponents["schemas"]["DispatcherDetail"];
 export type DispatcherFamily = CatalogItem["family"];
 
-/** 配置键控件形态（渲染依据 = 字段级 configSchema properties + x-* 注解，产品说明「配置键全集」对照） */
+/** 配置键控件形态（渲染依据 = 字段级 configSchema properties + x-* 注解） */
 export type ControlKind =
   | "keyset-multi"
   | "keyset-single"
@@ -64,7 +64,7 @@ const catalogLabel: Record<string, string> = {
   REGION_LIST: "区域列表",
 };
 
-/** 控件形态描述（目录页逐键卡片副题——与产品说明「配置键全集」渲染控件列同口径） */
+/** 控件形态描述（目录页逐键卡片副题） */
 export function controlLabel(view: ConfigKeyView): string {
   const dir = view.catalog !== undefined ? (catalogLabel[view.catalog] ?? view.catalog) : "";
   switch (view.kind) {

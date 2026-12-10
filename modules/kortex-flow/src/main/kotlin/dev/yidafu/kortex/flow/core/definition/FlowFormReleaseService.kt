@@ -12,6 +12,7 @@ import dev.yidafu.kortex.design.api.FormReleasePort
 import dev.yidafu.kortex.dispatch.api.CompiledRuleRef
 import dev.yidafu.kortex.dispatch.api.DispatchRuleCompilePort
 import dev.yidafu.kortex.dispatch.api.NodeDispatchSpec
+import dev.yidafu.kortex.flow.api.CompileIssueValue
 import dev.yidafu.kortex.flow.api.FlowApiErrorCodes
 import dev.yidafu.kortex.flow.api.FlowFormReleasePort
 import dev.yidafu.kortex.flow.api.NodeRuleRef
@@ -31,6 +32,7 @@ import java.time.ZoneOffset
 import java.util.Objects
 import java.util.UUID
 import kotlinx.datetime.Instant
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -38,7 +40,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
 /*
- * 联合发布编排服务（R15-4——流程表单设计核心设计 §8.2/§8.3/§14.1，kortex-flow 职责）：
+ * 联合发布编排服务（R15-4，kortex-flow 职责）：
  * 单事务 = 表单版本（FormReleasePort design 供给）+ 流程版本（publishInTx IR 编译）+ 分派规则版本
  * （DispatchRuleCompilePort dispatch 供给）+ kx_node_binding 行 + kx_flow_form_release 台账行 +
  * outbox/audit 同事务——任一子步失败全回滚（无半套版本、无孤儿 rule 版本、编译失败不落任何行）。
@@ -47,10 +49,10 @@ import kotlinx.serialization.json.putJsonArray
  *
  * 幂等：idempotency_key UK 同键回放首结果；无键 + 已有发布基线 = 40981；并发发布 UK 23505 → 40981。
  * 草稿置发布基线：流程草稿消费后 clearDraft（CAS 防并发 PUT draft 丢稿），draft_version_no 计数器
- * 保留——下一轮无草稿复用 process_version（§8.2 复用口径）。
+ * 保留——下一轮无草稿复用 process_version（复用口径）。
  */
 
-@Suppress("LongParameterList") // 依赖直注（§2.3：参数打包躲 detekt 已废止；扇入过大即拆服务——联合发布编排 = 全协作者汇聚点，FormPublishService 同款口径）
+@Suppress("LongParameterList") // 依赖直注（参数打包躲 detekt 已废止；扇入过大即拆服务——联合发布编排 = 全协作者汇聚点，FormPublishService 同款口径）
 class FlowFormReleaseService(
     private val releaseRepo: FlowFormReleaseRepository,
     private val defRepo: ProcessDefinitionRepository,
@@ -78,7 +80,7 @@ class FlowFormReleaseService(
                 tx.inTransaction { releaseRepo.findByIdempotencyKey(key) }
             }
         if (replayed != null) return replayOf(replayed)
-        // ② 无键 + 已有发布基线 = 40981（重复发布——§8.2 兼容通道仅限首发）
+        // ② 无键 + 已有发布基线 = 40981（重复发布——兼容通道仅限首发）
         val baseline = tx.inTransaction { releaseRepo.latestReleaseVersion(formKey) }
         if (idempotencyKey == null && baseline != null) {
             throw KortexException(FlowErrorCodes.RELEASE_DUPLICATE, "表单已有发布基线且未携幂等键：$formKey")
@@ -150,7 +152,7 @@ class FlowFormReleaseService(
                     publishedAt = now,
                 ),
             )
-            // 3f 节点绑定行落位（§8.2 幂等 upsert——同版本重发幂等）
+            // 3f 节点绑定行落位（幂等 upsert——同版本重发幂等）
             for (binding in draftBindings) {
                 releaseRepo.upsertNodeBinding(
                     processDefKey,
@@ -176,7 +178,7 @@ class FlowFormReleaseService(
         }
     }
 
-    override fun validateForRelease(formKey: String): List<dev.yidafu.kortex.flow.api.CompileIssueValue> =
+    override fun validateForRelease(formKey: String): List<CompileIssueValue> =
         tx.inTransaction {
             val processDefKey =
                 releaseRepo.latestProcessDefKey(formKey)
@@ -244,7 +246,7 @@ class FlowFormReleaseService(
         }
     }
 
-    /** 回放投影（warnings 为发布时诊断——回放非本次诊断，空集诚实注记 §8.4） */
+    /** 回放投影（warnings 为发布时诊断——回放非本次诊断，空集诚实注记）*/
     private fun replayOf(row: FlowFormReleaseRow): ReleaseResultValue =
         ReleaseResultValue(
             releaseVersion = row.releaseVersion,
@@ -291,7 +293,7 @@ class FlowFormReleaseService(
     private fun nodeBindingsJson(
         bindings: List<DraftBinding>,
         formVersion: Int,
-    ): kotlinx.serialization.json.JsonElement =
+    ): JsonElement =
         buildJsonArray {
             bindings.forEach { binding ->
                 add(
@@ -313,8 +315,8 @@ class FlowFormReleaseService(
             }
         }
 
-    /** dispatchRefs manifest 段（§7.3 CompiledRuleRef 投影） */
-    private fun dispatchRefsJson(refs: List<CompiledRuleRef>): kotlinx.serialization.json.JsonElement =
+    /** dispatchRefs manifest 段（CompiledRuleRef 投影）*/
+    private fun dispatchRefsJson(refs: List<CompiledRuleRef>): JsonElement =
         buildJsonArray {
             refs.forEach { ref ->
                 add(
@@ -332,13 +334,13 @@ class FlowFormReleaseService(
         }
 
     /** tableVersions manifest 段（{tableName: structureVersion}） */
-    private fun tableVersionsJson(tableVersions: Map<String, Int>): kotlinx.serialization.json.JsonElement =
+    private fun tableVersionsJson(tableVersions: Map<String, Int>): JsonElement =
         buildJsonObject {
             tableVersions.forEach { (name, version) -> put(name, version) }
         }
 
-    /** manifest_hash = 五段拷贝 + 指针三件规范化 JSON SHA-256（§8.3 不可变性锚——确定性序列化） */
-    @Suppress("LongParameterList") // hash 输入 = 规范化 JSON 字段平铺（§8.3 锚字段即签名——收参数对象只加解包噪音）
+    /** manifest_hash = 五段拷贝 + 指针三件规范化 JSON SHA-256（不可变性锚——确定性序列化）*/
+    @Suppress("LongParameterList") // hash 输入 = 规范化 JSON 字段平铺（锚字段即签名——收参数对象只加解包噪音）
     private fun manifestHashOf(
         formKey: String,
         processDefKey: String,
@@ -346,9 +348,9 @@ class FlowFormReleaseService(
         formArtifact: FormReleaseArtifact,
         processVersion: Int,
         irHash: String,
-        nodeBindings: kotlinx.serialization.json.JsonElement,
-        dispatchRefs: kotlinx.serialization.json.JsonElement,
-        tableVersions: kotlinx.serialization.json.JsonElement,
+        nodeBindings: JsonElement,
+        dispatchRefs: JsonElement,
+        tableVersions: JsonElement,
         woDispatchRef: NodeRuleRef?,
     ): String {
         val canonical =
@@ -423,7 +425,7 @@ class FlowFormReleaseService(
                 },
         )
 
-    private fun blocksJson(binding: DraftBinding): kotlinx.serialization.json.JsonElement =
+    private fun blocksJson(binding: DraftBinding): JsonElement =
         buildJsonArray {
             binding.blocks.forEach { block ->
                 add(

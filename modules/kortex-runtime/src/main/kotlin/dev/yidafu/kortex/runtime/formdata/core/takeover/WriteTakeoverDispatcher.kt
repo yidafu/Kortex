@@ -20,17 +20,20 @@ import dev.yidafu.kortex.runtime.formdata.infra.gateway.GatewayBusinessDataWrite
 import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptEvaluationException
 import dev.yidafu.kortex.script.ScriptRejectException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 
 /*
- * 写接管分派单点（§4.3-20 Strategy + Dispatcher）：载体三路互斥判定（script/key/默认）+
+ * 写接管分派单点（Strategy + Dispatcher）：载体三路互斥判定（script/key/默认）+
  * 双声明互斥纵深闸 + 接管键归一（spiKeyOf 三处共用）。载体 A = SPI lookup（未备案 40956）；
  * 载体 B = QuickJS 求值（脚本返回 JSON 文本——quickjs-kt 对象返回值不跨 JNI，JSON.stringify
  * 平台钉先例）→ ChangesetCodec（非法 40957）→ 逐 op 经 Port 落库（$ref 同批解析）；未声明 =
- * 默认级联（Null Object §4.3-27）。三路写均经 Port——列级 diff 审计壳在 Port 内同管道收口。
+ * 默认级联（Null Object）。三路写均经 Port——列级 diff 审计壳在 Port 内同管道收口。
  */
 
 @Component
@@ -139,7 +142,7 @@ class WriteTakeoverDispatcher(
         }
     }
 
-    /** `$ref:<key>` 占位解析（$ref:order 特指总表行 id——§4.3-24） */
+    /** `$ref:<key>` 占位解析（$ref:order 特指总表行 id）*/
     private fun resolveRefCells(
         cells: JsonObject,
         refs: Map<String, Long>,
@@ -182,7 +185,7 @@ data class WriteInvocation(
         )
 }
 
-/** ctx → 脚本变量投影适配器（§4.3-21 Adapter——ctx 键常量单源，新增 ctx 字段改一处） */
+/** ctx → 脚本变量投影适配器（Adapter——ctx 键常量单源，新增 ctx 字段改一处）*/
 object ScriptContextProjector {
     fun project(invocation: WriteInvocation): Map<String, Any?> =
         project(
@@ -208,7 +211,7 @@ object ScriptContextProjector {
 
 /** NormalizedSubmitSet JSON 文本投影（quickjs-kt 集合 JSON 文本交接——平台钉先例） */
 fun NormalizedSubmitSet.toJsonText(): String =
-    kotlinx.serialization.json.Json
+    Json
         .encodeToString(NormalizedSubmitSetJson.serializer(), toJson())
 
 private fun NormalizedSubmitSet.toJson(): NormalizedSubmitSetJson =
@@ -218,27 +221,27 @@ private fun NormalizedSubmitSet.toJson(): NormalizedSubmitSetJson =
         droppedFields = droppedFields,
     )
 
-@kotlinx.serialization.Serializable
+@Serializable
 private data class ColumnWriteJson(
     val table: String,
     val column: String,
-    val value: kotlinx.serialization.json.JsonElement,
+    val value: JsonElement,
 )
 
-@kotlinx.serialization.Serializable
+@Serializable
 private data class RowUpsertJson(
     val rowId: Long? = null,
     val cells: JsonObject,
 )
 
-@kotlinx.serialization.Serializable
+@Serializable
 private data class SubtableWriteSetJson(
     val table: String,
     val upserts: List<RowUpsertJson> = emptyList(),
     val deletes: List<Long> = emptyList(),
 )
 
-@kotlinx.serialization.Serializable
+@Serializable
 private data class NormalizedSubmitSetJson(
     val mainWrites: List<ColumnWriteJson> = emptyList(),
     val subWrites: List<SubtableWriteSetJson> = emptyList(),
@@ -247,7 +250,7 @@ private data class NormalizedSubmitSetJson(
 
 /** OrderRowSnapshot JSON 文本投影 */
 fun OrderRowSnapshot.toJsonText(): String =
-    kotlinx.serialization.json.Json
+    Json
         .encodeToString(OrderRowJson.serializer(), toOrderRowJson())
 
 private fun OrderRowSnapshot.toOrderRowJson(): OrderRowJson =
@@ -268,7 +271,7 @@ private fun OrderRowSnapshot.toOrderRowJson(): OrderRowJson =
         coordSystem = coordSystem,
     )
 
-@kotlinx.serialization.Serializable
+@Serializable
 private data class OrderRowJson(
     val id: Long,
     val businessKey: String,

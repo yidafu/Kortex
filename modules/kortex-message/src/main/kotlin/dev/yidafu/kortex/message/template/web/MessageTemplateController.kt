@@ -14,8 +14,8 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * 通知模板管理端点（消息通知域核心设计 §2.6.1 #6-9——test-send 直投渠道不经发件箱零统计
- * 〔§2.5.7 TemplateService 方法面〕；信封包装由平台 converter 统一写路径）。
+ * 通知模板管理端点（test-send 直投渠道不经发件箱零统计
+ * 〔TemplateService 方法面〕；信封包装由平台 converter 统一写路径）。
  */
 @RestController
 class MessageTemplateController(
@@ -26,7 +26,7 @@ class MessageTemplateController(
         size: Int,
         channelKey: String?,
     ): ResponseEntity<MessageTemplatePage> {
-        // 每键最新版投影（资产数小全量装载 + channelKey 过滤 + 内存分页——§2.6.1 #6 口径）
+        // 每键最新版投影（资产数小全量装载 + channelKey 过滤 + 内存分页）
         val all = service.listLatest().filter { channelKey == null || it.channelKey == channelKey }
         val items = all.drop(((page - 1).coerceAtLeast(0)) * size).take(size)
         return ResponseEntity.ok(items.toWirePage(page, size, all.size.toLong()))

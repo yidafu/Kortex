@@ -22,11 +22,12 @@ const MODULES = resolve(ROOT, "modules");
 /**
  * 冻结基线（2026-11-15 全链 koverXmlReport 实测后复核）。
  * min = [INSTRUCTION, BRANCH] 允许的最低门槛；excludes = 允许的最大排除条目数。
- * 实测覆盖率见 AGENTS.md「覆盖率棘轮」段；上调门槛须保证留有余量，不贴着实测值钉。
+ * 实测覆盖率见「覆盖率棘轮」段；上调门槛须保证留有余量，不贴着实测值钉。
  */
 const BASELINE = {
   "kortex-audit": { min: [100, 100], excludes: 11 },
-  "kortex-common": { min: [95, 85], excludes: 15 },
+  // 2026-12-08 公司登录态批：LoginUser（12 字段登录态投影）按数据载体口径 +1 条（同 ApiEnvelope/FieldIssue 先例）
+  "kortex-common": { min: [95, 85], excludes: 16 },
   "kortex-design": { min: [100, 100], excludes: 57 },
   "kortex-dispatch": { min: [100, 100], excludes: 9 },
   // 2026-11-21 服务任务 T1 批：ServiceTaskRequest/Result 及其 Companion 三条数据载体入 kortex-flow excludes（IrNode 载体同口径）

@@ -1,13 +1,13 @@
 /**
- * 卡元数据注册表（FD3；表单域 §3.6 卡注册表承接——§2-10-1 card-registry 行）：
+ * 卡元数据注册表（FD3；表单域卡注册表承接——card-registry 行）：
  * aspect → { component, mount(field, ctx) }，替代原 property-panel.tsx:181-335 硬编码
- * 挂载序列。装配期常量数组，顺序即卡序；新增卡零 panel 改动（§6-7）。
+ * 挂载序列。装配期常量数组，顺序即卡序；新增卡零 panel 改动。
  * 卡体自带 CardShell 组壳（标题在卡内——多组卡如 semantic 自拼）；mount =
- * §2-3 挂载条件列代码化（§2-10-4⑨）：
+ *  挂载条件列代码化：
  *   basic / widget / validation / semantic 恒挂；
  *   dict 段 = enum ∪ enum_multi；default 形态退场集 attachment / geo_point / subtable；
  *   storage = 非 subtable；options = 字典字段 ∧ 未绑字典；agg = 仅 subtable；
- *   compute = 非 subtable（§2-3「子表列不提供」——汇总走 agg）；linkage = 候选为空退场；
+ *   compute = 非 subtable（汇总走 agg）；linkage = 候选为空退场；
  *   config = widget 声明 configSchema（E13 动态挂载位）。
  */
 
@@ -44,7 +44,7 @@ export type CardAspect =
 export interface CardMeta {
   aspect: CardAspect;
   component: PropertyCardComponent;
-  /** §2-3 挂载条件列代码化（§2-10-4⑨） */
+  /** 挂载条件列代码化 */
   mount: (field: FormFieldDef, ctx: FormDesignContext) => boolean;
 }
 

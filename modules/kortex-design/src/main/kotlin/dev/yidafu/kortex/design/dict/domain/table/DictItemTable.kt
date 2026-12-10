@@ -2,6 +2,7 @@ package dev.yidafu.kortex.design.dict.domain.table
 
 import dev.yidafu.kortex.common.db.AuditColumns
 import dev.yidafu.kortex.common.json.KJson
+import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonElement
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
@@ -9,7 +10,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * kx_dict_item 字典项（行为对齐原仓 FormChangelog 0030-form-010；表单域 §5.2）：
+ * kx_dict_item 字典项（行为对齐原仓 FormChangelog 0030-form-010）：
  * (dict_key, item_code) 联 UQ 不可改即存储码；parent_code 哨兵空串非 NULL
  * （根与 FLAT 恒空串，规避 PG NULLS DISTINCT 语义分支）；树形挂在项层。
  */
@@ -50,9 +51,9 @@ data class DictItemRow(
     val extJson: JsonElement?,
     val versionNo: Long,
     val createBy: String,
-    val createTime: java.time.OffsetDateTime,
+    val createTime: OffsetDateTime,
     val updateBy: String,
-    val updateTime: java.time.OffsetDateTime,
+    val updateTime: OffsetDateTime,
 ) {
     companion object {
         fun of(r: ResultRow): DictItemRow =

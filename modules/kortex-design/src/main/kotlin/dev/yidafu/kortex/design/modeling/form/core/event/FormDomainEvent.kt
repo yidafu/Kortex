@@ -9,7 +9,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /*
- * form 域事件词表首批最小集（表单域 §2.7.5）：词表只增不改，事件值与原仓 DesignEvents 逐字对齐。
+ * form 域事件词表首批最小集：词表只增不改，事件值与原仓 DesignEvents 逐字对齐。
  * A2 落 = design.form.published（Outbox 持久化档 MANDATORY）+ design.form.field.finalized（同档）；
  * 变更族（disable/enable/copy/import）与组件族走 afterCommit 尽力而为档——KEventBus 随消息域批，
  * 未装配前不发射（不降级、不静默入箱）。
@@ -20,7 +20,7 @@ import kotlinx.serialization.json.put
 sealed interface FormDomainEvent {
     fun toKEvent(): KEvent
 
-    /** 发布成功（publish 内唯一构造点；bizPrefix 为快照携带的唯一「值」，§5.5） */
+    /** 发布成功（publish 内唯一构造点；bizPrefix 为快照携带的唯一「值」）*/
     data class FormPublished(
         val formKey: String,
         val version: Int,

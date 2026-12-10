@@ -1,5 +1,5 @@
-// 工单详情 · 流程轨迹页签（路由布局方案 §4.1——flow 段实例摘要 + 活动轨迹简表（节点/状态/
-// 办理人）。flow 段 null / hasFlow=false → 空态卡（§2-4-1 段省略语义）。
+// 工单详情 · 流程轨迹页签（flow 段实例摘要 + 活动轨迹简表（节点/状态/
+// 办理人）。flow 段 null / hasFlow=false → 空态卡（段省略语义）。
 // 子路由组件由主会话接线（C1）：/workbench/orders/$businessKey/flow。
 import * as stylex from "@stylexjs/stylex";
 import { useTranslation } from "react-i18next";

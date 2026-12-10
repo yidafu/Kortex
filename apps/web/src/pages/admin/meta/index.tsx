@@ -20,7 +20,7 @@ import { ensureAdminStrings } from "../strings";
 import { fmtDateTime, isE2eName } from "../../../lib/fmt";
 
 // 字典类型列表页（/admin/dicts——模板 A 列表页：PageHeader + FilterBar + DataTable + URL 分页。
-// 路由布局方案 §3.4：page/size/keyword 进 URL（validateSearch listSearch 已注册），刷新/回退/分享保态。
+// page/size/keyword 进 URL（validateSearch listSearch 已注册），刷新/回退/分享保态。
 // 项维护迁 /admin/dicts/$dictKey/items 页签；建模工作台深链（?from=modeling）保留会话上下文条。
 
 const styles = stylex.create({
@@ -47,7 +47,7 @@ export function AdminDictsListPage() {
   const navigate = useNavigate();
   const search = useSearch({ from: "/admin/dicts" });
   const [createOpen, setCreateOpen] = useState(false);
-  // 关键词草稿态（applied 分离——查询才落 URL，§5.1 筛选纪律）
+  // 关键词草稿态（applied 分离——查询才落 URL，筛选纪律）
   const [keywordDraft, setKeywordDraft] = useState(search.keyword ?? "");
 
   const page = search.page ?? 1;

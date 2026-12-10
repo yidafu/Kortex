@@ -1,4 +1,4 @@
-// 分派器 configSchema 驱动配置表单（分派域核心设计 §4.2 词表渲染——跨页共享件：分派规则草稿
+// 分派器 configSchema 驱动配置表单（词表渲染——跨页共享件：分派规则草稿
 // 编辑器 rules/editor 与流程表单步⑥ 节点分派 design/flow-forms 同一单源；控件形态判定复用
 // dispatchers/model.toKeyView——目录页同一单源，零本地副本）。x-* 注解词表单源 = 后端
 // DispatcherConfigSchemas（kortex-api AtomicDispatcher.kt）。

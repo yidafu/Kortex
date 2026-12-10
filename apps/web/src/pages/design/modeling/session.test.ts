@@ -1,4 +1,4 @@
-// 会话推导单测（R14 §2-11-1 资产态步骤 + §2-11-4 向导当前就绪口径——流程步随 packages/bpmn 批插回为五步）
+// 会话推导单测（R14 资产态步骤 + 向导当前就绪口径——流程步随 packages/bpmn 批插回为五步）
 import { describe, expect, it } from "vitest";
 import {
   deriveBaseSteps,

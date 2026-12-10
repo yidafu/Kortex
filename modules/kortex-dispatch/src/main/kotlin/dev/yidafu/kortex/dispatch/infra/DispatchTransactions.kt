@@ -5,7 +5,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
 /*
- * 双事务模板（§2.4.5 方法面表）：shortTx = REQUIRES_NEW 独立短事务 3s（决策日志 ⑥b /
+ * 双事务模板（方法面表）：shortTx = REQUIRES_NEW 独立短事务 3s（决策日志 ⑥b /
  * RR 计数器——命令线程预算边界内）；readOnly = 回源只读短事务（worker 段规则/geo 回源
  * ——裸读 Exposed 抛 No transaction 整单降级，原仓评审修复批 B 教训）。
  * 模板化收口 = 事务语义单点（传播/超时/只读不散落各服务）。

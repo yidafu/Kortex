@@ -2,20 +2,24 @@ package dev.yidafu.kortex.flow.compiler
 
 import dev.yidafu.kortex.flow.core.definition.CompileIssueLevel
 import dev.yidafu.kortex.flow.core.definition.CompilerOptions
+import dev.yidafu.kortex.flow.core.definition.ir.BlockRefIr
 import dev.yidafu.kortex.flow.core.definition.ir.NodeType
 import dev.yidafu.kortex.flow.core.definition.ir.VersionPolicyIr
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import io.kotest.core.spec.IsolationMode
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.shouldBe
 
 /*
  * R13 块绑定词表发射（IrEmitter toBlockRefs——切片 D）：moddle 属性两类 CSV（blocks 展示态 /
  * editableBlocks 编辑态）；编辑蕴含展示（editable-only 键并入展示态发射 editable=true）；
  * 属性缺席 = 空集（零绑定块）。
  */
-class BlockBindingEmitTest {
-    private fun bpmn(formBindingAttrs: String): String =
-        """<?xml version="1.0" encoding="UTF-8"?>
+class BlockBindingEmitTest :
+    FunSpec({
+        isolationMode = IsolationMode.InstancePerTest
+
+        fun bpmn(formBindingAttrs: String): String =
+            """<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
                   xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
                   xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
@@ -42,71 +46,60 @@ class BlockBindingEmitTest {
   </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
 </bpmn:definitions>"""
 
-    @Test
-    fun `blocks 与 editableBlocks 两态发射——编辑蕴含展示`() {
-        val outcome =
-            BpmnCompiler.compile(
-                bpmn(
-                    """<kortex:formBinding formKey="f1" versionPolicy="FOLLOW_LATEST" blocks="apply-info,approval-opinion" editableBlocks="approval-opinion"/>""",
-                ),
-                CompilerOptions(),
-            )
-        assertTrue(outcome.success)
-        val binding =
-            outcome.ir!!
-                .nodes
-                .first { it.type == NodeType.USER_TASK }
-                .formBinding!!
-        assertEquals(
-            listOf(
-                dev.yidafu.kortex.flow.core.definition.ir
-                    .BlockRefIr("apply-info"),
-                dev.yidafu.kortex.flow.core.definition.ir
-                    .BlockRefIr("approval-opinion", editable = true),
-            ),
-            binding.blocks,
-        )
-        assertEquals(VersionPolicyIr.FOLLOW_LATEST, binding.versionPolicy)
-    }
+        test("blocks 与 editableBlocks 两态发射——编辑蕴含展示") {
+            val outcome =
+                BpmnCompiler.compile(
+                    bpmn(
+                        """<kortex:formBinding formKey="f1" versionPolicy="FOLLOW_LATEST" blocks="apply-info,approval-opinion" editableBlocks="approval-opinion"/>""",
+                    ),
+                    CompilerOptions(),
+                )
+            outcome.success shouldBe true
+            val binding =
+                outcome.ir!!
+                    .nodes
+                    .first { it.type == NodeType.USER_TASK }
+                    .formBinding!!
+            binding.blocks shouldBe
+                listOf(
+                    BlockRefIr("apply-info"),
+                    BlockRefIr("approval-opinion", editable = true),
+                )
+            binding.versionPolicy shouldBe VersionPolicyIr.FOLLOW_LATEST
+        }
 
-    @Test
-    fun `editable-only 键并入展示态发射 editable 为真`() {
-        val outcome =
-            BpmnCompiler.compile(
-                bpmn("""<kortex:formBinding formKey="f1" blocks="a" editableBlocks="b"/>"""),
-                CompilerOptions(),
-            )
-        assertTrue(outcome.success)
-        val binding =
-            outcome.ir!!
-                .nodes
-                .first { it.type == NodeType.USER_TASK }
-                .formBinding!!
-        assertEquals(
-            listOf(
-                dev.yidafu.kortex.flow.core.definition.ir
-                    .BlockRefIr("a"),
-                dev.yidafu.kortex.flow.core.definition.ir
-                    .BlockRefIr("b", editable = true),
-            ),
-            binding.blocks,
-        )
-    }
+        test("editable-only 键并入展示态发射 editable 为真") {
+            val outcome =
+                BpmnCompiler.compile(
+                    bpmn("""<kortex:formBinding formKey="f1" blocks="a" editableBlocks="b"/>"""),
+                    CompilerOptions(),
+                )
+            outcome.success shouldBe true
+            val binding =
+                outcome.ir!!
+                    .nodes
+                    .first { it.type == NodeType.USER_TASK }
+                    .formBinding!!
+            binding.blocks shouldBe
+                listOf(
+                    BlockRefIr("a"),
+                    BlockRefIr("b", editable = true),
+                )
+        }
 
-    @Test
-    fun `blocks 属性缺席——空集且零新增 issue`() {
-        val outcome =
-            BpmnCompiler.compile(
-                bpmn("""<kortex:formBinding formKey="f1"/>"""),
-                CompilerOptions(),
-            )
-        assertTrue(outcome.success)
-        val binding =
-            outcome.ir!!
-                .nodes
-                .first { it.type == NodeType.USER_TASK }
-                .formBinding!!
-        assertEquals(emptyList(), binding.blocks)
-        assertTrue(outcome.issues.none { it.level == CompileIssueLevel.ERROR })
-    }
-}
+        test("blocks 属性缺席——空集且零新增 issue") {
+            val outcome =
+                BpmnCompiler.compile(
+                    bpmn("""<kortex:formBinding formKey="f1"/>"""),
+                    CompilerOptions(),
+                )
+            outcome.success shouldBe true
+            val binding =
+                outcome.ir!!
+                    .nodes
+                    .first { it.type == NodeType.USER_TASK }
+                    .formBinding!!
+            binding.blocks shouldBe emptyList()
+            outcome.issues.none { it.level == CompileIssueLevel.ERROR } shouldBe true
+        }
+    })

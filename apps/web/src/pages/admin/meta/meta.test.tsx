@@ -171,7 +171,7 @@ describe("字典类型列表页（/admin/dicts）", () => {
     expect(screen.getByText("fault-category")).toBeTruthy();
     expect(screen.getByText("级联树")).toBeTruthy();
     expect(screen.getByText("启用")).toBeTruthy();
-    // PageHeader 描述 = 集合统计（§7.1：共 N 条）
+    // PageHeader 描述 = 集合统计
     expect(screen.getAllByText("共 1 条").length).toBeGreaterThan(0);
     // 「管理项」→ /admin/dicts/$dictKey 详情（基本信息页签）挂载
     fireEvent.click(screen.getByRole("button", { name: "管理项" }));

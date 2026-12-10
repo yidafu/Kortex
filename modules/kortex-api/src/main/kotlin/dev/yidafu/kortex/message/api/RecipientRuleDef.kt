@@ -6,17 +6,17 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonClassDiscriminator
 
 /*
- * 接收人规则密封族（消息通知域核心设计 §2.5.9 RecipientRuleDef 契约——spec: message.yaml
+ * 接收人规则密封族（RecipientRuleDef 契约——spec: message.yaml
  * RecipientRule oneOf + discriminator=type；形态同 dispatch.api.ConditionNode / design.api.SchemaPlanChange：
  * spec 供前端类型生成与文档，后端单一密封类贯穿 wire → 领域 → jsonb 边界）。
  *
- * 六类口径（§1.2-4）↔ 七分支：task_assignee / task_candidates 归并「当前任务处理人与候选集」一类。
+ * 六类口径↔ 七分支：task_assignee / task_candidates 归并「当前任务处理人与候选集」一类。
  *
  * 完整性校验口径（偏离注记）：原仓「构造期 fail-fast = 42220」在 K2 拆两道面——语义完整性
  * （FIXED_USERS 缺 users / DISPATCH_RESULT 缺 roleKey / ORG_ROLE 缺 orgKey·roleKey / EXPRESSION
  * 缺 script）由 RuleService 校验面收口 42220（wire 反序列化先于服务层，构造期 require 会把
  * 该错误前移成 40001「请求体不可读」，与 spec 语义错位）；jsonb 载体结构坏行（非 API 写入的
- * SQL 漂移）由载体解码失败承载——匹配缓存坏行容错装载跳行 + WARN（§2.5.1）。
+ * SQL 漂移）由载体解码失败承载——匹配缓存坏行容错装载跳行 + WARN。
  */
 
 @OptIn(ExperimentalSerializationApi::class)

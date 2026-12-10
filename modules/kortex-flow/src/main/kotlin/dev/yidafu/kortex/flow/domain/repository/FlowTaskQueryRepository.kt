@@ -9,7 +9,7 @@ import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
 /*
- * 任务面查询仓（§2.7 待办/已办——读面直读不过命令；GIN 谓词一期以 assignee 等值 + 在库候选过滤
+ * 任务面查询仓（待办/已办——读面直读不过命令；GIN 谓词一期以 assignee 等值 + 在库候选过滤
  * 承载，候选 GIN 下推随任务面契约批调优；activeTasksOfActor 谓词 = assignee = me ∪ 候选含 me ×
  * 任务非终态）。
  */

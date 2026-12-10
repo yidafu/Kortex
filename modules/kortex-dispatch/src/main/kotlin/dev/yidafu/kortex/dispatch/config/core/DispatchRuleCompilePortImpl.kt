@@ -32,21 +32,21 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /*
- * 节点分派编译端口实现（R15-3——流程表单设计核心设计 §7.3 编译与版本 / §7.4 校验）：
- * - MANDATORY 同事务语义（§8.2）：本类零 @Transactional 零自开事务零自提交——调用方（流程域联合
+ * 节点分派编译端口实现（R15-3——编译与版本 / 校验）：
+ * - MANDATORY 同事务语义：本类零 @Transactional 零自开事务零自提交——调用方（流程域联合
  *   发布，R15-4 经 app 装配桥）单事务内直调，行写随调用方事务整体提交/回滚；
  * - rule_key = "ff:" + sha256(formKey:nodeKey) hex 前 32 位（35 字符 ≤ varchar(64)）——确定性稳定，
  *   节点 → 键映射由 release dispatchRefs 保留可追溯；
  * - 版本推进 = spec 内容三元（steps_json + 条件树 + 条件脚本，规范化载体编码）与该 rule_key 当前
  *   最新版本行比对：同 = 复用当前版本号（同版本重发幂等），异 = max+1 新版本行（取号含逻辑删除行，
- *   §7-15 口径）；
+ *   ）；
  * - 校验单源 NodeDispatchDsl.validateSpec（allowedVars=null = 变量越界臂随 Check19 表单快照字段集
  *   口径、编译端口跳过）+ 发布档注入脚本编译臂（condition_script 运行期同款 "evaluate" 入口求值底座）；
  *   条件拆分先行于形态校验——script 载体非标量等形态硬错在未拒收输入上就地聚合（校验逻辑零复制）；
  * - 任一节点失败全群聚合抛出（42253 问题列表随 data）+ 两段式（校验段先于任何仓写）——零行落库双保险；
- * - 多人策略/兜底链不进 rule 表（§7.3）——经 CompiledRuleRef 原词表值携带进 release dispatchRefs；
+ * - 多人策略/兜底链不进 rule 表——经 CompiledRuleRef 原词表值携带进 release dispatchRefs；
  * - enabled 词表 = 生命周期落点：true → PUBLISHED（解析参与），false → DISABLED（资产保留不参与，
- *   §2.4.7 状态正交语义）；复用路径状态漂移经 CAS 同步。
+ *    状态正交语义）；复用路径状态漂移经 CAS 同步。
  */
 
 /** 已解析的 DSL 与条件拆分产物；零 issue 才进持久化段。 */
@@ -234,7 +234,7 @@ class DispatchRuleCompilePortImpl(
             fallbackChain = dsl.fallbackChain.orEmpty(),
         )
 
-    /** 人读名（§7.3——nodeName 缺席回落 nodeKey） */
+    /** 人读名（nodeName 缺席回落 nodeKey）*/
     private fun nameOf(
         formKey: String,
         nodeName: String?,
@@ -248,7 +248,7 @@ class DispatchRuleCompilePortImpl(
         /** 条件脚本入口函数（condition_script 运行期求值同款——RuleResolver / EXPRESSION 分派器同值） */
         private const val ENTRY_FUNCTION = "evaluate"
 
-        /** rule_key 哈希截断位（"ff:" + 32 hex = 35 字符，§7.3） */
+        /** rule_key 哈希截断位（"ff:" + 32 hex = 35 字符）*/
         private const val RULE_KEY_HASH_CHARS = 32
 
         /** 编译失败 FieldIssue 字段位（问题列表分组锚） */

@@ -3,7 +3,19 @@ package dev.yidafu.kortex.message.delivery
 import dev.yidafu.kortex.common.actor.ActorContext
 import dev.yidafu.kortex.common.actor.ActorSnapshot
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
+import dev.yidafu.kortex.common.spi.PluginStateSource
+import dev.yidafu.kortex.common.spi.SpiRegistry
+import dev.yidafu.kortex.message.api.ChannelHealth
+import dev.yidafu.kortex.message.api.MessageChannelAdapter
+import dev.yidafu.kortex.message.api.OutboundMessage
+import dev.yidafu.kortex.message.api.Recipient
+import dev.yidafu.kortex.message.api.SendResult
+import dev.yidafu.kortex.message.api.model.MessageChannel
+import dev.yidafu.kortex.message.api.model.MessageChannelUpsert
+import dev.yidafu.kortex.message.api.model.MessageTemplateUpsert
+import dev.yidafu.kortex.message.api.model.TestSendRequest
 import dev.yidafu.kortex.message.channel.core.ChannelAdminService
 import dev.yidafu.kortex.message.channel.core.ChannelDirectory
 import dev.yidafu.kortex.message.channel.domain.repository.MsgChannelRepository
@@ -11,6 +23,7 @@ import dev.yidafu.kortex.message.channel.domain.repository.MsgHealthLogRepositor
 import dev.yidafu.kortex.message.channel.web.MessageChannelController
 import dev.yidafu.kortex.message.core.InSiteChannelAdapter
 import dev.yidafu.kortex.message.delivery.core.DeadLetterService
+import dev.yidafu.kortex.message.delivery.core.DeliveryModels
 import dev.yidafu.kortex.message.delivery.core.DeliveryPipelineService
 import dev.yidafu.kortex.message.delivery.core.MergeWindowService
 import dev.yidafu.kortex.message.delivery.core.MessageAuditService
@@ -20,6 +33,7 @@ import dev.yidafu.kortex.message.delivery.domain.repository.AuditQuery
 import dev.yidafu.kortex.message.delivery.domain.repository.DeadLetterRepository
 import dev.yidafu.kortex.message.delivery.domain.repository.OutboxMessageRepository
 import dev.yidafu.kortex.message.delivery.domain.repository.SendLogRepository
+import dev.yidafu.kortex.message.delivery.domain.table.HandleStatus
 import dev.yidafu.kortex.message.delivery.web.DeadLetterController
 import dev.yidafu.kortex.message.delivery.web.MessageAuditController
 import dev.yidafu.kortex.message.delivery.web.MessageStatsController
@@ -44,6 +58,7 @@ import dev.yidafu.kortex.message.template.domain.repository.MsgTemplateRepositor
 import dev.yidafu.kortex.message.template.web.MessageTemplateController
 import dev.yidafu.kortex.script.BoundScriptEvaluator
 import dev.yidafu.kortex.script.ScriptFunctionRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.sql.Connection
 import java.time.Clock
 import java.time.OffsetDateTime
@@ -54,6 +69,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration
+import kotlinx.datetime.Instant
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -69,7 +86,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * N4 管理端 + 留存 IT（消息通知域核心设计 §5.1 N4 六条逐项断言）：
+ * N4 管理端 + 留存 IT（N4 六条逐项断言）：
  * ① 审计三段串联四键检索 + 详情六步口径逐段数据正确（含站内信回执反查、事件行清理后归因 null）
  *   + participantScope 三态（DENIED 40302 守卫——归栏随 D24 占位面）；
  * ② 死信导出 CSV（UTF-8 BOM + 上限 10000 行如实截断 + CSV 转义）；
@@ -77,7 +94,7 @@ import org.testcontainers.utility.DockerImageName
  *   留痕行 + health_status OK 迁移 + 健康记录分页 + usage 反查 + 40405 双缺；
  * ④ stats summary 11 字段口径（successRate24h null 态 / sentTodayByChannel / deadUnhandled / mergedLast24h）；
  * ⑤ 留存清理批次边界：窗内行保留 / 窗外行清除 / 审计三段同批（断链防护）+ 死信已处理行同批 +
- *   在途消息与 UNHANDLED 死信不清（§6-2 边界）+ 分批循环；
+ *   在途消息与 UNHANDLED 死信不清+ 分批循环；
  * ⑥ test-send 直投（渲染宽松 + 幂等锚旁路 + 渠道缺位 errorCode 诊断）。
  *
  * 建表 + 种子 = 迁移真身（V3 + V11 + V22 + V23）；管理面控制器直调（web 薄层映射 + CSV 渲染在测）。
@@ -96,37 +113,33 @@ class N4AdminRetentionIT {
     }
 
     /** 恒不健康适配器（health_status FAULT 迁移臂——探活失败留痕面） */
-    class UnhealthyChannel : dev.yidafu.kortex.message.api.MessageChannelAdapter {
+    class UnhealthyChannel : MessageChannelAdapter {
         override val channelKey: String = "unhealthy-ch"
         override val configSchema = null
 
         override fun send(
-            message: dev.yidafu.kortex.message.api.OutboundMessage,
-            recipient: dev.yidafu.kortex.message.api.Recipient,
-        ): dev.yidafu.kortex.message.api.SendResult =
-            dev.yidafu.kortex.message.api.SendResult
+            message: OutboundMessage,
+            recipient: Recipient,
+        ): SendResult =
+            SendResult
                 .failure("UNHEALTHY", "注入")
 
-        override fun healthCheck(): dev.yidafu.kortex.message.api.ChannelHealth =
-            dev.yidafu.kortex.message.api
-                .ChannelHealth(healthy = false, detail = "注入不健康")
+        override fun healthCheck(): ChannelHealth = ChannelHealth(healthy = false, detail = "注入不健康")
     }
 
     /** 无配置行裸适配器（注册表投影缺省行臂——in-site 种子行外的注册资产形态） */
-    class BareChannel : dev.yidafu.kortex.message.api.MessageChannelAdapter {
+    class BareChannel : MessageChannelAdapter {
         override val channelKey: String = "bare-ch"
         override val configSchema = null
 
         override fun send(
-            message: dev.yidafu.kortex.message.api.OutboundMessage,
-            recipient: dev.yidafu.kortex.message.api.Recipient,
-        ): dev.yidafu.kortex.message.api.SendResult =
-            dev.yidafu.kortex.message.api.SendResult
+            message: OutboundMessage,
+            recipient: Recipient,
+        ): SendResult =
+            SendResult
                 .success()
 
-        override fun healthCheck(): dev.yidafu.kortex.message.api.ChannelHealth =
-            dev.yidafu.kortex.message.api
-                .ChannelHealth(healthy = true, detail = "bare")
+        override fun healthCheck(): ChannelHealth = ChannelHealth(healthy = true, detail = "bare")
     }
 
     @SpringBootConfiguration(proxyBeanMethods = false)
@@ -150,7 +163,7 @@ class N4AdminRetentionIT {
         ScriptExpressionEvaluator::class,
         ScriptFunctionRegistry::class,
         BoundScriptEvaluator::class,
-        dev.yidafu.kortex.common.spi.SpiRegistry::class,
+        SpiRegistry::class,
         OutboxMessageRepository::class,
         DeadLetterRepository::class,
         SendLogRepository::class,
@@ -188,17 +201,13 @@ class N4AdminRetentionIT {
         fun messageProperties(): MessageProperties = MessageProperties(retentionOnlineMonths = 12, retentionBatchSize = 2)
 
         @Bean
-        fun pluginStateSource(): dev.yidafu.kortex.common.spi.PluginStateSource =
-            dev.yidafu.kortex.common.spi
-                .PluginStateSource { true }
+        fun pluginStateSource(): PluginStateSource = PluginStateSource { true }
 
         @Bean
-        fun auditRecorder(): dev.yidafu.kortex.common.api.audit.AuditRecorder = NoOpAuditRecorder
+        fun auditRecorder(): AuditRecorder = NoOpAuditRecorder
 
         @Bean
-        fun meterRegistry(): io.micrometer.core.instrument.simple.SimpleMeterRegistry =
-            io.micrometer.core.instrument.simple
-                .SimpleMeterRegistry()
+        fun meterRegistry(): SimpleMeterRegistry = SimpleMeterRegistry()
 
         @Bean
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { applyAll() }
@@ -255,7 +264,7 @@ class N4AdminRetentionIT {
     private lateinit var channelAdminService: ChannelAdminService
 
     @Autowired
-    private lateinit var registrar: dev.yidafu.kortex.message.infra.MessageRegistrar
+    private lateinit var registrar: MessageRegistrar
 
     @Autowired
     private lateinit var templateController: MessageTemplateController
@@ -448,7 +457,7 @@ class N4AdminRetentionIT {
         assertEquals(null, messageStatusOrNull("BOGUS"), "非法 status 宽容不过滤")
 
         // createdFrom/createdTo 窗口筛选（wire Instant 换轨面）+ 40408 详情缺位 + SYSTEM actor 聚合臂
-        val nowKx = kotlinx.datetime.Instant.fromEpochMilliseconds(System.currentTimeMillis())
+        val nowKx = Instant.fromEpochMilliseconds(System.currentTimeMillis())
         val windowed =
             auditController.listMessageAudit(
                 1,
@@ -458,8 +467,8 @@ class N4AdminRetentionIT {
                 ruleKey = null,
                 channelKey = null,
                 status = "SENT",
-                createdFrom = nowKx.minus(kotlin.time.Duration.parse("PT1H")),
-                createdTo = nowKx.plus(kotlin.time.Duration.parse("PT1H")),
+                createdFrom = nowKx.minus(Duration.parse("PT1H")),
+                createdTo = nowKx.plus(Duration.parse("PT1H")),
             )
         assertTrue(
             windowed.body!!.total >= 1 && windowed.body!!.items.any { it.uniqueId == "e4-audit-uid" },
@@ -476,8 +485,8 @@ class N4AdminRetentionIT {
                     ruleKey = null,
                     channelKey = null,
                     status = "SENT",
-                    createdFrom = nowKx.minus(kotlin.time.Duration.parse("PT2H")),
-                    createdTo = nowKx.minus(kotlin.time.Duration.parse("PT1H")),
+                    createdFrom = nowKx.minus(Duration.parse("PT2H")),
+                    createdTo = nowKx.minus(Duration.parse("PT1H")),
                 ).body!!
                 .total,
             "窗外零命中",
@@ -546,19 +555,17 @@ class N4AdminRetentionIT {
         val csv = deadLetterController.exportDeadLetters(null).body!!
         assertTrue(csv.startsWith("\uFEFF"), "UTF-8 BOM Excel 兼容")
         val lines = csv.removePrefix("\uFEFF").trim().split("\n")
-        assertEquals(1 + dev.yidafu.kortex.message.delivery.core.DeliveryModels.EXPORT_LIMIT, lines.size, "行上限 10000 如实截断（10005 行 seed）")
+        assertEquals(1 + DeliveryModels.EXPORT_LIMIT, lines.size, "行上限 10000 如实截断（10005 行 seed）")
         assertTrue(lines.first().startsWith("id,messageId,uniqueId"), "CSV 表头")
         val escapedRow = lines.first { it.contains("含") }
         assertTrue(escapedRow.contains("\"含,逗号,\"\"引号\"\" 标题\""), "逗号/引号字段双引号转义")
-        assertEquals(
-            dev.yidafu.kortex.message.delivery.core.DeliveryModels.EXPORT_LIMIT,
-            dev.yidafu.kortex.message.delivery.core.DeliveryModels.EXPORT_LIMIT,
-            "导出上限常量 = §2.6.1 #19 口径",
-        )
+        // 常量自身对照恒真（原写法 EXPORT_LIMIT == EXPORT_LIMIT 永不失败）——改钉字面量：
+        // 常量漂移（例如误改 5000/100000）即红；上方 1 + EXPORT_LIMIT == 行数 的截断断言独立成立。
+        assertEquals(10_000, DeliveryModels.EXPORT_LIMIT, "导出上限 = 契约既定口径")
         // handleStatus 筛选面：CSV seed 域（UNHANDLED）内 RESENT 零命中
         assertTrue(
             deadLetterService
-                .exportRows(dev.yidafu.kortex.message.delivery.domain.table.HandleStatus.RESENT)
+                .exportRows(HandleStatus.RESENT)
                 .none { it.uniqueId.startsWith("e4-csv") },
             "RESENT 筛选零命中 CSV seed 域",
         )
@@ -750,39 +757,37 @@ class N4AdminRetentionIT {
                 deadLetterRepository.findByMessageId(queryLong("SELECT id FROM kx_outbox_message WHERE unique_id = 'e4-mgmt-uid-3'"))
             } ?: error("CAS 信缺失")
         val fakeRepo =
-            object : dev.yidafu.kortex.message.delivery.domain.repository.DeadLetterRepository() {
+            object : DeadLetterRepository() {
                 override fun markResent(
                     id: Long,
                     handledBy: String,
-                    handleTime: java.time.OffsetDateTime,
+                    handleTime: OffsetDateTime,
                 ): Int = 0
 
                 override fun markDiscarded(
                     id: Long,
                     handledBy: String,
-                    handleTime: java.time.OffsetDateTime,
+                    handleTime: OffsetDateTime,
                 ): Int = 0
             }
         assertErrorCode(40973) {
             transactions.newTx {
-                dev.yidafu.kortex.message.delivery.core
-                    .DeadLetterService(
-                        fakeRepo,
-                        messageRepository,
-                        NoOpAuditRecorder,
-                        MessageClock(Clock.systemUTC()),
-                    ).resend(casLetter.id)
+                DeadLetterService(
+                    fakeRepo,
+                    messageRepository,
+                    NoOpAuditRecorder,
+                    MessageClock(Clock.systemUTC()),
+                ).resend(casLetter.id)
             }
         }
         assertErrorCode(40973) {
             transactions.newTx {
-                dev.yidafu.kortex.message.delivery.core
-                    .DeadLetterService(
-                        fakeRepo,
-                        messageRepository,
-                        NoOpAuditRecorder,
-                        MessageClock(Clock.systemUTC()),
-                    ).discard(casLetter.id)
+                DeadLetterService(
+                    fakeRepo,
+                    messageRepository,
+                    NoOpAuditRecorder,
+                    MessageClock(Clock.systemUTC()),
+                ).discard(casLetter.id)
             }
         }
 
@@ -807,7 +812,7 @@ class N4AdminRetentionIT {
             channelController
                 .updateMessageChannel(
                     "in-site",
-                    dev.yidafu.kortex.message.api.model.MessageChannelUpsert(
+                    MessageChannelUpsert(
                         versionNo = before.versionNo,
                         name = null,
                         defaultTemplateKey = null,
@@ -826,7 +831,7 @@ class N4AdminRetentionIT {
         assertErrorCode(40902) {
             channelController.updateMessageChannel(
                 "in-site",
-                dev.yidafu.kortex.message.api.model.MessageChannelUpsert(
+                MessageChannelUpsert(
                     versionNo = before.versionNo,
                     name = "x",
                     defaultTemplateKey = null,
@@ -842,7 +847,7 @@ class N4AdminRetentionIT {
         assertErrorCode(42201) {
             channelController.updateMessageChannel(
                 "in-site",
-                dev.yidafu.kortex.message.api.model.MessageChannelUpsert(
+                MessageChannelUpsert(
                     versionNo = updated.versionNo,
                     name = null,
                     defaultTemplateKey = null,
@@ -881,18 +886,18 @@ class N4AdminRetentionIT {
             channelController
                 .updateMessageChannel(
                     "in-site",
-                    dev.yidafu.kortex.message.api.model.MessageChannelUpsert(
+                    MessageChannelUpsert(
                         versionNo = full.versionNo,
-                        status = dev.yidafu.kortex.message.api.model.MessageChannelUpsert.Status.DISABLED,
+                        status = MessageChannelUpsert.Status.DISABLED,
                     ),
                     null,
                 ).body!!
-        assertEquals(dev.yidafu.kortex.message.api.model.MessageChannel.Status.DISABLED, disabled.status)
+        assertEquals(MessageChannel.Status.DISABLED, disabled.status)
         channelController.updateMessageChannel(
             "in-site",
-            dev.yidafu.kortex.message.api.model.MessageChannelUpsert(
+            MessageChannelUpsert(
                 versionNo = disabled.versionNo,
-                status = dev.yidafu.kortex.message.api.model.MessageChannelUpsert.Status.ENABLED,
+                status = MessageChannelUpsert.Status.ENABLED,
             ),
             null,
         )
@@ -925,7 +930,7 @@ class N4AdminRetentionIT {
         // 注册表投影缺省行臂（bare-ch 无配置行）——defaultAdapterRow + get 适配器臂 + 健康检查无行臂
         val bare = channelController.getMessageChannel("bare-ch").body!!
         assertEquals(5, bare.retryMax, "缺省行 retry 5")
-        assertEquals(dev.yidafu.kortex.message.api.model.MessageChannel.Status.ENABLED, bare.status)
+        assertEquals(MessageChannel.Status.ENABLED, bare.status)
         assertEquals("bare-ch", bare.name, "缺省行 name = channelKey")
         val bareHealth = channelController.checkMessageChannelHealth("bare-ch", null).body!!
         assertTrue(bareHealth.healthy, "裸适配器探活恒真")
@@ -942,7 +947,7 @@ class N4AdminRetentionIT {
         val unhealthy = channelController.checkMessageChannelHealth("unhealthy-ch", null).body!!
         assertFalse(unhealthy.healthy, "注入不健康探活")
         assertEquals(
-            dev.yidafu.kortex.message.api.model.MessageChannel.HealthStatus.FAULT,
+            MessageChannel.HealthStatus.FAULT,
             channelController.getMessageChannel("unhealthy-ch").body!!.healthStatus,
             "健康位 FAULT 迁移",
         )
@@ -961,8 +966,7 @@ class N4AdminRetentionIT {
         assertErrorCode(40405) {
             channelController.updateMessageChannel(
                 "ghost-ch",
-                dev.yidafu.kortex.message.api.model
-                    .MessageChannelUpsert(versionNo = 0),
+                MessageChannelUpsert(versionNo = 0),
                 null,
             )
         }
@@ -1022,7 +1026,25 @@ class N4AdminRetentionIT {
         assertTrue(stats.deadUnhandled >= 1, "死信 UNHANDLED 计数（含 seed + 残留）")
         assertTrue(stats.mergedLast24h >= 1, "合并行计数")
         assertTrue(stats.sentTodayByChannel.getOrDefault("in-site", 0) >= 2, "按渠道分布（in-site SUCCESS×2）")
-        assertTrue(stats.retrying >= 0 && stats.pending >= 0 && stats.sending >= 0, "状态分布面非负")
+        // 状态分布三面（原「retrying >= 0 && pending >= 0 && sending >= 0」恒真——计数不可能为负）。
+        // 本用例不种这三态，绝对期望值随他用例残留漂移，故期望值取独立 SQL 直数（与本用例
+        // total 断言同口径，谓词按 MessageStatsService 三面口径手工复写）：字段互换、retrying
+        // 漏 retry_count>0 谓词、状态映射写错均即红。
+        assertEquals(
+            queryLong("SELECT count(*) FROM kx_outbox_message WHERE status = 'PENDING'"),
+            stats.pending,
+            "pending = PENDING 全量行数（含退避重试行）",
+        )
+        assertEquals(
+            queryLong("SELECT count(*) FROM kx_outbox_message WHERE status = 'PENDING' AND retry_count > 0"),
+            stats.retrying,
+            "retrying = PENDING ∧ retry_count>0（退避重试中，非 PENDING 全量）",
+        )
+        assertEquals(
+            queryLong("SELECT count(*) FROM kx_outbox_message WHERE status = 'SENDING'"),
+            stats.sending,
+            "sending = SENDING 行数",
+        )
         executeSql("DELETE FROM kx_msg_dead_letter WHERE unique_id = 'e4-stat-merge'")
         executeSql("DELETE FROM kx_msg_send_log WHERE unique_id LIKE 'e4-stat-uid-%'")
         executeSql("DELETE FROM kx_outbox_message WHERE unique_id = 'e4-stat-merge'")
@@ -1128,9 +1150,12 @@ class N4AdminRetentionIT {
     }
 
     @Test
-    fun `⑤ 留存调度器——就绪门前 purge no-op 与月批 cron 面（直调双臂）`() {
+    fun `⑤ 留存调度器——purge 直调双臂不抛 120 月窗零删除（就绪门不由删除计数区分）`() {
         // 手工实例（非 Spring 就绪态——ready=false 臂）：purge 直调照常（purgeOnce 不受门控），
-        // @Scheduled purge() 受就绪门——未就绪 no-op（真库零副作用可证：删除计数不变）
+        // @Scheduled purge() 受就绪门（ready=false 直接 return）。
+        // 如实登记：本用例的 120 个月窗使「门开」那一臂同样零删除，故前后行数比较对门是否生效
+        // 不可判别——门开/门关两臂在此只证「purge 不抛 + 行数不变」，不证 no-op 与放行之差。
+        // 可判别需种超窗行（13 个月）再比 markReady 前后差异，属需跑 IT 的种库改动，本批不做。
         val manual =
             MessageRetentionScheduler(
                 outboxEventRepository,
@@ -1143,10 +1168,14 @@ class N4AdminRetentionIT {
                 MessageProperties(retentionOnlineMonths = 120, retentionBatchSize = 1000),
             )
         val before = queryLong("SELECT count(*) FROM kx_outbox_event")
-        manual.purge() // 就绪门前 @Scheduled 臂 no-op（markReady 前不开扫——扫描器同款防护）
+        manual.purge() // 门关臂（ready=false 直接 return——本用例不可由其副作用判别，见上注记）
         manual.markReady()
         manual.purge()
-        assertEquals(before, queryLong("SELECT count(*) FROM kx_outbox_event"), "120 个月窗内零删除（fresh 库全在窗内）")
+        assertEquals(
+            before,
+            queryLong("SELECT count(*) FROM kx_outbox_event"),
+            "120 个月窗内零删除（fresh 库全在窗内——门关/门开两臂同值，门生效性不在此断言面）",
+        )
         val summary = manual.purgeOnce()
         assertEquals(0L, summary.total, "120 个月窗内 purgeOnce 零删除")
         // 单段异常不塌臂（exploding send_log 仓——runCatching onFailure 吞掉，月批下轮重试）
@@ -1183,7 +1212,7 @@ class N4AdminRetentionIT {
                 templateController
                     .testSendMessage(
                         "tpl-fallback",
-                        dev.yidafu.kortex.message.api.model.TestSendRequest(
+                        TestSendRequest(
                             recipientId = "dave",
                             sampleContext = buildJsonObject { put("businessKey", "BK-TEST-SEND") },
                         ),
@@ -1205,7 +1234,7 @@ class N4AdminRetentionIT {
 
             // 渠道缺位 → 结果 errorCode 诊断（不抛）
             templateController.createMessageTemplate(
-                dev.yidafu.kortex.message.api.model.MessageTemplateUpsert(
+                MessageTemplateUpsert(
                     templateKey = "it4-tpl-ghost",
                     channelKey = "ghost-ch",
                     title = "幽灵 {{businessKey}}",
@@ -1217,7 +1246,7 @@ class N4AdminRetentionIT {
                 templateController
                     .testSendMessage(
                         "it4-tpl-ghost",
-                        dev.yidafu.kortex.message.api.model.TestSendRequest(
+                        TestSendRequest(
                             recipientId = "dave",
                             sampleContext = buildJsonObject { put("businessKey", "BK-GHOST") },
                         ),
@@ -1232,8 +1261,7 @@ class N4AdminRetentionIT {
                 templateController
                     .testSendMessage(
                         "it4-tpl-ghost",
-                        dev.yidafu.kortex.message.api.model
-                            .TestSendRequest(recipientId = "dave", sampleContext = null),
+                        TestSendRequest(recipientId = "dave", sampleContext = null),
                         null,
                     ).body!!
             assertTrue(bare.title.contains("{{businessKey}}"), "宽松渲染未知键保留原样")
@@ -1243,8 +1271,7 @@ class N4AdminRetentionIT {
             assertErrorCode(40404) {
                 templateController.testSendMessage(
                     "tpl-ghost-none",
-                    dev.yidafu.kortex.message.api.model
-                        .TestSendRequest(recipientId = "dave", sampleContext = JsonObject(emptyMap())),
+                    TestSendRequest(recipientId = "dave", sampleContext = JsonObject(emptyMap())),
                     null,
                 )
             }

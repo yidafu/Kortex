@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.flow.core.kernel.event
 
 import dev.yidafu.kortex.flow.core.kernel.Trigger
+import dev.yidafu.kortex.flow.core.kernel.engine.ExecutionAggregate
 import dev.yidafu.kortex.flow.core.kernel.engine.TransitionLogRow
 import dev.yidafu.kortex.flow.core.kernel.ports.EventPublisherPort
 import dev.yidafu.kortex.flow.core.kernel.ports.FlowClock
@@ -12,8 +13,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * 历史 / 转移日志 / flow.* 事件收集器（§2.5.5 KernelEventCollector）：命令事务内收集、
- * 事务尾统一落库 / 发布（词表 = §2.5.5 flow.* 事件族；载荷统一携 eventId / businessKey /
+ * 历史 / 转移日志 / flow.* 事件收集器（KernelEventCollector）：命令事务内收集、
+ * 事务尾统一落库 / 发布（词表 = flow.* 事件族；载荷统一携 eventId / businessKey /
  * defKey / nodeKey——消费幂等锚）。
  */
 class KernelEventCollector(
@@ -26,7 +27,7 @@ class KernelEventCollector(
 
     /** 转移日志（append-only 业务审计权威——直接进聚合变更集） */
     fun transitionLog(
-        aggregate: dev.yidafu.kortex.flow.core.kernel.engine.ExecutionAggregate,
+        aggregate: ExecutionAggregate,
         trigger: Trigger,
         fromRef: String? = null,
         toRef: String? = null,
@@ -61,7 +62,7 @@ class KernelEventCollector(
                 payload =
                     buildJsonObject {
                         put("defKey", defKey)
-                        // ⑧ 关档项（§4.11.13-九——实例 id 发射位：同 businessKey 多闸位下
+                        // ⑧ 关档项（实例 id 发射位：同 businessKey 多闸位下
                         // businessKey+defKey 反查有歧义，实例 id 为结论反查唯一稳锚；T0 形态
                         // instanceId = businessKey 同值，两字段语义一致恒同发）
                         put("instanceId", businessKey)
@@ -72,7 +73,7 @@ class KernelEventCollector(
         )
     }
 
-    /** 事务尾发布（dispatcher 在聚合 flush 后调用——事务内收集、事务尾写入 §2.5.5） */
+    /** 事务尾发布（dispatcher 在聚合 flush 后调用——事务内收集、事务尾写入）*/
     fun flush() {
         pendingEvents.forEach(publisher::publish)
         pendingEvents.clear()

@@ -1,4 +1,4 @@
-// 发起工单第二步填报页集成测试（路由布局方案 M2 迁移——原 launch/$formKey/index.test.tsx
+// 发起工单第二步填报页集成测试（M2 迁移——原 launch/$formKey/index.test.tsx
 // 平移换挂载：草稿反查恢复填充、提交 422 issues 字段级回显、成功跳转 /workbench/orders/$businessKey
 // + chips 写入 + 草稿清理、幂等键失败原键重试同单、标题空守卫）。
 import { fireEvent, screen, waitFor } from "@testing-library/react";

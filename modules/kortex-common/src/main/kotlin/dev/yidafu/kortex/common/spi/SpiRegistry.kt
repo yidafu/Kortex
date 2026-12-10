@@ -108,7 +108,7 @@ class SpiRegistry(
     }
 
     companion object {
-        /** 键格式规范（承原仓 M11 §4.8.1 裁决 S2）：小写字母/数字/连字符，≤64 */
+        /** 键格式规范（承原仓 M11 裁决 S2）：小写字母/数字/连字符，≤64 */
         val KEY_PATTERN = Regex("^[a-z0-9][a-z0-9-]{0,63}$")
     }
 }

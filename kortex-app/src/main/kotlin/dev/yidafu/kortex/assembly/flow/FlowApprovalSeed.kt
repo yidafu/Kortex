@@ -38,7 +38,7 @@ class FlowApprovalSeed(
         } else {
             seedProcessDef(defKey, "seed/flow/std-approval.bpmn.xml", "标准审批（种子模板）")
         }
-        // 会签种子模板（§4.11.13-九补全二——并行 MI + kortex:approval ALL，闸位会签支路 E2E/演示语料）
+        // 会签种子模板（并行 MI + kortex:approval ALL，闸位会签支路 E2E/演示语料）
         val countersignKey = properties.approvalSeed.countersignKey
         if (processDefPublished(countersignKey)) {
             log.info("flow countersign seed skipped (already published): {}", countersignKey)

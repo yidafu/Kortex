@@ -13,6 +13,7 @@ import dev.yidafu.kortex.dispatch.api.ScoredTarget
 import dev.yidafu.kortex.dispatch.api.StepOp
 import dev.yidafu.kortex.dispatch.api.VarDecl
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -20,7 +21,7 @@ import kotlinx.serialization.json.put
 import org.springframework.stereotype.Component
 
 /*
- * EXPRESSION 分派器（§2.4.3——ExpressionDispatcher.kt:14-203 对齐）：直配 expression
+ * EXPRESSION 分派器（ExpressionDispatcher.kt:14-203 对齐）：直配 expression
  * （QuickJS 求值 → username / 逗号分隔集）+ routes 有序路由表（首个 when 命中或常真条目
  * 生效；目标 = usernames/orgKeys/roleKeys）；无收窄分支；表达式异常 = 空结果；
  * 路由目标键按节点类型取（防 toString 脏键，Q-02-01）；REVIEWER 组织路由仅展开成员
@@ -113,7 +114,7 @@ class ExpressionDispatcher(
     }
 
     /** 路由目标展开（usernames / orgKeys / roleKeys，snake 键回落——脏键防御 Q-02-01；
-     * REVIEWER 组织路由仅展开成员，负责人经组织规则承载——§2.4.3） */
+     * REVIEWER 组织路由仅展开成员，负责人经组织规则承载）*/
     private fun expandRoute(route: JsonObject): List<ScoredTarget> {
         val targets = mutableListOf<ScoredTarget>()
         route.stringList("usernames").forEach { username ->
@@ -139,7 +140,7 @@ class ExpressionDispatcher(
             ctx.kx.forEach { (key, value) -> put(key, primitiveValue(value)) }
         }
 
-    private fun primitiveValue(element: kotlinx.serialization.json.JsonElement): Any? =
+    private fun primitiveValue(element: JsonElement): Any? =
         when (element) {
             is JsonPrimitive -> {
                 when {

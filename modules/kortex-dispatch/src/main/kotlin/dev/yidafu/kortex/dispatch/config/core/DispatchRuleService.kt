@@ -21,8 +21,8 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 规则资产服务（§2.4.5 config/core：CRUD/发布校验 42253·42254·42255·42256 问题列表聚合/
- * 启停影响提示/复制/binding-check/BUILTIN 锁定 40938）。状态迁移矩阵（§2.4.7）：
+ * 规则资产服务（config/core：CRUD/发布校验 42253·42254·42255·42256 问题列表聚合/
+ * 启停影响提示/复制/binding-check/BUILTIN 锁定 40938）。状态迁移矩阵：
  * DRAFT→publish→PUBLISHED（version+1）；PUBLISHED→disable→DISABLED；DISABLED→enable→PUBLISHED；
  * 已发布不可改（40935）；同 key 至多一活动草稿（40934）；全写路径 CAS version_no（0 行=40902）。
  */
@@ -56,7 +56,7 @@ class DispatchRuleService(
         if (ruleRepository.findActiveDraft(ruleKey) != null) {
             throw KortexException(DispatchErrorCodes.DISPATCH_RULE_DRAFT_EXISTS, "同 rule_key 已有活动草稿：$ruleKey")
         }
-        // 版本取号含逻辑删除行（§7-15）——删后重建不复用版本号（逻辑删行仍占 uk_dispatch_rule_key_version）
+        // 版本取号含逻辑删除行——删后重建不复用版本号（逻辑删行仍占 uk_dispatch_rule_key_version）
         val nextVersion = ruleRepository.maxVersionIncludingDeleted(ruleKey) + 1
         val now = OffsetDateTime.now(ZoneOffset.UTC)
         val id =
@@ -206,7 +206,7 @@ class DispatchRuleService(
             throw KortexException(DispatchErrorCodes.DISPATCH_RULE_DRAFT_EXISTS, "同 rule_key 已有活动草稿：$newRuleKey")
         }
         val now = OffsetDateTime.now(ZoneOffset.UTC)
-        // 版本 1 起步（D34）——目标键若仅有逻辑删历史行则顺延取号（同 §7-15 口径防撞 uk）
+        // 版本 1 起步（D34）——目标键若仅有逻辑删历史行则顺延取号（同口径防撞 uk）
         val copyVersion = ruleRepository.maxVersionIncludingDeleted(newRuleKey) + 1
         val newId =
             ruleRepository.insert(
@@ -285,7 +285,7 @@ class DispatchRuleService(
             evaluator.compile(script, "evaluate")?.let { problems += "condition_script 编译失败：$it" }
         }
         // EXPRESSION 步骤表达式不做编译探测：ctx/route 变量运行期播种（QuickJS 探针缺上下文
-        // 必报 ReferenceError——校验面挂账沙箱 dry-run，§7-6 批回评）
+        // 必报 ReferenceError——校验面挂账沙箱 dry-run）
         rule.inputVars.filter { it.required }.forEach { v ->
             if (v.name.isBlank()) problems += "必填入参缺说明：${v.varKey}"
         }

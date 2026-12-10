@@ -4,10 +4,10 @@ import dev.yidafu.kortex.dispatch.api.ScoredTarget
 import org.springframework.stereotype.Component
 
 /*
- * 多人策略（§2.4.1 步 8④；缺省推断 DUTY_SEQUENCE——ROSTER_DUTY 键在场则值班级序，
+ * 多人策略（缺省推断 DUTY_SEQUENCE——ROSTER_DUTY 键在场则值班级序，
  * DispatchPipeline.kt:497-508 对齐）：五策略 ROUND_ROBIN 轮流 / ALL 全员 / LEAST_LOAD
  * 最低负载（无快照不参与比较）/ RANDOM 随机 / SUPERIOR_FIRST 主管优先；结果恒为集合
- * （单人也单元素，去重保序）。RR 计数器独立短事务（§2.4.8③）；计数器失败降级为首个
+ * （单人也单元素，去重保序）。RR 计数器独立短事务；计数器失败降级为首个
  * （公平性辅助语义——计数多进一格无害）。
  */
 

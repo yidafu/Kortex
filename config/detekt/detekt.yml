@@ -4,7 +4,7 @@
 # 等 2.0 命名）。格式类规则不在此开（detekt-formatting 未启用，格式口径收口 .editorconfig / ktlint）。
 #
 # 调优总原则（承原仓批13）：真问题修代码、系统性误报调本文件；不留 baseline 黑箱，
-# 每条偏差在此写明理由；Kortex2 侧新增偏差须随变更评审写明理由并清账。
+# 每条偏差在此写明理由；Kortex 侧新增偏差须随变更评审写明理由并清账。
 complexity:
   TooManyFunctions:
     # 独立函数多不是坏味道（一个 Controller 一个文件、一个文件一个组件的拆分纪律；生成接口实现类

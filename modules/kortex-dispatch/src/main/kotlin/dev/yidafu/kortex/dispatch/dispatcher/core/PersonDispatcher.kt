@@ -14,7 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import org.springframework.stereotype.Component
 
 /*
- * PERSON 分派器（§2.4.3——PersonDispatcher.kt:14-54 对齐）：usernames 指定人（画像存在性
+ * PERSON 分派器（PersonDispatcher.kt:14-54 对齐）：usernames 指定人（画像存在性
  * 校验——不存在者跳过）；投影回落双键 usernames / target_username（D34 seed 投影名）。
  */
 

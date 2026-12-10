@@ -8,7 +8,7 @@ plugins {
 
 // JSON 统一 kotlinx.serialization（2026-11-05 裁定）：Jackson 全家从本模块全配置面排除——
 // starter-jackson / spring-boot-jackson 模块本身 + com.fasterxml/tools.jackson 依赖组；
-// converter 面只剩自研信封 kotlinx converter（AGENTS.md 技术栈；actuator 残余依赖为落地验证点，
+// converter 面只剩自研信封 kotlinx converter（actuator 残余依赖为落地验证点，
 // 启动/IT 实证——本轮验证通过即"能彻底移除"）
 configurations.all {
     exclude(group = "com.fasterxml.jackson")
@@ -20,6 +20,22 @@ configurations.all {
 dependencies {
     implementation(platform(project(":kortex-bom")))
     implementation(platform(libs.spring.boot.dependencies))
+    // Nacos 服务注册与配置获取（2026-12-07 批）：Spring Cloud + Spring Cloud Alibaba BOM 供版，
+    // 两个 starter 只入装配根（kortex-app）——服务发现/配置属**部署形态**，域模块与 uwoc-* 不感知。
+    // Jackson 边界：nacos-client 硬依赖 com.fasterxml.jackson.core（上方 configurations.all 排除的是
+    // group 精确匹配 "com.fasterxml.jackson"，匹配不到 ".core"，故随传递依赖自然进入）；
+    // 守住的边界是 Boot 的 Jackson MVC 模块（starter-jackson / spring-boot-jackson 仍排除）
+    // → converter 面继续 kotlinx-only，该不变量由 app 级线格式测（EnvelopeWireIT/RestResultWireIT）钉住。
+    //
+    // 2026-12-08 裁定：**base-service 接入与公司登录态代码不在装配根**——OpenFeign/LoadBalancer、
+    // 两个 hzwaterit 公司 jar 及其补齐面（hutool / bcprov / jackson datatype×3 / commons-lang3）
+    // 全部迁往 uwoc-intranet（包根 com.hzwaterit.uwoc.intranet）。装配根因此零公司代码：
+    // 边界由 arch/CompanyDependencyBoundaryTest 机器钉住（含「Kortex 不 import UWOC」方向守卫）。
+    implementation(platform(libs.spring.cloud.dependencies))
+    implementation(platform(libs.spring.cloud.alibaba.dependencies))
+    implementation(libs.nacos.discovery.starter)
+    implementation(libs.nacos.config.starter)
+
     // 全模块汇入：域实现经 kortex-api 互调（架构规则 5），app 只装配
     implementation(project(":kortex-api"))
     implementation(project(":kortex-common"))
@@ -50,7 +66,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc") {
         // JSON 统一 kotlinx.serialization（2026-11-05 裁定）：Jackson 从 starter 链排除，
         // converter 面只剩 KotlinSerializationJsonHttpMessageConverter（Boot 4.1 检测 Json bean 自动装配）。
-        // actuator 对 jackson 的残余依赖是否彻底移除为落地验证点——构建/启动期依赖树实证（AGENTS.md 技术栈）
+        // actuator 对 jackson 的残余依赖是否彻底移除为落地验证点——构建/启动期依赖树实证
         exclude(group = "com.fasterxml.jackson")
         exclude(group = "tools.jackson")
     }
@@ -69,6 +85,12 @@ dependencies {
     }
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
+    // 单测框架迁移批（2026-12-08）：Kotest 以引擎身份接入 JUnit Platform（kotest-runner-junit6，
+    // 对齐 boot BOM 供版 junit-platform 6.0.3）；JUnit Platform 与 Jupiter 引擎保留——Testcontainers
+    // 的 Jupiter 扩展与 Gradle test 任务都按 JUnit Platform 发现。断言统一 kotest-assertions-core。
+    // 本模块保留 kotlin-test-junit5：8 个 @SpringBootTest 的 *IT.kt 与两个 Spring 装配面单测仍写 JUnit。
+    testImplementation(libs.kotest.runner.junit6)
+    testImplementation(libs.kotest.assertions.core)
     // 后端架构守卫（ArchUnit JVM）：生产主源码单文件行数预算门禁——arch/SourceFileLineBudgetTest
     // 消费，随 test 进 check 链；例外走测试内棘轮清单逐条写拆分理由
     testImplementation(libs.archunit)

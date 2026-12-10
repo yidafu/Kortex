@@ -106,7 +106,7 @@ class DispatchCompileIT {
         registrar.refresh()
     }
 
-    // ---------------------------------------------------------------- 版本推进（§7.3）
+    // ---------------------------------------------------------------- 版本推进
 
     @Test
     fun `同 spec 重发复用当前版本号真库一行`() {
@@ -139,7 +139,7 @@ class DispatchCompileIT {
         assertEquals(2, second[0].ruleVersion)
         val key = DispatchRuleCompilePortImpl.ruleKeyOf("form-pin", "task_pin")
         val now = OffsetDateTime.now(ZoneOffset.UTC)
-        // 版本唯一：latest 每 key 只回最大 version——历史 v1 不堆叠进解析集（§2.4.1 修订）
+        // 版本唯一：latest 每 key 只回最大 version——历史 v1 不堆叠进解析集
         val latest = transactions.readOnly { repo.findLatestPerKey(listOf(key), now) }
         assertEquals(listOf(2), latest.map { it.version })
         // 钉版精确命中历史版本（v1 仍 PUBLISHED 未退役）
@@ -166,7 +166,7 @@ class DispatchCompileIT {
         assertTrue(transactions.readOnly { repo.findResolvable(listOf(key), OffsetDateTime.now(ZoneOffset.UTC)) }.isNotEmpty())
     }
 
-    // ---------------------------------------------------------------- MANDATORY 同事务语义（§8.2）
+    // ---------------------------------------------------------------- MANDATORY 同事务语义
 
     @Test
     fun `调用方事务回滚零行落库 实现零自提交`() {
@@ -212,9 +212,14 @@ class DispatchCompileIT {
     fun `校验聚合失败零行落库`() {
         val good = nodeSpec("task_ok", dsl())
         val bad = NodeDispatchSpec(nodeKey = "task_bad", nodeName = null, specJson = "{not-json")
-        assertThrows<KortexException> {
-            inTx { compilePort.compileForRelease("form-fail", listOf(good, bad)) }
-        }
+        // 唯一抛出臂（本 IT 本机不可跑，按生产源码钉码）：parseDsl 解析失败 → 记 issue
+        // （DispatchRuleCompilePortImpl.kt:133-135）→ rejectIssues 单点抛 42253（同文件 :92-98），
+        // 校验段先于任何仓写，故 42253 是该路径唯一可达码
+        val ex =
+            assertThrows<KortexException> {
+                inTx { compilePort.compileForRelease("form-fail", listOf(good, bad)) }
+            }
+        assertEquals(DispatchErrorCodes.DISPATCH_RULE_CONDITION_INVALID, ex.errorCode)
         assertTrue(rowsOf("form-fail", "task_ok").isEmpty())
     }
 
@@ -229,7 +234,7 @@ class DispatchCompileIT {
         assertTrue(rowsOf("form-script", "task_script").isEmpty())
     }
 
-    // ---------------------------------------------------------------- 注册查询端口（§7.4 臂②）
+    // ---------------------------------------------------------------- 注册查询端口
 
     @Test
     fun `分派器类型注册查询归一形集合并随启停过滤`() {

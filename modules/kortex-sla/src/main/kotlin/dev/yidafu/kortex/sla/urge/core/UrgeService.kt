@@ -28,7 +28,7 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/** 催办结果域载体（§2.5.6 UrgePass sealed interface——wire UrgeResult 同构） */
+/** 催办结果域载体（UrgePass sealed interface——wire UrgeResult 同构）*/
 sealed interface UrgePass {
     /** 放行 > 0（部分命中 = throttled 计数回显） */
     data class Passed(
@@ -48,10 +48,10 @@ data class UrgeResultSnapshot(
 )
 
 /*
- * 人工催办服务（§2.5.2 人工通道 / §2.5.7-⑧）：身份守卫（发起人——管理员臂随平台 ADMIN 角色闸批，
+ * 人工催办服务（人工通道 /）：身份守卫（发起人——管理员臂随平台 ADMIN 角色闸批，
  * C8 挂账同源）→ 接收人解析（UrgeRecipientResolver 并集）→ 逐接收人频控（条件 UPDATE 先行）→
  * 全命中 40975 显式拒绝；passed > 0 时 task.urged 事件 + M09 留痕同事务（afterCommit 出站）。
- * 幂等键复用平台幂等底座（§2.5.7-7——IdempotencyPort 缺位期跳过，域内不建幂等表）。
+ * 幂等键复用平台幂等底座（IdempotencyPort 缺位期跳过，域内不建幂等表）。
  * 催办不改变单据状态机（原仓同口径）。
  */
 @Suppress("LongParameterList") // 服务装配面九参 = ObjectProvider 缺位降级谱 + 配置/钟/出站/审计（DeadlineScanScheduler 同款先例）

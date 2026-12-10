@@ -1,18 +1,21 @@
 package dev.yidafu.kortex.design.modeling.table.core
 
 import dev.yidafu.kortex.common.actor.ActorContext
+import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.design.api.model.SchemaPlanStatus
 import dev.yidafu.kortex.design.modeling.table.domain.repository.SchemaPlanRepository
 import dev.yidafu.kortex.design.modeling.table.domain.table.SchemaPlanRow
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.Objects
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
 
 /*
- * S3 人工审核服务（四步工作流第三步；表单域 §4.10.1 ③——M04 §4.5 状态机语义照搬）：
+ * S3 人工审核服务（四步工作流第三步；表单域 ③——M04 状态机语义照搬）：
  * 批准/驳回带乐观锁 CAS；驳回意见必填留痕（REJECTED 单修改重提回 PENDING_REVIEW）。
  */
 
@@ -33,7 +36,7 @@ class SchemaReviewService(
         requirePendingReview(plan)
         val updated = planRepo.approve(planId, expectedVersion ?: plan.versionNo, actor, now)
         if (!updated) throw SchemaPlanService.versionConflict()
-        return tx<SchemaPlanRow> { java.util.Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId)) }
+        return tx<SchemaPlanRow> { Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId)) }
     }
 
     @Transactional
@@ -48,20 +51,19 @@ class SchemaReviewService(
         requirePendingReview(plan)
         if (reason.isBlank()) {
             throw KortexException(
-                dev.yidafu.kortex.common.api.ErrorCodes.VALIDATION_FAILED,
+                ErrorCodes.VALIDATION_FAILED,
                 "驳回意见必填（留痕语义）",
             )
         }
         val updated = planRepo.reject(planId, expectedVersion ?: plan.versionNo, reason.trim().take(512), actor, now)
         if (!updated) throw SchemaPlanService.versionConflict()
-        return tx<SchemaPlanRow> { java.util.Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId)) }
+        return tx<SchemaPlanRow> { Objects.requireNonNull<SchemaPlanRow>(planRepo.findById(planId)) }
     }
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> tx(block: () -> T): T =
         txTemplate.execute(
-            org.springframework.transaction.support
-                .TransactionCallback { block() },
+            TransactionCallback { block() },
         ) as T
 
     private fun requirePendingReview(plan: SchemaPlanRow) {

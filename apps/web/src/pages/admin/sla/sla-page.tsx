@@ -10,7 +10,7 @@ import { AdminCard, RowActions, adminStyles, showE2eFromUrl } from "../kit";
 import { ensureAdminStrings } from "../strings";
 import { fmtDateTime, isE2eName } from "../../../lib/fmt";
 
-// SLA 策略清单页（/admin/sla/policies——子导航由左栏「SLA」分组承载（§6.3：删除顶层按钮伪页签），
+// SLA 策略清单页（/admin/sla/policies——子导航由左栏「SLA」分组承载（删除顶层按钮伪页签），
 // 后端 S1 策略 CRUD 已就绪。模板 A：PageHeader + DataTable（slaKey mono/名称/TTO/TTR/升级链/
 // 状态/更新时间），行点击进 /admin/sla/policies/$slaKey 详情（policy-detail 三页签）。
 // 清单 = 契约「资产数小全量返回」无分页参数——不接前端切片降级（口径：契约无 page/size，直接全量渲染）。

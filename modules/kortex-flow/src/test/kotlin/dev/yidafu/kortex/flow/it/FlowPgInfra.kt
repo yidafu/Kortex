@@ -3,12 +3,30 @@ package dev.yidafu.kortex.flow.it
 import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
 import dev.yidafu.kortex.flow.api.FormDirectoryRef
 import dev.yidafu.kortex.flow.api.FormVersionStructure
+import dev.yidafu.kortex.flow.core.FIXED_CLOCK
+import dev.yidafu.kortex.flow.core.FakeAssignment
+import dev.yidafu.kortex.flow.core.FakeDefinitions
+import dev.yidafu.kortex.flow.core.FakeIdempotency
+import dev.yidafu.kortex.flow.core.RecordingPublisher
+import dev.yidafu.kortex.flow.core.TEST_SNAPSHOT_PORT
+import dev.yidafu.kortex.flow.core.VOTE_EVALUATOR
 import dev.yidafu.kortex.flow.core.definition.ir.BlockRefIr
+import dev.yidafu.kortex.flow.core.definition.ir.ConditionIr
 import dev.yidafu.kortex.flow.core.definition.ir.FormBindingIr
+import dev.yidafu.kortex.flow.core.definition.ir.IrEdge
 import dev.yidafu.kortex.flow.core.definition.ir.IrNode
+import dev.yidafu.kortex.flow.core.definition.ir.NodeType
 import dev.yidafu.kortex.flow.core.definition.ir.ProcessIr
+import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
+import dev.yidafu.kortex.flow.core.kernel.command.CommandReceipt
+import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
+import dev.yidafu.kortex.flow.core.kernel.command.KernelDeps
 import dev.yidafu.kortex.flow.core.kernel.command.TransactionExecutor
+import dev.yidafu.kortex.flow.core.kernel.ports.AssignmentPort
+import dev.yidafu.kortex.flow.core.kernel.ports.ConditionEvaluatorPort
+import dev.yidafu.kortex.flow.core.kernel.ports.FlowOperationsAccess
 import dev.yidafu.kortex.flow.core.kernel.ports.RowIdSequence
+import dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook
 import dev.yidafu.kortex.flow.infra.ExposedExecutionStore
 import javax.sql.DataSource
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -78,9 +96,14 @@ object FlowPgInfra {
     }
 }
 
-/** Exposed 裸事务桥（§2.5.6 管线事务边界——IT 与 app Spring 桥同语义面） */
+/** Exposed 裸事务桥（管线事务边界——IT 与 app Spring 桥同语义面）*/
 object ExposedTx : TransactionExecutor {
     override fun <R> inTransaction(block: () -> R): R = transaction { block() }
+}
+
+/** IT 装配 = 管理员视角（授权闸的拒绝臂由内核单测面逐条钉，此处不重复造闸） */
+object AdminOpsAccess : FlowOperationsAccess {
+    override fun isAdministrator(username: String): Boolean = true
 }
 
 /** DB 序号源（kx_flow_row_seq——事务内 nextval，app DbSequenceRowIdSequence 同构 Exposed 直查形） */
@@ -97,51 +120,43 @@ object SeqRowIds : RowIdSequence {
 
 /** 审批网关 IR（start → t1 → gw →（票面条件）tA /（默认）tB → end——真实链 IT 共用图面） */
 fun approvalChainIr(approveCondition: String = "\${task.votes[0] == 'APPROVE'}"): ProcessIr =
-    dev.yidafu.kortex.flow.core.definition.ir.ProcessIr(
+    ProcessIr(
         ProcessIr.CURRENT_VERSION,
         "proc-approval",
         listOf(
-            IrNode(key = "start", type = dev.yidafu.kortex.flow.core.definition.ir.NodeType.START),
+            IrNode(key = "start", type = NodeType.START),
             IrNode(
                 key = "t1",
-                type = dev.yidafu.kortex.flow.core.definition.ir.NodeType.USER_TASK,
+                type = NodeType.USER_TASK,
                 name = "审批",
                 formBinding =
-                    dev.yidafu.kortex.flow.core.definition.ir.FormBindingIr(
+                    FormBindingIr(
                         formKey = "seed-approval-sheet",
                         blocks =
                             listOf(
-                                dev.yidafu.kortex.flow.core.definition.ir
-                                    .BlockRefIr("apply-info"),
-                                dev.yidafu.kortex.flow.core.definition.ir
-                                    .BlockRefIr("approval-opinion", editable = true),
+                                BlockRefIr("apply-info"),
+                                BlockRefIr("approval-opinion", editable = true),
                             ),
                     ),
             ),
-            IrNode(key = "gw", type = dev.yidafu.kortex.flow.core.definition.ir.NodeType.EXCLUSIVE_GATEWAY),
-            IrNode(key = "tA", type = dev.yidafu.kortex.flow.core.definition.ir.NodeType.USER_TASK),
-            IrNode(key = "tB", type = dev.yidafu.kortex.flow.core.definition.ir.NodeType.USER_TASK),
-            IrNode(key = "end", type = dev.yidafu.kortex.flow.core.definition.ir.NodeType.END),
+            IrNode(key = "gw", type = NodeType.EXCLUSIVE_GATEWAY),
+            IrNode(key = "tA", type = NodeType.USER_TASK),
+            IrNode(key = "tB", type = NodeType.USER_TASK),
+            IrNode(key = "end", type = NodeType.END),
         ),
         listOf(
-            dev.yidafu.kortex.flow.core.definition.ir
-                .IrEdge("e0", "start", "t1"),
-            dev.yidafu.kortex.flow.core.definition.ir
-                .IrEdge("e1", "t1", "gw"),
-            dev.yidafu.kortex.flow.core.definition.ir.IrEdge(
+            IrEdge("e0", "start", "t1"),
+            IrEdge("e1", "t1", "gw"),
+            IrEdge(
                 "e2",
                 "gw",
                 "tA",
                 condition =
-                    dev.yidafu.kortex.flow.core.definition.ir
-                        .ConditionIr(source = approveCondition),
+                    ConditionIr(source = approveCondition),
             ),
-            dev.yidafu.kortex.flow.core.definition.ir
-                .IrEdge("e3", "gw", "tB", isDefault = true),
-            dev.yidafu.kortex.flow.core.definition.ir
-                .IrEdge("e4", "tA", "end"),
-            dev.yidafu.kortex.flow.core.definition.ir
-                .IrEdge("e5", "tB", "end"),
+            IrEdge("e3", "gw", "tB", isDefault = true),
+            IrEdge("e4", "tA", "end"),
+            IrEdge("e5", "tB", "end"),
         ),
     )
 
@@ -183,41 +198,38 @@ class PgHarness(
     val ir: ProcessIr,
     private val defKey: String = "proc-approval",
     val store: ExposedExecutionStore = ExposedExecutionStore(),
-    val publisher: dev.yidafu.kortex.flow.core.RecordingPublisher =
-        dev.yidafu.kortex.flow.core
-            .RecordingPublisher(),
-    assignment: dev.yidafu.kortex.flow.core.kernel.ports.AssignmentPort =
-        dev.yidafu.kortex.flow.core
-            .FakeAssignment(default = listOf("alice")),
-    evaluator: dev.yidafu.kortex.flow.core.kernel.ports.ConditionEvaluatorPort = dev.yidafu.kortex.flow.core.VOTE_EVALUATOR,
-    taskHook: dev.yidafu.kortex.flow.core.kernel.ports.TaskFormHook? = null,
+    val publisher: RecordingPublisher =
+        RecordingPublisher(),
+    assignment: AssignmentPort =
+        FakeAssignment(default = listOf("alice")),
+    evaluator: ConditionEvaluatorPort = VOTE_EVALUATOR,
+    taskHook: TaskFormHook? = null,
+    operationsAccess: FlowOperationsAccess = FlowOperationsAccess { false },
 ) {
     val deps =
-        dev.yidafu.kortex.flow.core.kernel.command.KernelDeps(
+        KernelDeps(
             store = store,
             definitions =
-                dev.yidafu.kortex.flow.core
-                    .FakeDefinitions(defKey, ir),
-            clock = dev.yidafu.kortex.flow.core.FIXED_CLOCK,
+                FakeDefinitions(defKey, ir),
+            clock = FIXED_CLOCK,
             evaluator = evaluator,
             assignment = assignment,
-            snapshotPort = dev.yidafu.kortex.flow.core.TEST_SNAPSHOT_PORT,
+            snapshotPort = TEST_SNAPSHOT_PORT,
             publisher = publisher,
             ids = SeqRowIds,
             idempotency =
-                dev.yidafu.kortex.flow.core
-                    .FakeIdempotency(),
+                FakeIdempotency(),
             tx = ExposedTx,
             taskHook = taskHook,
+            operationsAccess = operationsAccess,
         )
 
     val dispatcher =
-        dev.yidafu.kortex.flow.core.kernel.command
-            .CommandDispatcher(deps)
+        CommandDispatcher(deps)
 
-    fun start(businessKey: String = "BK-IT"): dev.yidafu.kortex.flow.core.kernel.command.CommandReceipt =
+    fun start(businessKey: String = "BK-IT"): CommandReceipt =
         dispatcher.dispatch(
-            dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
+            FlowCommand
                 .Start(businessKey, defKey, "alice"),
         )
 

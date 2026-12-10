@@ -1,4 +1,4 @@
-// 接入集成域模块（接入集成域核心设计 §2：多源接入的凭证/验签/幂等/去重底座）：
+// 接入集成域模块（多源接入的凭证/验签/幂等/去重底座）：
 // 包基 dev.yidafu.kortex.intake，core（credential/idempotency/ingest/dedup/pull）+ domain + infra + web。
 // 切片 C2 范围 = I1（kx_intake_credential 表——预分配 V9__intake.sql + IntakeCredentialService 六操作
 // + OpenApiAuthFilter 验签链 + CryptoBox 密文落库）+ I2（IdempotencyPort 收编：契约 kortex-api intake.api
@@ -36,6 +36,13 @@ dependencies {
 
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
+    // 单测框架迁移批（2026-12-09）：Kotest 以引擎身份接入 JUnit Platform（kotest-runner-junit6，
+    // 对齐 boot BOM 供版 junit-platform 6.0.3）；JUnit Platform 与 Jupiter 引擎保留——本模块 3 个
+    // @SpringBootTest IT 仍按 Testcontainers 的 Jupiter 扩展装配（kotest-extensions-spring 按 spring 5.3.39
+    // 编译，与本仓 spring 7 不同源，不可用）。断言统一 kotest-assertions-core，版本走 libs + kortex-bom。
+    // kotlin-test-junit5 暂留 = 保留族 IT 仍用 kotlin.test 断言。
+    testImplementation(libs.kotest.runner.junit6)
+    testImplementation(libs.kotest.assertions.core)
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")

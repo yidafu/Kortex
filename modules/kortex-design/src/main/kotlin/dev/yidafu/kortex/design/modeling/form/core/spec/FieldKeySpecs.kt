@@ -5,9 +5,10 @@ import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow
 import dev.yidafu.kortex.design.modeling.table.core.CompatMatrix
 import dev.yidafu.kortex.design.modeling.table.core.TableValidator
+import kotlinx.serialization.json.JsonElement
 
 /*
- * 字段键/标记规格谓词族（表单域 §2.4-3；行为对齐原仓 FormDraftChecks）：
+ * 字段键/标记规格谓词族（行为对齐原仓 FormDraftChecks）：
  * 草稿保存与发布校验 #1/#7/#10 双闸共用同一谓词——「草稿拦一次、发布兜底存量」。
  */
 
@@ -27,7 +28,7 @@ data class FieldSaveCmd(
     val sensitivityLevel: String,
     val sortNo: Int,
     val groupName: String?,
-    val extJson: kotlinx.serialization.json.JsonElement?,
+    val extJson: JsonElement?,
 )
 
 object FieldKeySpecs {

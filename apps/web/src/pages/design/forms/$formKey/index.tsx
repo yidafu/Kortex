@@ -1,4 +1,4 @@
-// 表单设计器工作台页（FD2 单宿主——§2-5 组件树组合壳；apps = 页面编排，画布/属性卡组件自
+// 表单设计器工作台页（FD2 单宿主——组件树组合壳；apps = 页面编排，画布/属性卡组件自
 // @kortex/form-designer 消费；R14-i 起兼作建模工作台内嵌画布的深链宿主——sessionBar 槽位承载
 // 会话上下文条）。写护栏：服务端权威（状态反映矩阵呈现拒绝），前端只呈现不复制状态机。
 import { createKortexClient } from "@kortex/api-client";
@@ -25,7 +25,7 @@ import { useFormPageActions } from "./hooks/use-form-page-actions";
 
 const client = createKortexClient("/api");
 
-// 左栏组件面板折叠态记忆（§5 约束 4 状态进用户偏好；zone-layout 侧栏折叠同款存取口径）
+// 左栏组件面板折叠态记忆（约束 4 状态进用户偏好；zone-layout 侧栏折叠同款存取口径）
 const WIDGET_PANEL_KEY = "kx.designer.widget-panel.collapsed";
 function initWidgetPanelCollapsed(): boolean {
   try {
@@ -38,7 +38,7 @@ function initWidgetPanelCollapsed(): boolean {
 /** ACTIVE 表列缓存（columnsOf/columnTypeOf 同步读；预取于 tables 装载副作用） */
 const columnCache = new Map<string, { columnName: string; pgType: string; nullable: boolean }[]>();
 
-/** 登记列 PG 类型文案（§2-4② 列行呈现位——varchar(64) / decimal(20,6) / timestamptz） */
+/** 登记列 PG 类型文案（列行呈现位——varchar(64) / decimal(20,6) / timestamptz）*/
 function pgTypeTextOf(column: {
   columnType: string;
   length?: number | null;
@@ -68,7 +68,7 @@ function compatReasonOf(
 }
 
 const styles = stylex.create({
-  /* 满高链（§2-10）：页面 overflow:hidden——滚动收口到画布栏与属性卡区（T0.2）；
+  /* 满高链：页面 overflow:hidden——滚动收口到画布栏与属性卡区（T0.2）；
    * AppShell 不加全局高度（回归面控制——高度链只落在设计器两个挂载点） */
   page: {
     display: "flex",
@@ -116,7 +116,7 @@ export interface FormDesignerPageProps {
 }
 
 /**
- * 独立路由满高包装（§2-10 高度链：calc(100vh - 48px) 顶栏让位——AppShell 不加全局
+ * 独立路由满高包装（高度链：calc(100vh - 48px) 顶栏让位——AppShell 不加全局
  * height:100vh，全站页面滚动行为零变化；高度链只落在设计器两个挂载点）。
  * routes.tsx 指向本组件；建模工作台内嵌不走此包装，由画布 tab 包装层 height:100% 供给。
  */
@@ -146,7 +146,7 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
     designer.flushDraft,
   );
 
-  // —— ctx 供给面（FD4 单源 form-meta + 字典目录 + 表注册读面 + 绑定草稿通道——§2-5 键表） ——
+  //  ctx 供给面（FD4 单源 form-meta + 字典目录 + 表注册读面 + 绑定草稿通道）
   const formMeta = useQuery({
     queryKey: ["form-meta"],
     queryFn: async () => {
@@ -302,7 +302,7 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
   );
 
   // ACTIVE 表列清单预取（columnsOf 同步缓存读——低频管理面整表预取足够；
-  // 相容提示唯一出处 = modeling.table 相容矩阵，设计器不自写矩阵——§2-4②）
+  // 相容提示唯一出处 = modeling.table 相容矩阵，设计器不自写矩阵）
   useEffect(() => {
     for (const table of tables.data ?? []) {
       if (table.status !== "ACTIVE" || columnCache.has(table.tableName)) continue;
@@ -322,7 +322,7 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
     }
   }, [tables.data]);
 
-  // —— 脏守卫（§2-5：useBlocker 站内跳转 + beforeunload 关/刷新 双通道；无自动保存 FD5） ——
+  //  脏守卫（useBlocker 站内跳转 + beforeunload 关/刷新双通道；无自动保存 FD5）
   const dirty = designer.dirty;
   useBlocker({
     shouldBlockFn: () => {
@@ -402,7 +402,7 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
           setDialog("schemaIo");
         }}
         onVersions={() => {
-          // 版本页深链（路由布局方案 §4.2——抽屉升页；href 形态待路由接线后可转 to）
+          // 版本页深链（抽屉升页；href 形态待路由接线后可转 to）
           void navigate({ href: `/design/forms/${formKey}/versions` });
         }}
         widgetPanelCollapsed={widgetPanelCollapsed}

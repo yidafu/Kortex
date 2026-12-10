@@ -1,4 +1,4 @@
-// 按节点预览独立页（R15 §11.5 侧板拆页——整页 P1/L1 形态，路由 /design/flow-forms/$formKey/preview）。
+// 按节点预览独立页（R15 侧板拆页——整页 P1/L1 形态，路由 /design/flow-forms/$formKey/preview）。
 // 节点切换 START/用户任务/HISTORY（复用侧板期 pv 键与交互形）+ GET /flow-forms/{formKey}/preview
 // 消费（PreviewView：visibleBlocks/editableBlockKeys/sampleData）；错误/空态口径承 preview-panel 期。
 import { ApiError } from "@kortex/api-client";

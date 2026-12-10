@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.context.properties.ConfigurationProperties
+import org.springframework.core.annotation.Order
 import org.springframework.core.io.Resource
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver
 import org.springframework.stereotype.Component
@@ -19,7 +20,7 @@ data class MigrationProperties(
     /** SQL 脚本资源目录；文件名 = 版本号（V{n}__{desc}.sql 升序应用） */
     var locations: String = "classpath:migrations",
     /**
-     * dev 演示种子门控（W4 落位，人员组织域核心设计 §5 尾段）：缺省 false——文件名描述段以
+     * dev 演示种子门控（W4 落位）：缺省 false——文件名描述段以
      * `dev_seed_` 起头的种子脚本被跳过（不应用、不记历史表，后开不欠账）；true 时随正常序应用。
      * 生产/IT 恒关（不配置即缺省）。
      */
@@ -37,13 +38,13 @@ data class MigrationProperties(
  *
  * 与 Exposed 运行时的衔接：迁移在 Exposed 首个事务建立 Database 元数据之前完成（ApplicationRunner
  * 早于任何请求），无陈旧 schema 缓存问题；dev 期手改库结构后跑迁移需 `db.dialectMetadata.resetCaches()`
- * （AGENTS.md 环境坑，MigrationUtils diff 流程配套）。
+ * （MigrationUtils diff 流程配套）。
  *
  * 事务语义：autoCommit=false 下单文件单事务——脚本半途失败，close 时未提交事务由 PG 整体回滚，
  * 不留半应用版本（JDBC close 回滚语义，无需显式 catch/rollback 分支）。
  */
 @Component
-@org.springframework.core.annotation.Order(0) // runner 族首位（FlowApprovalSeed 等依赖迁移先行——字典序默认乱序实证坑）
+@Order(0) // runner 族首位（FlowApprovalSeed 等依赖迁移先行——字典序默认乱序实证坑）
 class MigrationRunner(
     private val properties: MigrationProperties,
     private val dataSource: DataSource,
@@ -149,7 +150,7 @@ class MigrationRunner(
 /** 文件名版本号提取（V12__x.sql → 12；无 V 前缀版本段 → Long.MAX 保底字典序殿后） */
 internal fun versionNumberOf(filename: String): Long = filename.substringBefore("__").removePrefix("V").toLongOrNull() ?: Long.MAX_VALUE
 
-/** dev 种子脚本判定：描述段以 `dev_seed_` 起头（V13__dev_seed_demo.sql；§5 尾段文件名约定） */
+/** dev 种子脚本判定：描述段以 `dev_seed_` 起头（V13__dev_seed_demo.sql；尾段文件名约定）*/
 internal fun isDevSeedScript(filename: String): Boolean = filename.substringAfter("__", "").startsWith(DEV_SEED_MARKER)
 
 /** dev 种子文件名描述段标记（门控跳过判定，MigrationProperties.devSeed 注记） */

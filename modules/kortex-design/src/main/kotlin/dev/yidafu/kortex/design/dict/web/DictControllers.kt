@@ -1,5 +1,6 @@
 package dev.yidafu.kortex.design.dict.web
 
+import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.design.api.model.DictItem
 import dev.yidafu.kortex.design.api.model.DictItemCreate
@@ -21,6 +22,7 @@ import dev.yidafu.kortex.design.api.rest.DictTypesApi
 import dev.yidafu.kortex.design.dict.core.DictAdminService
 import dev.yidafu.kortex.design.dict.core.DictBatchQueryCmd
 import dev.yidafu.kortex.design.dict.core.DictItemCreateCmd
+import dev.yidafu.kortex.design.dict.core.DictItemNodeDto
 import dev.yidafu.kortex.design.dict.core.DictItemUpdateCmd
 import dev.yidafu.kortex.design.dict.core.DictQueryService
 import dev.yidafu.kortex.design.dict.core.DictTypeCreateCmd
@@ -29,6 +31,8 @@ import dev.yidafu.kortex.design.dict.domain.table.DictItemRow
 import dev.yidafu.kortex.design.dict.domain.table.DictStatus
 import dev.yidafu.kortex.design.dict.domain.table.DictStructure
 import dev.yidafu.kortex.design.dict.domain.table.DictTypeRow
+import java.time.OffsetDateTime
+import kotlinx.datetime.Instant
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
@@ -222,8 +226,7 @@ class DictsController(
 
 // ---------------------------------------------------------------- domain → wire
 
-private fun java.time.OffsetDateTime.toKotlinInstant(): kotlinx.datetime.Instant =
-    kotlinx.datetime.Instant.fromEpochMilliseconds(toInstant().toEpochMilli())
+private fun OffsetDateTime.toKotlinInstant(): Instant = Instant.fromEpochMilliseconds(toInstant().toEpochMilli())
 
 internal fun DictTypeRow.toWire(): DictType =
     DictType(
@@ -251,7 +254,7 @@ internal fun DictItemRow.toWire(): DictItem =
         extJson = extJson,
     )
 
-internal fun dev.yidafu.kortex.design.dict.core.DictItemNodeDto.toWire(): DictItemNode =
+internal fun DictItemNodeDto.toWire(): DictItemNode =
     DictItemNode(
         code = code,
         label = label,
@@ -263,5 +266,5 @@ internal fun dev.yidafu.kortex.design.dict.core.DictItemNodeDto.toWire(): DictIt
 
 private inline fun <reified E : Enum<E>> enumOf(value: String): E =
     runCatching { enumValueOf<E>(value) }.getOrElse {
-        throw KortexException(dev.yidafu.kortex.common.api.ErrorCodes.VALIDATION_FAILED, "枚举取值非法：$value")
+        throw KortexException(ErrorCodes.VALIDATION_FAILED, "枚举取值非法：$value")
     }

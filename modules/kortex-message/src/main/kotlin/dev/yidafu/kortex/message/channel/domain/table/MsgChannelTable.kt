@@ -10,9 +10,9 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * kx_msg_channel 渠道配置（消息通知域核心设计 §2.3.1 列集 1:1——建表 = kortex-app V22；
+ * kx_msg_channel 渠道配置（列集 1:1——建表 = kortex-app V22；
  * N2 只落数据面承载 C-36 渲染失败回退链 default_template_key 与投递守卫启停，渠道管理端点族随 N4）。
- * config_ciphertext 列保留（一期无消费方——站内信零凭证，CryptoBox 加密面随外发渠道批 §7-2）；
+ * config_ciphertext 列保留（一期无消费方——站内信零凭证，CryptoBox 加密面随外发渠道批）；
  * config_schema 为 JSON Schema 自由载荷（D12 插件声明契约——JsonPayloadCarrier 同款自由载体边界）。
  */
 
@@ -22,7 +22,7 @@ object MsgChannelTable : LongIdTable("kx_msg_channel"), AuditColumns {
     /** 适配器声明键（uk 唯一；启用期间不可变更——ChannelSpi.kt:77 锚） */
     val channelKey = varchar("channel_key", 64)
 
-    /** CORE / PLUGIN:<id>:<version>——一期恒 CORE（Spring bean 注册表，值域保留 §6-7） */
+    /** CORE / PLUGIN:<id>:<version>——一期恒 CORE（Spring bean 注册表，值域保留）*/
     val channelSource = varchar("source", 64).default("CORE")
     val name = varchar("name", 128)
 

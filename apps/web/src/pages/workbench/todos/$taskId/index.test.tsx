@@ -1,4 +1,4 @@
-// 审批任务处理页测试（路由布局方案 M2——动作可用性矩阵〔认领/同意/驳回/转办/加签按状态机
+// 审批任务处理页测试（动作可用性矩阵〔认领/同意/驳回/转办/加签按状态机
 // 禁用 + title 原因〕、请求体对照契约（complete vote/comment、transfer targetAssignee、
 // add-sign assignees 数组）、操作成功失效并返回待办、任务不在列表窗口 → Empty + 返回钮。
 // stubFetch 首登记优先——夹具走参数化而非同路径覆盖。

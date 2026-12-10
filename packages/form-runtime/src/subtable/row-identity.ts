@@ -1,5 +1,5 @@
 /**
- * 子表行身份单点（§3.2-6 Composite——RowIdentity 语义单点）。
+ * 子表行身份单点（Composite——RowIdentity 语义单点）。
  *
  * rowId（携 = 更新、缺省 = 新增）与 isPrimary（主记录标记）语义原散三处
  * （normalize 行投影 / render-package 行构建 / 子表组件），收口为单点常量与判定；

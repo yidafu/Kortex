@@ -16,7 +16,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * 升级链资产端点（§2.6.1 #9-12 CRUD 5——S1 落 CRUD）+ #13 档位执行记录查询（S4 8b 批换真——
+ * 升级链资产端点（-12 CRUD 5——S1 落 CRUD）+ 档位执行记录查询（S4 8b 批换真
  * 生成接口与 CRUD 同面打包，端点就地补位；分页钳制 / 双锚校验收口 EscalationQueryService）。
  */
 @RestController

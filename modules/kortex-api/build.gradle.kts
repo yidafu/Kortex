@@ -1,7 +1,7 @@
 // 统一契约模块（承原仓 kortex-api 口径）：openapi/ 为前后端接口唯一来源（spec-first，架构规则 1），
 // 生成收口在本模块，域实现模块零插件配置，只实现本域生成接口。生成物不入库，每构建再生成。
 // JSON 序列化统一 kotlinx.serialization（2026-11-05 裁定）：serializationLibrary=kotlinx_serialization
-// 生成 @Serializable DTO（取代原仓 jackson 口径——落地验证点，见 AGENTS.md 技术栈）
+// 生成 @Serializable DTO（取代原仓 jackson 口径——落地验证点，见技术栈）
 import org.openapitools.generator.gradle.plugin.tasks.GenerateTask
 
 plugins {
@@ -41,7 +41,7 @@ val handWrittenSchemas: Map<String, Map<String, String>> =
                 "ConditionNot" to "dev.yidafu.kortex.dispatch.api.ConditionNode.Not",
                 "ConditionLeaf" to "dev.yidafu.kortex.dispatch.api.ConditionNode.Leaf",
             ),
-        // design：DDL 变更集密封族（SchemaPlanChange oneOf 四变体 = R6 白名单四类，表单域 §4.10.4；
+        // design：DDL 变更集密封族（SchemaPlanChange oneOf 四变体 = R6 白名单四类；
         // 形态同 ConditionNode——@JsonClassDiscriminator + @SerialName，见 SchemaPlanChange.kt 头注）
         "design" to
             mapOf(
@@ -54,7 +54,7 @@ val handWrittenSchemas: Map<String, Map<String, String>> =
                 "WorkOrderDispatchRequest" to "dev.yidafu.kortex.design.api.WorkOrderDispatchRequest",
                 "WorkOrderDispatchResponse" to "dev.yidafu.kortex.design.api.WorkOrderDispatchResponse",
             ),
-        // message：接收人规则密封族（RecipientRule oneOf 七分支 = 六类口径，消息通知域 §2.5.9；
+        // message：接收人规则密封族（RecipientRule oneOf 七分支 = 六类口径，消息通知域；
         // 形态同 ConditionNode——@JsonClassDiscriminator + @SerialName，见 RecipientRuleDef.kt 头注）
         "message" to
             mapOf(
@@ -173,7 +173,7 @@ val openApiGenerateTasks =
                     // Jackson 注解，落地实证）——经 additionalModelTypeAnnotations 给全部模型补 @Serializable，
                     // 运行时由 KotlinSerializationJsonHttpMessageConverter 消费；生成物里的 Jackson 注解为
                     // 编译期惰性标注（jackson-annotations compileOnly，converter 面无 Jackson，运行时被忽略）。
-                    // AGENTS.md 技术栈"kotlinx_serialization 生成"裁定的落地口径
+                    //  技术栈"kotlinx_serialization 生成"裁定的落地口径
                     "serializationLibrary" to "kotlinx_serialization",
                     "additionalModelTypeAnnotations" to "@kotlinx.serialization.Serializable",
                     "enumPropertyNaming" to "UPPERCASE",

@@ -1,4 +1,4 @@
-// 封装表格基线（UI 规范 §7 数据表 + 路由布局方案 §7.8：表头 surface-2 + 12 muted + 上下边框；
+// 封装表格基线（数据表 +：表头 surface-2 + 12 muted + 上下边框；
 // 行分隔 border、hover surface-2；数值/时间右对齐 tabular-nums；关键列 mono；横向溢出表格内滚动）。
 // DataTable 与页面内自定义单元格表格（矩阵 / 差异 / 动态列）共用本样式单源——页面不得手写裸 <table>。
 // 可点击行（Tr onClick）自带 tabIndex 与 Enter/Space 激活——行导航不退化为鼠标专属。
@@ -145,7 +145,7 @@ export interface ThProps extends Omit<ThHTMLAttributes<HTMLTableCellElement>, "s
   align?: Align;
   /** 缺省 col（列表头）；行头（矩阵首列等）传 row */
   scope?: "col" | "row";
-  /** 代码记号列表头（§1.4 mono） */
+  /** 代码记号列表头（mono）*/
   mono?: boolean;
   style?: CSSProperties;
   className?: string;
@@ -174,7 +174,7 @@ export function Th({
 
 export interface TdProps extends Omit<TdHTMLAttributes<HTMLTableCellElement>, "style" | "align"> {
   align?: Align;
-  /** 代码记号列（§1.4 mono） */
+  /** 代码记号列（mono）*/
   mono?: boolean;
   /** 末行去底边（表体最后一行与容器底边不叠线） */
   bottomBorder?: boolean;

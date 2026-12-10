@@ -7,7 +7,7 @@ import dev.yidafu.kortex.flow.core.definition.CompilerOptions
 import dev.yidafu.kortex.flow.core.definition.ProcessCompilerPort
 
 /**
- * BPMN 2.0 XML → IR 编译器门面（FL9；§2.4 两段式编排：解析 → 值域映射 → 规则校验 → 确定性 hash）。
+ * BPMN 2.0 XML → IR 编译器门面（FL9；两段式编排：解析 → 值域映射 → 规则校验 → 确定性 hash）。
  *
  * - 零 ERROR 才携 IR 与 irHash（"V1–V6 全绿才落 ir_json"）；发布路径把 ERROR 映射 42271 + issues；
  * - 保存档（saveMode = true）：规则级 issue（V1/V4/V5/SUBSET…）降 WARNING——承原仓 C-03

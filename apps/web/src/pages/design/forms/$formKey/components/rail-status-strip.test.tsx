@@ -1,4 +1,4 @@
-// 属性轨状态条测试（§2-10 面板三段第三段）：默认收起一行摘要（就绪 · 绑定 n/m · 定稿态）
+// 属性轨状态条测试（面板三段第三段）：默认收起一行摘要（就绪 · 绑定 n/m · 定稿态）
 // + 展开后三卡呈现（语义标记 / 定稿 / 就绪检查）——R14 属性轨 footer 承载。
 import { fireEvent, render, screen } from "@testing-library/react";
 import { initLocale } from "@kortex/i18n";

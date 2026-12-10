@@ -1,4 +1,4 @@
-// 新建表草稿表单（/design/tables/new 主体——路由布局方案 §5.3 模板 C：P4 + L1，M=960）：
+// 新建表草稿表单（/design/tables/new 主体——模板 C：P4 + L1，M=960）：
 // 基本信息 / 列定义 / 索引 / DDL 预览四卡 + sticky 底部操作条。校验与渲染的纯逻辑在 table-draft.ts，
 // 本件只做状态编排（TanStack Form——表单状态机唯一选型）与呈现。
 // 不包裹原生 <form>：文本框内 Enter 不触发隐式提交（注释框 Enter = 续行）。

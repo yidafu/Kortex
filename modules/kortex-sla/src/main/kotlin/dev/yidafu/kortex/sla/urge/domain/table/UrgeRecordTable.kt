@@ -7,10 +7,10 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_urge_record 催办频控行（§2.3.7——原表名 kx_task_urge_record 换轨单据面：频控键 task_id →
- * business_key，task_id 列不迁移〔单据面催办无任务粒度〕；uk 首列已覆盖按单查询，Kortex2 不另建
+ * kx_urge_record 催办频控行（原表名 kx_task_urge_record 换轨单据面：频控键 task_id →
+ * business_key，task_id 列不迁移〔单据面催办无任务粒度〕；uk 首列已覆盖按单查询，Kortex 不另建
  * idx_task_urge_business）。无 version_no（只追加豁免——窗口判定 = 条件 UPDATE 影响行数，
- * 无乐观锁编辑语义，§2.3.1）。自动催办不经频控行（截止值防重为自动通道唯一防重——双通道独立）。
+ * 无乐观锁编辑语义）。自动催办不经频控行（截止值防重为自动通道唯一防重——双通道独立）。
  */
 
 object UrgeRecordTable : LongIdTable("kx_urge_record"), AuditColumns {

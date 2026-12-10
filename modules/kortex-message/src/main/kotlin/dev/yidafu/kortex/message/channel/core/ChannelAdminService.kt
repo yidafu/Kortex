@@ -16,17 +16,18 @@ import dev.yidafu.kortex.message.outbox.core.MessageClock
 import dev.yidafu.kortex.message.rule.domain.repository.MsgRuleRepository
 import dev.yidafu.kortex.message.template.domain.repository.MsgTemplateRepository
 import java.time.OffsetDateTime
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 渠道管理服务（消息通知域核心设计 §2.5.7 ChannelAdminService 行——原仓 ChannelAdminService.kt
- * 行为基线；@Transactional 挂 core 服务〔core 唯一事务层，规则 5〕；§2.6.1 #11-15 渠道端点族）。
+ * 渠道管理服务（ChannelAdminService 行——原仓 ChannelAdminService.kt
+ * 行为基线；@Transactional 挂 core 服务〔core 唯一事务层，规则 5〕；-15 渠道端点族）。
  * 渠道为注册资产（D12）——无新建/删除端点；列表 = 注册表投影 ∪ 配置行（无行时投影缺省行）；
  * 更新 = 字段级合并（null = 保持既有；version_no CAS；config_ciphertext 一期无消费方透传不动
- * ——加密面随外发渠道批 §7-2）；health-check 探活经适配器执行 + 留痕行与渠道行健康位同事务；
+ * 加密面随外发渠道批）；health-check 探活经适配器执行 + 留痕行与渠道行健康位同事务；
  * usage = 规则/模板引用反查 + 近 24h 投递量。
  */
 @Service
@@ -41,7 +42,7 @@ class ChannelAdminService(
     private val auditRecorder: AuditRecorder,
     private val clock: MessageClock,
 ) {
-    /** 渠道列表（注册表投影 ∪ 配置行——in-site 无行时投影缺省行，§2.6.1 #11） */
+    /** 渠道列表（注册表投影 ∪ 配置行——in-site 无行时投影缺省行）*/
     @Transactional(rollbackFor = [Exception::class])
     fun list(): List<MsgChannelRow> {
         val rows = channelRepository.listAll().associateBy { it.channelKey }
@@ -105,7 +106,7 @@ class ChannelAdminService(
     }
 
     /**
-     * 健康检查（探活经适配器执行；留痕行与渠道行健康位同事务更新——§2.3.1 kx_msg_channel 注记；
+     * 健康检查（探活经适配器执行；留痕行与渠道行健康位同事务更新——kx_msg_channel 注记；
      * 渠道缺行但有配置行的漂移态也可探活——健康位照写）。checkedBy = 操作人（SYSTEM = 定时探活预留）。
      */
     @Transactional(rollbackFor = [Exception::class])
@@ -126,7 +127,7 @@ class ChannelAdminService(
         return ChannelHealthResult(channelKey, health.healthy, health.detail, now)
     }
 
-    /** 渠道用量（规则/模板引用反查 + 近 24h 投递量——§2.6.1 #14） */
+    /** 渠道用量（规则/模板引用反查 + 近 24h 投递量）*/
     @Transactional(rollbackFor = [Exception::class])
     fun usage(channelKey: String): ChannelUsage {
         get(channelKey)
@@ -154,7 +155,7 @@ class ChannelAdminService(
 
     // ------------------------------------------------------------------ internals
 
-    /** 注册表投影缺省行（in-site 无配置行时投影——source 恒 CORE / retry 5 / ENABLED，§2.5.3） */
+    /** 注册表投影缺省行（in-site 无配置行时投影——source 恒 CORE / retry 5 / ENABLED）*/
     private fun defaultAdapterRow(channelKey: String): MsgChannelRow {
         val now = clock.now()
         return MsgChannelRow(
@@ -183,7 +184,7 @@ class ChannelAdminService(
     private inline fun audit(
         action: String,
         channelKey: String,
-        detail: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit,
+        detail: JsonObjectBuilder.() -> Unit,
     ) {
         auditRecorder.record(
             AuditEntry(
@@ -212,7 +213,7 @@ class ChannelAdminService(
     }
 }
 
-/** 健康检查结果（§2.6.1 #13 ChannelHealthResult） */
+/** 健康检查结果（ChannelHealthResult）*/
 data class ChannelHealthResult(
     val channelKey: String,
     val healthy: Boolean,
@@ -220,7 +221,7 @@ data class ChannelHealthResult(
     val checkedAt: OffsetDateTime,
 )
 
-/** 渠道用量（§2.6.1 #14 ChannelUsage） */
+/** 渠道用量（ChannelUsage）*/
 data class ChannelUsage(
     val channelKey: String,
     val ruleCount: Long,

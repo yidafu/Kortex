@@ -1,5 +1,5 @@
 /**
- * 汇总卡测试（§2-3 agg 行 + 原 property-agg-card.test 语义对照迁移）：非子表字段不渲染
+ * 汇总卡测试（agg 行 + 原 property-agg-card.test 语义对照迁移）：非子表字段不渲染
  * （卡内守卫）/ 添加规则缺省（SUM × 首列 × 首主表字段）/ 孙表列点分路径入源候选 /
  * 删除回传空集剔键（undefined → panel 收口）。
  */
@@ -46,7 +46,7 @@ function renderAgg(props: Partial<PropertyCardProps>): { onChange: ReturnType<ty
   return { onChange };
 }
 
-describe("AggCard（汇总配置——M07 §4.10）", () => {
+describe("AggCard（汇总配置）", () => {
   test("非子表字段不渲染（dataType 守卫；挂载矩阵双保险）", () => {
     const { container } = render(
       <AggCard

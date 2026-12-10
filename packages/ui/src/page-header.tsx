@@ -1,4 +1,4 @@
-// 页头基线（路由布局方案 §7.1：全站唯一版式——面包屑由壳层渲染，本件 = 标题行（H1 19/600 +
+// 页头基线（全站唯一版式——面包屑由壳层渲染，本件 = 标题行（H1 19/600 +
 // 状态 Tag + mono 业务键）+ 描述行（12 muted）+ 右侧操作区；不包卡片；每页恰一个 H1）。
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
@@ -53,14 +53,14 @@ export interface PageHeaderProps {
   title: ReactNode;
   /** 描述行：列表页给集合统计（共 N 条），详情页给关键元信息 */
   desc?: ReactNode;
-  /** 标题旁状态徽标（§6 状态色映射；无状态省略） */
+  /** 标题旁状态徽标（状态色映射；无状态省略）*/
   status?: PageHeaderStatus;
   /** 标题旁 mono 业务键（表单键 / 表名 / 业务号等，消费方用 KeyCap） */
   badge?: ReactNode;
   /** 详情页返回钮（onBack 导航由消费方接 router；列表页省略） */
   backLabel?: ReactNode;
   onBack?: () => void;
-  /** 右侧操作区：主操作恰 1 个，次操作 ≤3，其余进「更多」菜单（§7.1） */
+  /** 右侧操作区：主操作恰 1 个，次操作 ≤3，其余进「更多」菜单 */
   actions?: ReactNode;
 }
 

@@ -7,9 +7,9 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * 人员组织域 W3 面三表（人员组织域核心设计 §2.3.6/§2.3.8）：kx_role / kx_person_role / kx_proxy_config。
+ * 人员组织域 W3 面三表：kx_role / kx_person_role / kx_proxy_config。
  * Table 对象仅运行时映射声明（D21）；结构唯一权威 = 迁移 V12__workforce_role_proxy.sql。
- * kx_role 低频配置表无 version_no（§2.3.6）；kx_proxy_config 区间行整行更新无 version_no（§2.3.8）——
+ * kx_role 低频配置表无 version_no；kx_proxy_config 区间行整行更新无 version_no
  * 区间互斥双保险第二道 = btree_gist 排他约束 ex_proxy_config_person_period（迁移 raw SQL 补段）。
  */
 
@@ -69,7 +69,7 @@ object PersonRoleTable : LongIdTable("kx_person_role"), AuditColumns {
     }
 }
 
-/** kx_proxy_config 代理关系（同时段仅一个有效代理 = 服务层区间校验 + 排他约束双保险，§2.3.8） */
+/** kx_proxy_config 代理关系（同时段仅一个有效代理 = 服务层区间校验 + 排他约束双保险）*/
 object ProxyConfigTable : LongIdTable("kx_proxy_config"), AuditColumns {
     val tenantId = varchar("tenant_id", 32).default("DEFAULT")
     val personId = long("person_id")

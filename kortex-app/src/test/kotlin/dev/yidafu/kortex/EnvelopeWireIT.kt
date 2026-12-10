@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.json.KJson
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.*
+import kotlinx.serialization.json.JsonNull
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
@@ -52,7 +53,7 @@ class EnvelopeWireIT {
 
     private fun jsonElement(value: Any?): JsonElement =
         when (value) {
-            null -> kotlinx.serialization.json.JsonNull
+            null -> JsonNull
             is Map<*, *> ->
                 buildJsonObject {
                     value.forEach { (k, v) -> put(k.toString(), jsonElement(v)) }

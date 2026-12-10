@@ -27,6 +27,7 @@ import dev.yidafu.kortex.flow.domain.table.FlowJobTable
 import dev.yidafu.kortex.flow.domain.table.FlowTaskTable
 import dev.yidafu.kortex.flow.domain.table.FlowTransitionLogTable
 import java.sql.SQLException
+import java.time.Instant as JavaInstant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import kotlinx.datetime.Instant
@@ -38,17 +39,18 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 
 /*
- * ExecutionStore Exposed 实现（§2.5.6 持久化落位——F2 批）：
+ * ExecutionStore Exposed 实现（持久化落位——F2 批）：
  * - 重载 = 平面 SELECT 无 FOR UPDATE（乐观锁语义 FL3）；行快照 expectedRev = 落库 rev；
- * - 规范写序 = §2.5.6 固定表序 kx_flow_activity_inst → execution → task → job（表内 id 升序——
+ * - 规范写序 = 固定表序 kx_flow_activity_inst → execution → task → job（表内 id 升序
  *   变更集 ordered() 已排）；CAS 失配 / 唯一约束冲突（join 记账并发首达双插 23505 /
  *   business_key 重复 START）同通道抛 [OptimisticConflictException] 进有界重试；
  * - 历史（hi 三表）随载随写：聚合 flush 每次携全量历史行（已持久化前缀 + 新增尾段）——本实现以
- *   载入时行数（ThreadLocal 快照；loadInstance → apply 同命令事务内成对消费）截尾增量 INSERT；
+ *   变更集自带水位（[AggregateChangeSet.hiWatermark] = 装载快照的历史行数）截尾增量 INSERT；
+ *   水位随聚合承载，不在本侧从变更集反推实例锚（反推对「仅 task / 仅 job」的变更恒落空）；
  * - 根执行行 = 实例头：def_key / process_version / ir_json 三列承载实例钉版 IR（规则 3 在途钉快照；
  *   START 由 InstanceBinding 随根执行行 INSERT 落库；MIGRATE 换钉仅更新 ir_json——def_key 保持，
- *   目标版本列回填随 F7 迁移批挂账）；release_id 第四列 = 联合发布快照钉版（R15-6 §9.2，MIGRATE 不动
- *   ——快照隔离语义，受控迁移 §9.4 另行）；
+ *   目标版本列回填随 F7 迁移批挂账）；release_id 第四列 = 联合发布快照钉版（R15-6，MIGRATE 不动
+ *   快照隔离语义，受控迁移另行）；
  * - done_at / created_at：调度器直写面（FL4 认领/完成置时戳）；内核侧 job DONE 经 hi_job.outcome
  *   记账 executed_at 为权威审计时点，本实现不造值。
  */
@@ -56,7 +58,6 @@ class ExposedExecutionStore : ExecutionStore {
     // ---- 重载 ----
 
     override fun loadInstance(businessKey: String): InstanceSnapshot? {
-        loadedHiCounts.remove() // 残留计数防御（load-only 不 apply 的调用面——截尾计数恒成对消费）
         val executions =
             FlowExecutionTable
                 .selectAll()
@@ -70,14 +71,6 @@ class ExposedExecutionStore : ExecutionStore {
                 .selectAll()
                 .where { FlowExecutionTable.id eq root.id }
                 .firstOrNull()
-        loadedHiCounts.set(
-            LoadedHiCounts(
-                businessKey,
-                countHi(FlowHiActivityTable, FlowHiActivityTable.instanceId, businessKey),
-                countHi(FlowHiTaskTable, FlowHiTaskTable.instanceId, businessKey),
-                countHi(FlowHiJobTable, FlowHiJobTable.instanceId, businessKey),
-            ),
-        )
         return InstanceSnapshot(
             ir = ir,
             defKey = rootDef?.get(FlowExecutionTable.defKey).orEmpty(),
@@ -111,14 +104,8 @@ class ExposedExecutionStore : ExecutionStore {
     // ---- 落库（规范写序）----
 
     override fun apply(change: AggregateChangeSet) {
-        val captured = loadedHiCounts.get()
-        loadedHiCounts.remove()
-        // 截尾计数成对校验：计数必须属同一实例（load → apply 同命令事务内成对；
-        // 不匹配 = 未按纪律装载——全量 INSERT 侧写，历史行重复由调用方纪律保证）
-        val counts =
-            captured
-                ?.takeIf { it.businessKey == changeBusinessKey(change) }
-                ?: LoadedHiCounts("", 0, 0, 0)
+        // 历史截尾 = 变更集自带水位（装载快照的历史行数，随聚合承载）。不在本侧反推实例锚：
+        // 仅 task / 仅 job 的变更携不出锚，反推落空即 drop(0) 整段历史重插。
 
         // ① activity_inst（串行化点行——join 记账 / MI 计数——恒最先）
         change.insertActivityInsts.forEach { guardUnique("activity_inst") { insertActivityInst(it) } }
@@ -134,15 +121,15 @@ class ExposedExecutionStore : ExecutionStore {
         change.updateJobs.forEach(::casUpdateJob)
         // ⑤ 历史 / 日志（INSERT-only，无行锁序无关）
         change.transitionLogs.forEach(::insertTransitionLog)
-        change.hiActivities.drop(counts.activities).forEach(::insertHiActivity)
-        change.hiTasks.drop(counts.tasks).forEach(::insertHiTask)
-        change.hiJobs.drop(counts.jobs).forEach(::insertHiJob)
+        change.hiActivities.drop(change.hiWatermark.activities).forEach(::insertHiActivity)
+        change.hiTasks.drop(change.hiWatermark.tasks).forEach(::insertHiTask)
+        change.hiJobs.drop(change.hiWatermark.jobs).forEach(::insertHiJob)
         // ⑥ MIGRATE 换钉（ir_json 原位更新——目标 def_key/process_version 列随 F7 挂账）
         change.migratedIr?.let { ir -> updateInstanceIr(change, ir) }
     }
 
     /**
-     * 唯一约束冲突 → 冲突重试通道（§2.5.6 重载纪律：join 记账并发首达双插 23505 / business_key
+     * 唯一约束冲突 → 冲突重试通道（重载纪律：join 记账并发首达双插 23505 / business_key
      * 重复 START 与 CAS 失配同通道抛 [OptimisticConflictException]——重载后前置校验自然消化）。
      */
     private inline fun guardUnique(
@@ -345,6 +332,9 @@ class ExposedExecutionStore : ExecutionStore {
         val updated =
             FlowJobTable.update({ (FlowJobTable.id eq row.id) and (FlowJobTable.rev eq row.expectedRev) }) {
                 it[state] = row.state.name
+                // 到期时刻随聚合写回：死信重放要把 DEAD 作业重排到当下（其余臂写回装载时的原值）——
+                // 写面唯一入口是聚合，管理面不留裸 UPDATE
+                it[dueAt] = row.dueAt.toOffsetDateTime()
                 if (row.state != JobState.LOCKED) {
                     it[lockOwner] = null
                     it[lockExpiresAt] = null
@@ -407,25 +397,7 @@ class ExposedExecutionStore : ExecutionStore {
         }
     }
 
-    // ---- 历史读侧 = ExecutionRowMappers.loadHi*/countHi 同包单源 ----
-
-    /** 载入时已持久化历史行数（apply 截尾增量 INSERT 依据——同命令事务内成对，ThreadLocal 作用域） */
-    private data class LoadedHiCounts(
-        val businessKey: String,
-        val activities: Int,
-        val tasks: Int,
-        val jobs: Int,
-    )
-
-    /** 变更集实例锚（根执行行 businessKey 优先；执行行 instanceId 即实例键——root = businessKey 同值） */
-    private fun changeBusinessKey(change: AggregateChangeSet): String? =
-        change.insertExecutions.firstOrNull { it.businessKey != null }?.businessKey
-            ?: change.updateExecutions.firstOrNull { it.businessKey != null }?.businessKey
-            ?: change.insertActivityInsts.firstOrNull()?.instanceId
-            ?: change.updateActivityInsts.firstOrNull()?.instanceId
-            ?: change.insertTasks.firstOrNull()?.businessKey
-
-    private val loadedHiCounts = ThreadLocal<LoadedHiCounts?>()
+    // ---- 历史读侧 = ExecutionRowMappers.loadHi* 同包单源 ----
 
     private companion object {
         const val OUTCOME_MAX = 32
@@ -439,5 +411,4 @@ class ExposedExecutionStore : ExecutionStore {
 fun OffsetDateTime.toKotlinInstant(): Instant = Instant.fromEpochMilliseconds(toInstant().toEpochMilli())
 
 /** kotlinx Instant → timestamptz 载体（UTC 锚——D42 差 8h 教训的写侧对称位） */
-fun Instant.toOffsetDateTime(): OffsetDateTime =
-    OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(toEpochMilliseconds()), ZoneOffset.UTC)
+fun Instant.toOffsetDateTime(): OffsetDateTime = OffsetDateTime.ofInstant(JavaInstant.ofEpochMilli(toEpochMilliseconds()), ZoneOffset.UTC)

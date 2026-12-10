@@ -7,9 +7,11 @@ package dev.yidafu.kortex.flow.it
 import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
 import dev.yidafu.kortex.flow.api.FormDirectoryRef
 import dev.yidafu.kortex.flow.api.FormVersionStructure
+import dev.yidafu.kortex.runtime.api.DocumentRelApi
+import dev.yidafu.kortex.runtime.api.DocumentRelRef
 
 /** 单据 rel 反查替身（runtime.api DocumentRelApi 形） */
-class DocumentRelApiStub : dev.yidafu.kortex.runtime.api.DocumentRelApi {
+class DocumentRelApiStub : DocumentRelApi {
     private val rels = mutableMapOf<String, Pair<String, Int>>()
 
     fun register(
@@ -20,10 +22,9 @@ class DocumentRelApiStub : dev.yidafu.kortex.runtime.api.DocumentRelApi {
         rels[businessKey] = formKey to version
     }
 
-    override fun relOf(businessKey: String): dev.yidafu.kortex.runtime.api.DocumentRelRef? =
+    override fun relOf(businessKey: String): DocumentRelRef? =
         rels[businessKey]?.let { (formKey, version) ->
-            dev.yidafu.kortex.runtime.api
-                .DocumentRelRef(formKey, version)
+            DocumentRelRef(formKey, version)
         }
 }
 

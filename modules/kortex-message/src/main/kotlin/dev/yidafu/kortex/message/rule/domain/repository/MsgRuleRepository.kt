@@ -18,7 +18,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 
 /*
- * 规则仓（消息通知域核心设计 §2.5.7 rule/domain/repository 行为面：findByKey / page 查询族 /
+ * 规则仓（rule/domain/repository 行为面：findByKey / page 查询族 /
  * version_no CAS update 族〔update 置回 DISABLED / publish 锁版 / enable / disable〕 /
  * listActive 缓存装载源 / listAll 对账面）。仓不发起新事务（事务由 core 服务层收口，规则 5）。
  * 仓层 UQ 兜底：insert 撞 uk_msg_rule_key 23505 上抛由服务层 rethrow 收口 40970。
@@ -115,7 +115,7 @@ class MsgRuleRepository {
         return rows to total
     }
 
-    /** 活跃规则集原始行（ENABLED 全量——缓存装载源；行解码在缓存侧逐行容错，§2.5.1 坏行容错） */
+    /** 活跃规则集原始行（ENABLED 全量——缓存装载源；行解码在缓存侧逐行容错，坏行容错）*/
     fun listActiveRows(): List<ResultRow> =
         MsgRuleTable
             .selectAll()
@@ -123,7 +123,7 @@ class MsgRuleRepository {
             .orderBy(MsgRuleTable.id to SortOrder.ASC)
             .map { it }
 
-    /** 全量（注册表 ↔ 种子规则对账断言面，§6-3） */
+    /** 全量（注册表 ↔ 种子规则对账断言面）*/
     fun listAll(): List<MsgRuleRow> =
         MsgRuleTable
             .selectAll()
@@ -131,7 +131,7 @@ class MsgRuleRepository {
             .map(MsgRuleRow::of)
 
     /**
-     * 编辑 CAS（version_no 前置；编辑置回 DISABLED 待发布——locked 不清空，§2.5.9 状态机；
+     * 编辑 CAS（version_no 前置；编辑置回 DISABLED 待发布——locked 不清空；
      * 0 行 = 并发改写返回 null 由服务层收口 40902）。
      */
     fun updateDetails(
@@ -198,7 +198,7 @@ class MsgRuleRepository {
             .where { MsgRuleTable.status eq status.wire }
             .count()
 
-    /** 渠道引用反查计数（渠道 usage 面——§2.6.1 #14） */
+    /** 渠道引用反查计数（渠道 usage 面）*/
     fun countByChannel(channelKey: String): Long =
         MsgRuleTable
             .selectAll()

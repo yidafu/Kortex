@@ -35,6 +35,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.update
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.postgresql.ds.PGSimpleDataSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.SpringBootConfiguration
@@ -42,13 +43,14 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.EnableTransactionManagement
 import org.springframework.transaction.support.TransactionTemplate
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * runtime.api 端口桥接适配器 IT（切片 C9——任务 4 适配器直测；真 PG 执行 V1+V2+V5 迁移真身）：
+ * runtime.api 端口桥接适配器 IT（切片 C9——桥接适配器直测；真 PG 执行 V1+V2+V5 迁移真身）：
  * WoTypeApiBridge 前缀读面（绑定/无前缀/未绑/缺席四臂）+ FormSnapshotApiBridge
  * （publishedSnapshot 发布/未发布两臂 + snapshotOf rel 钉版 + snapshotForTable 表名反查 + snapshotsOf
  * 批量富化）。rel 链接 = fake 注入（真身 = runtime DocumentRelAdapter，app 装配层汇入）。
@@ -154,7 +156,7 @@ class FormRuntimeBridgeIT {
     private lateinit var relApi: FakeRelApi
 
     @Autowired
-    private lateinit var txManager: org.springframework.transaction.PlatformTransactionManager
+    private lateinit var txManager: PlatformTransactionManager
 
     private val now: OffsetDateTime = OffsetDateTime.now()
 
@@ -189,7 +191,7 @@ class FormRuntimeBridgeIT {
                 version = 1,
                 woTypeCode = woTypeCode,
                 bizPrefix = "ITSP",
-                // R15-6 §10.3：块目录 + 字段块归属随快照冻结（桥投影回填面）
+                // R15-6：块目录 + 字段块归属随快照冻结（桥投影回填面）
                 fields = listOf(SnapshotField("note", "备注", "string", "input", groupName = "basic")),
                 blocks = listOf(SnapshotBlock("basic", "基本信息", 1)),
                 bindings = listOf(BindingEntry("note", "biz_$formKey", "note")),
@@ -247,8 +249,7 @@ class FormRuntimeBridgeIT {
         // 未发布表单（纯草稿）→ 42241（requirePublished 预留位——runtime 发起前置拒绝面）
         inTx { defRepo.insert("wf-draft", "草稿", null, null, null, "t", now) }
         val denied =
-            org.junit.jupiter.api
-                .assertThrows<KortexException> { snapshotApi.publishedSnapshot("wf-draft") }
+            assertThrows<KortexException> { snapshotApi.publishedSnapshot("wf-draft") }
         assertEquals(42241, denied.errorCode.code)
     }
 
@@ -262,14 +263,12 @@ class FormRuntimeBridgeIT {
 
         // 版本行缺席（rel 指向不存在版本）→ 40426
         val missingVersion =
-            org.junit.jupiter.api
-                .assertThrows<KortexException> { snapshotApi.snapshotOf("BK-GONE") }
+            assertThrows<KortexException> { snapshotApi.snapshotOf("BK-GONE") }
         assertEquals(40426, missingVersion.errorCode.code)
 
         // 单据缺席（rel 反查 null）→ 40490
         val gone =
-            org.junit.jupiter.api
-                .assertThrows<KortexException> { snapshotApi.snapshotOf("BK-MISSING") }
+            assertThrows<KortexException> { snapshotApi.snapshotOf("BK-MISSING") }
         assertEquals(40490, gone.errorCode.code)
     }
 
@@ -340,16 +339,14 @@ class FormRuntimeBridgeIT {
 
         // publishedSnapshot ghost 表单 → 40425
         val noForm =
-            org.junit.jupiter.api
-                .assertThrows<KortexException> { snapshotApi.publishedSnapshot("ghost-form-key") }
+            assertThrows<KortexException> { snapshotApi.publishedSnapshot("ghost-form-key") }
         assertEquals(40425, noForm.errorCode.code)
 
         seedForm("wf-sweep", "010249", PublishConfigView())
         // rel 指向版本 0 → loadOrNull 短路 null → 40426
         relApi.rels = mapOf("S-0" to DocumentRelRef("wf-sweep", 0))
         val v0 =
-            org.junit.jupiter.api
-                .assertThrows<KortexException> { snapshotApi.snapshotOf("S-0") }
+            assertThrows<KortexException> { snapshotApi.snapshotOf("S-0") }
         assertEquals(40426, v0.errorCode.code)
 
         // 版本行在但快照 JSON 损坏 → 解析降级 null → 40426
@@ -358,8 +355,7 @@ class FormRuntimeBridgeIT {
         }
         relApi.rels = mapOf("S-CORRUPT" to DocumentRelRef("wf-sweep", 2))
         val corrupt =
-            org.junit.jupiter.api
-                .assertThrows<KortexException> { snapshotApi.snapshotOf("S-CORRUPT") }
+            assertThrows<KortexException> { snapshotApi.snapshotOf("S-CORRUPT") }
         assertEquals(40426, corrupt.errorCode.code)
 
         // 载荷可解析但结构不可解码（decode 降级臂）→ 40426
@@ -376,8 +372,7 @@ class FormRuntimeBridgeIT {
         }
         relApi.rels = mapOf("S-UNDECODABLE" to DocumentRelRef("wf-sweep", 3))
         val undecodable =
-            org.junit.jupiter.api
-                .assertThrows<KortexException> { snapshotApi.snapshotOf("S-UNDECODABLE") }
+            assertThrows<KortexException> { snapshotApi.snapshotOf("S-UNDECODABLE") }
         assertEquals(40426, undecodable.errorCode.code)
 
         // 软删表单：rel 批装路径 loadOrNull def 缺席臂 → 键不入 map
@@ -395,8 +390,7 @@ class FormRuntimeBridgeIT {
         // 直构（rel 端口缺位）：snapshotOf 40490 / snapshotsOf 空映射
         val orphan = FormSnapshotApiBridge(defRepo, versionRepo, bindingRepo, null)
         val orphanGone =
-            org.junit.jupiter.api
-                .assertThrows<KortexException> { orphan.snapshotOf("S-1") }
+            assertThrows<KortexException> { orphan.snapshotOf("S-1") }
         assertEquals(40490, orphanGone.errorCode.code)
         assertTrue(orphan.snapshotsOf(listOf("S-1")).isEmpty())
         relApi.rels = emptyMap()
@@ -405,8 +399,7 @@ class FormRuntimeBridgeIT {
         // rel 指向不存在表单 → 40425（snapshotOf def 缺席臂）
         relApi.rels = mapOf("S-NOFORM" to DocumentRelRef("wf-never-seeded", 1))
         val noFormRel =
-            org.junit.jupiter.api
-                .assertThrows<KortexException> { snapshotApi.snapshotOf("S-NOFORM") }
+            assertThrows<KortexException> { snapshotApi.snapshotOf("S-NOFORM") }
         assertEquals(40425, noFormRel.errorCode.code)
 
         // PUBLISHED 但 currentVersion == 0（第二判据臂）→ 42241
@@ -418,8 +411,7 @@ class FormRuntimeBridgeIT {
             }
         }
         val v0Published =
-            org.junit.jupiter.api
-                .assertThrows<KortexException> { snapshotApi.publishedSnapshot("wf-v0") }
+            assertThrows<KortexException> { snapshotApi.publishedSnapshot("wf-v0") }
         assertEquals(42241, v0Published.errorCode.code)
 
         // PUBLISHED 但版本行缺席（currentVersion 指向空版本）→ 40426
@@ -431,8 +423,7 @@ class FormRuntimeBridgeIT {
             }
         }
         val noRow =
-            org.junit.jupiter.api
-                .assertThrows<KortexException> { snapshotApi.publishedSnapshot("wf-norow") }
+            assertThrows<KortexException> { snapshotApi.publishedSnapshot("wf-norow") }
         assertEquals(40426, noRow.errorCode.code)
 
         // 绑定行在但表单缺席（snapshotForTable def 缺席 continue 臂）→ null

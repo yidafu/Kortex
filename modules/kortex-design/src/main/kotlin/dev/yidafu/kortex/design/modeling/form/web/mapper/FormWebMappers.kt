@@ -35,7 +35,7 @@ import kotlinx.datetime.Instant
 
 /*
  * form 子域 Wire↔Domain 映射收口（架构规则 5/6：web/mapper 一层收编；Domain* 别名规则）。
- * 时间载体换算 = kotlinx Instant.fromEpochMilliseconds（AGENTS 技术栈定式——kotlinx-datetime 0.7+ 无 java 互转扩展）。
+ * 时间载体换算 = kotlinx Instant.fromEpochMilliseconds（技术栈定式——kotlinx-datetime 0.7+ 无 java 互转扩展）。
  */
 
 private fun OffsetDateTime.toKotlinInstant(): Instant = Instant.fromEpochMilliseconds(toInstant().toEpochMilli())

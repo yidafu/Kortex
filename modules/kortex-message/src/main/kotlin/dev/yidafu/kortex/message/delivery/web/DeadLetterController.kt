@@ -11,7 +11,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * 死信管理端点（消息通知域核心设计 §2.6.1 #18-21——resend 前置 DEAD ∧ UNHANDLED 40973 收口
+ * 死信管理端点（resend 前置 DEAD ∧ UNHANDLED 40973 收口
  * 服务层；导出 text/csv 非信封直下载（UTF-8 BOM Excel 兼容 + 上限 10000 行如实截断），
  * Content-Disposition attachment 承载前端下载语义）。
  */

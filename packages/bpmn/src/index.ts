@@ -56,6 +56,26 @@ export {
   type KortexWritableElement,
 } from "./extension-write";
 export {
+  applyFlowBranchKind,
+  declarationIndexOf,
+  flowSource,
+  isDefaultFlow,
+  isExclusiveGateway,
+  outgoingFlows,
+  readDefaultFlowId,
+  readFlowCondition,
+  readFlowName,
+  resolveFlowTarget,
+  setDefaultFlow,
+  writeFlowCondition,
+  writeFlowName,
+  type FlowBranchKind,
+  type FlowBusinessObject,
+  type FlowElementLike,
+  type FlowExpression,
+  type FlowWritableElement,
+} from "./flow-conditions";
+export {
   readKortexExtension,
   readKortexExtensions,
   type KortexBusinessObject,

@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 
 // 消息通知页族共享样式（StyleX 字面量内联——本文件即字面量出处，消费位经 stylex.props
-// 引用编译期类名；token 唯一出处 = packages/ui tokens.css + UI 规范 §1 值表）。
+// 引用编译期类名；token 唯一出处 = packages/ui tokens.css + 值表）。
 // 表格基线（表头 / 单元格 / 行 hover）不在本文件：页面表格一律走 @kortex/ui Table 族
 // （2026-12-06 基础组件单源裁定，原 cols / colsTh / colsTd 手搓键退役）。
 export const pageStyles = stylex.create({

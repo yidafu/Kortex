@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
 /*
- * 决策日志器（§2.4.8⑧——H-4）：脱敏先行（mask 键整键连值剥除）→ 六要素组装（命中链两层 /
+ * 决策日志器（H-4）：脱敏先行（mask 键整键连值剥除）→ 六要素组装（命中链两层 /
  * 输入快照 / candidates / filter_trace / fallback / write_back）→ insert（REQUIRES_NEW
  * 独立短事务 3s）→ afterCommit 发布 dispatch.decision.created。insert 失败不回滚调用方
  * 事务（告警 + 降级应用日志含 traceId——可解释率口径 ≥99.9% 由表聚合兜底）。

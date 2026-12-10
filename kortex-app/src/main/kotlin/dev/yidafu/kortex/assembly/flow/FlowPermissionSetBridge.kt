@@ -8,7 +8,7 @@ import dev.yidafu.kortex.runtime.formdata.core.validation.SubmitViewRequest
 import org.springframework.stereotype.Component
 
 /*
- * E8 PermissionSetProvider 槽位桥（R15-6 §10.2 换轨同缝收口——R12-a 挂账「视图权限装载」消账）。
+ * E8 PermissionSetProvider 槽位桥（R15-6 换轨同缝收口——R12-a 挂账「视图权限装载」消账）。
  *
  * 装配面：kortex-app（唯一同见 flow.api 与 runtime 校验两侧类型的层；GreenFieldPermissionProvider
  * 的 @ConditionalOnMissingBean 让位本 bean）。链路 = 提交时点 → 流程域节点视图解析（release 钉版 /

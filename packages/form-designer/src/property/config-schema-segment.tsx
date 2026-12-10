@@ -1,13 +1,13 @@
 /**
  * configSchema 动态段（E13——非 11 卡之一，注册表第 12 动态挂载位；权威 =
- * 表单设计器核心设计 §2-3 configSchema 行 + §2-10-4⑫ 五步机制）：
+ *  configSchema 行 + 五步机制）：
  * ① widgetMeta.configSchema（JSON Schema 常用子集）→ ② schemaToFormFields（未识别
  * 构造跳过——服务端 ConfigSchemaSpec isObject 42240 兜底）→ ③ buildConfigPackage
  * 伪造 RenderPackage（bindingRef = designer 占位、viewMode = START、isHandler = true、
  * editableFields = configFields 全键、data.main = field.widgetConfig 现值）→
  * ④ DynamicForm 渲染（showSubmit = false、key = `${field.key}:${field.widget}` 强制
  * 重挂防串值）→ ⑤ onValuesChange 经 onChange({widgetConfig}) 上抛——stableText 指纹
- * 比对防无变更回写收口在 PropertyPanel（写通道二分 §2-10-2）。
+ * 比对防无变更回写收口在 PropertyPanel（写通道二分）。
  */
 
 import { DynamicForm, schemaToFormFields } from "@kortex/form-runtime";
@@ -52,7 +52,7 @@ export function ConfigSchemaSegment({ field, context, onChange }: PropertyCardPr
       summary={configCount > 0 ? `${configCount} 项` : "未配置"}
     >
       {/* key = `${field.key}:${field.widget}` 强制重挂：换字段 / 换组件时 DynamicForm
-          整体重置，防上一字段的配置值串入（§2-10-4⑫ 第 ④ 步） */}
+          整体重置，防上一字段的配置值串入（切换即整体重置的第 ④ 步） */}
       <DynamicForm
         key={`${field.key}:${field.widget}`}
         pkg={buildConfigPackage(field, schema)}

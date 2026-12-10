@@ -21,6 +21,7 @@ import dev.yidafu.kortex.design.modeling.table.domain.repository.TableRegistryRe
 import dev.yidafu.kortex.design.modeling.table.infra.introspect.CurrentSchemaReader
 import java.time.OffsetDateTime
 import javax.sql.DataSource
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -28,6 +29,7 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.postgresql.ds.PGSimpleDataSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
@@ -82,7 +84,7 @@ class FlowFormTableGroupIT {
     class Cfg {
         @Bean
         fun dataSource(): DataSource =
-            org.postgresql.ds.PGSimpleDataSource().apply {
+            PGSimpleDataSource().apply {
                 setURL(pg.jdbcUrl)
                 user = pg.username
                 password = pg.password
@@ -237,7 +239,14 @@ class FlowFormTableGroupIT {
 
         // 字段行：平台 6 + 容器 1 + MAIN 业务列 2 + 子表业务列 2 = 11；系统列零生成
         val fields = tx { fieldRepo.listByFormKey(FORM_KEY, includeDeprecated = true) }
-        assertEquals(PLATFORM_FIELDS.size, fields.count { f -> PLATFORM_FIELDS.any { it.fieldKey == f.fieldKey } })
+        val fieldKeys = fields.map { it.fieldKey }
+        // 平台字段族逐 key 钉死字面量（PlatformOrderFields.PLATFORM_FIELDS 实数 6，BlockPlanner 消费同源
+        // 常量——断言不引常量自证）：词表增删/错位生成即红
+        assertEquals(6, fields.count { f -> PLATFORM_FIELDS.any { it.fieldKey == f.fieldKey } })
+        for (platformKey in listOf("title", "description", "priority", "deadline_at", "started_by", "dept_code")) {
+            assertContains(fieldKeys, platformKey)
+        }
+        assertEquals(11, fields.size) // 总数同上注构成（BlockPlanner 生成面全量落库，无系统列行）
         val systemGenerated = fields.filter { TABLE_SYSTEM_COLUMNS.contains(it.fieldKey) && it.parentFieldKey == null }
         assertTrue(systemGenerated.isEmpty(), "系统列不得自动生成字段行（默认隐藏可补入）：${systemGenerated.map { it.fieldKey }}")
         // 跨表同名列消解：MAIN.device_no 保持原名；子表列回退 wo_it_sub_device_no
@@ -289,7 +298,7 @@ class FlowFormTableGroupIT {
     }
 
     @Test
-    fun `已存在块目录不覆盖——预置布局再保存仅落表组（§4-1 幂等初始值语义）`() {
+    fun `已存在块目录不覆盖——预置布局再保存仅落表组（幂等初始值语义）`() {
         sql(
             "INSERT INTO kx_form_layout (form_key, layout_tree, create_by, create_time, update_by, update_time) VALUES " +
                 "('$FORM_KEY', '{\"blocks\":[{\"blockKey\":\"custom\",\"title\":\"自定义块\",\"sortNo\":0}]}', 'it', now(), 'it', now())",

@@ -1,12 +1,12 @@
 // 全链 E2E API 助手（切片 D 扩链批）：信封解包 + X-Actor-Id 逐调用身份切换 + 流程域/工单
 // 命令面/SLA 策略面封装。designer-main-path.spec.ts 的 api()/tryGet() 在本文件泛化收编
-// （主链路 spec 保持零改动——回归基线纪律，e2e/README.md）。
+// （主链路 spec 保持零改动——回归基线纪律）。
 //
 // 契约对齐点（BE-FLOW / 契约面代理合流后核对，偏离即改本文件——spec 侧零散改）：
 // - GET  /flow/tasks/todo                     → {code:0, data:TaskPage}；任务条目须含
-//   businessKey + taskId 字段（流程域核心设计.md §2.10 端点表：tab/sort/defKeys/keyword/分页）
+//   businessKey + taskId 字段（端点表：tab/sort/defKeys/keyword/分页）
 // - POST /flow/tasks/{taskId}/complete         → body {vote: APPROVE|REJECT, comment, rejectTarget?}；
-//   Idempotency-Key 头必填（§2.7 任务操作族；驳回意见必填 = 8.2 强制项）
+//   Idempotency-Key 头必填（任务操作族；驳回意见必填 = 8.2 强制项）
 // - GET  /flow/instances/{businessKey}/timeline → TimelinePage（活动/任务/审批/运维联查）
 // - POST /forms/{formKey}/publish              → body {publishConfig: {approvalKey, slaKey}}
 //   （FormPublishRequest 发布时声明锁定——契约面批铸造 + 主会话落写入口，design.yaml 既有）
@@ -14,7 +14,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import { e2eKey } from "./seed";
 
-// 后端端口覆盖（todo 11 P0-1 批——宿主 8080 占用时的 E2E 裸跑通道；缺省 8080 零行为变化）
+// 后端端口覆盖（P0-1 批——宿主 8080 占用时的 E2E 裸跑通道；缺省 8080 零行为变化）
 // E2E_BACKEND_PORT 与 playwright.config webServer 同源——2026-11-25 实证：只设 PORT 时探针
 // 仍打 8080 残留进程（beforeAll 60s 超时三连红），helper 缺省须随 PORT 对齐
 const API =
@@ -266,7 +266,7 @@ export interface FlowTaskEntry {
   [key: string]: unknown;
 }
 
-/** 闸位行清单（§4.11.13-六读面——GET /form-data/{bk}/gates；todo 11 P0-1） */
+/** 闸位行清单（GET /form-data/{bk}/gates；P0-1）*/
 export interface GateEntry {
   gateId: string;
   businessKey: string;
@@ -310,7 +310,7 @@ export async function waitForOrderGatesStatus(
 
 /** 流程域就绪断言（BE-FLOW 已合流）：GET /flow/tasks/todo 信封必须 code=0。
  * 旧实现把 404 / 非 JSON / 网络异常一律折叠成 ready:false，供 beforeAll 整组 test.skip——
- * 任何单点抖动都会让全链 9 段「N skipped / exit 0」假绿，违反 AGENTS.md「无静默跳过」。
+ * 任何单点抖动都会让全链 9 段「N skipped / exit 0」假绿，违反「无静默跳过」。
  * 现在异常直接冒泡、非零信封显式抛错：前置不成立即让门禁红。
  * SYSTEM 身份恒可解析（豁免主数据——ActorResolutionFilter 固定系统快照），无任务 = 合法空页 code 0。 */
 export async function probeFlowReadiness(request: APIRequestContext): Promise<void> {

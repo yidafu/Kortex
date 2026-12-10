@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ensureDesignStrings } from "../strings";
 import { CreateTableForm } from "./create-table-form";
 
-// 新建表页（/design/tables/new——路由布局方案 §5.3 模板 C：统一页头 + 表单卡族 + sticky 操作条）：
+// 新建表页（/design/tables/new——模板 C：统一页头 + 表单卡族 + sticky 操作条）：
 // 创建的是结构草稿，成功后跳该表的结构页继续「生成方案 → 审核 → 执行」。
 
 const styles = stylex.create({

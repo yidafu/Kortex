@@ -1,4 +1,4 @@
-// 类型目录投影纯函数测试（isLaunchable 剪枝 / 一级分组 / 搜索过滤——§2-5-1 第一步）。
+// 类型目录投影纯函数测试（isLaunchable 剪枝 / 一级分组 / 搜索过滤）。
 import { describe, expect, it } from "vitest";
 import { isLaunchable, launchBlockReasonOf, projectCatalog, type LaunchGroup } from "./catalog";
 

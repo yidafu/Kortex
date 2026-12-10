@@ -13,10 +13,10 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 组织成员解析端口生产实现（表单域核心设计 §4.11.9——原 A4 绿地 stub 的 W 批换真）：
+ * 组织成员解析端口生产实现（原 A4 绿地 stub 的 W 批换真）：
  * 池成员 / 池键集 / 部门子树 / 在职 / 直属上级 / 归属部门六面全部落到人员组织域真表。
  *
- * 池键口径（分派域 §2.4.8⑦）：工单池键 = 分派映射首个组织型目标键 = kx_org_unit.org_key
+ * 池键口径：工单池键 = 分派映射首个组织型目标键 = kx_org_unit.org_key
  * （班组也是 org_type=CREW 的组织行），故成员判定以「人员-组织关系」为权威；同时兼容
  * ORG:/ROLE:/SKILL: 显式前缀（规则作者显式圈定时）与裸角色 / 技能键回落。
  * poolsOf 只返回组织键——kx_work_order.pool_key 列存的就是组织键，返回角色/技能键会造成

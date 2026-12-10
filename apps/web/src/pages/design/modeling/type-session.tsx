@@ -1,4 +1,4 @@
-// /design/modeling/$typeCode 会话壳（R14 会话页签路由化——路由布局方案 §4.2）：
+// design/modeling/$typeCode 会话壳（R14 会话页签路由化）：
 // 壳 = 三栏布局（左 216 类型树 · 中 1fr 会话条 + 步骤条 + RouteTabs + 页签内容 · 右 296 就绪检查）
 // + 会话解析链一次供给（wo_type → form → flow-form，context 下发页签子路由）。
 // pathname 精确等于 $typeCode 时渲染概览内容，否则 <Outlet />（子路由 = form/flow/bindings/release/wizard，

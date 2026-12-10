@@ -16,19 +16,19 @@ import { ZoneLayout, type ZoneMeta } from "./components/zone-layout";
 // 路由代码式集中（单点路由表——架构规则 8）；路由级代码分割经 lazyRouteComponent 动态拉取。
 // 文件式路由（Router 插件生成 routeTree）迁移随页面量增长再评估（承原仓立场）。
 //
-// 路由结构 = 分区布局路由 + 资源嵌套（路由布局方案 §3.1/§3.2，2026-11-24）：
+// 路由结构 = 分区布局路由 + 资源嵌套（2026-11-24）：
 //   /{分区}/{模块}/{资源}[/{资源键}][/{子资源或页签}]
 // 分区（workbench/design/admin）挂 ZoneLayout——面包屑/导航高亮/文档标题唯一数据源 = staticData；
-// 页面内禁止手写 crumb/crumbCurrent（§7.2 禁则）。页签 = 子路由（plain 路由 = 概览页签）。
-// 新建固定 new；动作不进 URL（发布/启停等 = 按钮 + 请求）；旧路径重定向保留一个版本周期（§4.4）。
-// 列表页筛选/分页状态进 URL（§3.4）：集合路由统一 validateSearch——页面经 useSearch({from}) 读、
+// 页面内禁止手写 crumb/crumbCurrent。页签 = 子路由（plain 路由 = 概览页签）。
+// 新建固定 new；动作不进 URL（发布/启停等 = 按钮 + 请求）；旧路径重定向保留一个版本周期。
+// 列表页筛选/分页状态进 URL：集合路由统一 validateSearch——页面经 useSearch({from}) 读、
 // navigate({search}) 写；validateSearch 之外的键随导航丢弃（可刷新/可分享纪律的类型源在本表）。
 
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption extends ZoneMeta {}
 }
 
-/** validateSearch 帮手：字符串/数字可选位（URL 状态纪律 §3.4） */
+/** validateSearch 帮手：字符串/数字可选位（URL 状态纪律）*/
 function optStr(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
@@ -97,7 +97,7 @@ const adminZoneRoute = createRoute({
   component: zoneOutlet,
 });
 
-// ---- 旧路径重定向（§4.4——保留一个版本周期后删除；E2E/smoke 各留一条覆盖） ----
+// ---- 旧路径重定向（保留一个版本周期后删除；E2E/smoke 各留一条覆盖）----
 
 /** 旧 → 新重定向对账表（路由清单测试 + smoke 断言共用） */
 export const LEGACY_REDIRECTS: readonly { from: string; to: string }[] = [
@@ -253,7 +253,7 @@ const legacyMessagesOutboxRoute = createRoute({
   },
 });
 
-// ---- 404（rootRoute notFoundComponent——路由布局方案 §8 M1 交付物） ----
+// ---- 404（rootRoute notFoundComponent——M1 交付物）----
 
 const notFoundStyles = stylex.create({
   wrap: {
@@ -609,7 +609,7 @@ const formDesignerRoute = createRoute({
     titleKey: "page.design.formDesigner",
     layout: "designer",
   },
-  // 满高包装（§2-10：calc(100vh-48px) 顶栏让位 + 页面 overflow hidden——页面级不出滚动条）
+  // 满高包装（calc(100vh-48px) 顶栏让位 + 页面 overflow hidden——页面级不出滚动条）
   component: lazyRouteComponent(() => import("./pages/design/forms/$formKey"), "FormDesignerRoute"),
 });
 
@@ -863,8 +863,8 @@ const adminWoTypeDetailRoute = createRoute({
   ),
 });
 
-// 组件注册表管理页（todo-list 任务 3 前端半批——消费 D20 注册表契约 /form-widgets 族；
-// 旧路径 /admin/form-widgets 重定向——§4.4）
+// 组件注册表管理页（消费 D20 注册表契约 /form-widgets 族；
+// 旧路径 /admin/form-widgets 重定向）
 const adminWidgetsRoute = createRoute({
   getParentRoute: () => adminZoneRoute,
   path: "widgets",
@@ -879,7 +879,7 @@ const adminWidgetsRoute = createRoute({
 });
 
 // 分派器目录（2026-11-15 自「分派器与网格资产」拆出独立页——清单只读 + 启停；
-// L2a 主从联动为 UI 规范 sanctioned 形态，详情路由随下批评估）
+// L2a 主从联动为 sanctioned 形态，详情路由随下批评估）
 const adminDispatchersRoute = createRoute({
   getParentRoute: () => adminZoneRoute,
   path: "dispatch/dispatchers",
@@ -989,7 +989,7 @@ const adminAuditTraceRoute = createRoute({
   component: lazyRouteComponent(() => import("./pages/admin/audit/trace"), "AuditTracePage"),
 });
 
-// ---- 人员组织域管理面（todo-list 任务 7——后端 W0–W3 已就绪，纯前端消费） ----
+// ---- 人员组织域管理面（后端 W0–W3 已就绪，纯前端消费） ----
 
 const adminOrgUnitsRoute = createRoute({
   getParentRoute: () => adminZoneRoute,
@@ -1082,8 +1082,8 @@ const adminOrgWorkloadRoute = createRoute({
   component: lazyRouteComponent(() => import("./pages/admin/org/workload-page"), "WorkloadPage"),
 });
 
-// ---- SLA 域管理面（todo-list 任务 8a——后端 S0–S2 + 8b S3/S4/S6 已就绪；
-// 旧路径 /admin/sla 重定向——§4.4） ----
+// ---- SLA 域管理面（后端 S0–S2 + S3/S4/S6 已就绪；
+// 旧路径 /admin/sla 重定向）----
 
 const adminSlaPoliciesRoute = createRoute({
   getParentRoute: () => adminZoneRoute,
@@ -1363,8 +1363,8 @@ const adminSlaPolicyEscalationRoute = createRoute({
   ),
 });
 
-// ---- 消息通知域（todo-list 任务 9b——六管理页族迁 /admin/messages/*（§10-5）；
-// 通知中心 /messages 保留个人语义（plain 布局，不进左栏导航——§2.2））----
+// ---- 消息通知域（六管理页族迁 /admin/messages/*；
+// 通知中心 /messages 保留个人语义（plain 布局，不进左栏导航））----
 
 const messagesCenterRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -1614,7 +1614,7 @@ export const routeTree = rootRoute.addChildren([
   ]),
   // 个人通知中心（壳级入口，plain 布局）
   messagesCenterRoute,
-  // 旧路径重定向（§4.4——保留一个版本周期）
+  // 旧路径重定向（保留一个版本周期）
   rootRedirectRoute,
   legacyLaunchRoute,
   legacyLaunchFormRoute,

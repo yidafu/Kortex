@@ -9,9 +9,9 @@ import org.w3c.dom.Node
 import org.xml.sax.SAXException
 
 /**
- * BPMN 2.0 子集解析器（§2.4 两段式第一段：BPMN XML → [ParsedProcess]，仅发布期）。
+ * BPMN 2.0 子集解析器（两段式第一段：BPMN XML → [ParsedProcess]，仅发布期）。
  *
- * - T0 元素白名单（§2.3 元素语义卡）：越层 / 不识别元素记 SUBSET_*，不静默丢弃；
+ * - T0 元素白名单（元素语义卡）：越层 / 不识别元素记 SUBSET_*，不静默丢弃；
  * - 属性原文保留（值域判定单源在 [AttrParsers]，校验与映射同源）；
  * - 解析失败（malformed / DOCTYPE / 根非 definitions / process 缺失或多于一个）= PARSE_*，
  *   恒 ERROR（保存档不降级——不可解析的草稿无从保存）；process 为 null 时编译即止（无图可校验）。
@@ -297,7 +297,7 @@ internal object BpmnParser {
                             issue(
                                 "SUBSET_MI_CARDINALITY",
                                 el.attr("id"),
-                                "MI 基数 = 分派解析产物人数（§2.3 防「配置人数 ≠ 解析人数」漂移），loopCardinality 不开放",
+                                "MI 基数 = 分派解析产物人数（防「配置人数 ≠ 解析人数」漂移），loopCardinality 不开放",
                             )
                     }
                 }
@@ -322,7 +322,7 @@ internal object BpmnParser {
         )
     }
 
-    /** T1 服务任务（§2.3 serviceTask 卡）：收 kortex:serviceTask 属性族；MI 不随服务任务开放（会签族限定 userTask） */
+    /** T1 服务任务（serviceTask 卡）：收 kortex:serviceTask 属性族；MI 不随服务任务开放（会签族限定 userTask）*/
     private fun parseServiceTask(
         el: Element,
         parentKey: String?,

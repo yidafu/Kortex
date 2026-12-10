@@ -1,17 +1,17 @@
 package dev.yidafu.kortex.dispatch.api
 
 /*
- * 分派域邻域端口族（§2.1 端口表）：消费端口接口物理落 kortex-api，dispatch 域只依赖接口，
+ * 分派域邻域端口族：消费端口接口物理落 kortex-api，dispatch 域只依赖接口，
  * 实现一律装配层/消费域注入（模块解耦裁定——域零邻域实现可独立运行/测试/整体替换）。
  * FormDataPort 已退役（2026-12-06 S1 批——零实现零调用的死契约；坐标/原值树一律触发直带，
- * 「dispatch 反向读表单表」的诱饵面消除；分派域核心设计 §2.1 端口表同步修订）。
+ * 「dispatch 反向读表单表」的诱饵面消除；端口表同步修订）。
  */
 
 /** 绑定集条目（未来流程域节点绑定行投影；K2 起步无供给 = 直连规则键调用形态） */
 data class DispatchBindingEntry(
     val ruleKey: String,
     val role: DispatchRole,
-    /** 绑定集组合方式（CASCADE / UNION / INTERSECT；combine 算法 §2.4.2） */
+    /** 绑定集组合方式（CASCADE / UNION / INTERSECT；combine 算法）*/
     val combineMode: String? = null,
     val multiPersonStrategy: String? = null,
 )
@@ -57,7 +57,7 @@ data class TaskSnapshot(
 
 /**
  * 任务写回端口（四通道语义 1:1 映射，七方法——原 ProcessEngineFacade 消费面的引擎无关化，
- * §2.1 N5）：实现绑定 kx_flow_task（流程域用户任务表，§7-8 裁定），真实适配器随流程域任务面
+ * ）：实现绑定 kx_flow_task（流程域用户任务表），真实适配器随流程域任务面
  * 落码批接入。**起步 = 降级注入缺位形态**（NoOpTaskAssignmentPort：写回仅留痕、getTask 恒 null
  * ——决策日志兜底可见，可解释率口径不含）。
  */
@@ -90,7 +90,7 @@ interface TaskAssignmentPort {
         username: String,
     )
 
-    /** 指派模型原语（转单/交接班重派/AI 建议改派例外通道，§2.4-4） */
+    /** 指派模型原语（转单/交接班重派/AI 建议改派例外通道）*/
     fun setAssignee(
         taskId: String,
         username: String,
@@ -102,11 +102,11 @@ interface TaskAssignmentPort {
 /** 分派域事件载荷（DispatchEventPublisher 传输载体；词表 [DispatchEvents]） */
 data class DispatchEvent(
     val type: String,
-    /** 幂等锚键集（event_id + 业务键；消费侧去重键，§2.4.5 词表列） */
+    /** 幂等锚键集（event_id + 业务键；消费侧去重键）*/
     val anchors: Map<String, String> = emptyMap(),
 )
 
-/** dispatch.\* 事件词表（只增不改；发射点与幂等锚见分派域核心设计 §2.4.5 词表） */
+/** dispatch.\* 事件词表（只增不改）*/
 object DispatchEvents {
     const val COMPLETED = "dispatch.completed"
     const val CC = "dispatch.cc"
@@ -118,14 +118,14 @@ object DispatchEvents {
 
 /**
  * 事件端口（默认 Spring 事件 afterCommit 尽力而为档；outbox 持久化档随消息域 N1 升档，
- * 端口不变）。事件丢失 = 决策表聚合权威自愈（§2.6）。
+ * 端口不变）。事件丢失 = 决策表聚合权威自愈。
  */
 interface DispatchEventPublisher {
     /** afterCommit 发布（无事务上下文即时发布） */
     fun publishAfterCommit(event: DispatchEvent)
 }
 
-/** 策略与预算配置（@ConfigurationProperties kortex.dispatch.\* 供给，§2.8；三级解析键面） */
+/** 策略与预算配置（@ConfigurationProperties kortex.dispatch.\* 供给；三级解析键面）*/
 interface DispatchConfigSource {
     /** 策略三级解析（override > 流程级 > 全局默认；K2 起步值域仅 rule） */
     fun resolveStrategy(defKey: String?): String
@@ -152,7 +152,7 @@ interface DispatchConfigSource {
     fun maskKeys(): List<String>
 }
 
-/** R11 工单族触发专用出口（本域 WorkOrderDispatchAdapter 实现，wave 2 接线；表单域 §4.11.6 契约） */
+/** R11 工单族触发专用出口（本域 WorkOrderDispatchAdapter 实现，wave 2 接线；表单域契约）*/
 interface WorkOrderDispatchPort {
     fun resolveForWorkOrder(trigger: DispatchTrigger): WorkOrderDispatchOutcome
 }

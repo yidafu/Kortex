@@ -7,9 +7,9 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_workload_snapshot 负载快照（D31，人员组织域核心设计 §2.3.9）：一行一人五口径计数——
+ * kx_workload_snapshot 负载快照（D31）：一行一人五口径计数
  * in_flight 派生列（写侧统一重算）；原子自增 UPDATE 显式无乐观锁（裁决 M3）；
- * 每日校准绝对值覆盖自愈（校准 Job 后置 §6-6）。结构唯一权威 = 迁移 V12__workforce_role_proxy.sql。
+ * 每日校准绝对值覆盖自愈（校准 Job 后置）。结构唯一权威 = 迁移 V12__workforce_role_proxy.sql。
  */
 
 object WorkloadSnapshotTable : LongIdTable("kx_workload_snapshot"), AuditColumns {

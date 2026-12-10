@@ -8,7 +8,7 @@ vi.setConfig({ testTimeout: 30_000 });
 
 /**
  * 前端架构守卫（ArchUnitTS × vitest，承原仓 apps/web/src/architecture.test.ts 口径）：
- * AGENTS 前端红线与包结构规范（docs/design/包结构规范.md §前端包约定）的可执行断言，
+ * 前端红线与包结构约定的可执行断言，
  * 随 vitest → pnpm test → pnpm gate 链为硬门禁。
  *
  * - radix-ui 只允许 packages/ui 消费（业务代码不直接引用 radix-ui，不引入 Radix Themes）
@@ -16,7 +16,7 @@ vi.setConfig({ testTimeout: 30_000 });
  * - workspace 包依赖方向白名单：api-client / i18n / test-utils 为叶子；form-runtime 渲染内核
  *   不感知设计器/建模；form-designer 在 form-runtime 之上；bpmn 流程画布只依赖 i18n
  * - apps/web 内部分层：lib/components 不得 import 页面组件（页面是顶层，只允许被 routes 引用；
- *   Kortex2 数据访问模块与页面同目录〔pages 页目录下 api.ts 惯例〕，故规则面收窄到页面组件——
+ *   Kortex 数据访问模块与页面同目录〔pages 页目录下 api.ts 惯例〕，故规则面收窄到页面组件——
  *   v1 原文禁整个 /pages/ 导入面，差异见 isPageComponentSpecifier 注）
  * - packages 与 apps/web 内部均无循环依赖
  * - 基础组件单源（2026-12-06 用户裁定）：裸交互元素（button / input / select / textarea / a）、
@@ -142,11 +142,11 @@ function staticElementsWithHandlers(content: string): number[] {
 
 /**
  * apps/web/src/{lib,components} 不得 import 页面组件。
- * Kortex2 惯例：数据/支撑模块与页面同目录（pages 页目录下 api.ts、api-types.ts、jump.ts 等），
+ * Kortex 惯例：数据/支撑模块与页面同目录（pages 页目录下 api.ts、api-types.ts、jump.ts 等），
  * 上层消费这些模块合法；被禁的是「页面组件」引用面——
  * - 「xxx-page」结尾（页面组件文件命名定式）
  * - 「index」结尾与目录直引 `pages/<dir>`（解析到 index.tsx 路由组件）
- * v1 原文按 `\/pages\//` 一刀切（其数据层在 lib/，pages/ 纯页面），Kortex2 按既成惯例收窄。
+ * v1 原文按 `\/pages\//` 一刀切（其数据层在 lib/，pages/ 纯页面），Kortex 按既成惯例收窄。
  */
 const RE_PAGES_IMPORT = /(?:from|import)\s*\(?\s*["']([^"']*\/pages\/[^"']*)["']/g;
 

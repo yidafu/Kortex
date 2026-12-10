@@ -54,6 +54,7 @@ import dev.yidafu.kortex.workforce.org.domain.table.PersonStatus as DomainPerson
 import dev.yidafu.kortex.workforce.org.domain.table.ProxyConfigRow
 import dev.yidafu.kortex.workforce.org.domain.table.RoleRow
 import dev.yidafu.kortex.workforce.org.domain.table.SkillKeyUsageRow
+import java.time.Instant as JavaInstant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import kotlinx.datetime.Instant
@@ -285,7 +286,7 @@ internal fun SkillKeyUsageRow.toWire(): SkillKeyCatalogItem = SkillKeyCatalogIte
 
 /** kotlinx.datetime.Instant → java.time OffsetDateTime（UTC 轴；契约时间载体换轨换算单点） */
 internal fun Instant.toOffsetDateTime(): OffsetDateTime =
-    OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(toEpochMilliseconds()), ZoneOffset.UTC)
+    OffsetDateTime.ofInstant(JavaInstant.ofEpochMilli(toEpochMilliseconds()), ZoneOffset.UTC)
 
 /** java.time OffsetDateTime → kotlinx.datetime.Instant（UTC 轴；同上反向） */
 internal fun OffsetDateTime.toKotlinInstant(): Instant = Instant.fromEpochMilliseconds(toInstant().toEpochMilli())

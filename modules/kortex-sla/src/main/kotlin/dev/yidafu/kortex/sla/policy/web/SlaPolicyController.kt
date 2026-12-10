@@ -13,7 +13,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * SLA 策略资产端点（§2.6.1 #1-5——CRUD 5，S1；信封包装由平台 converter 统一写路径）。
+ * SLA 策略资产端点（CRUD 5，S1；信封包装由平台 converter 统一写路径）。
  */
 @RestController
 class SlaPolicyController(

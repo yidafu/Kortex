@@ -18,15 +18,15 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 审计三段查询（消息通知域核心设计 §2.5.7 MessageAuditService 行 / §2.5.10⑨ participantScope
+ * 审计三段查询（MessageAuditService 行 / participantScope
  * 三态——原仓同名服务行为基线）：outbox_event（触发与匹配）→ outbox_message（渲染与投递状态机）
- * → send_log（每次尝试），business_key/event_id/unique_id/trace_id 四键串联（§1.2-10）；
+ * → send_log（每次尝试），business_key/event_id/unique_id/trace_id 四键串联；
  * 详情带站内信已读回执反查（idempotent_id = unique_id 双形态覆盖——独立行与合并行）与事件段
- * 归因（事件行清理后归因 null，§5.1 N4 ①）。数据视角两档归栏随 D24——一期收件面自证 +
+ * 归因（事件行清理后归因 null）。数据视角两档归栏随 D24——一期收件面自证 +
  * businessKey 缺省聚合视角占位（归栏后管理员全量/普通用户面收窄）。
  */
 
-/** 审计参与关系三态（§2.5.10⑨） */
+/** 审计参与关系三态 */
 enum class ParticipantScope {
     /** 发起 / 经手（全量可见——发起集判定随 D24 归栏接线） */
     FULL,
@@ -38,7 +38,7 @@ enum class ParticipantScope {
     DENIED,
 }
 
-/** 审计消息行投影（消息段 + 冗余事件维度——事件行清理后归因列 null 同口径，§2.5.5） */
+/** 审计消息行投影（消息段 + 冗余事件维度——事件行清理后归因列 null 同口径）*/
 data class AuditMessageView(
     val message: OutboxMessageRow,
     val eventType: String?,
@@ -46,7 +46,7 @@ data class AuditMessageView(
     val actorUsername: String?,
 )
 
-/** 审计详情聚合（§2.6.1 #17 MessageAuditDetail——message/body/event/attempts 升序/readStatus?/readAt?） */
+/** 审计详情聚合（MessageAuditDetail——message/body/event/attempts 升序/readStatus?/readAt?）*/
 data class AuditDetailView(
     val message: OutboxMessageRow,
     val event: OutboxEventRow?,
@@ -93,7 +93,7 @@ class MessageAuditService(
     // ------------------------------------------------------------------ internals
 
     /**
-     * 参与关系自证（§2.5.10⑨——businessKey 限定查询按操作人收件反查；RECEIVED_ONLY 可见该单
+     * 参与关系自证（businessKey 限定查询按操作人收件反查；RECEIVED_ONLY 可见该单
      * 消息〔查询本身即收件域〕；DENIED 拒绝；发起集判定随 D24 归栏接线——一期发起臂恒 false）。
      */
     private fun assertParticipation(businessKey: String) {

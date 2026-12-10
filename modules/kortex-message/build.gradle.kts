@@ -1,4 +1,4 @@
-// 消息通知域模块（消息通知域核心设计 §2：平台事件栈底座——出箱 + 匹配 + 投递 + 渠道 + 通知中心）：
+// 消息通知域模块（平台事件栈底座——出箱 + 匹配 + 投递 + 渠道 + 通知中心）：
 // 包基 dev.yidafu.kortex.message，outbox/rule/template/channel/delivery/notification 子域 + core + infra。
 // 切片 C2 范围 = N1 发件箱底座（OutboxPublisher 契约 + KEvent 载体落 kortex-api message.api 手写包、
 // kx_outbox_event Table 对象收编本域 outbox/domain〔建表 V3 + 匹配状态机列 V11——零新表 ALTER〕、
@@ -27,7 +27,7 @@ dependencies {
     // DomainCache / KJson / ActorSnapshot 等平台横切；@Scheduled 配置面随 common SchedulingConfiguration
     implementation(project(":kortex-common"))
     // 表达式单栈（D2）：condition_script / EXPRESSION 接收人共用 kortex-script 求值底座
-    // （N2 依赖 P3——消息通知域核心设计 §2.5.7 端口表 ExpressionEvaluator 行；分派域 §2.4.5 同款直依）
+    // （N2 依赖 P3——端口表 ExpressionEvaluator 行；分派域同款直依）
     implementation(project(":kortex-script"))
     // D21：Exposed 仅运行时映射/查询 DSL（禁运行期 SchemaUtils）；starter 桥接 Spring @Transactional
     implementation(libs.exposed.spring.boot4.starter)
@@ -43,6 +43,13 @@ dependencies {
 
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
+    // 单测框架迁移批（2026-12-08）：Kotest 以引擎身份接入 JUnit Platform（kotest-runner-junit6，
+    // 对齐 boot BOM 供版 junit-platform 6.0.3）；JUnit Platform 与 Jupiter 引擎保留——四个
+    // @SpringBootTest 的 N1–N4 IT 仍按 Jupiter 扩展装配（kotest-extensions-spring 与 spring 7
+    // 不同源，不可用），Gradle test 任务本身也按 JUnit Platform 发现。断言统一 kotest-assertions-core；
+    // kotlin-test-junit5 因上述未迁 IT 仍在用 kotlin.test 断言而保留。
+    testImplementation(libs.kotest.runner.junit6)
+    testImplementation(libs.kotest.assertions.core)
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")

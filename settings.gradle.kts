@@ -1,4 +1,4 @@
-// Kortex2 构建入口：后端 Gradle 多模块（表单子系统全栈重实现，模块布局镜像原仓——
+// 本仓构建入口：后端 Gradle 多模块（表单子系统全栈重实现，模块布局镜像原仓
 // 入口 kortex-app 留仓库根，其余模块居 modules/，Gradle 项目名保持 :kortex-* 不变）。
 // 前端 pnpm workspace 同置仓库根，两条构建链互不感知（见仓库根 package.json / pnpm-workspace.yaml）。
 
@@ -23,7 +23,7 @@ plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
-rootProject.name = "Kortex2"
+rootProject.name = "Kortex"
 
 val moduleDirs =
     listOf(

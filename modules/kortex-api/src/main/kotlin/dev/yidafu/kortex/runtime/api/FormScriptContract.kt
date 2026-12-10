@@ -1,10 +1,10 @@
 package dev.yidafu.kortex.runtime.api
 
 /*
- * E6 表单脚本三键契约（表单域核心设计 §4.7 E6 / §6 前后端共享真相「脚本三键」；形态唯一
+ * E6 表单脚本三键契约（E6 / 前后端共享真相「脚本三键」；形态唯一
  * function evaluate(ctx){ ... }——设计态发布校验 #9 编译 + 零值试算，运行态提交链求值收口）。
  * 与载体 B 写接管脚本（[FormDataWriteScriptContract]）共用 QuickJS 求值底座、KxError 结构化
- * 拒绝通道与互操作三契约（§4.13.2）；前端不经手（计算字段服务端提交时重算——D2）。
+ * 拒绝通道与互操作三契约；前端不经手（计算字段服务端提交时重算——D2）。
  */
 
 /** 表单脚本三键契约常量（ext_json 键名——脚本作者面与运行态执行面单源） */
@@ -14,7 +14,7 @@ object FormScriptContract {
 
     /**
      * 校验脚本（提交管线步 80）：返回值丢弃；业务拒绝 = `throw new KxError(messageKey, detail)`
-     * → 提交拒 42296（messageKey 透出 i18n 检索）；无前缀求值异常同拒（§4.13.2 契约②）。
+     * → 提交拒 42296（messageKey 透出 i18n 检索）；无前缀求值异常同拒。
      */
     const val VALIDATE = "validateScript"
 

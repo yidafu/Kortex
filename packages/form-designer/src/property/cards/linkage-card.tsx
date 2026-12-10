@@ -1,10 +1,10 @@
 /**
- * 联动卡（§2-3 linkage 行；原仓 property-linkage-card.tsx 189 行承接）：单规则编辑器壳
+ * 联动卡（linkage 行；原仓 property-linkage-card.tsx 189 行承接）：单规则编辑器壳
  * + 非本编辑器形态只读保留分支。结构 = fieldConfig.linkage 数组（{target, effect,
  * condition}——target 恒本字段键）；条件节点与渲染端 ConditionNode 同构。
  * parse/serialize 纯函数承 model/linkage（parseCondition 失败 / 外指 target / 嵌套组 /
  * 候选外条件源 → ruleSummary 单行只读 + 移除钮，不误改）；类型化往返幂等（U10
- * critical-10）；行集量词缺省 some 显式落线。行键对齐迁事件回调 + useEffect 兜底（§2-9）。
+ * critical-10）；行集量词缺省 some 显式落线。行键对齐迁事件回调 + useEffect 兜底。
  */
 
 import { Button } from "@kortex/ui";
@@ -70,7 +70,7 @@ export function LinkageCard({ field, context, onChange }: PropertyCardProps): Re
   const candidates = candidateFields(context.fields, field.key);
   const config = field.fieldConfig;
   const rawRules = Array.isArray(config?.linkage) ? (config.linkage as unknown[]) : [];
-  // 行键（仅 React key）：增删 handler 事件回调内 reconcile 对齐（§2-9 处置）；失配帧
+  // 行键（仅 React key）：增删 handler 事件回调内 reconcile 对齐；失配帧
   // 确定性兜底键（换字段另有 panel 卡 key 重挂兜底）
   const [keyState, setKeyState] = useState<string[]>([]);
   const rowKeys =

@@ -1,4 +1,4 @@
-// 面包屑基线（路由布局方案 §7.2：分区 / 分组 / 模块 / 当前页；末级用页面标题；
+// 面包屑基线（分区 / 分组 / 模块 / 当前页；末级用页面标题；
 // 数据源 = 路由 staticData（apps/web 壳层供 items），本件只管视觉。12px muted，可点击逐级返回）。
 import * as stylex from "@stylexjs/stylex";
 

@@ -14,24 +14,24 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /*
- * F5 任务面编排 + R12-a 节点视图解析默认实现（流程域核心设计 §2.14——表驱动默认实现归本域 task/；
+ * F5 任务面编排 + R12-a 节点视图解析默认实现（表驱动默认实现归本域 task/；
  * 域间依赖全部经 kortex-api 契约接口：DocumentRelApi〔runtime.api 单据 rel 反查锚〕+
  * FlowFormDirectoryPort〔表单目录，app 装配桥 design 域〕；web 薄层随契约面批落）。
  */
 
 /**
- * 节点视图解析默认实现（R12-a 起点 + R15-6 §10.2 换轨）：
+ * 节点视图解析默认实现（R12-a 起点 + R15-6 换轨）：
  * - 视图源 = 单据钉版结构（结构版本随绑定来源走：联合发布 → release.formVersion；节点绑定行 →
- *   row.formVersion；存量 → rel.formVersion——快照隔离 §9.2）；
- * - 节点块绑定 = 三级降级链（§10.2「输入从绑定行换为 release + nodeKey」）：
+ *   row.formVersion；存量 → rel.formVersion——快照隔离）；
+ * - 节点块绑定 = 三级降级链（输入从绑定行换为 release + nodeKey）：
  *   ① 实例头 release_id → 台账 nodeBindings 快照段（在途隔离：发布 v2 不扰在途 v1）
  *   ② `kx_node_binding` (defKey, processVersion, nodeKey) 行（无 release 的既有实例）
  *   ③ 发布版 IR 内嵌 kortex:formBinding（存量语义：绑定缺席 = 整表单展示退化只读）
- *   全臂落空 = 只读整表（displayBlocks 空 → editable 空，消费侧按 degraded 呈现，§6.4 不静默放开）；
- * - viewMode 词表（§10.4）：START = 全块全编辑（发起新单，不查绑定）/ HISTORY = 全块零编辑 /
+ *   全臂落空 = 只读整表（displayBlocks 空 → editable 空，消费侧按 degraded 呈现，不静默放开）；
+ * - viewMode 词表：START = 全块全编辑（发起新单，不查绑定）/ HISTORY = 全块零编辑 /
  *   null 或未知 = TASK（任务语义，走降级链）；
  * - editablePaths / rowOperationFlags 由可编辑块展开生成（assignee 非空 = 可编辑三态之本人/候选态，
- *   空 = 只读态——一期二值口径，§2.14）。
+ *   空 = 只读态——一期二值口径）。
  */
 class FlowViewResolutionService(
     private val store: ExecutionStore,
@@ -66,7 +66,7 @@ class FlowViewResolutionService(
             }
         val editableBlocks =
             when (mode) {
-                // 发起面 = 新单入口（当前版本结构全量开放——§10.4 START 不查绑定）
+                // 发起面 = 新单入口（当前版本结构全量开放——START 不查绑定）
                 ViewMode.START -> {
                     structure.blocks
                 }
@@ -100,7 +100,7 @@ class FlowViewResolutionService(
     }
 
     /**
-     * 节点块绑定降级链（§10.2 三臂）——臂命中即返（携该来源的结构版本）；
+     * 节点块绑定降级链——臂命中即返（携该来源的结构版本）；
      * 全臂落空 = null（调用侧整表单展示退化，维持存量只读语义）。
      */
     private fun boundOf(

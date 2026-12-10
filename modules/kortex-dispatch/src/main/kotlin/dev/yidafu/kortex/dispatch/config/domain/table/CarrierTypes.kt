@@ -8,16 +8,17 @@ import dev.yidafu.kortex.dispatch.api.VarDecl
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
 /*
- * 规则侧 JSONB 载体（分派域核心设计 §2.3.7；kotlinx @Serializable 强类型——禁 String/Map 裸承载）：
+ * 规则侧 JSONB 载体（kotlinx @Serializable 强类型——禁 String/Map 裸承载）：
  * op/runIf 写侧恒显式落盘，读侧宽容解析（缺省 REPLACE / ALWAYS——原仓存量行口径，绿地宽容保留）。
  */
 
 /**
  * 有序分派步骤（steps_json 数组元素；config = 真自由载荷 JsonObject，D48 ① 豁免清单）。
- * op/runIf 读侧宽容（缺省 REPLACE/ALWAYS——原仓存量行口径 §2.3.2）；写侧经
+ * op/runIf 读侧宽容（缺省 REPLACE/ALWAYS——原仓存量行口径）；写侧经
  * [DispatchStepsCarrier] 恒显式落盘（encodeDefaults=true 局部实例，写读不对称定式）。
  */
 @Serializable
@@ -32,7 +33,7 @@ data class DispatchStep(
 object DispatchStepsCarrier {
     /** 写侧恒显式（op/runIf 默认值也落盘——缺省不省略） */
     private val explicitJson =
-        kotlinx.serialization.json.Json {
+        Json {
             ignoreUnknownKeys = true
             encodeDefaults = true
         }

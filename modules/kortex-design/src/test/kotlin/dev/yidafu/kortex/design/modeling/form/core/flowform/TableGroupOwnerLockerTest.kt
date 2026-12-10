@@ -3,11 +3,13 @@ package dev.yidafu.kortex.design.modeling.form.core.flowform
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormTableGroupRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.TableGroupRole
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.IsolationMode
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import java.time.OffsetDateTime
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
 
 /*
  * 一表一次发布期锁定器单测（R15-2 D——裁定②四类全独占 CAS 逐臂）：
@@ -84,57 +86,55 @@ private class FakeRegistryPort(
     }
 }
 
-class TableGroupOwnerLockerTest {
-    private fun locker(
-        tables: List<String>,
-        port: FakeRegistryPort,
-    ): TableGroupOwnerLocker = TableGroupOwnerLocker(FakeStore(tables), port)
+private fun locker(
+    tables: List<String>,
+    port: FakeRegistryPort,
+): TableGroupOwnerLocker = TableGroupOwnerLocker(FakeStore(tables), port)
 
-    @Test
-    fun `锁定成功——owner 空表全部 CAS 写入本 form`() {
-        val port = FakeRegistryPort(mapOf("wo_a" to null, "wo_b" to null))
-        locker(listOf("wo_a", "wo_b"), port).lockOwners("ff_x", "actor", NOW)
-        assertEquals(listOf("wo_a", "wo_b"), port.claimed)
-        assertEquals("ff_x", port.owners["wo_a"])
-        assertEquals("ff_x", port.owners["wo_b"])
-    }
+class TableGroupOwnerLockerTest :
+    FunSpec({
+        isolationMode = IsolationMode.InstancePerTest
 
-    @Test
-    fun `空表组跳过——独立表单（无草稿行）零锁定零投影`() {
-        val port = FakeRegistryPort()
-        locker(emptyList(), port).lockOwners("ff_x", "actor", NOW)
-        assertTrue(port.claimed.isEmpty())
-    }
+        test("锁定成功——owner 空表全部 CAS 写入本 form") {
+            val port = FakeRegistryPort(mapOf("wo_a" to null, "wo_b" to null))
+            locker(listOf("wo_a", "wo_b"), port).lockOwners("ff_x", "actor", NOW)
+            port.claimed shouldBe listOf("wo_a", "wo_b")
+            port.owners["wo_a"] shouldBe "ff_x"
+            port.owners["wo_b"] shouldBe "ff_x"
+        }
 
-    @Test
-    fun `幂等重锁——同 form 已持锁跳过不重复 claim`() {
-        val port = FakeRegistryPort(mapOf("wo_a" to "ff_x"))
-        locker(listOf("wo_a"), port).lockOwners("ff_x", "actor", NOW)
-        assertTrue(port.claimed.isEmpty()) // 已持锁 = 直接跳过
-    }
+        test("空表组跳过——独立表单（无草稿行）零锁定零投影") {
+            val port = FakeRegistryPort()
+            locker(emptyList(), port).lockOwners("ff_x", "actor", NOW)
+            port.claimed.shouldBeEmpty()
+        }
 
-    @Test
-    fun `读侧他族占用——42249（裁定②四类全独占）`() {
-        val port = FakeRegistryPort(mapOf("wo_a" to null, "wo_b" to "ff_other"))
-        val ex = assertFailsWith<KortexException> { locker(listOf("wo_a", "wo_b"), port).lockOwners("ff_x", "actor", NOW) }
-        assertEquals(42249, ex.errorCode.code)
-        assertTrue(ex.message!!.contains("四类全独占"))
-        assertTrue(ex.message!!.contains("wo_b"))
-        // 竞得失败聚合：wo_a 已 claim 但整体抛错回滚（事务面由调用方承载）
-        assertEquals(listOf("wo_a"), port.claimed)
-    }
+        test("幂等重锁——同 form 已持锁跳过不重复 claim") {
+            val port = FakeRegistryPort(mapOf("wo_a" to "ff_x"))
+            locker(listOf("wo_a"), port).lockOwners("ff_x", "actor", NOW)
+            port.claimed.shouldBeEmpty() // 已持锁 = 直接跳过
+        }
 
-    @Test
-    fun `CAS 0 行并发抢先——42249（读后写窗口他族抢先臂）`() {
-        val port = FakeRegistryPort(mapOf("wo_a" to null), claimSucceeds = false)
-        val ex = assertFailsWith<KortexException> { locker(listOf("wo_a"), port).lockOwners("ff_x", "actor", NOW) }
-        assertEquals(42249, ex.errorCode.code)
-    }
+        test("读侧他族占用——42249（裁定②四类全独占）") {
+            val port = FakeRegistryPort(mapOf("wo_a" to null, "wo_b" to "ff_other"))
+            val ex =
+                shouldThrow<KortexException> { locker(listOf("wo_a", "wo_b"), port).lockOwners("ff_x", "actor", NOW) }
+            ex.errorCode.code shouldBe 42249
+            ex.message!! shouldContain "四类全独占"
+            ex.message!! shouldContain "wo_b"
+            // 竞得失败聚合：wo_a 已 claim 但整体抛错回滚（事务面由调用方承载）
+            port.claimed shouldBe listOf("wo_a")
+        }
 
-    @Test
-    fun `悬空引用——注册中心查无 40423`() {
-        val port = FakeRegistryPort(mapOf("wo_present" to null))
-        val ex = assertFailsWith<KortexException> { locker(listOf("wo_ghost"), port).lockOwners("ff_x", "actor", NOW) }
-        assertEquals(40423, ex.errorCode.code)
-    }
-}
+        test("CAS 0 行并发抢先——42249（读后写窗口他族抢先臂）") {
+            val port = FakeRegistryPort(mapOf("wo_a" to null), claimSucceeds = false)
+            val ex = shouldThrow<KortexException> { locker(listOf("wo_a"), port).lockOwners("ff_x", "actor", NOW) }
+            ex.errorCode.code shouldBe 42249
+        }
+
+        test("悬空引用——注册中心查无 40423") {
+            val port = FakeRegistryPort(mapOf("wo_present" to null))
+            val ex = shouldThrow<KortexException> { locker(listOf("wo_ghost"), port).lockOwners("ff_x", "actor", NOW) }
+            ex.errorCode.code shouldBe 40423
+        }
+    })

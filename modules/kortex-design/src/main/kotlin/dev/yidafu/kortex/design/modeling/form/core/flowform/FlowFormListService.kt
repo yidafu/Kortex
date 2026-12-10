@@ -7,14 +7,14 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 流程表单清单聚合（R15 §12.1#1/§12.2——分页 + status/woType 筛选 → FlowFormSummary 投影）：
+ * 流程表单清单聚合（分页 + status/woType 筛选 → FlowFormSummary 投影）：
  * status 词表 DRAFT/READY/PUBLISHED——PUBLISHED = 已有发布基线（release 台账 latest 非空）；
  * READY = 未发布 ∧ 前六步全就绪（⑦ 联合发布位不计——发布后即 PUBLISHED）；DRAFT = 其余。
  * 规模注记：设计态资产包络（清单量 = 表单定义量，数十级）——单次全量读 + 内存筛选重分页，
  * 规模超限随批重评为仓级筛选（诚实注记，非永久口径）。
  */
 
-/** 清单投影载体（§12.2 FlowFormSummary wire 逐字段同构——core 载体零 wire 依赖） */
+/** 清单投影载体（FlowFormSummary wire 逐字段同构——core 载体零 wire 依赖）*/
 data class FlowFormSummaryValue(
     val formKey: String,
     val name: String,

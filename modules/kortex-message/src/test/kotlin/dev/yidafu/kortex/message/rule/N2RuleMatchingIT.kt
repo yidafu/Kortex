@@ -3,13 +3,23 @@ package dev.yidafu.kortex.message.rule
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
 import dev.yidafu.kortex.common.api.audit.NoOpAuditRecorder
+import dev.yidafu.kortex.common.spi.PluginStateSource
+import dev.yidafu.kortex.common.spi.SpiRegistry
 import dev.yidafu.kortex.message.api.KEvent
 import dev.yidafu.kortex.message.api.KEventScope
 import dev.yidafu.kortex.message.api.MessageEvents
 import dev.yidafu.kortex.message.api.RecipientRuleDef
 import dev.yidafu.kortex.message.channel.core.ChannelDirectory
+import dev.yidafu.kortex.message.channel.domain.repository.MsgChannelRepository
+import dev.yidafu.kortex.message.core.InSiteChannelAdapter
+import dev.yidafu.kortex.message.delivery.core.MergeWindowService
+import dev.yidafu.kortex.message.delivery.domain.repository.DeadLetterRepository
+import dev.yidafu.kortex.message.delivery.domain.repository.OutboxMessageRepository
+import dev.yidafu.kortex.message.delivery.domain.repository.SendLogRepository
+import dev.yidafu.kortex.message.infra.MessageRegistrar
 import dev.yidafu.kortex.message.infra.MessageTransactions
 import dev.yidafu.kortex.message.infra.ScriptExpressionEvaluator
+import dev.yidafu.kortex.message.notification.domain.repository.NotificationRepository
 import dev.yidafu.kortex.message.outbox.core.MessageClock
 import dev.yidafu.kortex.message.outbox.core.OutboxMatcher
 import dev.yidafu.kortex.message.outbox.core.OutboxPublisherImpl
@@ -17,6 +27,7 @@ import dev.yidafu.kortex.message.outbox.domain.repository.OutboxEventRepository
 import dev.yidafu.kortex.message.outbox.domain.table.EventMatchStatus
 import dev.yidafu.kortex.message.rule.core.ActiveRuleCache
 import dev.yidafu.kortex.message.rule.core.MessageRoutingEvent
+import dev.yidafu.kortex.message.rule.core.MessageRoutingOutcome
 import dev.yidafu.kortex.message.rule.core.RecipientResolver
 import dev.yidafu.kortex.message.rule.core.RuleMatcher
 import dev.yidafu.kortex.message.rule.core.RuleService
@@ -34,9 +45,13 @@ import dev.yidafu.kortex.workforce.api.OrgStatus
 import dev.yidafu.kortex.workforce.api.OrgType
 import dev.yidafu.kortex.workforce.api.OrgUnitView
 import dev.yidafu.kortex.workforce.api.PersonProfileApi
+import dev.yidafu.kortex.workforce.api.PersonProfileView
 import dev.yidafu.kortex.workforce.api.PersonStatus
 import dev.yidafu.kortex.workforce.api.PersonSummaryView
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.sql.Connection
+import java.sql.Statement
 import java.time.Clock
 import java.time.OffsetDateTime
 import javax.sql.DataSource
@@ -49,6 +64,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.junit.jupiter.api.BeforeEach
 import org.postgresql.ds.PGSimpleDataSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.SpringBootConfiguration
@@ -61,8 +77,8 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * N2 规则/模板/匹配 IT（消息通知域核心设计 §5.1 N2 七条逐项断言；行为基线 = 原仓
- * RuleMatcherConditionTest / RecipientPruneTest / TemplateRendererTest 对照 + §11-10 对账清偿）：
+ * N2 规则/模板/匹配 IT（N2 七条逐项断言；行为基线 = 原仓
+ * RuleMatcherConditionTest / RecipientPruneTest / TemplateRendererTest 对照 + 对账清偿）：
  * ① 匹配矩阵（作用域 form_key 相等/NULL=全部 / 事件类型过滤）；② fail-closed（求值异常 = 不匹配）；
  * ③ 六类接收人边界（DISPATCH_RESULT 取数三序 / ORG_ROLE 交集 / EXPRESSION / 空白剪枝）；④ 发布锁与
  * 状态机（publish 锁最高已发布版 / 锁定版缺位回退渠道默认 / enable 未发布 40972 / 编辑置回 DISABLED
@@ -99,15 +115,15 @@ class N2RuleMatchingIT {
         MessageTransactions::class,
         MsgRuleRepository::class,
         MsgTemplateRepository::class,
-        dev.yidafu.kortex.message.channel.domain.repository.MsgChannelRepository::class,
+        MsgChannelRepository::class,
         // N3 接线（matchOne 落库外壳依赖：消息仓 + 合并窗口 + 注册表 + 站内信 + 通知仓）
-        dev.yidafu.kortex.message.delivery.domain.repository.OutboxMessageRepository::class,
-        dev.yidafu.kortex.message.delivery.domain.repository.DeadLetterRepository::class,
-        dev.yidafu.kortex.message.delivery.domain.repository.SendLogRepository::class,
-        dev.yidafu.kortex.message.delivery.core.MergeWindowService::class,
-        dev.yidafu.kortex.message.infra.MessageRegistrar::class,
-        dev.yidafu.kortex.message.core.InSiteChannelAdapter::class,
-        dev.yidafu.kortex.message.notification.domain.repository.NotificationRepository::class,
+        OutboxMessageRepository::class,
+        DeadLetterRepository::class,
+        SendLogRepository::class,
+        MergeWindowService::class,
+        MessageRegistrar::class,
+        InSiteChannelAdapter::class,
+        NotificationRepository::class,
         TemplateService::class,
         RuleService::class,
         ActiveRuleCache::class,
@@ -117,7 +133,7 @@ class N2RuleMatchingIT {
         ScriptExpressionEvaluator::class,
         ScriptFunctionRegistry::class,
         BoundScriptEvaluator::class,
-        dev.yidafu.kortex.common.spi.SpiRegistry::class,
+        SpiRegistry::class,
         FakeOrgQuery::class,
         FakePersonProfile::class,
     )
@@ -134,18 +150,14 @@ class N2RuleMatchingIT {
         fun messageClock(): MessageClock = MessageClock(Clock.systemUTC())
 
         @Bean
-        fun pluginStateSource(): dev.yidafu.kortex.common.spi.PluginStateSource =
-            dev.yidafu.kortex.common.spi
-                .PluginStateSource { true }
+        fun pluginStateSource(): PluginStateSource = PluginStateSource { true }
 
         @Bean
         fun auditRecorder(): AuditRecorder = NoOpAuditRecorder
 
         /** 渲染失败计数观测面（C-36 回退链 render.failure——kortex.message.render.failure 指标键） */
         @Bean
-        fun meterRegistry(): io.micrometer.core.instrument.simple.SimpleMeterRegistry =
-            io.micrometer.core.instrument.simple
-                .SimpleMeterRegistry()
+        fun meterRegistry(): SimpleMeterRegistry = SimpleMeterRegistry()
 
         @Bean
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { applyAll() }
@@ -232,7 +244,7 @@ class N2RuleMatchingIT {
         override fun batchProfile(
             personIds: List<Long>,
             moment: KxInstant?,
-        ) = emptyList<dev.yidafu.kortex.workforce.api.PersonProfileView>()
+        ) = emptyList<PersonProfileView>()
 
         override fun listByRoleKey(roleKey: String): List<PersonSummaryView> =
             listOf(
@@ -275,12 +287,12 @@ class N2RuleMatchingIT {
     private lateinit var channelDirectory: ChannelDirectory
 
     @Autowired
-    private lateinit var meterRegistry: io.micrometer.core.instrument.MeterRegistry
+    private lateinit var meterRegistry: MeterRegistry
 
     @Autowired
     private lateinit var outboxEventRepository: OutboxEventRepository
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     fun resetCaches() {
         // 上下文级缓存（活跃规则/渠道目录）跨用例失效——raw SQL 注入与用例序解耦
         activeRuleCache.evict()
@@ -523,14 +535,18 @@ class N2RuleMatchingIT {
         createAndEnable("it-render-fallback", "渲染兜底", "it.event.render", null, "it-tpl-rigid", channelKey = "channel-2")
         channelDirectory.evict()
 
+        // 计数改差值口径：原 `count() >= 1.0` 是 MeterRegistry 类级绝对值（同 JVM 内他用例
+        // 任何一次渲染失败都能撑起），本用例自身的渲染失败臂是否计数不可见。
+        // before 紧贴驱动调用取值，期望 = 本级刚性模板缺键必走严格失败（RuleMatcher 一级回退计数）。
+        val counterBefore = meterRegistry.counter(RuleMatcher.RENDER_FAILURE_METRIC).count()
         val draft = routeOf("it.event.render", null, "alice").messages.single()
         // 第三级：原文宽松兜底（残留占位可排查）——模板键/版 = 原模板而非回退目标
         assertEquals("it-tpl-rigid", draft.templateKey)
         assertEquals(1, draft.templateVersion)
         assertEquals("刚性 {{missingKey}}", draft.title, "原文兜底保留占位可排查")
         assertTrue(
-            meterRegistry.counter(RuleMatcher.RENDER_FAILURE_METRIC).count() >= 1.0,
-            "渲染失败计数（render.failure 观测面，§2.7）",
+            meterRegistry.counter(RuleMatcher.RENDER_FAILURE_METRIC).count() - counterBefore >= 1.0,
+            "渲染失败计数增量（render.failure 观测面）",
         )
     }
 
@@ -887,7 +903,7 @@ class N2RuleMatchingIT {
         initiator: String?,
         payload: JsonObject = buildJsonObject { initiator?.let { put("initiator", JsonPrimitive(it)) } },
         taskId: String? = null,
-    ): dev.yidafu.kortex.message.rule.core.MessageRoutingOutcome =
+    ): MessageRoutingOutcome =
         transaction {
             ruleMatcher.route(
                 MessageRoutingEvent(
@@ -924,7 +940,7 @@ class N2RuleMatchingIT {
         }
 
     private fun countWhere(
-        st: java.sql.Statement,
+        st: Statement,
         table: String,
         where: String,
     ): Int =

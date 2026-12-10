@@ -6,7 +6,7 @@ import org.jetbrains.exposed.v1.jdbc.insert
 import org.springframework.stereotype.Component
 
 /*
- * 审计壳记录器（§4.6 平台壳：列级前后值 diff → kx_form_data_change——与默认通道同管道同口径）。
+ * 审计壳记录器（平台壳：列级前后值 diff → kx_form_data_change——与默认通道同管道同口径）。
  * 平台表无 create_by 列（V3 表定义），操作人经 outbox 事件与迁移日志承载；changeType =
  * INSERT/UPDATE/DELETE；masked 位随掩码策略接通（E14 mask 规则批），本批恒 false。
  */
@@ -42,7 +42,7 @@ class FormDataChangeRecorder {
     }
 
     companion object {
-        /** 主记录切换标记值（rowKey 列语义锚——§4.3-22） */
+        /** 主记录切换标记值（rowKey 列语义锚）*/
         const val MAIN_ROW_MARKER = -1L
     }
 }

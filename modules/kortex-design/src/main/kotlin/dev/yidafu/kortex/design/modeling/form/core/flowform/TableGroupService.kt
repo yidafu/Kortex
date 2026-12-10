@@ -27,13 +27,13 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 表组草稿写服务（R15-2 A 交付——§3 表组与表关系 + 2026-11-14 用户裁定②「一表一次四类全独占」，
- * 裁定②覆盖 §3.2-4 的 MANAGED/ASSOC 共享豁免表述：任何角色，首次发布均把 kx_table_registry.
+ * 表组草稿写服务（R15-2 A 交付——表组与表关系 + 2026-11-14 用户裁定②「一表一次四类全独占」，
+ * 裁定②覆盖的 MANAGED/ASSOC 共享豁免表述：任何角色，首次发布均把 kx_table_registry.
  * owner_form_key CAS 锁入本 form_key；已被他族锁定（非空且 ≠ 本 form）的表四类一律禁选/禁发布 42249。
  * 保存期 = 硬闸校验（owner 非空且非本 form 即拒），锁定写入 = TableGroupOwnerLocker（发布期，R15-4 接线）。
  *
  * 全量替换 + CAS：version_no = 表组草稿行集体乐观锁（契约 TableGroupSave.versionNo；失配 40902）；
- * 保存成功后自动生成块目录草稿初始值（§4.1，幂等——FlowFormBlockGeneration）。
+ * 保存成功后自动生成块目录草稿初始值（幂等——FlowFormBlockGeneration）。
  * 状态闸：可停用/草稿表单均可改表组（发布后角色不可原地改由 R15-4 发布面承接——本批不设状态机前置）。
  */
 
@@ -244,7 +244,7 @@ class TableGroupService(
             issues += FieldIssue(childTable, "join 列不存在（子表结构）：$childTable.$joinColumn")
             return
         }
-        // business_key = 系统列语义恒 varchar(64)（§2.2——结构缺声明亦按系统列缺省参与相容判定）
+        // business_key = 系统列语义恒 varchar(64)（结构缺声明亦按系统列缺省参与相容判定）
         val businessKeyType =
             parent.structureDef
                 .columnOf("business_key")

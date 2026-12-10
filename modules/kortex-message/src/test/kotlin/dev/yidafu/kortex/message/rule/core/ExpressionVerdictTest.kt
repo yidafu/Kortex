@@ -1,40 +1,40 @@
 package dev.yidafu.kortex.message.rule.core
 
-import kotlin.test.Test
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
+import io.kotest.core.spec.IsolationMode
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.booleans.shouldBeFalse
+import io.kotest.matchers.booleans.shouldBeTrue
 
 /*
- * 条件求值结果判别单测（§2.5.1 fail-closed 语义——null/异常形态缺省不匹配）。
+ * 条件求值结果判别单测（fail-closed 语义——null/异常形态缺省不匹配）。
  */
-class ExpressionVerdictTest {
-    @Test
-    fun `Boolean 直读`() {
-        assertTrue(ExpressionVerdict.normalize(true))
-        assertFalse(ExpressionVerdict.normalize(false))
-    }
+class ExpressionVerdictTest :
+    FunSpec({
+        isolationMode = IsolationMode.InstancePerTest
 
-    @Test
-    fun `数字非零判真`() {
-        assertTrue(ExpressionVerdict.normalize(1.0))
-        assertTrue(ExpressionVerdict.normalize(-2.5))
-        assertFalse(ExpressionVerdict.normalize(0.0))
-    }
+        test("Boolean 直读") {
+            ExpressionVerdict.normalize(true).shouldBeTrue()
+            ExpressionVerdict.normalize(false).shouldBeFalse()
+        }
 
-    @Test
-    fun `字符串宽容 true 与 1`() {
-        assertTrue(ExpressionVerdict.normalize("true"))
-        assertTrue(ExpressionVerdict.normalize("TRUE"))
-        assertTrue(ExpressionVerdict.normalize("1"))
-        assertFalse(ExpressionVerdict.normalize("false"))
-        assertFalse(ExpressionVerdict.normalize("yes"))
-        assertFalse(ExpressionVerdict.normalize(""))
-    }
+        test("数字非零判真") {
+            ExpressionVerdict.normalize(1.0).shouldBeTrue()
+            ExpressionVerdict.normalize(-2.5).shouldBeTrue()
+            ExpressionVerdict.normalize(0.0).shouldBeFalse()
+        }
 
-    @Test
-    fun `null 与未知形态缺省不匹配（fail-closed 缺省臂）`() {
-        assertFalse(ExpressionVerdict.normalize(null))
-        assertFalse(ExpressionVerdict.normalize(listOf("a")))
-        assertFalse(ExpressionVerdict.normalize(Unit))
-    }
-}
+        test("字符串宽容 true 与 1") {
+            ExpressionVerdict.normalize("true").shouldBeTrue()
+            ExpressionVerdict.normalize("TRUE").shouldBeTrue()
+            ExpressionVerdict.normalize("1").shouldBeTrue()
+            ExpressionVerdict.normalize("false").shouldBeFalse()
+            ExpressionVerdict.normalize("yes").shouldBeFalse()
+            ExpressionVerdict.normalize("").shouldBeFalse()
+        }
+
+        test("null 与未知形态缺省不匹配（fail-closed 缺省臂）") {
+            ExpressionVerdict.normalize(null).shouldBeFalse()
+            ExpressionVerdict.normalize(listOf("a")).shouldBeFalse()
+            ExpressionVerdict.normalize(Unit).shouldBeFalse()
+        }
+    })

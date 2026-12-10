@@ -1,5 +1,5 @@
 /**
- * 组件面板测试（§2-6「WidgetPanel」行语义锚——原 widget-panel.test 3 用例语义对照迁移
+ * 组件面板测试（WidgetPanel 语义锚——原 widget-panel.test 3 用例语义对照迁移
  * + FD1 增量）：category 分组 + sortNo 组内排序 + 来源 tag 三来源文案 + 点击回传
  * widget 元数据 + 搜索过滤 + 空注册表提示。
  */

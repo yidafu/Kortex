@@ -16,16 +16,21 @@ import dev.yidafu.kortex.runtime.formdata.core.event.RuntimeEvents
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoState
 import dev.yidafu.kortex.runtime.formdata.domain.repository.ExtensionRepository
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
+import dev.yidafu.kortex.runtime.formdata.domain.repository.requireCas
 import dev.yidafu.kortex.runtime.formdata.domain.table.ExtensionRow
 import java.time.OffsetDateTime
 import kotlinx.datetime.Instant
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 普适延期状态机数据面（§4.9.2——R4 工单基本能力，落 kortex-runtime；SLA 域转消费方）：
+ * 普适延期状态机数据面（R4 工单基本能力，落 kortex-runtime；SLA 域转消费方）：
  * 每 businessKey 至多一条 PENDING（部分唯一索引唯一权威 + 前置友好防线 40991）；
  * 时间校验 42265（新截止 > 原截止；已超期须晚于当前——去扫描化直接比较）；
  * 审批人解析申请时固化（resolved_approvers）；批准 = deadline_at 第二写入口（同事务 CAS +
@@ -83,7 +88,7 @@ class ExtensionService(
                     buildJsonObject {
                         put(
                             "approvers",
-                            kotlinx.serialization.json.JsonArray(approvers.map { kotlinx.serialization.json.JsonPrimitive(it) }),
+                            JsonArray(approvers.map { JsonPrimitive(it) }),
                         )
                     },
                 actor = actor.username,
@@ -131,7 +136,7 @@ class ExtensionService(
         val extension =
             extensionRepo.findById(businessKey, extensionId) ?: throw KortexException(ErrorCodes.NOT_FOUND, "延期条目不存在：$extensionId")
         val order = orderRepo.requireByBusinessKey(businessKey)
-        // 审批人资格按申请时固化集复核（resolved_approvers——规则后续变更不影响在途申请，§4.9.2）
+        // 审批人资格按申请时固化集复核（resolved_approvers——规则后续变更不影响在途申请）
         val approvers = parseApprovers(extension.resolvedApprovers)
         when (operation) {
             "APPROVE", "REJECT" -> {
@@ -166,7 +171,7 @@ class ExtensionService(
             extensionRepo.casResolve(extensionId, toStatus, actor.username, comment, actor.username, OffsetDateTime.now())
                 ?: throw KortexException(RuntimeErrorCodes.WO_EXTENSION_STATE_CONFLICT, "延期条目已非 PENDING（状态冲突）")
         if (operation == "APPROVE") {
-            dev.yidafu.kortex.runtime.formdata.domain.repository.requireCas(
+            requireCas(
                 orderRepo.casUpdateDeadline(
                     businessKey,
                     order.versionNo,
@@ -215,9 +220,9 @@ class ExtensionService(
 }
 
 /** 固化审批人集解析（resolved_approvers.approvers 字符串数组；形态异变 = 空集阻断——无静默放行） */
-internal fun parseApprovers(resolvedApprovers: kotlinx.serialization.json.JsonElement?): List<String> =
+internal fun parseApprovers(resolvedApprovers: JsonElement?): List<String> =
     (
-        (resolvedApprovers as? kotlinx.serialization.json.JsonObject)
-            ?.get("approvers") as? kotlinx.serialization.json.JsonArray
-    )?.mapNotNull { el -> (el as? kotlinx.serialization.json.JsonPrimitive)?.content }
+        (resolvedApprovers as? JsonObject)
+            ?.get("approvers") as? JsonArray
+    )?.mapNotNull { el -> (el as? JsonPrimitive)?.content }
         .orEmpty()

@@ -1,11 +1,13 @@
 package dev.yidafu.kortex.design.dict
 
+import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.db.stampCreated
 import dev.yidafu.kortex.design.dict.core.DictAdminService
 import dev.yidafu.kortex.design.dict.core.DictBatchQueryCmd
 import dev.yidafu.kortex.design.dict.core.DictErrorCodes
 import dev.yidafu.kortex.design.dict.core.DictItemCreateCmd
+import dev.yidafu.kortex.design.dict.core.DictItemNodeDto
 import dev.yidafu.kortex.design.dict.core.DictItemUpdateCmd
 import dev.yidafu.kortex.design.dict.core.DictQueryService
 import dev.yidafu.kortex.design.dict.core.DictTypeCreateCmd
@@ -15,6 +17,7 @@ import dev.yidafu.kortex.design.dict.domain.repository.DictItemRepository
 import dev.yidafu.kortex.design.dict.domain.repository.DictTypeRepository
 import dev.yidafu.kortex.design.dict.domain.table.DictStatus
 import dev.yidafu.kortex.design.dict.domain.table.DictStructure
+import dev.yidafu.kortex.design.modeling.form.core.FormErrorCodes
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormFieldRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefTable
@@ -23,6 +26,7 @@ import dev.yidafu.kortex.design.wotype.core.WoTypeAdminService
 import dev.yidafu.kortex.design.wotype.core.WoTypeAggregateService
 import dev.yidafu.kortex.design.wotype.core.WoTypeCreateCmd
 import dev.yidafu.kortex.design.wotype.core.WoTypeErrorCodes
+import dev.yidafu.kortex.design.wotype.core.WoTypeNodeDto
 import dev.yidafu.kortex.design.wotype.core.WoTypeQueryService
 import dev.yidafu.kortex.design.wotype.core.WoTypeUpdateCmd
 import dev.yidafu.kortex.design.wotype.domain.repository.WoTypeRepository
@@ -33,6 +37,7 @@ import java.time.ZoneOffset
 import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -152,19 +157,31 @@ class DictWoTypeIT {
 
     @Test
     fun `字典类型生命周期 键形态 唯一 structure 不可改 CAS 停用引用`() {
-        // 键形态：非 kebab-case 拒
+        // 键形态：非 kebab-case 拒——按生产现状钉（键形态拒复用 42231），码义待裁定
         assertFailsWith<KortexException> {
             dictAdmin.createType(DictTypeCreateCmd("BadKey", "坏键", DictStructure.FLAT, null), "t")
-        }
+        }.let { assertEquals(DictErrorCodes.DICT_PARENT_MISMATCH.code, it.errorCode.code) }
         val type = dictAdmin.createType(DictTypeCreateCmd("it-dict-a", "字典A", DictStructure.TREE, "描述"), "t")
         assertEquals(DictStructure.TREE, type.structure)
         // 唯一
-        assertFailsWith<KortexException> { dictAdmin.createType(DictTypeCreateCmd("it-dict-a", "重复", DictStructure.FLAT, null), "t") }
+        assertFailsWith<KortexException> {
+            dictAdmin.createType(DictTypeCreateCmd("it-dict-a", "重复", DictStructure.FLAT, null), "t")
+        }.let { assertEquals(ErrorCodes.STATE_CONFLICT.code, it.errorCode.code) }
         // 读面 + 分页过滤
         assertEquals("字典A", dictAdmin.getType("it-dict-a").name)
         dictAdmin.createType(DictTypeCreateCmd("it-dict-b", "字典B", DictStructure.FLAT, null), "t")
-        assertTrue(dictAdmin.listTypes(1, 10, null, null, "it-dict").second >= 2L)
-        assertEquals(1L, dictAdmin.listTypes(1, 10, DictStatus.ENABLED, DictStructure.FLAT, null).second.let { if (it > 0) 1L else 0L })
+        // keyword 命中自有二键：精确键集合 + 同条件 total（keyword = dict_key LIKE OR name LIKE）
+        val keyedTypes = dictAdmin.listTypes(1, 10, null, null, "it-dict")
+        assertEquals(listOf("it-dict-a", "it-dict-b"), keyedTypes.first.map { it.dictKey }.sorted())
+        assertEquals(2L, keyedTypes.second)
+        // ENABLED×FLAT 组合过滤（keyword=null 全量臂）：TREE 的 it-dict-a 被结构过滤排除
+        val enabledFlat = dictAdmin.listTypes(1, 10, DictStatus.ENABLED, DictStructure.FLAT, null)
+        val enabledFlatKeys = enabledFlat.first.map { it.dictKey }.filter { it.startsWith("it-dict-") }
+        assertEquals(listOf("it-dict-b"), enabledFlatKeys)
+        // 同组合 + keyword 收敛自有族：total = 同条件 count，可精确钉
+        val enabledFlatScoped = dictAdmin.listTypes(1, 10, DictStatus.ENABLED, DictStructure.FLAT, "it-dict")
+        assertEquals(listOf("it-dict-b"), enabledFlatScoped.first.map { it.dictKey })
+        assertEquals(1L, enabledFlatScoped.second)
         assertTrue(dictAdmin.listTypes(1, 10, null, DictStructure.TREE, "字典A").second == 1L)
         // structure 不可改 42230 / 编辑成功 / CAS 冲突
         assertFailsWith<KortexException> {
@@ -174,7 +191,7 @@ class DictWoTypeIT {
         assertEquals("字典A改", updated.name)
         assertFailsWith<KortexException> {
             dictAdmin.updateType("it-dict-a", DictTypeUpdateCmd("再改", null, null, type.versionNo), "t")
-        }
+        }.let { assertEquals(ErrorCodes.VERSION_CONFLICT.code, it.errorCode.code) }
         // 缺失面
         assertFailsWith<KortexException> { dictAdmin.getType("no-such-dict") }
             .let { assertEquals(DictErrorCodes.DICT_TYPE_NOT_FOUND.code, it.errorCode.code) }
@@ -187,7 +204,9 @@ class DictWoTypeIT {
         val (enabled, emptyRefs) = dictAdmin.changeTypeStatus("it-dict-a", DictStatus.ENABLED, disabled.versionNo, "t")
         assertEquals(DictStatus.ENABLED, enabled.status)
         assertTrue(emptyRefs.isEmpty())
-        assertFailsWith<KortexException> { dictAdmin.changeTypeStatus("it-dict-a", DictStatus.DISABLED, disabled.versionNo, "t") }
+        assertFailsWith<KortexException> {
+            dictAdmin.changeTypeStatus("it-dict-a", DictStatus.DISABLED, disabled.versionNo, "t")
+        }.let { assertEquals(ErrorCodes.VERSION_CONFLICT.code, it.errorCode.code) }
     }
 
     // ------------------------------------------------------------------ 字典项
@@ -214,16 +233,25 @@ class DictWoTypeIT {
         // sortNo 显式传值 + TREE 空串 parentCode（blank = 根哨兵）+ 正则常量读面
         val sorted = dictAdmin.createItem("it-tree", DictItemCreateCmd("t0", "显式排序", "", 9, null), "t")
         assertEquals(9, sorted.sortNo)
+        // 正则常量读面（^[a-z][a-z0-9]*(-[a-z0-9]+)*$）：首字符非小写字母 / 连续或尾随连字符均拒
         assertTrue(DictAdminService.DICT_KEY_REGEX.matches("abc-123"))
+        assertTrue(DictAdminService.DICT_KEY_REGEX.matches("a"))
+        assertTrue(DictAdminService.DICT_KEY_REGEX.matches("a-b-c"))
+        assertFalse(DictAdminService.DICT_KEY_REGEX.matches("1abc"))
+        assertFalse(DictAdminService.DICT_KEY_REGEX.matches("-abc"))
+        assertFalse(DictAdminService.DICT_KEY_REGEX.matches("a--b"))
+        assertFalse(DictAdminService.DICT_KEY_REGEX.matches("ab-"))
         val root = dictAdmin.createItem("it-tree", DictItemCreateCmd("t1", "根", null, 1, null), "t")
-        assertFailsWith<KortexException> { dictAdmin.createItem("it-tree", DictItemCreateCmd("t1", "重复", null, 1, null), "t") }
+        assertFailsWith<KortexException> {
+            dictAdmin.createItem("it-tree", DictItemCreateCmd("t1", "重复", null, 1, null), "t")
+        }.let { assertEquals(ErrorCodes.STATE_CONFLICT.code, it.errorCode.code) }
         val edited = dictAdmin.updateItem("it-tree", "t1", DictItemUpdateCmd("根改", 2, DictStatus.DISABLED, null, root.versionNo), "t")
         assertEquals("根改", edited.label)
         assertEquals(DictStatus.DISABLED, edited.status)
         dictAdmin.updateItem("it-tree", "t1", DictItemUpdateCmd(null, null, DictStatus.ENABLED, null, edited.versionNo), "t")
         assertFailsWith<KortexException> {
             dictAdmin.updateItem("it-tree", "t1", DictItemUpdateCmd(null, null, null, null, root.versionNo), "t")
-        }
+        }.let { assertEquals(ErrorCodes.VERSION_CONFLICT.code, it.errorCode.code) }
         // 树深上限 42233（缺省 4：t1→t2→t3→t4 ok；t5 超）
         var parent = "t1"
         for (i in 2..4) {
@@ -247,6 +275,7 @@ class DictWoTypeIT {
         val reRooted = dictAdmin.moveItem("it-tree", "t2", "", moved.versionNo, "t")
         assertEquals("", reRooted.parentCode)
         assertFailsWith<KortexException> { dictAdmin.moveItem("it-tree", "t2", "t1", moved.versionNo, "t") }
+            .let { assertEquals(ErrorCodes.VERSION_CONFLICT.code, it.errorCode.code) }
         // 缺失面
         assertFailsWith<KortexException> { dictAdmin.updateItem("it-tree", "ghost", DictItemUpdateCmd(null, null, null, null, 0), "t") }
             .let { assertEquals(DictErrorCodes.DICT_ITEM_NOT_FOUND.code, it.errorCode.code) }
@@ -306,7 +335,9 @@ class DictWoTypeIT {
         assertTrue(batch["no-such"].orEmpty().isEmpty())
         // 422 断言殿后（异常标记回滚位后不再续用同线程会话——方法尾防串染）
         assertFailsWith<KortexException> { dictQuery.items("it-agg", "children", null, false) }
+            .let { assertEquals(ErrorCodes.VALIDATION_FAILED.code, it.errorCode.code) }
         assertFailsWith<KortexException> { dictQuery.items("it-agg", "ghost-mode", null, false) }
+            .let { assertEquals(ErrorCodes.VALIDATION_FAILED.code, it.errorCode.code) }
     }
 
     // ------------------------------------------------------------------ 工单类型
@@ -323,6 +354,7 @@ class DictWoTypeIT {
         assertFailsWith<KortexException> { create("1A0000", "坏码") }
             .let { assertEquals(WoTypeErrorCodes.WOTYPE_CODE_INVALID.code, it.errorCode.code) }
         assertFailsWith<KortexException> { create("0100000", "七位") }
+            .let { assertEquals(WoTypeErrorCodes.WOTYPE_CODE_INVALID.code, it.errorCode.code) }
         assertFailsWith<KortexException> { create("000000", "段零") } // 00 段仅父级占位
             .let { assertEquals(WoTypeErrorCodes.WOTYPE_CODE_INVALID.code, it.errorCode.code) }
         // 一级禁配前缀 42235 / 二级前缀必填 42235
@@ -349,18 +381,26 @@ class DictWoTypeIT {
         assertEquals(3, l3.level)
         // sortNo 显式传值（?: 0 非空臂）/ 空串 parentCode（takeIf blank 跳过臂）/ 空串前缀（isNullOrBlank 空串臂）
         create("010102", "显式排序", parent = "010100", prefix = "AAB").let { assertEquals(0, it.sortNo) } // sortNo null → 0
-        woAdmin.create(WoTypeCreateCmd("010103", "空父参", "", "AAC", 7), "t") // blank parentCode = 未声明
+        // blank parentCode = 未声明（takeIf isNotBlank 假臂跳路径校验），落库父级仍由编码路径推导
+        val blankParentDeclared = woAdmin.create(WoTypeCreateCmd("010103", "空父参", "", "AAC", 7), "t")
+        assertEquals(7, blankParentDeclared.sortNo)
+        assertEquals("010100", blankParentDeclared.parentCode)
+        assertEquals(3, blankParentDeclared.level)
         assertFailsWith<KortexException> { create("010104", "空前缀", parent = "010100", prefix = "") }
             .let { assertEquals(WoTypeErrorCodes.WOTYPE_PREFIX_REQUIRED.code, it.errorCode.code) }
         // get 成功读面 + 缺失面 update/changeStatus
         assertEquals("一类", woAdmin.get("010000").name)
         assertFailsWith<KortexException> { woAdmin.update("999998", WoTypeUpdateCmd(null, null, 0), "t") }
+            .let { assertEquals(FormErrorCodes.WOTYPE_NOT_FOUND.code, it.errorCode.code) }
         assertFailsWith<KortexException> { woAdmin.changeStatus("999997", WoTypeStatus.DISABLED, 0, "t") }
+            .let { assertEquals(FormErrorCodes.WOTYPE_NOT_FOUND.code, it.errorCode.code) }
         // 编辑（改名/排序）+ CAS + 编码不可改面（载荷不含）
         val renamed = woAdmin.update("010101", WoTypeUpdateCmd("三类改", 5, l3.versionNo), "t")
         assertEquals("三类改", renamed.name)
         assertFailsWith<KortexException> { woAdmin.update("010101", WoTypeUpdateCmd(null, null, l3.versionNo), "t") }
+            .let { assertEquals(ErrorCodes.VERSION_CONFLICT.code, it.errorCode.code) }
         assertFailsWith<KortexException> { woAdmin.get("999999") }
+            .let { assertEquals(FormErrorCodes.WOTYPE_NOT_FOUND.code, it.errorCode.code) }
     }
 
     @Test
@@ -396,6 +436,7 @@ class DictWoTypeIT {
         assertEquals(4, woAdmin.tree("ENABLED", null, null).count { it.typeCode.startsWith("20") })
         // 启停 CAS
         assertFailsWith<KortexException> { woAdmin.changeStatus("200100", WoTypeStatus.DISABLED, disabled.versionNo, "t") }
+            .let { assertEquals(ErrorCodes.VERSION_CONFLICT.code, it.errorCode.code) }
         // 聚合树：enabled 嵌套 / full 含停用
         val metaTree = woAggregate.metaTree("enabled").filter { root -> root.typeCode.startsWith("20") }
         assertEquals(listOf("200000"), metaTree.map { it.typeCode })
@@ -410,8 +451,9 @@ class DictWoTypeIT {
         ) // 全族节点（嵌套展平计数）
         // children 聚合
         assertEquals(listOf("200100"), woAggregate.children("200000").map { it.typeCode })
-        // 绑定表单：类型不存在 40422 / 未绑定 null / 绑定单值
+        // 绑定表单：类型不存在 40428 / 未绑定 null / 绑定单值
         assertFailsWith<KortexException> { woAggregate.boundForm("999999") }
+            .let { assertEquals(FormErrorCodes.WOTYPE_NOT_FOUND.code, it.errorCode.code) }
         assertEquals(null, woAggregate.boundForm("200101"))
         seedFormDef("it-form-wt", "工单表单", "200101")
         val bound = woAggregate.boundForm("200101")
@@ -458,11 +500,7 @@ class DictWoTypeIT {
         }
     }
 
-    private fun flatten(
-        node: dev.yidafu.kortex.design.dict.core.DictItemNodeDto,
-    ): List<dev.yidafu.kortex.design.dict.core.DictItemNodeDto> = listOf(node) + (node.children.orEmpty().flatMap { flatten(it) })
+    private fun flatten(node: DictItemNodeDto): List<DictItemNodeDto> = listOf(node) + (node.children.orEmpty().flatMap { flatten(it) })
 
-    private fun flattenWo(
-        node: dev.yidafu.kortex.design.wotype.core.WoTypeNodeDto,
-    ): List<dev.yidafu.kortex.design.wotype.core.WoTypeNodeDto> = listOf(node) + node.children.flatMap { flattenWo(it) }
+    private fun flattenWo(node: WoTypeNodeDto): List<WoTypeNodeDto> = listOf(node) + node.children.flatMap { flattenWo(it) }
 }

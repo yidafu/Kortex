@@ -22,7 +22,7 @@ import org.springframework.stereotype.Repository
 
 /*
  * 规则资产仓（一行一版本，D14/D47；读恒过滤逻辑删位；CAS version_no 更新——0 行 = 40902 调用面收口）。
- * 解析参与语义（读侧独立判定）= PUBLISHED ∧ 生效期内 ∧ 未删——状态与生效期正交（§2.4.7）。
+ * 解析参与语义（读侧独立判定）= PUBLISHED ∧ 生效期内 ∧ 未删——状态与生效期正交。
  */
 
 @Repository
@@ -74,7 +74,7 @@ class DispatchRuleRepository : DispatchRuleStore {
             .orderBy(DispatchRuleTable.version to SortOrder.DESC)
             .map(DispatchRuleRow::of)
 
-    /** 全版本最大号（含逻辑删除行——§7-15：取号统计含 deleted，删后重建不复用版本号） */
+    /** 全版本最大号（含逻辑删除行——：取号统计含 deleted，删后重建不复用版本号）*/
     override fun maxVersionIncludingDeleted(ruleKey: String): Int =
         DispatchRuleTable
             .selectAll()
@@ -93,8 +93,8 @@ class DispatchRuleRepository : DispatchRuleStore {
             ?.let(DispatchRuleRow::of)
 
     /**
-     * 解析参与集（§2.4.7 读侧判定）：PUBLISHED ∧ 生效期内 ∧ 未删——**每 rule_key 版本唯一**
-     * （§2.4.1 修订：历史版本不参与堆叠合并；生效期未到的次新版本不顶替在窗版本）。
+     * 解析参与集（读侧判定）：PUBLISHED ∧ 生效期内 ∧ 未删——**每 rule_key 版本唯一**
+     * （修订：历史版本不参与堆叠合并；生效期未到的次新版本不顶替在窗版本）。
      */
     fun findResolvable(
         ruleKeys: List<String>,

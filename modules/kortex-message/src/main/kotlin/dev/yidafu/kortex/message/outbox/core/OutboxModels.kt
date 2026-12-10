@@ -1,15 +1,15 @@
 package dev.yidafu.kortex.message.outbox.core
 
 /*
- * outbox 匹配常量族与退避纯函数（消息通知域核心设计 §2.5.7 OutboxModels 行——常量起步内置
- * 不进 yaml，转配置随压测证据 §7-11）。
+ * outbox 匹配常量族与退避纯函数（OutboxModels 行——常量起步内置
+ * 不进 yaml，转配置随压测证据）。
  */
 
 object OutboxModels {
-    /** 单批匹配（§2.5.1 匹配算法步骤 1——无锁预筛 + 逐事件短事务，批 100） */
+    /** 单批匹配（匹配算法步骤 1——无锁预筛 + 逐事件短事务，批 100）*/
     const val MATCH_BATCH = 100
 
-    /** 匹配补偿上限（§2.5.5——≥8 保持 FAILED 终态不丢，failed Gauge 为告警面） */
+    /** 匹配补偿上限（≥8 保持 FAILED 终态不丢，failed Gauge 为告警面）*/
     const val MATCH_RETRY_MAX = 8
 
     /** 退避基期（秒）×2^n 封顶 30min */
@@ -17,7 +17,7 @@ object OutboxModels {
     const val BACKOFF_MAX_SECONDS = 1800L
     private const val BACKOFF_MAX_SHIFT = 5
 
-    /** 无规则命中注记（§2.3.1 match_result 词表——活跃规则集空时的落库摘要） */
+    /** 无规则命中注记（match_result 词表——活跃规则集空时的落库摘要）*/
     const val NOTE_NO_RULE = "NO_RULE"
 
     /**

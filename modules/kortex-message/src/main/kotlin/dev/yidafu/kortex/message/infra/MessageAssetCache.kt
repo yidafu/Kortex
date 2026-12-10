@@ -3,7 +3,7 @@ package dev.yidafu.kortex.message.infra
 import dev.yidafu.kortex.message.outbox.core.MessageClock
 
 /*
- * 域内资产 TTL 缓存（消息通知域核心设计 §2.7——DomainCache 分派域定式口径：「TTL≤60s 硬顶 +
+ * 域内资产 TTL 缓存（DomainCache 分派域定式口径：「TTL≤60s 硬顶 +
  * 变更/启停同事务失效」；common 横切件未落位期以本组件承载同语义，横切批落位后换轨）。
  * 读路径 volatile 快照 + TTL 复用；写路径服务层同事务 evict（失效后首读重装载——「规则/渠道变更
  * ≤1 分钟生效」语义下，并发读回装旧值的窗口以 TTL 硬顶兜底）。
@@ -35,7 +35,7 @@ class MessageAssetCache<V : Any>(
     }
 
     companion object {
-        /** TTL 硬顶（§2.7——「≤1 分钟生效」语义） */
+        /** TTL 硬顶（「≤1 分钟生效」语义）*/
         const val DEFAULT_TTL_MILLIS = 60_000L
     }
 }

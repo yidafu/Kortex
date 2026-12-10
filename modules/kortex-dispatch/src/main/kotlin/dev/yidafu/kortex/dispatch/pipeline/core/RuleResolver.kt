@@ -7,6 +7,7 @@ import dev.yidafu.kortex.dispatch.api.ExpressionEvaluator
 import dev.yidafu.kortex.dispatch.api.RunIf
 import dev.yidafu.kortex.dispatch.api.ScoredTarget
 import dev.yidafu.kortex.dispatch.api.StepOp
+import dev.yidafu.kortex.dispatch.assignee.core.AssigneeResolverRouter
 import dev.yidafu.kortex.dispatch.config.domain.repository.DispatchRuleRepository
 import dev.yidafu.kortex.dispatch.config.domain.table.DispatchRuleRow
 import dev.yidafu.kortex.dispatch.config.domain.table.DispatchStep
@@ -14,18 +15,21 @@ import dev.yidafu.kortex.dispatch.decision.domain.table.RuleHitTrace
 import dev.yidafu.kortex.dispatch.decision.domain.table.StepHitTrace
 import dev.yidafu.kortex.dispatch.infra.DispatchRegistrar
 import dev.yidafu.kortex.dispatch.infra.DispatchTransactions
+import java.time.Instant as JavaInstant
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import kotlinx.datetime.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import org.springframework.stereotype.Component
 
 /*
- * 步 3① 规则解析器（§2.4.8①②）：绑定投影（K2 直连规则键形态）→（PUBLISHED+生效期）过滤
+ * 步 3① 规则解析器：绑定投影（K2 直连规则键形态）→（PUBLISHED+生效期）过滤
  * → 条件求值（结构化树原生解释器 ∥ condition_script QuickJS，两形态互斥）→ executeStepPipe
  * → 绑定集 combine（K2 直连缺省 CASCADE——多规则命中首非空短路，D14 语义）。companion
  * 纯函数（executeStepPipe / combine / 条件求值）依赖参数注入——op × runIf × 失败语义 ×
- * everPopulated 守卫矩阵纯 JVM 单测免 Spring（§5.1 D2）。
+ * everPopulated 守卫矩阵纯 JVM 单测免 Spring。
  */
 
 @Component
@@ -34,12 +38,12 @@ class RuleResolver(
     private val registrar: DispatchRegistrar,
     private val evaluator: ExpressionEvaluator,
     private val transactions: DispatchTransactions,
-    private val assigneeRouter: dev.yidafu.kortex.dispatch.assignee.core.AssigneeResolverRouter,
+    private val assigneeRouter: AssigneeResolverRouter,
 ) {
-    /** 绑定解析主链（worker 段调用；绑定空 → ② AssigneeResolver 分支同汇 §2.4.1 步 5） */
+    /** 绑定解析主链（worker 段调用；绑定空 → ② AssigneeResolver 分支同汇步 5）*/
     fun resolve(ctx: DispatchContext): BindingResolution {
         if (ctx.trigger.ruleKeys.isEmpty()) return assigneeBranch(ctx)
-        val now = java.time.OffsetDateTime.now(ZoneOffset.UTC)
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
         val rules =
             transactions.readOnly {
                 // 逐 key 判定：钉版键精确 (key, version)、未钉键取最新 PUBLISHED（版本唯一，不堆叠）
@@ -99,7 +103,7 @@ class RuleResolver(
     private fun assigneeBranch(ctx: DispatchContext): BindingResolution {
         val stepCtx = stepContextOf(ctx, null)
         val resolverKey =
-            (stepCtx.ruleInputs["assigneeResolver"] as? kotlinx.serialization.json.JsonPrimitive)
+            (stepCtx.ruleInputs["assigneeResolver"] as? JsonPrimitive)
                 ?.takeIf { it.isString }
                 ?.content
         val keys = assigneeRouter.route(resolverKey, stepCtx, null)
@@ -183,7 +187,7 @@ class RuleResolver(
 
     companion object {
         /**
-         * 步骤管道执行体（§2.4.8① 纯函数）：op 代数 + runIf everPopulated 守卫 + 失败语义
+         * 步骤管道执行体：op 代数 + runIf everPopulated 守卫 + 失败语义
          * （REPLACE/UNION = 空集参与；INTERSECT = 降级跳过 acc 原样——U4-8 不吞候选）。
          * 依赖参数注入（lookup / dispatch / onError 面由调用方裁剪）。
          */
@@ -237,7 +241,7 @@ class RuleResolver(
             return StepPipeResult(acc, hitTrace)
         }
 
-        /** combine 两级复用纯函数（§2.4.8②）：CASCADE 首非空短路 / UNION 去重保首现 / INTERSECT 任一空即空保首条序 */
+        /** combine 两级复用纯函数：CASCADE 首非空短路 / UNION 去重保首现 / INTERSECT 任一空即空保首条序 */
         fun combine(
             mode: CombineMode,
             entries: List<List<ScoredTarget>>,
@@ -335,21 +339,21 @@ class RuleResolver(
     }
 }
 
-/** kx:dateType / kx:slotType 静态供给（节假日日历随排班批接入——§2.4.1 步 0 注记） */
+/** kx:dateType / kx:slotType 静态供给（节假日日历随排班批接入——步 0 注记）*/
 object DispatchTimeDefaults {
-    fun dateTypeFromDate(moment: kotlinx.datetime.Instant): String {
+    fun dateTypeFromDate(moment: Instant): String {
         val dow = moment.toJavaDayOfWeek()
         return if (dow >= 6) "WEEKEND" else "WORKDAY"
     }
 
-    fun slotTypeFromMoment(moment: kotlinx.datetime.Instant): String {
+    fun slotTypeFromMoment(moment: Instant): String {
         val hour = (moment.toEpochMilliseconds() / 3_600_000) % 24
         return if (hour in 9..17) "WORK_SLOT" else "DUTY_SLOT"
     }
 
-    private fun kotlinx.datetime.Instant.toJavaDayOfWeek(): Int {
+    private fun Instant.toJavaDayOfWeek(): Int {
         val localDate =
-            java.time.Instant
+            JavaInstant
                 .ofEpochMilli(toEpochMilliseconds())
                 .atZone(ZoneOffset.UTC)
                 .toLocalDate()

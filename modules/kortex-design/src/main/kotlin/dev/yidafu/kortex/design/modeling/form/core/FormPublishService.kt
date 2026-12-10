@@ -45,14 +45,14 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 发布编排器（表单域 §2.7.3 伪代码级落码；校验管线对草稿现态只读、先于事务性写段）：
+ * 发布编排器（表单域伪代码级落码；校验管线对草稿现态只读、先于事务性写段）：
  * 单发布事务 = 快照行 + def CAS + outbox 入箱 + 审计同事务（失败整体回滚、无版本号占用）；
  * 规范写序 = 版本行先插 → def 行 CAS 后置（CAS 失配 = 40922）；
  * 幂等防呆 = 已发布无草稿变更再发布拒绝（FORM_STATUS_INVALID）。
  */
 
 @Service
-@Suppress("LongParameterList") // 依赖直注（§2.3：参数打包躲 detekt 已废止；扇入过大即拆服务——发布编排 = 全协作者汇聚点）
+@Suppress("LongParameterList") // 依赖直注（参数打包躲 detekt 已废止；扇入过大即拆服务——发布编排 = 全协作者汇聚点）
 class FormPublishService(
     private val defRepo: FormDefRepository,
     private val fieldRepo: FormFieldRepository,
@@ -79,7 +79,7 @@ class FormPublishService(
 
     /**
      * 发布配置先作为候选值校验，缺省沿用定义头。校验通过后随版本快照冻结，并与定义头 CAS 同事务写入。
-     * R15-4 WARN 放行修正（§8.1——ERROR 一票否决 / WARN 放行进结果，不再误拦）。
+     * R15-4 WARN 放行修正（ERROR 一票否决 / WARN 放行进结果，不再误拦）。
      */
     @Transactional(rollbackFor = [Exception::class])
     fun publish(
@@ -147,7 +147,7 @@ class FormPublishService(
         return PublishResultValue(true, nextVersion, issues)
     }
 
-    /** 校验链只读面（R15-4 §12.1#10——发布前校验不落任何行；声明写面归 publish 专属前置） */
+    /** 校验链只读面（R15-4 ——发布前校验不落任何行；声明写面归 publish 专属前置）*/
     @Transactional(readOnly = true)
     fun validate(formKey: String): List<PublishIssueValue> {
         val def =
@@ -155,7 +155,7 @@ class FormPublishService(
         return runChecks(def)
     }
 
-    /** 草稿脏稿判定公开面（R15-4 §8.2 复用口径——FormReleasePort 无脏稿复用最新 form_version 判据） */
+    /** 草稿脏稿判定公开面（R15-4 复用口径——FormReleasePort 无脏稿复用最新 form_version 判据）*/
     @Transactional(readOnly = true)
     fun hasDraftChanges(formKey: String): Boolean {
         val def =
@@ -163,7 +163,7 @@ class FormPublishService(
         return hasDraftChanges(def)
     }
 
-    /** 校验链装配与执行（publish / validate 共用管线——ctx 供源单点，§2.7.3 校验先于事务性写段） */
+    /** 校验链装配与执行（publish / validate 共用管线——ctx 供源单点，校验先于事务性写段）*/
     private fun runChecks(def: FormDefRow): List<PublishIssueValue> {
         val rows = fieldRepo.listByFormKey(def.formKey, includeDeprecated = false)
         val bindings = bindingService.getBindings(def.formKey)
@@ -274,7 +274,7 @@ class FormPublishService(
         return previousFingerprints != currentFingerprints
     }
 
-    /** 上版快照扁平字段集（行缺失/解析失败降级 null——防呆放行发布，§2.7.4② 原仓口径） */
+    /** 上版快照扁平字段集（行缺失/解析失败降级 null——防呆放行发布，原仓口径）*/
     private fun previousFieldsOf(def: FormDefRow): List<SnapshotField>? = previousPayloadOf(def)?.let(::decodedFields)
 
     private fun decodedFields(payload: SnapshotPayload): List<SnapshotField>? =
@@ -288,7 +288,7 @@ class FormPublishService(
 
     /**
      * 结构版本集来源表（R15-2）：
-     * 表组在场 = 流程表单优先表组取（MANAGED/ASSOC 无绑定行也进版本集——§3.4）；无表组走旧口径
+     * 表组在场 = 流程表单优先表组取（MANAGED/ASSOC 无绑定行也进版本集）；无表组走旧口径
      * （绑定反查——独立表单零回归）。
      */
     private fun tableEntriesOf(
@@ -299,7 +299,7 @@ class FormPublishService(
             if (tableGroup.isNotEmpty()) tableGroup.map { it.tableName }.distinct() else bindings.map { it.tableName }.distinct(),
         )
 
-    /** 表组快照投影（结构版本随发布时注册中心现状冻结——§3.4；#16 悬空闸上游已拦，getValue fail-fast） */
+    /** 表组快照投影（结构版本随发布时注册中心现状冻结；#16 悬空闸上游已拦，getValue fail-fast）*/
     private fun tableGroupSnapshotOf(
         tableGroup: List<FormTableGroupRow>,
         tableEntries: List<TableRegistryRow>,

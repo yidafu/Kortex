@@ -11,10 +11,10 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 
 /*
- * 分派器共享基元：config 双通道取参（分派域核心设计 §2.4.3 共享基元表——承原仓
+ * 分派器共享基元：config 双通道取参（共享基元表——承原仓
  * AbstractAtomicDispatcher.kt:79-103）：config 直配优先（camel/snake 双形态键）→
  * 投影同名变量回落；PERSON 兼容别名 target_username（D34 seed 投影名）。
- * SPI 面零集合代数——实现只管产 S，acc = op(acc, S) 全在管道 executeStepPipe（§2.4.7）。
+ * SPI 面零集合代数——实现只管产 S，acc = op(acc, S) 全在管道 executeStepPipe。
  */
 
 /** camelCase → snake_case 归一（config 键双形态比对面） */

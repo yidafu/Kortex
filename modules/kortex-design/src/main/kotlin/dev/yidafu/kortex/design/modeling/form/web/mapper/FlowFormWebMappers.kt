@@ -200,7 +200,7 @@ fun releaseNodeBindingsOf(segment: JsonElement): List<NodeBindingView> =
             )
         }.orEmpty()
 
-/** release manifest dispatchRefs 数组段 → DispatchRef 序（§7.3） */
+/** release manifest dispatchRefs 数组段 → DispatchRef 序 */
 fun releaseDispatchRefsOf(segment: JsonElement): List<DispatchRef> =
     (segment as? JsonArray)
         ?.map { entry ->

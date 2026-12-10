@@ -1,4 +1,4 @@
-// 表单清单页（P1 列表原型——路由布局方案 §5.1 模板 A + §6.2：页头/筛选卡/表格卡/分页统一骨架；
+// 表单清单页（P1 列表原型——模板 A +：页头/筛选卡/表格卡/分页统一骨架；
 // FD2 单宿主深链入口）。筛选与分页进 URL（listSearch 槽位：status 服务端下推；keyword 契约
 // 无此过滤参数——当页客户端过滤）；E2E 命名空间默认隐藏（?showE2E=1 放行）。
 // 新建 = 独立页 /design/forms/new（弹框升页，路由接线随 C1——navigate href 形态）。
@@ -37,7 +37,7 @@ const styles = stylex.create({
 type FormDef = import("@kortex/api-client").components["schemas"]["FormDef"];
 type FormDefPage = import("@kortex/api-client").components["schemas"]["FormDefPage"];
 
-/** 状态词表 → Tag tone（路由布局方案 §6.2：DRAFT draft / PUBLISHED primary / 停用 muted——
+/** 状态词表 → Tag tone（DRAFT draft / PUBLISHED primary / 停用 muted
  * 契约词表为 DRAFT/PUBLISHED/DISABLED，无 ARCHIVED 位） */
 function StatusTag({ status, version }: { status: string; version: number }) {
   const { t } = useTranslation();
@@ -58,7 +58,7 @@ export function FormsListPage() {
   ensureDesignStrings();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  // URL 状态（§3.4）：listSearch 槽位读——keyword/status/page/size
+  // URL 状态：listSearch 槽位读——keyword/status/page/size
   const search = useSearch({ from: "/design/forms" });
   const keyword = search.keyword ?? "";
   const status = search.status ?? "";

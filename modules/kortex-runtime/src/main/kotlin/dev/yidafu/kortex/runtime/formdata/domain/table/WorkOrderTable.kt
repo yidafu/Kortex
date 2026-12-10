@@ -1,13 +1,14 @@
 package dev.yidafu.kortex.runtime.formdata.domain.table
 
 import dev.yidafu.kortex.common.db.AuditColumns
+import java.math.BigDecimal
 import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_work_order 工单主表（ORDER 表组根——单据维度权威列集，表单域核心设计 §4.9.1/§4.11.3）：
+ * kx_work_order 工单主表（ORDER 表组根——单据维度权威列集）：
  * R4 基本信息列（截止/坐标/主子类型/开始处理/完成时刻）+ R5 溯源双列 + R11 基础字段
  * （handler/pool/description/priority/assigned_at/close_reason）。管控列（status/时刻列）只经
  * 状态命令沉淀，表单数据不可写。六态值域 = WorkOrderStatus（生成枚举复用——spec 同源单一出处）。
@@ -87,8 +88,8 @@ data class WorkOrderRow(
     val sourceChannel: String,
     val sourceSystem: String?,
     val deadlineAt: OffsetDateTime?,
-    val longitude: java.math.BigDecimal?,
-    val latitude: java.math.BigDecimal?,
+    val longitude: BigDecimal?,
+    val latitude: BigDecimal?,
     val coordSystem: String,
     val processingStartedAt: OffsetDateTime?,
     val completedAt: OffsetDateTime?,

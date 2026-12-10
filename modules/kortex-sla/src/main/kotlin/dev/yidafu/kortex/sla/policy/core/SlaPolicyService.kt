@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.sla.policy.core
 
 import dev.yidafu.kortex.common.actor.ActorContext
+import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.sla.policy.domain.repository.SlaPolicyRepository
 import dev.yidafu.kortex.sla.policy.domain.table.SlaPolicyRow
@@ -9,7 +10,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 策略资产服务（§1.2-8 / SlaPolicyService.kt:34-269 行为锚）：CRUD + 启停（PUT enabled 携带，
+ * 策略资产服务（SlaPolicyService.kt:34-269 行为锚）：CRUD + 启停（PUT enabled 携带，
  * 先读后 CAS）、乐观锁 CAS（0 行 40994）、键冲突 40993（服务层先查 + UQ 兜底）、口径校验
  * SlaSpecValidator 分侧值域、resolveEnabled 停用/缺位 = null 无 SLA 退化。
  * 内容变更实时生效（不进版本三元组）；删除 = 物理删（在途绑定退化为无 SLA 行为，引用不回溯改写）。
@@ -35,7 +36,7 @@ class SlaPolicyService(
     @Transactional(rollbackFor = [Exception::class])
     fun listAll(): List<SlaPolicyRow> = repository.findAll()
 
-    /** 停用/缺位 = null 无 SLA 退化（宽容退化面——绑定引用侧由发布校验负责键存在性，§2.3.3） */
+    /** 停用/缺位 = null 无 SLA 退化（宽容退化面——绑定引用侧由发布校验负责键存在性）*/
     @Transactional(rollbackFor = [Exception::class])
     fun resolveEnabled(slaKey: String): SlaPolicyRow? = repository.findByKey(slaKey)?.takeIf { it.enabled }
 
@@ -108,7 +109,7 @@ class SlaPolicyService(
     private fun actorKey(): String = ActorContext.get()?.username ?: ActorContext.SYSTEM_ACTOR_KEY
 
     companion object {
-        private val UNPROCESSABLE = dev.yidafu.kortex.common.api.ErrorCodes.VALIDATION_FAILED
+        private val UNPROCESSABLE = ErrorCodes.VALIDATION_FAILED
     }
 }
 

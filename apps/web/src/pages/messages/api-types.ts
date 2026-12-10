@@ -1,4 +1,4 @@
-// 消息通知域线格式类型（通知中心 /messages + 管理页族消费面——todo-list 任务 9b / 设计文档 §4.1）。
+// 消息通知域线格式类型（通知中心 /messages + 管理页族消费面）。
 // 类型权威 = packages/api-client/src/gen/message.d.ts（openapi/message.yaml N0–N4 生成物，2196 行）；
 // 本文件按 gen 产物逐形镜像 —— 原因与挂账口径同 pages/admin/sla/api-types.ts：
 // @kortex/api-client 包 index 未导出 message 域类型面（exports 封闭子路径），本批禁改 api-client。

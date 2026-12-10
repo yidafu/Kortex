@@ -23,7 +23,7 @@ import kotlinx.serialization.json.put
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/** 凭证状态机允许的迁移（§2-2-2/§2-14 迁移矩阵；REVOKED 终态零出边） */
+/** 凭证状态机允许的迁移（迁移矩阵；REVOKED 终态零出边）*/
 private val ALLOWED_TRANSITIONS: Map<CredentialStatus, Set<CredentialStatus>> =
     mapOf(
         ACTIVE to setOf(DISABLED, REVOKED),
@@ -32,7 +32,7 @@ private val ALLOWED_TRANSITIONS: Map<CredentialStatus, Set<CredentialStatus>> =
     )
 
 /**
- * 接入凭证管理服务（核心设计 §2-3-1 管理面六操作；承原仓 OpenCredentialService 全语义 + R5
+ * 接入凭证管理服务（管理面六操作；承原仓 OpenCredentialService 全语义 + R5
  * 新增列校验）：签发 fail-fast（42201——channel ∈ 机器四值 / form_key 必填 / 开窗凭证
  * fingerprint_fields 必填 / POLL_PULL 凭证 pull_config 必填且仅其可携）+ 状态机 CAS（40445/40944）
  * + 轮换旧吊销同名新签发一事务 + secret 明文仅签发/轮换响应一次。
@@ -136,7 +136,7 @@ class IntakeCredentialService(
 
     // ------------------------------------------------------------------ 内部
 
-    /** 签发校验 fail-fast（42201 + 字段定位；§2-3-1 签发行四态） */
+    /** 签发校验 fail-fast（42201 + 字段定位；签发行四态）*/
     private fun validateIssue(command: IssueCredentialCommand) {
         val issues =
             buildList {

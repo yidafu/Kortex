@@ -4,7 +4,7 @@ import dev.yidafu.kortex.design.modeling.form.core.flowform.NODE_BINDING_MODES
 import org.springframework.stereotype.Component
 
 /*
- * #18 节点 × 块绑定校验（R15-3——流程表单设计核心设计 §8.1 行 18 / §6.2 六臂，checkId=18 severity
+ *  节点 × 块绑定校验（R15-3——行 18 / 六臂，checkId=18 severity
  * 逐臂定级，step="5" 绑定口径）：
  * ① 用户任务节点未绑块 ERROR（每个 userTask ≥1 块，R13-f）；
  * ② 引用块不在块目录 ERROR（块 key ∈ 目标 form_version blocks——此处草稿 blocks 段同源）；
@@ -74,7 +74,7 @@ class Check18NodeBindings : FormPublishCheck {
         return issues
     }
 
-    /** 绑定面 issue（step="5" 绑定步骤口径——§8.1 issue 定位结构） */
+    /** 绑定面 issue（step="5" 绑定步骤口径——issue 定位结构）*/
     private fun error(
         message: String,
         nodeKey: String,

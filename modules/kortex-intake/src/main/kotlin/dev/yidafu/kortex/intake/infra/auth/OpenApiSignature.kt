@@ -6,8 +6,8 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * AK 请求签名算法（核心设计 §2-2-1；承原仓 OpenApiSignature 全语义——纯函数收口，客户端接入
- * 文档同源口径）：
+ * AK 请求签名算法（承原仓 OpenApiSignature 全语义——纯函数收口，这段口径就是外部
+ * 客户端的接入契约，改动即破坏已接入方）：
  * ```
  * stringToSign = METHOD + "\n" + pathAndQuery + "\n" + sha256hex(body) + "\n" + timestamp
  * signature    = hex_lower( HMAC-SHA256( app_secret明文, stringToSign ) )
@@ -42,7 +42,7 @@ object OpenApiSignature {
         timestamp: String,
     ): String = sign(secret, stringToSign(method, pathAndQuery, CryptoBox.sha256Hex(body), timestamp))
 
-    /** HMAC-SHA256 小写 hex（逐字节无符号双字符——AGENTS 环境坑 Byte 转十六进制条） */
+    /** HMAC-SHA256 小写 hex（逐字节无符号双字符——Byte 转十六进制的符号坑） */
     fun sign(
         secret: String,
         stringToSign: String,

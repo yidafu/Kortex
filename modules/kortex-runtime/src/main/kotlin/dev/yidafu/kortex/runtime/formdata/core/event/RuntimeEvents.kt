@@ -1,9 +1,9 @@
 package dev.yidafu.kortex.runtime.formdata.core.event
 
 /*
- * 运行态事件词表（§4.12.5 首批最小集——提案值落码；词表只增不改）：
+ * 运行态事件词表（首批最小集——提案值落码；词表只增不改）：
  * wo.lifecycle 八值 / wo.interaction 两值 / wo.sla 一值 / extension 两值 / form.data 两值。
- * 原仓 workorder.* 词表不对齐（R11 新词表——原仓仅两值且止于审批结论，§4.8 R11 新增能力声明）。
+ * 原仓 workorder.* 词表不对齐（R11 新词表——原仓仅两值且止于审批结论，R11 新增能力声明）。
  */
 object RuntimeEvents {
     const val WO_CREATED = "wo.created"
@@ -22,12 +22,12 @@ object RuntimeEvents {
     const val FORM_DATA_CREATED = "form.data.created"
     const val FORM_DATA_UPDATED = "form.data.updated"
 
-    // 中后置审批闸事件族（§4.11.13-六——词表只增不改；载荷统一携 gate/gateId/approvalInstanceId）
+    // 中后置审批闸事件族（词表只增不改；载荷统一携 gate/gateId/approvalInstanceId）
     const val WO_GATE_OPENED = "wo.gate.opened"
     const val WO_GATE_CONCLUDED = "wo.gate.concluded"
     const val WO_GATE_ABANDONED = "wo.gate.abandoned"
 
-    /** 迁移动作 → 事件类型（REJECT/WITHDRAW 归 wo.cancelled——close_reason 分辨，§4.12.5） */
+    /** 迁移动作 → 事件类型（REJECT/WITHDRAW 归 wo.cancelled——close_reason 分辨）*/
     fun ofAction(action: String): String =
         when (action) {
             "APPROVE" -> WO_APPROVED

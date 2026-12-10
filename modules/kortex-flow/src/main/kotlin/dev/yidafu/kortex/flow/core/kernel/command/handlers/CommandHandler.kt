@@ -4,9 +4,11 @@ import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.flow.core.kernel.FlowErrorCodes
 import dev.yidafu.kortex.flow.core.kernel.command.CommandContext
 import dev.yidafu.kortex.flow.core.kernel.command.CommandReceipt
+import dev.yidafu.kortex.flow.core.kernel.engine.ActivityInstRow
+import dev.yidafu.kortex.flow.core.kernel.engine.TaskRow
 
 /**
- * 命令 handler 契约（§2.5.5 handlers/ 每命令一 handler）：纯编排可重入——读集重载 → 前置校验 →
+ * 命令 handler 契约（handlers/ 每命令一 handler）：纯编排可重入——读集重载 → 前置校验 →
  * 聚合内存变更（AdvanceEngine / EngineOps 协作）→ 返回回执；flush 由 dispatcher 统一收口。
  */
 interface CommandHandler {
@@ -17,10 +19,10 @@ interface CommandHandler {
 internal fun requireTask(
     ctx: CommandContext,
     taskId: Long,
-): dev.yidafu.kortex.flow.core.kernel.engine.TaskRow {
+): TaskRow {
     val row = ctx.aggregate.task(taskId)
     if (row == null) {
-        throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "任务行缺失v2：$taskId")
+        throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "任务行缺失（守卫拦截面外）：$taskId")
     }
     return row
 }
@@ -28,7 +30,7 @@ internal fun requireTask(
 internal fun requireInst(
     ctx: CommandContext,
     instId: Long,
-): dev.yidafu.kortex.flow.core.kernel.engine.ActivityInstRow {
+): ActivityInstRow {
     val row = ctx.aggregate.activityInst(instId)
     if (row == null) {
         throw KortexException(FlowErrorCodes.KERNEL_DEFENSIVE, "活动实例行缺失（守卫拦截面外）：$instId")

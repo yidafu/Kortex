@@ -1,14 +1,14 @@
--- V22: 消息通知域 N2 —— 规则/模板/渠道三表 + 预置种子（消息通知域核心设计 §2.3.1 列集 1:1）
+-- V22: 消息通知域 N2 —— 规则/模板/渠道三表 + 预置种子（列集与 Table 对象 1:1）
 -- 表：kx_msg_rule / kx_msg_template / kx_msg_channel（渠道表随本批落建——C-36 渲染失败回退链
 --     渠道 default_template_key 承载体 + in-site 种子接线；渠道管理端点面仍随 N4，本批只落数据面）。
--- 种子：§7-13 裁定 17 规则 + 17 模板全量一次落齐（事件源缺位 = 零触发休眠，任务面批到位自然激活）；
+-- 种子：裁定 17 规则 + 17 模板全量一次落齐（事件源缺位 = 零触发休眠，任务面批到位自然激活）；
 --   催办/超时族（deadline.urge / overdue / tto.breach / ttr.breach / escalation.fired / task.urged）
---   缺省 MERGE 300（§6-11 用户裁定，偏离原仓 IMMEDIATE）；预置规则两族为生产平台资产（非演示数据）
---   ——随迁移链必载（§6-6/§8 门控 = 业务键幂等，非 dev_seed 段）。
--- 种子纪律（§1.2-11 / 原仓 §4.7 前科）：业务唯一键幂等 ON CONFLICT DO NOTHING；不写 id
+--   缺省 MERGE 300（用户裁定，偏离原仓 IMMEDIATE）；预置规则两族为生产平台资产（非演示数据）
+--   ——随迁移链必载（门控 = 业务键幂等，非 dev_seed 段）。
+-- 种子纪律（承原仓踩坑教训）：业务唯一键幂等 ON CONFLICT DO NOTHING；不写 id
 --   （id 撞主键启动失败前科）；recipient_rules jsonb 形状 = RecipientRuleDef 序列化口径
 --   （kotlinx wire：type 小写蛇形判别 + roleKey/orgKey/users/script 驼峰属性）。
---   规则/模板正文占位只取 §2.4.2 载荷键字典 + 事件元数据实有键（未知键宽松渲染保留原样）；
+--   规则/模板正文占位只取载荷键字典 + 事件元数据实有键（未知键宽松渲染保留原样）；
 --   nodeKey/defName/urgeCount/rejectRound 等无 K2 取数源键一律剔除（R1 去流程化）。
 
 -- ============================== 表结构 ==============================
@@ -221,7 +221,7 @@ VALUES
     ('DEFAULT', 'default-node-task-urged', '催办通知处理人（预置）', 'ENABLED', 'task.urged',
      NULL, NULL, 'in-site', 'tpl-task-urged', 1,
      '[{"type":"task_assignee"},{"type":"task_candidates"}]'::jsonb, NULL, 'MERGE', 300, 1, 1, 'seed', now(), 'seed', now()),
-    -- 转派 / 抄送（§11-10 起步即闭合——dispatch.reassigned/cc 规则面接入）
+    -- 转派 / 抄送（起步即闭合——dispatch.reassigned/cc 规则面接入）
     ('DEFAULT', 'default-dispatch-reassigned', '转派通知处理人（预置）', 'ENABLED', 'dispatch.reassigned',
      NULL, NULL, 'in-site', 'tpl-dispatch-assigned', 1,
      '[{"type":"task_assignee"}]'::jsonb, NULL, 'IMMEDIATE', NULL, 1, 1, 'seed', now(), 'seed', now()),

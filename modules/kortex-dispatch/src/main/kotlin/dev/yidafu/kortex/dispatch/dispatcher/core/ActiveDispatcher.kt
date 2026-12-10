@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import org.springframework.stereotype.Component
 
 /*
- * ACTIVE 收窄器（§2.4.3——ActiveDispatcher.kt:14-77 对齐）：安全网载体——规则步骤显式
+ * ACTIVE 收窄器（ActiveDispatcher.kt:14-77 对齐）：安全网载体——规则步骤显式
  * 形态（supportedOps 覆写仅 INTERSECT：声明外步骤发布校验拦截 42253 + 运行期 check 防御
  * 拒绝）；过滤逻辑单源 = ActiveSafetyNet（管道首轮 / 兜底命中级 / 本显式步骤三处接线）。
  */

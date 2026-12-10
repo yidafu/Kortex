@@ -1,5 +1,5 @@
 /**
- * 汇总规则线格式解析单测（§2-6 测试要点矩阵 shared/ 行：fn 大写归一、脏行剔除）。
+ * 汇总规则线格式解析单测（测试要点矩阵 shared/ 行：fn 大写归一、脏行剔除）。
  */
 import { describe, expect, test } from "vitest";
 import { parseAggRules } from "./agg-rules";

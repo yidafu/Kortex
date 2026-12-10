@@ -17,17 +17,17 @@ import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /*
- * workforce 域支撑三件（人员组织域核心设计 §2.2/§2.7；W1/W2 面 = 层级矩阵 + 事件通知 + 配置键）：
- * - HierarchyMatrix：层级约束矩阵（默认常量 + parse 覆写形态；纯函数直测面 §5.1 W1 单测位）；
- * - WorkforceProperties：kortex.workforce.* 配置单点（M12 依赖解除 §6-4——@Value 挂点缺省同值）；
+ * workforce 域支撑三件（W1/W2 面 = 层级矩阵 + 事件通知 + 配置键）：
+ * - HierarchyMatrix：层级约束矩阵（默认常量 + parse 覆写形态；纯函数直测面 W1 单测位）；
+ * - WorkforceProperties：kortex.workforce.* 配置单点（M12 依赖解除 ——@Value 挂点缺省同值）；
  * - WorkforceEventNotifier：org.changed / person.status.changed / person.edited 事件发布
- *   （默认档 = Spring 事件 afterCommit 尽力而为；outbox 升档随消息域统一底座 §2.4-3）。
+ *   （默认档 = Spring 事件 afterCommit 尽力而为；outbox 升档随消息域统一底座）。
  * 缓存失效族（DomainCache 五键族）随 W4 装配（infra/WorkforceCaches）——W1/W2 事件先行留缝。
- * 〔DomainCache 名称两义消歧 2026-11-14〕= 分派域 §2.6 提案的读缓存横切件（随 common 横切批定案），
- * 非 R9 裁撤的表单域元数据子域同名缓存——见 WorkforceApiImpl KDoc 消歧注与平台底座测试文档 §12.5。
+ * 〔DomainCache 名称两义消歧 2026-11-14〕= 分派域提案的读缓存横切件（随 common 横切批定案），
+ * 非 R9 裁撤的表单域元数据子域同名缓存——见 WorkforceApiImpl KDoc 的消歧注。
  */
 
-/** 层级约束矩阵（§2.4.1）：child → 允许的 parent org_type 集；roots = 可作根节点的类型 */
+/** 层级约束矩阵：child → 允许的 parent org_type 集；roots = 可作根节点的类型 */
 data class HierarchyMatrix(
     val rootTypes: Set<OrgType>,
     val allowedParents: Map<OrgType, Set<OrgType>>,
@@ -42,11 +42,11 @@ data class HierarchyMatrix(
         }
 
     companion object {
-        /** 默认矩阵（§2.4.1）：集团/公司可作根；岗位挂部门/班组；班组挂公司/部门 */
+        /** 默认矩阵：集团/公司可作根；岗位挂部门/班组；班组挂公司/部门 */
         const val DEFAULT: String =
             "roots=GROUP,COMPANY;GROUP=GROUP;COMPANY=GROUP,COMPANY;DEPT=COMPANY,DEPT;CREW=COMPANY,DEPT;POSITION=DEPT,CREW"
 
-        /** `roots=…;TYPE=parent,…` 逐段解析（kortex.workforce.hierarchy-matrix 覆写形态，§2.7）；非法段 fail-fast */
+        /** `roots=…;TYPE=parent,…` 逐段解析（kortex.workforce.hierarchy-matrix 覆写形态）；非法段 fail-fast */
         fun parse(raw: String): HierarchyMatrix {
             val roots = mutableSetOf<OrgType>()
             val parents = mutableMapOf<OrgType, MutableSet<OrgType>>()
@@ -70,7 +70,7 @@ data class HierarchyMatrix(
     }
 }
 
-/** workforce 域配置单点（§2.7；@Value 挂点 = @ConfigurationProperties 动态档的 W1 最小面，缺省同值） */
+/** workforce 域配置单点（@Value 挂点 = @ConfigurationProperties 动态档的 W1 最小面，缺省同值）*/
 @Component
 class WorkforceProperties(
     @Value("\${kortex.workforce.hierarchy-matrix:}") private val hierarchyMatrixRaw: String,
@@ -78,11 +78,11 @@ class WorkforceProperties(
 ) {
     fun hierarchyMatrix(): HierarchyMatrix = HierarchyMatrix.parse(hierarchyMatrixRaw.ifBlank { HierarchyMatrix.DEFAULT })
 
-    /** in_flight 派生折算系数（candidate × weight——WorkloadCounterApi 写侧重算入参，§2.4.4） */
+    /** in_flight 派生折算系数（candidate × weight——WorkloadCounterApi 写侧重算入参）*/
     fun workloadCandidateWeight(): Double = workloadCandidateWeightRaw
 }
 
-/** workforce 域事件词表（词表只增不改；roster 族随排班域承接不入，§2.4-5 注记） */
+/** workforce 域事件词表（词表只增不改；roster 族随排班域承接不入）*/
 object WorkforceEvents {
     const val ORG_CHANGED = "workforce.org.changed"
     const val PERSON_STATUS_CHANGED = "workforce.person.status.changed"
@@ -90,7 +90,7 @@ object WorkforceEvents {
     const val ROLE_CHANGED = "workforce.role.changed"
 }
 
-/** 域内发布事件载体（Spring 事件承载；payload = 事件词表 §2.4-5 载荷幂等锚字段） */
+/** 域内发布事件载体（Spring 事件承载；payload = 事件词表载荷幂等锚字段）*/
 data class WorkforceDomainEvent(
     val eventId: String,
     val eventType: String,
@@ -102,7 +102,7 @@ data class WorkforceDomainEvent(
  * 双面发布——① 出站面 KEvent 经 OutboxPublisher 入箱（MANDATORY 同事务——kx_outbox_event 与业务写
  * 原子提交，零漏发语义承载；MessageEvents 注册表外 workforce 词表类型直传）；② 进程内面 Spring 事件
  * afterCommit 尽力而为（域内监听/测试观测位——EventRecorder 消费形态）。缓存族失效随缓存键族装配批
- * （缺位期读面恒真源——语义强于失效，§5.1 W4 注记）。
+ * （缺位期读面恒真源——语义强于失效，W4 注记）。
  */
 @Component
 class WorkforceEventNotifier(
@@ -135,7 +135,7 @@ class WorkforceEventNotifier(
         username: String,
     ) = publish(WorkforceEvents.PERSON_EDITED, mapOf("personId" to personId.toString(), "username" to username))
 
-    /** 角色变更（C3 W3——roleChanged 缓存族失效触发源，§2.4-5 词表；action ∈ CREATED/UPDATED/STATUS_*） */
+    /** 角色变更（C3 W3——roleChanged 缓存族失效触发源；action ∈ CREATED/UPDATED/STATUS_*）*/
     fun roleChanged(
         action: String,
         roleId: Long,

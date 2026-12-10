@@ -24,9 +24,9 @@ import org.springframework.transaction.support.TransactionTemplate
 /*
  * SLA 域装配桥（app 装配层——8b 批 S3/S4/S6 消费端口生产面；FlowInstanceEventBridge 读域仓 /
  * WorkOrderDispatchBridge 换型桥先例同款）：
- * - SlaDocumentReadAdapter：单据维度读（§7-15 裁定②页内批装 live 现值——startedAt/handler/title/
+ * - SlaDocumentReadAdapter：单据维度读（裁定②页内批装 live 现值——startedAt/handler/title/
  *   startedBy；C4 挂账「③B DURATION 分支降级跳过」本批消偿 + 升级链 DOC 轮 dims / 催办守卫锚）
- * - UrgeRecipientAdapter：催办接收人缺省实现（§2.5.4 端口表——分派决策行 final_assignee_keys
+ * - UrgeRecipientAdapter：催办接收人缺省实现（分派决策行 final_assignee_keys
  *   回查 + 内置回退工单 handler_actor）
  * - SlaActionBridge：升级链档位单据动作端口（工单族 WO_ESCALATION 执行器命令面——AUTO_ASSIGN
  *   = 管道解析 + 工单执行器 DISPATCH 命令应用；CHANGE_PRIORITY = 执行器非迁移动作直调）
@@ -62,9 +62,9 @@ private fun WorkOrderRow.toDimensions(): DocumentDimensions =
     )
 
 /**
- * 催办接收人缺省适配器（§2.5.4 端口表 UrgeRecipientPort 缺省实现行）：分派决策行
+ * 催办接收人缺省适配器（端口表 UrgeRecipientPort 缺省实现行）：分派决策行
  * final_assignee_keys 回查（近 5 行最新优先——逗号分隔键集解析）→ 内置回退工单 handler_actor
- * （§2.5.2 异常/空回退内置语义的单据面承接——待签收候选集语义随任务面批）。
+ * （异常/空回退内置语义的单据面承接——待签收候选集语义随任务面批）。
  */
 @Component
 class UrgeRecipientAdapter(

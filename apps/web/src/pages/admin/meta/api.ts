@@ -30,7 +30,7 @@ export function errText(err: unknown): string {
 // Query 族
 // ---------------------------------------------------------------------------
 
-/** 字典类型清单（管理端单页上限 200——表单域核心设计 §5.2；触顶由调用方显式警示；
+/** 字典类型清单（管理端单页上限 200；触顶由调用方显式警示；
  * 详情页归并消费全量档，清单页分页面请用 useDictTypesPage） */
 export function useDictTypes() {
   return useQuery({

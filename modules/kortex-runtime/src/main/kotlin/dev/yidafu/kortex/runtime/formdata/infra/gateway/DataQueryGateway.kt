@@ -2,13 +2,18 @@ package dev.yidafu.kortex.runtime.formdata.infra.gateway
 
 import dev.yidafu.kortex.runtime.formdata.core.query.RowCondition
 import dev.yidafu.kortex.runtime.formdata.core.query.RowSort
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import javax.sql.DataSource
+import org.postgresql.util.PGobject
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 
 /*
- * 动态表行级读原语（工单工作台读面核心设计 §2-6-2——原仓 DynamicTableGateway 读段熔断族与 FROM
- * 三分支承接；JDBC 参数绑定唯一收口 AGENTS 规则 7）：值全参数绑定 + 标识符二次校验双闸；LIKE 注入
+ * 动态表行级读原语（原仓 DynamicTableGateway 读段熔断族与 FROM
+ * 三分支承接；JDBC 参数绑定唯一收口）：值全参数绑定 + 标识符二次校验双闸；LIKE 注入
  * 收口（\ % _ 转义 + ESCAPE 声明）；HAS_ANY 逗号令牌；date-only 串绑 timestamp 午夜/末日展开；
  * 行级参与视角下推（kx_op_log actor_key 有界子查询）；缺省序主表 id DESC / 子表 row_no ASC。
  * 熔断族判定（fuzzyScan/exactCount）与白名单/基数守卫在 core 服务层——本网关只承接 SQL 构建与执行。
@@ -59,7 +64,7 @@ class DataQueryGateway(
     private val jdbc by lazy { JdbcTemplate(dataSource) }
 
     companion object {
-        /** 总表 JOIN 单据维度列（§2-6-2 固定列族——label i18n 键 dataQuery.fixed.* 同名对齐归前端） */
+        /** 总表 JOIN 单据维度列（固定列族——label i18n 键 dataQuery.fixed.* 同名对齐归前端）*/
         val ORDER_JOINED_COLUMNS =
             listOf(
                 Triple("wo_business_key", "business_key", "varchar"),
@@ -137,7 +142,7 @@ class DataQueryGateway(
 
     // ------------------------------------------------------------ SQL 构建
 
-    /** FROM 三分支（§2-6-2——MAIN/ASSOC LEFT JOIN 保草稿行可见 / SUB JOIN 父表 / 裸表无边无维度列） */
+    /** FROM 三分支（MAIN/ASSOC LEFT JOIN 保草稿行可见 / SUB JOIN 父表 / 裸表无边无维度列）*/
     private fun fromClause(plan: RowQueryPlan): String {
         val t = quote(plan.tableName)
         return when {
@@ -199,7 +204,7 @@ class DataQueryGateway(
         return Pair(clauses.joinToString(" AND "), params)
     }
 
-    /** ORDER BY（缺省序 + 显式排序恒追加 id tiebreaker——§2-6-2 缺省序行） */
+    /** ORDER BY（缺省序 + 显式排序恒追加 id tiebreaker——缺省序行）*/
     private fun orderClause(plan: RowQueryPlan): String {
         val own = if (plan.tableType == "SUB") S else T
         val subDefault = plan.tableType == "SUB" && plan.hasRowNoColumn
@@ -302,11 +307,11 @@ class DataQueryGateway(
         endOfDay: Boolean = false,
     ): Any {
         if (!isTimestamp || !DATE_ONLY.matches(raw)) return raw
-        val date = java.time.LocalDate.parse(raw)
+        val date = LocalDate.parse(raw)
         return if (endOfDay) {
-            java.time.OffsetDateTime.of(date, java.time.LocalTime.of(23, 59, 59, 999_999_000), java.time.ZoneOffset.UTC)
+            OffsetDateTime.of(date, LocalTime.of(23, 59, 59, 999_999_000), ZoneOffset.UTC)
         } else {
-            java.time.OffsetDateTime.of(date, java.time.LocalTime.MIDNIGHT, java.time.ZoneOffset.UTC)
+            OffsetDateTime.of(date, LocalTime.MIDNIGHT, ZoneOffset.UTC)
         }
     }
 
@@ -326,7 +331,7 @@ class DataQueryGateway(
 
     private fun stringify(value: Any): String =
         when (value) {
-            is org.postgresql.util.PGobject -> value.value.orEmpty()
+            is PGobject -> value.value.orEmpty()
             is ByteArray -> String(value)
             else -> value.toString()
         }

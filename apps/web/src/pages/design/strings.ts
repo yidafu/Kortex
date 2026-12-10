@@ -1,7 +1,7 @@
 import { i18next } from "@kortex/i18n";
 
 // 设计中心分区文案（design.* 键段——表单清单/新建/版本、数据表清单/详情、流程表单清单、
-// 业务建模入口/会话页签、流程定义页族，2026-11-24 路由布局方案落码批）。
+// 业务建模入口/会话页签、流程定义页族，2026-11-24 落码批）。
 // 首包预算钉 ≤160KB gzip（P6.5 口径）——本键段**不进** packages/i18n 同步资源，
 // 经 addResourceBundle 随惰性 chunk 注册：各页面模块渲染前调 ensureDesignStrings()
 // （幂等布尔闸，messages/strings.ts 同款先例）。
@@ -46,7 +46,7 @@ const zhCN = {
     actionStructure: "结构",
     actionPlans: "方案",
     actionLogs: "台账",
-    // 新建表页（/design/tables/new——路由布局方案模板 C）：页头 / 四卡 / 操作条 / 行内校验文案
+    // 新建表页（/design/tables/new）：页头 / 四卡 / 操作条 / 行内校验文案
     create: {
       desc: "定义业务数据表的结构草稿。创建后进入结构页生成方案，审核并执行后才会实际建表。",
       sectionBasic: "基本信息",

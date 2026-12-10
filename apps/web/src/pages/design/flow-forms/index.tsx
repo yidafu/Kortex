@@ -1,4 +1,4 @@
-// 流程表单清单页（P1 列表原型——路由布局方案 §5.1 模板 A + §6.2；R15 §11.1：流程表单新主入口）。
+// 流程表单清单页（P1 列表原型——模板 A +；R15：流程表单新主入口）。
 // 筛选与分页进 URL（listSearch 槽位：status 服务端下推；woType 契约参数落 keyword URL 槽位——
 // validateSearch 无 woType 位）；E2E 命名空间默认隐藏（?showE2E=1 放行）。
 // GET /flow-forms 501 占位期：降级横幅呈现。新建 = 复用表单资产创建（POST /forms）后深链七步工作台。
@@ -94,7 +94,7 @@ export function FlowFormsListPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  // URL 状态（§3.4）：listSearch 槽位读——status / keyword（承载 woType 契约参数）/ page / size
+  // URL 状态：listSearch 槽位读——status / keyword（承载 woType 契约参数）/ page / size
   const search = useSearch({ from: "/design/flow-forms" });
   const status = search.status ?? "";
   const woType = search.keyword ?? "";

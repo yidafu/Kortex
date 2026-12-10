@@ -1,5 +1,6 @@
 package dev.yidafu.kortex
 
+import dev.yidafu.kortex.flow.core.kernel.TaskState
 import dev.yidafu.kortex.flow.core.kernel.Vote
 import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
 import dev.yidafu.kortex.flow.core.kernel.command.FlowCommand
@@ -9,6 +10,7 @@ import dev.yidafu.kortex.runtime.api.GateBindingView
 import dev.yidafu.kortex.runtime.formdata.core.workorder.GateService
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WoAction
 import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommand
+import dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService
 import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import dev.yidafu.kortex.runtime.formdata.domain.table.WoGateStatus
 import java.time.OffsetDateTime
@@ -21,12 +23,15 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.context.ApplicationContext
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 
 /*
- * 闸位会签支路 IT（§4.11.13-九补全二——todo 11 P0-1 会签执行语义门禁）：全装配 Boot + 真 PG +
+ * 闸位会签支路 IT（P0-1 会签执行语义门禁）：全装配 Boot + 真 PG +
  * 会签种子模板（countersign-approval——并行 MI + kortex:approval ALL 双审批人 demo-alice×demo-bob，
  * FlowApprovalSeed dev 门控真发布管线落库）全链走通：
  * 办结闸改道开闸 → 引擎 START 并行展开两会签任务 → 双 APPROVE 收敛 INSTANCE_COMPLETED →
@@ -56,7 +61,7 @@ class WoGateCountersignIT {
     lateinit var gateService: GateService
 
     @Autowired
-    lateinit var commandService: dev.yidafu.kortex.runtime.formdata.core.workorder.WorkOrderCommandService
+    lateinit var commandService: WorkOrderCommandService
 
     @Autowired
     lateinit var orderRepo: WorkOrderRepository
@@ -111,13 +116,12 @@ class WoGateCountersignIT {
     }
 
     @Autowired
-    lateinit var ctx: org.springframework.context.ApplicationContext
+    lateinit var ctx: ApplicationContext
 
     private fun <T> springTx(block: () -> T): T =
-        org.springframework.transaction.support
-            .TransactionTemplate(
-                ctx.getBean(org.springframework.transaction.PlatformTransactionManager::class.java),
-            ).execute { block() } ?: error("事务回调返回 null（防御）")
+        TransactionTemplate(
+            ctx.getBean(PlatformTransactionManager::class.java),
+        ).execute { block() } ?: error("事务回调返回 null（防御）")
 
     private fun statusOf(businessKey: String): String = transaction { orderRepo.requireByBusinessKey(businessKey).status }
 
@@ -127,8 +131,8 @@ class WoGateCountersignIT {
                 .loadInstance(engineKey)
                 ?.tasks
                 ?.filter {
-                    it.state == dev.yidafu.kortex.flow.core.kernel.TaskState.CREATED ||
-                        it.state == dev.yidafu.kortex.flow.core.kernel.TaskState.CLAIMED
+                    it.state == TaskState.CREATED ||
+                        it.state == TaskState.CLAIMED
                 }?.map { it.id }
                 .orEmpty()
         }

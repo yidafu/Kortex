@@ -17,7 +17,7 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Repository
 
 /*
- * 档位执行记录仓（§2.3.6 / §2.5.7-②③——只追加：insert / latestSuccessByObject〔min-gap 锚，
+ * 档位执行记录仓（只追加：insert / latestSuccessByObject〔min-gap 锚，
  * 仅 SUCCESS 式——FAILED 不锚定下轮重试〕/ latestTerminal〔幂等谓词 + repeat 窗口〕/ 端点分页查询）。仓不发起事务。
  */
 
@@ -46,7 +46,7 @@ class EscalationExecutionRepository {
 
     /**
      * 同对象最近一次 SUCCESS 执行（min-gap 锚——「仅 SUCCESS 推进」语义整式：FAILED 行不锚定
-     * 间隔，下轮重试不被自家失败行阻断，§2.5.7-②）。
+     * 间隔，下轮重试不被自家失败行阻断）。
      */
     fun latestSuccessByObject(
         escalationKey: String,
@@ -64,7 +64,7 @@ class EscalationExecutionRepository {
             ?.let(EscalationExecutionRow.Companion::of)
 
     /**
-     * 幂等终态谓词（§2.5.7-②③——escalation_key + object_key + tier_index + status ∈ {SUCCESS, SKIPPED}
+     * 幂等终态谓词（escalation_key + object_key + tier_index + status ∈ {SUCCESS, SKIPPED}
      * + repeat 窗口 [windowStart, +∞)；windowStart = null 不限窗口〔非提醒类恒幂等一次〕）。
      * 与动作执行同一短事务（锁内终态复查——跨事务 check-then-act 竞态修复语义）。
      */

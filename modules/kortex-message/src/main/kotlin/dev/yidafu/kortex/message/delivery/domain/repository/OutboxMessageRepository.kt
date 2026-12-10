@@ -28,21 +28,21 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 
 /*
- * 待发消息仓（消息通知域核心设计 §2.5.7 delivery/domain/repository 行为面：claimPending 原子认领
+ * 待发消息仓（delivery/domain/repository 行为面：claimPending 原子认领
  * FOR UPDATE SKIP LOCKED / 回写前置 CAS 族（status='SENDING' ∧ sending_since=租约当前值——
  * 影响行数 0 = 已悬挂回收/并发改写，结果丢弃 M3③）/ recoverHanging 悬挂回收 / appendMergedEvents
- * 合并窗口追加（status=PENDING 前置 M3④）/ 留存清理批删（§6-2））。仓不发起新事务（事务由 core
+ * 合并窗口追加（status=PENDING 前置 M3④）/ 留存清理批删）。仓不发起新事务（事务由 core
  * 服务层收口，规则 5）。
  *
  * 认领两步式（行级锁事务内等效原子 UPDATE..RETURNING）：SELECT id FOR UPDATE SKIP LOCKED 锁行
  * → UPDATE 置 SENDING + sending_since → 回读——锁持有期并发认领者 SKIP LOCKED 空手，无重复投递
- * （PG 无「子查询 FOR UPDATE 的 UPDATE..RETURNING」DSL 形态；两步在单事务内 = 同语义，§2.5.4）。
+ * （PG 无「子查询 FOR UPDATE 的 UPDATE..RETURNING」DSL 形态；两步在单事务内 = 同语义）。
  */
 
 /** 独立/合并消息行落库命令（RoutedMessage 渲染意图的落库投影——domain 零 core 依赖，规则 5） */
 data class MessageInsertCommand(
     val eventId: String,
-    /** 事件幂等键（独立行 unique_id——§2.5.10②；合并行由 insertMergeRow 以 merge_group_key 覆写） */
+    /** 事件幂等键（独立行 unique_id；合并行由 insertMergeRow 以 merge_group_key 覆写）*/
     val uniqueId: String,
     val businessKey: String?,
     val traceId: String?,
@@ -62,7 +62,7 @@ data class MessageInsertCommand(
     val maxRetry: Int,
 )
 
-/** 审计分页查询筛选（§2.6.1 #16 入参族——businessKey/recipientId/ruleKey/channelKey/status/createdFrom/createdTo） */
+/** 审计分页查询筛选（businessKey/recipientId/ruleKey/channelKey/status/createdFrom/createdTo）*/
 data class AuditQuery(
     val businessKey: String? = null,
     val recipientId: String? = null,
@@ -77,7 +77,7 @@ data class AuditQuery(
 
 @Repository
 class OutboxMessageRepository {
-    /** 独立行幂等落库（uk_outbox_message_unique 冲突忽略——重复事件/重复消费跳过，§1.2-3）；next_attempt_at = NULL 立即到期 */
+    /** 独立行幂等落库（uk_outbox_message_unique 冲突忽略——重复事件/重复消费跳过）；next_attempt_at = NULL 立即到期 */
     fun insertIndependent(
         cmd: MessageInsertCommand,
         tenantId: String,
@@ -87,7 +87,7 @@ class OutboxMessageRepository {
             .insertIgnoreAndGetId { row -> row.fill(cmd, tenantId, uniqueIdOverride = null, nextAttemptAt = null, now = now) } != null
 
     /**
-     * 合并行首事件建行（§2.5.10④——insertIgnore；uk 冲突 = 行已在 = 后续事件走追加）；返回 true = 本事件建行。
+     * 合并行首事件建行（insertIgnore；uk 冲突 = 行已在 = 后续事件走追加）；返回 true = 本事件建行。
      * unique_id = merge_group_key（窗口幂等锚）；next_attempt_at = 窗口结束。
      */
     fun insertMergeRow(
@@ -102,7 +102,7 @@ class OutboxMessageRepository {
                     row.fill(cmd, tenantId, uniqueIdOverride = cmd.mergeGroupKey, nextAttemptAt = nextAttemptAt, now = now)
                 } != null
 
-    /** 行级锁读（合并窗口追加读改写——调用方匹配事务内，§2.5.10④） */
+    /** 行级锁读（合并窗口追加读改写——调用方匹配事务内）*/
     fun lockByUniqueId(
         uniqueId: String,
         forUpdate: ForUpdateOption = ForUpdateOption.PostgreSQL.ForUpdate(),
@@ -117,7 +117,7 @@ class OutboxMessageRepository {
 
     /**
      * 合并清单原子追加（status=PENDING 前置 M3④）——影响 0 行 = 窗口已关闭（已投递/发送中），
-     * 调用方降级独立消息按事件幂等键立即投递（§2.5.10④）。
+     * 调用方降级独立消息按事件幂等键立即投递。
      */
     fun appendMergedEvents(
         mergeGroupKey: String,
@@ -132,7 +132,7 @@ class OutboxMessageRepository {
         }
 
     /**
-     * 原子认领批（§2.5.4 deliverDueBatch 步 1）：到期谓词 = PENDING ∧ (next_attempt_at NULL = 立即
+     * 原子认领批（deliverDueBatch 步 1）：到期谓词 = PENDING ∧ (next_attempt_at NULL = 立即
      * 到期 ∨ ≤ now)；SKIP LOCKED 锁行 + 单事务内置 SENDING + sending_since=now（租约锚）+ 回读。
      */
     fun claimPending(
@@ -158,7 +158,7 @@ class OutboxMessageRepository {
         return OutboxMessageTable.selectAll().where { OutboxMessageTable.id inList ids }.map(OutboxMessageRow::of)
     }
 
-    /** 认领租约心跳 CAS 续期（§2.5.4——WHERE status=SENDING ∧ sending_since=当前值 SET 新值；0 行 = 已回收/改写） */
+    /** 认领租约心跳 CAS 续期（WHERE status=SENDING ∧ sending_since=当前值 SET 新值；0 行 = 已回收/改写）*/
     fun renewLease(
         id: Long,
         leaseValue: OffsetDateTime,
@@ -187,7 +187,7 @@ class OutboxMessageRepository {
         }
 
     /** 失败退避置回 PENDING（CAS 前置同族；retry_count 终值 + next_attempt_at = now+退避） */
-    @Suppress("LongParameterList") // 状态前置 CAS 写面六参一次写齐（租约/退避/终值/错误/时刻——§2.5.8 recordAttemptAndWriteBack 直传）
+    @Suppress("LongParameterList") // 状态前置 CAS 写面六参一次写齐（租约/退避/终值/错误/时刻——recordAttemptAndWriteBack 直传）
     fun rescheduleWithBackoff(
         id: Long,
         leaseValue: OffsetDateTime,
@@ -232,7 +232,7 @@ class OutboxMessageRepository {
             it[OutboxMessageTable.updateTime] = now
         }
 
-    /** 人工死信重发复位（§2.5.5 DEAD→PENDING——manual_resent=true + retry_count 清零 + next_attempt_at=now 非 null，unique_id 不变） */
+    /** 人工死信重发复位（DEAD→PENDING——manual_resent=true + retry_count 清零 + next_attempt_at=now 非 null，unique_id 不变）*/
     fun resetDeadToPending(
         messageId: Long,
         now: OffsetDateTime,
@@ -247,7 +247,7 @@ class OutboxMessageRepository {
             it[OutboxMessageTable.updateTime] = now
         }
 
-    /** 悬挂回收（§2.5.4——SENDING ∧ sending_since < cutoff 置回 PENDING；批界 IN 子查询 PG 无 UPDATE LIMIT） */
+    /** 悬挂回收（SENDING ∧ sending_since < cutoff 置回 PENDING；批界 IN 子查询 PG 无 UPDATE LIMIT）*/
     fun recoverHanging(
         limit: Int,
         cutoff: OffsetDateTime,
@@ -273,14 +273,14 @@ class OutboxMessageRepository {
             .firstOrNull()
             ?.let(OutboxMessageRow::of)
 
-    /** 待投递堆积量（Gauge 采样——PENDING + SENDING，§2.7 message.backlog） */
+    /** 待投递堆积量（Gauge 采样——PENDING + SENDING，message.backlog）*/
     fun countBacklog(): Long =
         OutboxMessageTable
             .selectAll()
             .where { OutboxMessageTable.status inList listOf(MessageStatus.PENDING.wire, MessageStatus.SENDING.wire) }
             .count()
 
-    /** 审计分页（§2.6.1 #16——筛选族 1:1 + createTime DESC 索引序） */
+    /** 审计分页（筛选族 1:1 + createTime DESC 索引序）*/
     fun pageByAuditQuery(query: AuditQuery): Pair<List<OutboxMessageRow>, Long> {
         val predicate = auditPredicate(query)
         val rows =
@@ -299,7 +299,7 @@ class OutboxMessageRepository {
         return rows to total
     }
 
-    /** DEAD 滞留量（Gauge 采样——「为什么没收到」排查信号与堆积告警面，§2.7） */
+    /** DEAD 滞留量（Gauge 采样——「为什么没收到」排查信号与堆积告警面）*/
     fun countDead(): Long =
         OutboxMessageTable
             .selectAll()
@@ -340,7 +340,7 @@ class OutboxMessageRepository {
                 OutboxMessageTable.mergeGroupKey.isNotNull() and (OutboxMessageTable.createTime greaterEq since)
             }.count()
 
-    /** 留存清理：终态消息批删（§6-2——在途 PENDING/SENDING 不清，在制工作不因时间窗丢失） */
+    /** 留存清理：终态消息批删（在途 PENDING/SENDING 不清，在制工作不因时间窗丢失）*/
     fun purgeTerminalBefore(
         cut: OffsetDateTime,
         batch: Int,
@@ -356,7 +356,7 @@ class OutboxMessageRepository {
 
     // ------------------------------------------------------------------ internals
 
-    /** 审计筛选谓词（§2.6.1 #16——七参族逐项叠加，全可空 = 全量） */
+    /** 审计筛选谓词（七参族逐项叠加，全可空 = 全量）*/
     private fun auditPredicate(query: AuditQuery): Op<Boolean> {
         var predicate: Op<Boolean> = Op.TRUE
         query.businessKey?.let { predicate = predicate and (OutboxMessageTable.businessKey eq it) }
@@ -369,7 +369,7 @@ class OutboxMessageRepository {
         return predicate
     }
 
-    /** 拾取谓词：PENDING ∧ 到期（next_attempt_at NULL = 立即到期，§2.5.4 认领谓词） */
+    /** 拾取谓词：PENDING ∧ 到期（next_attempt_at NULL = 立即到期，认领谓词）*/
     private fun claimableAndDue(now: OffsetDateTime) =
         (OutboxMessageTable.status eq MessageStatus.PENDING.wire) and
             (OutboxMessageTable.nextAttemptAt.isNull() or (OutboxMessageTable.nextAttemptAt lessEq now))

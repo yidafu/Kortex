@@ -84,7 +84,7 @@ describe("runSubmitPipeline 清值与掩码", () => {
     expect(result.ok && result.payload.clearedKeys).toEqual(["a"]);
   });
 
-  it("掩码路径不进载荷也不进 clearedKeys（视同未修改，M05 §4.5）", () => {
+  it("掩码路径不进载荷也不进 clearedKeys（视同未修改）", () => {
     const pkg = pkgOf({
       fields: [fieldOf({ key: "phone", dataType: "string" })],
       maskPolicy: [{ fieldPath: "phone", maskRuleKey: "phone-mask" }],

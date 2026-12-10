@@ -13,11 +13,12 @@ import dev.yidafu.kortex.design.modeling.table.domain.table.TableRegistryRow
 import dev.yidafu.kortex.design.modeling.table.domain.table.TableStructure
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.Objects
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * S1 表建模服务（四步工作流第一步；表单域 §4.10.1 ①/§4.10.4 定案⑤）：
+ * S1 表建模服务（四步工作流第一步；表单域 ①/ 定案⑤）：
  * 表/列/索引建模定义的草稿编辑与演进白名单即时校验（保存即拒，不入方案）。
  * 约束作用于已执行结构，草稿期自由编辑——DRAFT 表仅基础结构校验，ACTIVE 表叠加白名单校验。
  */
@@ -50,7 +51,7 @@ class TableModelService(
             throw KortexException(TableErrorCodes.TABLE_NAME_EXISTS, "表已存在：${cmd.tableName}")
         }
         val id = registryRepo.insert(cmd.tableName, cmd.displayName, cmd.role, cmd.structure, actor, now)
-        return java.util.Objects.requireNonNull<TableRegistryRow>(registryRepo.findById(id))
+        return Objects.requireNonNull<TableRegistryRow>(registryRepo.findById(id))
     }
 
     @Transactional(readOnly = true)
@@ -86,7 +87,7 @@ class TableModelService(
         if (!updated) {
             throw KortexException(ErrorCodes.VERSION_CONFLICT, "建模定义已被并发修改，请刷新后重试（version=${cmd.expectedVersion}）")
         }
-        return java.util.Objects.requireNonNull<TableRegistryRow>(registryRepo.findById(row.id))
+        return Objects.requireNonNull<TableRegistryRow>(registryRepo.findById(row.id))
     }
 
     @Transactional

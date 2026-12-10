@@ -1,4 +1,4 @@
-// 按钮基线（UI 规范 §7：主/次/危险/文字四型 × sm/md 两档；hover = deep 档；禁用 = muted 前景 + surface-2 底）。
+// 按钮基线（主/次/危险/文字四型 × sm/md 两档；hover = deep 档；禁用 = muted 前景 + surface-2 底）。
 // 原生属性全透传（承 v1 形态：StyleX 视觉变体层，无行为拦截）——页面不得再因缺 aria-label / title /
 // style / aria-pressed 等能力回退裸 button（2026-12-06 基础组件单源裁定）。
 import * as stylex from "@stylexjs/stylex";
@@ -47,7 +47,7 @@ const styles = stylex.create({
     color: "var(--kx-fg)",
     ":hover": { borderColor: "var(--kx-border-2)" },
   },
-  // 危险实底前景复用白前景 token（语义色实底前景未单设 token——§1.3 每色仅主值+soft 两档）
+  // 危险实底前景复用白前景 token（语义色实底前景未单设 token——每色仅主值+soft 两档）
   danger: {
     backgroundColor: "var(--kx-danger)",
     borderColor: "var(--kx-danger)",

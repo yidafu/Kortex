@@ -6,7 +6,7 @@ import dev.yidafu.kortex.runtime.formdata.domain.repository.WorkOrderRepository
 import org.springframework.stereotype.Component
 
 /*
- * 单据版本链接读端口生产实现（切片 C9——§12.2 rel 链接的 runtime 权威列投影；消费 = design 侧
+ * 单据版本链接读端口生产实现（切片 C9——rel 链接的 runtime 权威列投影；消费 = design 侧
  * FormSnapshotApi 桥接适配器 businessKey→(formKey, formVersion) 反查锚）。域间零编译依赖经
  * kortex-api 接口——kortex-design 只见本接口，bean 由 app 装配层汇入供给。
  */

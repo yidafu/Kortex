@@ -9,12 +9,13 @@ import dev.yidafu.kortex.dispatch.dispatcher.core.OrgSuperiorResolver
 import dev.yidafu.kortex.dispatch.dispatcher.core.TargetExpander
 import dev.yidafu.kortex.dispatch.geo.core.GeoMatcher
 import dev.yidafu.kortex.dispatch.geo.domain.repository.RegionOrgMappingRepository
+import dev.yidafu.kortex.dispatch.infra.DispatchTransactions
 import org.springframework.stereotype.Component
 
 /*
- * 兜底链（§2.4.8④——DispatchPipeline.kt:379-417 对齐）：首轮 kept 非空且无降级 → 透传；
+ * 兜底链（DispatchPipeline.kt:379-417 对齐）：首轮 kept 非空且无降级 → 透传；
  * 否则逐级 NODE→REGION→DUTY→SUPERIOR→DISPATCH_CENTER，每级命中重过安全网（级异常按未命
- * 中 continue）。起步有效链 = REGION→SUPERIOR→DISPATCH_CENTER（§2.4-5：NODE 无节点资产
+ * 中 continue）。起步有效链 = REGION→SUPERIOR→DISPATCH_CENTER（NODE 无节点资产
  * 不配置、DUTY 班表能力缺位自动跳过——结构保留）。
  */
 
@@ -28,13 +29,13 @@ interface FallbackStep {
     ): List<ScoredTarget>?
 }
 
-/** 兜底共享状态（管道阶段①③④产物投影——worker 段内传递不落库，§2.4.7） */
+/** 兜底共享状态（管道阶段①③④产物投影——worker 段内传递不落库）*/
 data class FallbackState(
     val matchedRegionKey: String?,
     val regionChain: List<String>,
 )
 
-/** 上溯族兜底步骤（SUPERIOR / DISPATCH_CENTER 两级共享 workforce 依赖收口——§2.4.8④ 级语义） */
+/** 上溯族兜底步骤（SUPERIOR / DISPATCH_CENTER 两级共享 workforce 依赖收口）*/
 @Component
 class SuperiorFallbackSteps(
     superiorResolver: OrgSuperiorResolver,
@@ -97,7 +98,7 @@ class FallbackChain(
     private val mappingRepository: RegionOrgMappingRepository,
     private val targetExpander: TargetExpander,
     private val superiorSteps: SuperiorFallbackSteps,
-    private val transactions: dev.yidafu.kortex.dispatch.infra.DispatchTransactions,
+    private val transactions: DispatchTransactions,
 ) {
     /** 兜底链编排（透传 → 逐级 → 全链空 C-03 注记 NO_PERSON） */
     fun ensure(

@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional
 
 /*
  * 字段级引用分析（wire FormReference：formKey/formName/fieldKey/widget/state——P1 前仅表单侧维度，
- * 流程引用反查随流程域 api 落码聚合；M03 §4.9 治理面）：
+ * 流程引用反查随流程域 api 落码聚合；M03 治理面）：
  * 草稿现态扫描（非废弃行，state=DRAFT）+ 最新发布版快照扫描（state=PUBLISHED）双通道；
  * 五过滤维度至少给一——防无界全表扫。
  */

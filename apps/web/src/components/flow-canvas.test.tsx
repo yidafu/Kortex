@@ -222,7 +222,9 @@ describe("FlowCanvas（流程画布面板——数据链）", () => {
     await waitForCanvas();
     // 无选中态：属性轨空态提示
     expect(
-      screen.getByText("选中画布节点后在此编辑属性（表单绑定 / 办理人 / 操作开关）"),
+      screen.getByText(
+        "选中画布节点或连线后在此编辑属性（表单绑定 / 办理人 / 操作开关 / 连线条件）",
+      ),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
 
@@ -335,7 +337,9 @@ describe("FlowCanvas（流程画布面板——数据链）", () => {
     // 就绪：建模器上抛、无选中；内置轨（含空态提示）不出
     expect(sessions).toEqual([{ modeler, selected: null }]);
     expect(
-      screen.queryByText("选中画布节点后在此编辑属性（表单绑定 / 办理人 / 操作开关）"),
+      screen.queryByText(
+        "选中画布节点或连线后在此编辑属性（表单绑定 / 办理人 / 操作开关 / 连线条件）",
+      ),
     ).toBeNull();
 
     // 选中 userTask → 选中态上抛；内置属性卡不出（属性位归宿主）
@@ -425,5 +429,231 @@ describe("FlowCanvas（流程画布面板——数据链）", () => {
       modeler.get<{ get(id: string): unknown }>("elementRegistry", true).get("approve"),
     ).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "固定人员（CSV）" })).toBeTruthy();
+  });
+});
+
+/** 选中画布图元（selection 服务驱动 = 用户点选的同一条事件链） */
+function selectElement(modeler: Modeler, id: string): void {
+  const element = modeler.get<{ get(id: string): unknown }>("elementRegistry", true).get(id);
+  act(() => {
+    modeler.get<{ select(element: unknown): void }>("selection", true).select(element);
+  });
+}
+
+/** businessObject 探针（default / conditionExpression 两处标准 BPMN 属性读回） */
+function boOf(
+  modeler: Modeler,
+  id: string,
+): { default?: { id?: string }; conditionExpression?: { body?: string } } {
+  return modeler
+    .get<{ get(id: string): { businessObject: Record<string, unknown> } }>("elementRegistry", true)
+    .get(id).businessObject as {
+    default?: { id?: string };
+    conditionExpression?: { body?: string };
+  };
+}
+
+/** V4 dry-run 桩（validate 端点全程登记——未登记请求桩直接抛） */
+function stubValidate(handler: () => { status?: number; body: unknown }): void {
+  stub.on("POST", /\/api\/process-definitions\/std-approval\/validate$/, handler);
+}
+
+const validateOk = () => envelope({ valid: true, issues: [] });
+
+describe("FlowCanvas 连线条件（bpmn:SequenceFlow@conditionExpression + 网关默认流）", () => {
+  it("网关出边：条件与名称回显 → 非法形态行内拦截不落模型 → 合法改写落 PUT 体", async () => {
+    stub = stubFetch();
+    stub.on("PUT", /\/api\/process-definitions\/std-approval\/draft$/, () =>
+      envelope({ draftVersionNo: 1 }),
+    );
+    stubValidate(validateOk);
+    const modelers: Modeler[] = [];
+    mount({ onModelerReady: (m) => modelers.push(m) });
+    await waitForCanvas();
+    const modeler = modelers[0];
+    if (modeler === undefined) throw new Error("建模器未就绪");
+
+    // 点连线名选中的是外部标签（flow_gw_approved_label）→ 面板归一到连线本体后回显同一份条件
+    selectElement(modeler, "flow_gw_approved_label");
+    const condition = (await screen.findByRole("textbox", {
+      name: "条件表达式",
+    })) as HTMLTextAreaElement;
+    expect(condition.value).toBe("${task.votes[0] == 'APPROVE'}");
+    expect((screen.getByRole("textbox", { name: "连线名称" }) as HTMLInputElement).value).toBe(
+      "通过",
+    );
+    // 源是排他网关 → 默认分支档可用
+    expect((screen.getByRole("radio", { name: "默认分支" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+
+    // 非法形态（缺 ${ 包裹）→ 行内报错，blur 不落模型（dirty 不翻）
+    fireEvent.change(condition, { target: { value: "task.votes[0] == 'REJECT'" } });
+    fireEvent.blur(condition);
+    expect(await screen.findByText(/条件需非空/)).toBeTruthy();
+    expect(screen.getByText("无改动")).toBeTruthy();
+    expect(boOf(modeler, "flow_gw_approved").conditionExpression?.body).toBe(
+      "${task.votes[0] == 'APPROVE'}",
+    );
+
+    // 合法改写 → 报错消失 + dirty + 落盘（> 转义为 &gt;）
+    fireEvent.change(condition, { target: { value: "${form.amount > 1000}" } });
+    fireEvent.blur(condition);
+    await waitFor(() => {
+      expect(screen.getByText("有未保存改动")).toBeTruthy();
+    });
+    expect(screen.queryByText(/条件需非空/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+    await waitFor(() => {
+      expect(stub.calls.some((c) => c.method === "PUT" && c.url.includes("/draft"))).toBe(true);
+    });
+    const put = stub.calls.find((c) => c.method === "PUT" && c.url.includes("/draft"));
+    if (put === undefined) throw new Error("PUT draft 未发出");
+    const xml = (put.body as { bpmnXml: string }).bpmnXml;
+    expect(xml).toContain('xsi:type="bpmn:tFormalExpression">${form.amount &gt; 1000}');
+    expect(xml).not.toContain("APPROVE");
+  });
+
+  it("条件提交后服务端 V4 dry-run：只取本连线的 V4 issue 内联显示（别的检查/别处元素不显示）", async () => {
+    stub = stubFetch();
+    stubValidate(() =>
+      envelope({
+        valid: false,
+        issues: [
+          { checkId: "V1", level: "ERROR", fieldKey: "flow_gw_approved", message: "别的规则" },
+          {
+            checkId: "V4_CONDITION_SYNTAX",
+            level: "ERROR",
+            fieldKey: "flow_other",
+            message: "别处的语法错",
+          },
+          {
+            checkId: "V4_CONDITION_SYNTAX",
+            level: "ERROR",
+            fieldKey: "flow_gw_approved",
+            message: "UEL 比较子集不接受括号",
+          },
+        ],
+      }),
+    );
+    const modelers: Modeler[] = [];
+    mount({ onModelerReady: (m) => modelers.push(m) });
+    await waitForCanvas();
+    const modeler = modelers[0];
+    if (modeler === undefined) throw new Error("建模器未就绪");
+
+    selectElement(modeler, "flow_gw_approved");
+    const condition = await screen.findByRole("textbox", { name: "条件表达式" });
+    fireEvent.change(condition, { target: { value: "${(form.amount > 1)}" } });
+    fireEvent.blur(condition);
+
+    await waitFor(() => {
+      expect(screen.getByText("V4_CONDITION_SYNTAX：UEL 比较子集不接受括号")).toBeTruthy();
+    });
+    expect(screen.queryByText("别的规则")).toBeNull();
+    expect(screen.queryByText("别处的语法错")).toBeNull();
+    // dry-run 请求带画布当前态 XML（未保存编辑也送检）
+    const post = stub.calls.find((c) => c.method === "POST" && c.url.includes("/validate"));
+    if (post === undefined) throw new Error("validate 未发出");
+    expect((post.body as { bpmnXml: string }).bpmnXml).toContain("${(form.amount &gt; 1)}");
+  });
+
+  it("形态切换：默认分支 ⇄ 条件分支（default 设/摘 + 默认边条件互斥摘除）", async () => {
+    stub = stubFetch();
+    stubValidate(validateOk);
+    const modelers: Modeler[] = [];
+    mount({ onModelerReady: (m) => modelers.push(m) });
+    await waitForCanvas();
+    const modeler = modelers[0];
+    if (modeler === undefined) throw new Error("建模器未就绪");
+
+    // flow_gw_rejected 种子即网关默认流：分段停在「默认分支」，条件框停用（默认边不求值）
+    selectElement(modeler, "flow_gw_rejected");
+    const condition = (await screen.findByRole("textbox", {
+      name: "条件表达式",
+    })) as HTMLTextAreaElement;
+    expect(condition.disabled).toBe(true);
+    expect(screen.getByRole("radio", { name: "默认分支" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+
+    // 切回条件分支 → 网关 default 属性摘除（reference 属性写 null，序列化即不落该属性），条件框恢复可用
+    fireEvent.click(screen.getByRole("radio", { name: "条件分支" }));
+    expect(boOf(modeler, "gw").default).toBeNull();
+    expect(
+      (screen.getByRole("textbox", { name: "条件表达式" }) as HTMLTextAreaElement).disabled,
+    ).toBe(false);
+
+    // 「通过」边设为默认 → default 指向它，且该边条件被摘（不留死配置）
+    selectElement(modeler, "flow_gw_approved");
+    fireEvent.click(screen.getByRole("radio", { name: "默认分支" }));
+    expect(boOf(modeler, "gw").default?.id).toBe("flow_gw_approved");
+    expect(boOf(modeler, "flow_gw_approved").conditionExpression).toBeUndefined();
+    // 撤销两步回到种子态（形态切换 = 两次 updateProperties，逐步可撤）
+    act(() => {
+      modeler.get<{ undo(): void }>("commandStack", true).undo();
+    });
+    expect(boOf(modeler, "flow_gw_approved").conditionExpression?.body).toBe(
+      "${task.votes[0] == 'APPROVE'}",
+    );
+  });
+
+  it("排他网关卡：出线按声明序 + 默认流与缺条件标记 + 定位连线改选", async () => {
+    stub = stubFetch();
+    stubValidate(validateOk);
+    const modelers: Modeler[] = [];
+    mount({ onModelerReady: (m) => modelers.push(m) });
+    await waitForCanvas();
+    const modeler = modelers[0];
+    if (modeler === undefined) throw new Error("建模器未就绪");
+
+    selectElement(modeler, "gw");
+    expect(await screen.findByText("网关出线概览（只读）")).toBeTruthy();
+    // 声明序 = 引擎求值序：通过（第 3 条流）先于驳回（第 4 条流）
+    expect(screen.getByText("求值序 1").textContent).toBe("求值序 1");
+    expect(screen.getByText("求值序 2").textContent).toBe("求值序 2");
+    expect(screen.getByText("${task.votes[0] == 'APPROVE'}")).toBeTruthy();
+    expect(screen.getByText("默认")).toBeTruthy();
+    // 驳回边是默认流 → 不标缺条件
+    expect(screen.queryAllByText("缺条件")).toHaveLength(0);
+
+    // 默认流摘掉后同一张卡改标缺条件（写面在连线卡，这里只是只读概览）
+    selectElement(modeler, "flow_gw_rejected");
+    fireEvent.click(screen.getByRole("radio", { name: "条件分支" }));
+    selectElement(modeler, "gw");
+    await waitFor(() => {
+      expect(screen.getByText("缺条件")).toBeTruthy();
+    });
+
+    // 定位：概览行 → 选中对应出边
+    selectElement(modeler, "gw");
+    const locateButtons = screen.getAllByRole("button", { name: "定位连线" });
+    const firstLocate = locateButtons[0];
+    if (firstLocate === undefined) throw new Error("定位按钮未渲染");
+    fireEvent.click(firstLocate);
+    expect(
+      modeler
+        .get<{ get(): { id: string }[] }>("selection", true)
+        .get()
+        .map((element) => element.id),
+    ).toEqual(["flow_gw_approved"]);
+  });
+
+  it("非排他网关出边：默认分支档停用 + 条件不参与路由提示（网关概览不外溢）", async () => {
+    stub = stubFetch();
+    stubValidate(validateOk);
+    const modelers: Modeler[] = [];
+    mount({ onModelerReady: (m) => modelers.push(m) });
+    await waitForCanvas();
+    const modeler = modelers[0];
+    if (modeler === undefined) throw new Error("建模器未就绪");
+
+    selectElement(modeler, "flow_start_approve");
+    expect(await screen.findByRole("textbox", { name: "条件表达式" })).toBeTruthy();
+    expect((screen.getByRole("radio", { name: "默认分支" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect(screen.getByText(/本线源节点不是排他网关/)).toBeTruthy();
+    expect(screen.queryByText("网关出线概览（只读）")).toBeNull();
   });
 });

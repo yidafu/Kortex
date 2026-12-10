@@ -1,4 +1,4 @@
-// 数据表详情统一页头 + 页签脚手架（路由布局方案 §5.2 模板 B / §6.2：同一资源唯一详情 URL，
+// 数据表详情统一页头 + 页签脚手架（模板 B /：同一资源唯一详情 URL，
 // 结构 / 变更方案 / DDL 台账 = 子路由页签；数据 GET /tables/{tableName}——tables/api.ts 既有 client）。
 // 三个现有页（modeling/plans/logs）各自套本件并删手写面包屑/页头，主体内容零变化。
 import { PageHeader, RouteTabs } from "@kortex/ui";

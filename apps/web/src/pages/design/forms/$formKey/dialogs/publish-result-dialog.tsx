@@ -1,4 +1,4 @@
-// 发布结果弹框（200 载荷语义——校验不过不报 4xx；issues 按 checkId 分组呈现，§2-8）。
+// 发布结果弹框（200 载荷语义——校验不过不报 4xx；issues 按 checkId 分组呈现）。
 import { Dialog, Tag } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useTranslation } from "react-i18next";

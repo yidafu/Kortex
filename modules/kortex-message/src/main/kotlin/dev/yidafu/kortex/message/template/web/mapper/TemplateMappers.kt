@@ -3,6 +3,7 @@ package dev.yidafu.kortex.message.template.web.mapper
 import dev.yidafu.kortex.message.api.model.MessageTemplate
 import dev.yidafu.kortex.message.api.model.MessageTemplatePage
 import dev.yidafu.kortex.message.template.domain.table.MsgTemplateRow
+import java.time.OffsetDateTime
 import kotlinx.datetime.Instant
 
 /*
@@ -30,4 +31,4 @@ fun List<MsgTemplateRow>.toWirePage(
     total: Long,
 ): MessageTemplatePage = MessageTemplatePage(items = map { it.toWire() }, total = total, page = page, propertySize = size)
 
-private fun java.time.OffsetDateTime.toWireInstant(): Instant = Instant.fromEpochMilliseconds(this.toInstant().toEpochMilli())
+private fun OffsetDateTime.toWireInstant(): Instant = Instant.fromEpochMilliseconds(this.toInstant().toEpochMilli())

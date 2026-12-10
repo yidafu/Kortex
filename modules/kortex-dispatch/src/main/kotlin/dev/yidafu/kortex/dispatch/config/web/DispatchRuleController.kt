@@ -1,5 +1,9 @@
 package dev.yidafu.kortex.dispatch.config.web
 
+import dev.yidafu.kortex.dispatch.api.RuleInputDataType
+import dev.yidafu.kortex.dispatch.api.RunIf
+import dev.yidafu.kortex.dispatch.api.StepOp
+import dev.yidafu.kortex.dispatch.api.VarDecl
 import dev.yidafu.kortex.dispatch.api.model.CopyDispatchRuleRequest
 import dev.yidafu.kortex.dispatch.api.model.DispatchBindingCheckRequest
 import dev.yidafu.kortex.dispatch.api.model.DispatchBindingCheckResult
@@ -17,15 +21,18 @@ import dev.yidafu.kortex.dispatch.api.model.StepRunIf as WireStepRunIf
 import dev.yidafu.kortex.dispatch.api.rest.DispatchRulesApi
 import dev.yidafu.kortex.dispatch.config.core.DispatchRuleService
 import dev.yidafu.kortex.dispatch.config.core.RuleDraftPayload
+import dev.yidafu.kortex.dispatch.config.domain.table.DispatchRuleRow
 import dev.yidafu.kortex.dispatch.config.domain.table.DispatchRuleStatus
 import dev.yidafu.kortex.dispatch.config.domain.table.DispatchStep
 import dev.yidafu.kortex.dispatch.geo.web.RegionListController
+import java.time.OffsetDateTime
+import kotlinx.datetime.Instant
 import kotlinx.serialization.json.JsonObject
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 
 /*
- * 规则族控制器（§2.4.5 config/web——10 端点；生成接口薄协议适配 + wire 投影）。
+ * 规则族控制器（config/web——10 端点；生成接口薄协议适配 + wire 投影）。
  * wire/model 与 domain 同名冲突按别名 import（规则 6：Wire* 前缀）。
  */
 
@@ -155,19 +162,19 @@ private fun WireStep.toDomain(): DispatchStep =
         dispatcher = dispatcher,
         config = config as? JsonObject,
         op =
-            dev.yidafu.kortex.dispatch.api.StepOp
+            StepOp
                 .valueOf(op.name),
         runIf =
-            dev.yidafu.kortex.dispatch.api.RunIf
+            RunIf
                 .valueOf((runIf ?: WireStepRunIf.ALWAYS).name),
     )
 
-private fun RuleInputVar.toDomain(): dev.yidafu.kortex.dispatch.api.VarDecl =
-    dev.yidafu.kortex.dispatch.api.VarDecl(
+private fun RuleInputVar.toDomain(): VarDecl =
+    VarDecl(
         varKey = varKey,
         name = name,
         dataType =
-            dev.yidafu.kortex.dispatch.api.RuleInputDataType
+            RuleInputDataType
                 .valueOf(dataType.name),
         dictKey = dictKey,
         required = required ?: false,
@@ -175,7 +182,7 @@ private fun RuleInputVar.toDomain(): dev.yidafu.kortex.dispatch.api.VarDecl =
         description = description,
     )
 
-private fun dev.yidafu.kortex.dispatch.config.domain.table.DispatchRuleRow.toWire(): DispatchRule =
+private fun DispatchRuleRow.toWire(): DispatchRule =
     DispatchRule(
         id = id,
         ruleKey = ruleKey,
@@ -215,5 +222,4 @@ private fun dev.yidafu.kortex.dispatch.config.domain.table.DispatchRuleRow.toWir
         updateTime = updateTime.toInstantKx(),
     )
 
-private fun java.time.OffsetDateTime.toInstantKx(): kotlinx.datetime.Instant =
-    kotlinx.datetime.Instant.fromEpochMilliseconds(toInstant().toEpochMilli())
+private fun OffsetDateTime.toInstantKx(): Instant = Instant.fromEpochMilliseconds(toInstant().toEpochMilli())

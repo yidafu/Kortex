@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.db.stampCreated
 import dev.yidafu.kortex.common.db.stampUpdated
 import dev.yidafu.kortex.workforce.workload.domain.table.WorkloadSnapshotRow
 import dev.yidafu.kortex.workforce.workload.domain.table.WorkloadSnapshotTable
+import java.time.OffsetDateTime
 import kotlin.math.roundToInt
 import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.ExpressionWithColumnType
@@ -22,7 +23,7 @@ import org.springframework.stereotype.Component
  * INSERT 落行（四计数负增量 coerceAtLeast(0) 起步；并发首签由 uk_workload_person 兜底）→ 命中行
  * 同事务 recomputeInFlight（in_flight = signed + ROUND(candidate × weight)——折算只在重算时发生
  * 一次不逐事件累加舍入）。显式无乐观锁（D31/裁决 M3）；每日校准绝对值覆盖自愈（calibrate 备而
- * 未挂 Job——校准 Job 后置 §6-6）。
+ * 未挂 Job——校准 Job 后置）。
  */
 
 /** 四口径增量载体（PersonDelta 拆解后的仓侧形态；负增量合法——钳 0 吸收） */
@@ -57,7 +58,7 @@ class WorkloadRepository {
         }
 
     /**
-     * 原子自增 upsert（§2.4.8⑨）：GREATEST(0, 列 + 增量) 单语句四计数 → 0 行 = 首签 INSERT
+     * 原子自增 upsert：GREATEST(0, 列 + 增量) 单语句四计数 → 0 行 = 首签 INSERT
      * （并发首签败方 23505 交调用方尽力而为档吸收）→ in_flight 派生重算（读后写同事务——派生列
      * 非计数本体，时序竞态由每日校准自愈）。
      */
@@ -66,7 +67,7 @@ class WorkloadRepository {
         deltas: WorkloadDeltas,
         weight: WorkloadWeight,
         actor: String,
-        now: java.time.OffsetDateTime,
+        now: OffsetDateTime,
     ) {
         val updated =
             WorkloadSnapshotTable.update({ WorkloadSnapshotTable.personId eq personId }) {
@@ -101,7 +102,7 @@ class WorkloadRepository {
         personId: Long,
         weight: WorkloadWeight,
         actor: String,
-        now: java.time.OffsetDateTime,
+        now: OffsetDateTime,
     ) {
         val row = findById(personId) ?: return
         val inFlight = inFlightOf(row.signedCount, row.candidateCount, weight)
@@ -114,13 +115,13 @@ class WorkloadRepository {
         }
     }
 
-    /** 每日校准（绝对值覆盖自愈；校准 Job 后置 §6-6——仓方法先备，Job 挂载随观测面批） */
+    /** 每日校准（绝对值覆盖自愈；校准 Job 后置 ——仓方法先备，Job 挂载随观测面批）*/
     fun calibrate(
         personId: Long,
         absolute: WorkloadDeltas,
         weight: WorkloadWeight,
         actor: String,
-        now: java.time.OffsetDateTime,
+        now: OffsetDateTime,
     ) {
         val updated =
             WorkloadSnapshotTable.update({ WorkloadSnapshotTable.personId eq personId }) {

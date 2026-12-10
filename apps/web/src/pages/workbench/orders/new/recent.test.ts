@@ -1,4 +1,4 @@
-// 最近发起 chips 纯函数测试（localStorage 定长去重前列——§2-11-⑫）。
+// 最近发起 chips 纯函数测试（localStorage 定长去重前列）。
 import { beforeEach, describe, expect, it } from "vitest";
 import { readRecents, writeRecent, type RecentLaunch } from "./recent";
 

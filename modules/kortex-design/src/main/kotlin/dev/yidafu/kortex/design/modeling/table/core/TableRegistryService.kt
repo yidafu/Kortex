@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /*
- * 注册中心读面服务（§4.10.2 五服务之一；供给 §2.7.1 TableRegistryReadPort 同方法面——
+ * 注册中心读面服务（五服务之一；供给 TableRegistryReadPort 同方法面
  * port 接口随 form 子域校验链批次提取，本期 core 方法面就位）：
  * drift 手动检测（手动触发优先，定时后置）+ TableSeedCatalog 幂等预置（启动监听）。
  */
@@ -114,7 +114,7 @@ class TableRegistryService(
     @Transactional(readOnly = true)
     fun findByNames(names: Collection<String>): List<TableRegistryRow> = names.mapNotNull { registryRepo.findByName(it) }
 
-    /** TableSeedCatalog 幂等预置（§4.10.4 定案⑥：kx_work_order 平台登记 + wo_alarm_record 示例） */
+    /** TableSeedCatalog 幂等预置（定案⑥：kx_work_order 平台登记 + wo_alarm_record 示例）*/
     @EventListener(ApplicationReadyEvent::class)
     @Transactional
     fun ensureSeeded() {

@@ -5,7 +5,7 @@
 // 挂账：api-client index 增补 `workforcePaths / workforceComponents` 导出面后（照 dispatchComponents
 // 先例），本文件整体收敛为投影别名；字段名/可空性与 gen/workforce.d.ts 不一致即视为缺陷。
 
-// ---------- 枚举（域 §2.3.1：值域权威 = kortex-workforce domain/table 就近 enum） ----------
+// ---------- 枚举（域：值域权威 = kortex-workforce domain/table 就近 enum）----------
 export type OrgType = "GROUP" | "COMPANY" | "DEPT" | "CREW" | "POSITION";
 export type OrgStatus = "ENABLED" | "DISABLED";
 export type PersonStatus = "ACTIVE" | "LEAVE" | "RESIGNED";

@@ -1,11 +1,11 @@
--- V10 workforce 核心五表（C2 批 W1/W2 面；人员组织域核心设计 §2.3.2–§2.3.5 + §2.3.1 通用列定式）
+-- V10 workforce 核心五表（C2 批 W1/W2 面；逐表列集定案 + 通用列定式）
 -- 生成口径：Table 对象人工对照（diff 生成工具随基建批挂账）；列名/类型/索引与 OrgTables.kt 逐列对照；
--- 时间列一律 timestamptz（D42）；tenant_id 预留位建列 DEFAULT 'DEFAULT'（§2.3.1——D4 不展开，无隔离查询语义）；
--- 枚举列 varchar 无 CHECK（§2.3.1 加值免 DDL）；version_no 仅三主表（org_unit/person/crew_tree——手工编辑 ×
+-- 时间列一律 timestamptz（D42）；tenant_id 预留位建列 DEFAULT 'DEFAULT'（D4 不展开，无隔离查询语义）；
+-- 枚举列 varchar 无 CHECK（加值免 DDL）；version_no 仅三主表（org_unit/person/crew_tree——手工编辑 ×
 -- 同步加载并发写面，同步族延后但绿地列集即终态不回改）。
 -- kx_role/kx_person_role/kx_proxy_config/kx_workload_snapshot 随 W3/W4 批（本迁移不建）。
 -- 取材原仓 WorkforceChangelog 0010-workforce；PG 原生约束人工补段 = uk_person_org_primary 部分唯一索引
--- （主属唯一双保险第二道，§2.3.5/§2.4.8⑦——W2 IT 必检位）。
+-- （主属唯一双保险第二道——W2 IT 必检位）。
 
 -- 组织单元（org_key 全局 UQ 不可改；path 物化路径行政树口径；班组树双轨 D17）
 CREATE TABLE kx_org_unit (
@@ -95,7 +95,7 @@ CREATE TABLE kx_person_org (
 CREATE UNIQUE INDEX uk_person_org ON kx_person_org (person_id, org_id);
 CREATE INDEX idx_person_org_org ON kx_person_org (org_id);
 
--- 主属唯一 = PG 部分唯一索引（raw SQL 人工补段，§2.3.5；并发双主属恰一成功——W2 IT 必检位）
+-- 主属唯一 = PG 部分唯一索引（raw SQL 人工补段；并发双主属恰一成功——W2 IT 必检位）
 CREATE UNIQUE INDEX uk_person_org_primary ON kx_person_org (person_id) WHERE rel_type = 'PRIMARY';
 
 -- 人员技能（在册画像键集即目录——无技能主数据表；level 1–5 服务层钳制）

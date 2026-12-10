@@ -21,7 +21,7 @@
  *   载体；编译器零承载仅放行）
  * - serviceTask：T1 服务任务属性族（carrier SPI|HTTP 缺省 SPI / spiTypeKey / url / method 缺省
  *   POST / timeoutMs 缺省 3000 / retryCount 缺省 0 / requestMapping / responseMapping /
- *   failureMode CONTINUE|ROUTE 缺省 CONTINUE——原仓 moddle ServiceTask 9 属性齐收，M11 §4.11）
+ *   failureMode CONTINUE|ROUTE 缺省 CONTINUE——原仓 moddle ServiceTask 9 属性齐收）
  * - flowConfig：recallEnabled（布尔）/ transferredHandlerVisibility（ALL|CURRENT）
  */
 
@@ -32,7 +32,7 @@ export const KORTEX_PREFIX = "kortex";
 /** 表单版本策略（kortex:formBinding@versionPolicy，编译器 V2 值域） */
 export type FormVersionPolicy = "FIXED" | "FOLLOW_LATEST";
 
-/** 驳回方式（kortex:operations@rejectMode，M05 §2.2：JUMP 回跳〔缺省〕/ TERMINATE 终止） */
+/** 驳回方式（kortex:operations@rejectMode，M05：JUMP 回跳〔缺省〕/ TERMINATE 终止）*/
 export type RejectMode = "JUMP" | "TERMINATE";
 
 /** 转办后原处理人待办可见性（kortex:flowConfig@transferredHandlerVisibility，编译器缺省 ALL） */
@@ -49,7 +49,7 @@ export const KortexModdleDescriptor = {
   types: [
     {
       superClass: ["Element"],
-      // 节点表单绑定（kortex:formBinding，R13 块模型 + R15 §6.3）：blocks = 展示态块集 CSV ∪
+      // 节点表单绑定（kortex:formBinding，R13 块模型 + R15）：blocks = 展示态块集 CSV ∪
       // editableBlocks = 编辑态块集 CSV（编辑蕴含展示）；fixedVersion 仅 FIXED 策略携带
       name: "FormBinding",
       properties: [
@@ -109,7 +109,7 @@ export const KortexModdleDescriptor = {
     },
     {
       superClass: ["Element"],
-      // 节点分派 DSL（kortex:dispatch——§7.2 DSL JSON 原文随元素文本；编译器零承载放行，
+      // 节点分派 DSL（kortex:dispatch——DSL JSON 原文随元素文本；编译器零承载放行，
       // R15-4 联合发布经 DispatchRuleCompilePort 另路编译）
       name: "Dispatch",
       properties: [{ name: "body", type: "String", isBody: true }],

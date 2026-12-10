@@ -9,7 +9,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import org.springframework.http.MediaType
 
 /**
- * Servlet 通道错误信封直写（核心设计 §2-2-1；承原仓 ServletErrorEnvelopeWriter 语义）：
+ * Servlet 通道错误信封直写（承原仓 ServletErrorEnvelopeWriter 语义）：
  * OpenApiAuthFilter 为原生 servlet 过滤器（先于 DispatcherServlet，GlobalExceptionHandler
  * 异常机制覆盖不到）——错误信封线格式与 common GlobalExceptionHandler 逐字段一致
  * （{code, message, data, traceId, messageKey}；KJson 单例序列化，explicitNulls=false 与

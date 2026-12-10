@@ -8,7 +8,7 @@
 
 // ---------- 枚举 ----------
 
-/** 日志类型四值（§2-1-6：DOCUMENT_OP 承接任务动作去任务化 / FORM_DATA / CONFIG / AUDIT_ACCESS） */
+/** 日志类型四值（DOCUMENT_OP 承接任务动作去任务化 / FORM_DATA / CONFIG / AUDIT_ACCESS）*/
 export type AuditLogType = "DOCUMENT_OP" | "FORM_DATA" | "CONFIG" | "AUDIT_ACCESS";
 
 export type OpResult = "SUCCESS" | "FAILURE";
@@ -18,7 +18,7 @@ export type DataScope = "AUDITOR_FULL" | "PARTICIPANT";
 
 // ---------- 行载体 ----------
 
-/** 操作日志行投影（kx_op_log 只追加；update_* 恒等 create_*；流程五列不携带——§2-8） */
+/** 操作日志行投影（kx_op_log 只追加；update_* 恒等 create_*；流程五列不携带）*/
 export interface OperationLog {
   id: number;
   traceId?: string | null;
@@ -85,7 +85,7 @@ export interface OperationLogDetail {
 }
 
 // ---------- 契约 path 面（gen/audit.d.ts paths 窄镜像——createKortexClient 泛型实参） ----------
-// 注：契约三个读端点 header 均 required X-Actor-Id（§2-7 数据面纪律）——该头由 api-client
+// 注：契约三个读端点 header 均 required X-Actor-Id（数据面纪律）——该头由 api-client
 // 中间件集中注入（setActorIdProvider 单点），镜像面置 header?: never 不携带。
 
 export interface AuditPaths {
