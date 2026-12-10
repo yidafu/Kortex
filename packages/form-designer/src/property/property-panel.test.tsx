@@ -575,6 +575,16 @@ describe("PropertyPanel（configSchema 动态段——写通道二分第二通�
     expect(stableText({ a: 1, b: 2 })).toBe(stableText({ b: 2, a: 1 }));
     expect(stableText({ a: 1 })).not.toBe(stableText({ a: 2 }));
   });
+
+  test("stableText：嵌套对象与数组内容参与指纹（嵌套配置不被静默丢弃）", () => {
+    // 顶层键相同的嵌套对象必须区分（旧实现用顶层键数组做 replacer，嵌套键会被清空）
+    expect(stableText({ opts: { x: 1 } })).not.toBe(stableText({ opts: { x: 2 } }));
+    expect(stableText({ opts: { x: 1 } })).toContain('"x":1');
+    // 嵌套键序无关
+    expect(stableText({ opts: { x: 1, y: 2 } })).toBe(stableText({ opts: { y: 2, x: 1 } }));
+    // 数组内对象同样参与指纹
+    expect(stableText({ list: [{ a: 1 }] })).not.toBe(stableText({ list: [{ a: 2 }] }));
+  });
 });
 
 describe("PropertyPanel（分节折叠——面板三段落码批）", () => {

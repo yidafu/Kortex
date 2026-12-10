@@ -37,6 +37,7 @@ function Harness(props: {
   initial: FormDesignSchema;
   collapsed?: boolean;
   onChange?: (next: FormDesignSchema) => void;
+  locateRequest?: { fieldKey: string; token: number } | null;
 }): ReactNode {
   const [schema, setSchema] = useState<FormDesignSchema>(props.initial);
   return (
@@ -48,6 +49,7 @@ function Harness(props: {
         props.onChange?.(next);
       }}
       widgetPanelCollapsed={props.collapsed}
+      locateRequest={props.locateRequest ?? null}
     />
   );
 }
@@ -100,6 +102,25 @@ describe("ModelingSplit（设计器三栏）", () => {
     const splitAside = container.querySelector("aside") as HTMLElement;
     expect(splitAside.style.width).toBe("0px");
     expect(screen.getByText("添加字段")).toBeTruthy();
+  });
+
+  test("locateRequest：按字段键选中画布行（发布 issue / 保存 42201 深链）", () => {
+    const initial: FormDesignSchema = {
+      fields: [
+        { key: "title", label: "标题", dataType: "string", widget: "input" },
+        { key: "note", label: "备注", dataType: "text", widget: "textarea" },
+      ],
+    };
+    const { rerender } = render(<Harness initial={initial} />);
+    rerender(<Harness initial={initial} locateRequest={{ fieldKey: "note", token: 1 }} />);
+    expect(screen.getByRole("button", { name: "字段 备注" }).getAttribute("data-selected")).toBe(
+      "",
+    );
+    // 未命中键不改变已有选中（无副作用）
+    rerender(<Harness initial={initial} locateRequest={{ fieldKey: "missing", token: 2 }} />);
+    expect(screen.getByRole("button", { name: "字段 备注" }).getAttribute("data-selected")).toBe(
+      "",
+    );
   });
 
   test("AddFieldDialog 兜底保留：画布添加入口打开弹框可建字段", () => {

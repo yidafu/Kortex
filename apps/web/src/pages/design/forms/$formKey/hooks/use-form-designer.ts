@@ -1,18 +1,62 @@
 // 工作台数据管线（状态树前两行代码化——serverSchema / 本地编辑态 / dirty / appliedJson 指纹
 // 防覆盖；保存 = fieldsToRows 整批替换，载荷不带版本号——服务端 kx_form_def.version_no CAS 权威；
-// 顺序三写 fields PUT → layout PUT〔R13 块目录，C7：JSON 同值跳过幂等〕→ bindings PUT〔脏时〕，
+// 顺序三写 fields PUT → layout PUT〔R13 块目录，合并写 + JSON 同值跳过幂等〕→ bindings PUT〔脏时〕，
 // 非原子、失败横幅可重试——保存编排）。
 // 绑定草稿暂存 = state 承载（独立暂存非 fieldConfig 通道）；保存走 mutation variables
 // 携最新草稿（React Compiler immutability 纪律——事件回调内零 ref.current 写入）。
-import { fieldsToRows, rowsToFields, type FormFieldRow } from "@kortex/form-designer";
+import {
+  fieldsToRows,
+  filterDeprecatedRows,
+  rowsToFields,
+  type FormFieldRow,
+} from "@kortex/form-designer";
 import type { FormDesignSchema } from "@kortex/form-runtime";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createKortexClient } from "@kortex/api-client";
+import { ApiError, createKortexClient } from "@kortex/api-client";
 import { toast } from "@kortex/ui";
 import { layoutBlocksOf } from "../../../../../lib/designer-preview";
 
 const client = createKortexClient("/api");
+
+/**
+ * 读侧字段组装：GET /forms/{formKey}/fields 返回**含废弃行**（键永不复用，服务端
+ * includeDeprecated=true），设计器只呈现存活行。漏掉这层过滤会让「删除字段 → 保存」
+ * 在刷新后把废弃行按活字段重新挂回画布，且再次保存撞服务端「已废弃字段键不可复用」。
+ */
+export function toDesignerFields(rows: readonly FormFieldRow[]): FormDesignSchema["fields"] {
+  return rowsToFields(filterDeprecatedRows(rows));
+}
+
+/** 保存失败呈现面（ApiError 的 42201 字段级明细不再被吞——逐字段可点击定位） */
+export interface SaveFailureIssue {
+  field: string;
+  message: string;
+}
+
+export interface SaveFailure {
+  message: string;
+  issues: readonly SaveFailureIssue[];
+}
+
+export function saveFailureOf(error: unknown): SaveFailure {
+  if (error instanceof ApiError) {
+    if (error.code === 40922) {
+      return {
+        message: "保存冲突：表单已被他人修改，请刷新后重试（不自动合并）",
+        issues: [],
+      };
+    }
+    return {
+      message: `保存失败（${error.code}）：${error.message}`,
+      issues: error.issues.map((issue) => ({ field: issue.field, message: issue.message })),
+    };
+  }
+  return {
+    message: `保存失败：${error instanceof Error ? error.message : String(error)}`,
+    issues: [],
+  };
+}
 
 /** 绑定行（design.yaml FormFieldBinding 同构——apps 层独立读写，storage 卡经 ctx 消费） */
 export interface FormBindingRow {
@@ -58,11 +102,11 @@ export function useFormDesigner(formKey: string) {
   // 块目录（R13 C7：layout 行 blocks 段——设计器画布分节 + 发布校验 Check13 权威）
   const layout = useQuery({
     queryKey: ["form-layout", formKey],
-    queryFn: async () => {
+    queryFn: async (): Promise<Record<string, unknown>> => {
       const { data } = await client.GET("/forms/{formKey}/layout", {
         params: { path: { formKey } },
       });
-      return layoutBlocksOf(data);
+      return data ?? {};
     },
   });
 
@@ -71,8 +115,8 @@ export function useFormDesigner(formKey: string) {
   const [dirty, setDirty] = useState(false);
   const appliedJson = useRef<string | null>(null);
 
-  const serverFields = rowsToFields(fields.data ?? []);
-  const serverBlocks = useMemo(() => layout.data ?? [], [layout.data]);
+  const serverFields = useMemo(() => toDesignerFields(fields.data ?? []), [fields.data]);
+  const serverBlocks = useMemo(() => layoutBlocksOf(layout.data), [layout.data]);
   const serverSchemaJson = JSON.stringify({ fields: serverFields, blocks: serverBlocks });
 
   // appliedJson 指纹双闸：远端同值不重挂；dirty 期不覆写本地编辑（指纹含块目录）
@@ -112,14 +156,17 @@ export function useFormDesigner(formKey: string) {
       schema: FormDesignSchema;
       bindings: BindingsStage;
       serverBlocksJson: string;
+      layoutRaw: Record<string, unknown>;
     }) => {
       const rows = fieldsToRows(vars.schema.fields);
       await client.PUT("/forms/{formKey}/fields", { params: { path: { formKey } }, body: rows });
-      // 块目录三写中位（R13 C7：layout 行 blocks 段整目录替换——JSON 同值跳过幂等）
+      // 块目录三写中位（R13 C7：并入 layout 现值再写 blocks——JSON 同值跳过幂等）
       if (JSON.stringify(vars.schema.blocks ?? []) !== vars.serverBlocksJson) {
+        // blocks 段合并写：layout 树当前只承载 blocks，但整树替换语义（后端 saveLayout）
+        // 会在布局段扩展后把其它键清掉——读回现值再合并，杜绝「保存块目录 = 清空布局」。
         await client.PUT("/forms/{formKey}/layout", {
           params: { path: { formKey } },
-          body: { blocks: vars.schema.blocks ?? [] },
+          body: { ...vars.layoutRaw, blocks: vars.schema.blocks ?? [] },
         });
       }
       // 绑定改动顺序三写尾位（非原子——失败横幅可重试；保存编排）
@@ -146,11 +193,11 @@ export function useFormDesigner(formKey: string) {
       void queryClient.invalidateQueries({ queryKey: ["form-bindings", formKey] });
     },
     onError: (error) => {
-      // 40922 FORM_VERSION_CONFLICT：呈现拒绝 + 重取现态，不自动合并（冲突呈现）
-      void error;
-      toast("保存被拒（冲突或校验不过）——已刷新服务端现态", "danger");
+      // 40922 / 42201 分别呈现（冲突不自动合并；字段级明细进横幅可点击定位）
+      toast(saveFailureOf(error).message, "danger");
       void queryClient.invalidateQueries({ queryKey: ["form-fields", formKey] });
       void queryClient.invalidateQueries({ queryKey: ["form-layout", formKey] });
+      void queryClient.invalidateQueries({ queryKey: ["form-bindings", formKey] });
     },
   });
 
@@ -161,8 +208,9 @@ export function useFormDesigner(formKey: string) {
       schema: schema ?? { fields: [] },
       bindings: bindingsStage,
       serverBlocksJson: JSON.stringify(serverBlocks),
+      layoutRaw: layout.data ?? {},
     });
-  }, [save, schema, bindingsStage, serverBlocks]);
+  }, [save, schema, bindingsStage, serverBlocks, layout.data]);
 
   return {
     form: form.data,
@@ -175,7 +223,7 @@ export function useFormDesigner(formKey: string) {
     changeBindings,
     dirty,
     saving: save.isPending,
-    saveError: save.isError,
+    saveFailure: save.error === null ? null : saveFailureOf(save.error),
     change,
     save: () => {
       if (schema === null) return;
@@ -184,6 +232,7 @@ export function useFormDesigner(formKey: string) {
           schema,
           bindings: bindingsStage,
           serverBlocksJson: JSON.stringify(serverBlocks),
+          layoutRaw: layout.data ?? {},
         })
         .catch(() => undefined);
     },

@@ -44,9 +44,29 @@ export interface PropertyPanelProps {
   className?: string;
 }
 
-/** 稳定指纹（按键排序 JSON.stringify——纯计算，React Compiler 不受影响）*/
+/**
+ * 稳定指纹（递归按键排序的 JSON 序列化——纯计算，React Compiler 不受影响）。
+ * 不能只给 JSON.stringify 传顶层键数组：数组 replacer 对**嵌套对象同样生效**，
+ * 嵌套键会被整体丢弃（{opts:{x:1}} 与 {opts:{x:2}} 指纹相同），嵌套配置的改动
+ * 会被 widgetConfig 防抖判断静默吞掉。此处递归排序，数组保序、对象键序无关。
+ */
 export function stableText(value: unknown): string {
-  return JSON.stringify(value ?? {}, Object.keys((value ?? {}) as object).sort());
+  return JSON.stringify(sortKeysDeep(value ?? {})) ?? "null";
+}
+
+function sortKeysDeep(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeysDeep);
+  if (value !== null && typeof value === "object") {
+    // 只重排普通对象；Date 等自带 toJSON 的载体原样交给 JSON.stringify
+    const proto = Object.getPrototypeOf(value) as object | null;
+    if (proto !== Object.prototype && proto !== null) return value;
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      sorted[key] = sortKeysDeep((value as Record<string, unknown>)[key]);
+    }
+    return sorted;
+  }
+  return value;
 }
 
 export function PropertyPanel({ field, context, onChange, className }: PropertyPanelProps) {

@@ -9,7 +9,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { Empty, toast } from "@kortex/ui";
+import { Empty, LinkButton, toast } from "@kortex/ui";
+import { flattenFields } from "@kortex/form-designer";
 import type { FormDesignContext, PublishConfigDraft } from "@kortex/form-designer";
 import { useEscalations, useSlaPolicies } from "../../../admin/sla/api";
 import { useWoTypeTree } from "../../../admin/meta/api";
@@ -105,6 +106,18 @@ const styles = stylex.create({
     backgroundColor: "var(--kx-warning-soft)",
     borderColor: "color-mix(in srgb, var(--kx-warning) 30%, transparent)",
     color: "var(--kx-warning)",
+  },
+  bannerColumn: {
+    alignItems: "flex-start",
+    flexDirection: "column",
+    gap: 4,
+  },
+  issueList: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 2,
+    margin: 0,
+    paddingInlineStart: 18,
   },
 });
 
@@ -348,6 +361,18 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
   };
   const [publishResult, setPublishResult] =
     useState<Parameters<typeof PublishResultDialog>[0]["result"]>(null);
+  // 发布 issue / 保存 42201 的字段定位请求（token 递增——同一字段重复点击也能重选中）
+  const [locateRequest, setLocateRequest] = useState<{
+    fieldKey: string;
+    token: number;
+  } | null>(null);
+  const locateField = (fieldKey: string): void => {
+    setLocateRequest((prev) => ({ fieldKey, token: (prev?.token ?? 0) + 1 }));
+  };
+  const fieldKeySet = useMemo(
+    () => new Set(flattenFields(designer.schema?.fields ?? []).map((field) => field.key)),
+    [designer.schema],
+  );
   const emptyContainers = useMemo(() => {
     const keys: string[] = [];
     const walk = (fields: readonly FormFieldDef[]): void => {
@@ -444,10 +469,26 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
           });
         }}
       />
-      {designer.saveError && (
+      {designer.saveFailure !== null && (
         <div style={{ paddingInline: 16 }}>
-          <div {...stylex.props(styles.banner, styles.bannerDanger)}>
-            保存失败——服务端现态已刷新，请重试（40922 冲突不自动合并）
+          <div {...stylex.props(styles.banner, styles.bannerDanger, styles.bannerColumn)}>
+            <div>{designer.saveFailure.message}</div>
+            {designer.saveFailure.issues.length > 0 && (
+              <ul {...stylex.props(styles.issueList)}>
+                {designer.saveFailure.issues.map((issue, index) => (
+                  <li key={`${issue.field}-${index}`}>
+                    {fieldKeySet.has(issue.field) ? (
+                      <LinkButton size="sm" onClick={() => locateField(issue.field)}>
+                        {issue.field}
+                      </LinkButton>
+                    ) : (
+                      <span>{issue.field}</span>
+                    )}
+                    <span>：{issue.message}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       )}
@@ -465,6 +506,7 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
             context={ctx}
             onChange={designer.change}
             widgetPanelCollapsed={widgetPanelCollapsed}
+            locateRequest={locateRequest}
             defaultWidgets={
               formMeta.data !== undefined ? defaultWidgetMapOf(formMeta.data) : undefined
             }
@@ -509,6 +551,11 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
         result={publishResult}
         onClose={() => {
           setPublishResult(null);
+        }}
+        onLocateField={(fieldKey) => {
+          // 关弹框再选中：遮罩下画布不可见，选中态留在关闭后呈现
+          setPublishResult(null);
+          locateField(fieldKey);
         }}
       />
     </div>

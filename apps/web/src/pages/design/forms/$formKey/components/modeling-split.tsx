@@ -59,6 +59,8 @@ export interface ModelingSplitProps {
   columnTypeOf?: (tableName: string, columnName: string) => string | null;
   /** 左栏组件面板折叠态（完全收起；切换钮在工具条 DesignerMetaBar——状态由页面持有） */
   widgetPanelCollapsed?: boolean;
+  /** 字段定位请求（发布 issue / 保存 42201 点击 → 按 key 选中画布行；token 递增去重） */
+  locateRequest?: { fieldKey: string; token: number } | null;
 }
 
 export function ModelingSplit({
@@ -69,9 +71,18 @@ export function ModelingSplit({
   defaultWidgets,
   columnTypeOf,
   widgetPanelCollapsed = false,
+  locateRequest = null,
 }: ModelingSplitProps) {
   const [selectedPath, setSelectedPath] = useState<FieldPath | null>(null);
   const [addTarget, setAddTarget] = useState<FieldPath | null | undefined>(undefined);
+  // 外部定位请求（issue 深链）：渲染期幂等守卫——token 变化才解析路径并选中，
+  // 与「adjusting state when props change」同口径（零 effect setState）。
+  const [seenLocateToken, setSeenLocateToken] = useState(0);
+  if (locateRequest !== null && locateRequest.token !== seenLocateToken) {
+    setSeenLocateToken(locateRequest.token);
+    const path = pathOfKey(schema.fields, locateRequest.fieldKey);
+    if (path !== null) setSelectedPath(path);
+  }
   /** 添加落点默认归属块（FieldListCard 节头添加入口回传——非法值弹框内回落必选） */
   const [addBlockKey, setAddBlockKey] = useState<string | null>(null);
   const fields = schema.fields;
@@ -224,6 +235,23 @@ export function ModelingSplit({
       />
     </>
   );
+}
+
+/** 字段键 → 索引路径（issue 深链定位；同层同名键服务端已禁止，首命中即权威） */
+function pathOfKey(
+  fields: readonly FormFieldDef[],
+  key: string,
+  prefix: readonly number[] = [],
+): FieldPath | null {
+  for (let index = 0; index < fields.length; index += 1) {
+    const field = fields[index];
+    if (field === undefined) continue;
+    const path: FieldPath = [...prefix, index];
+    if (field.key === key) return path;
+    const nested = pathOfKey(field.children ?? [], key, path);
+    if (nested !== null) return nested;
+  }
+  return null;
 }
 
 function findAt(fields: readonly FormFieldDef[], path: FieldPath): FormFieldDef | undefined {
