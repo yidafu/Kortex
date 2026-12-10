@@ -1,7 +1,6 @@
 package dev.yidafu.kortex.assembly.flow
 
-import dev.yidafu.kortex.flow.compiler.BpmnCompiler
-import dev.yidafu.kortex.flow.core.definition.FlowDefinitionService
+import dev.yidafu.kortex.flow.core.facade.FlowFacade
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import javax.sql.DataSource
@@ -15,8 +14,9 @@ import org.springframework.stereotype.Component
  * 审批种子（切片 D——dev 门控演示资产，缺省关：`kortex.flow.approval-seed.enabled=true` 开）：
  * ① 演示表单 seed-approval-sheet（两内容块 apply-info / approval-opinion + 两字段，已发布态直插——
  *    表单域发布链 API 面不承载种子直插；快照 JSON = FormSnapshot 真身形态，流程侧 V2 块校验消费面）；
- * ② 标准审批流程 std-approval（classpath seed/flow/std-approval.bpmn.xml）经 FlowDefinitionService
- *    **真实发布管线**落库（编译 + V1/V2 校验 + 三元快照——种子即管线回归语料，ir_hash 编译真值）。
+ * ② 标准审批流程 std-approval（classpath seed/flow/std-approval.bpmn.xml）经流程域单一门面
+ *    `FlowFacade` 的**真实发布管线**落库（编译 + V1/V2 校验 + 三元快照——种子即管线回归语料，
+ *    ir_hash 编译真值）。装配根消费门面而非具体服务：创建与发布两步只有一条编程入口。
  * 幂等：定义已存在（含发布版）即整段跳过；演示表单先于流程发布（V2 引用存在性前置依赖）。
  * 人/角色依赖 V13 workforce 种子（demo-alice onDuty）。
  */
@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component
 class FlowApprovalSeed(
     private val properties: FlowProperties,
     dataSource: DataSource,
-    private val definitionService: FlowDefinitionService,
+    private val flow: FlowFacade,
 ) : ApplicationRunner {
     private val log = LoggerFactory.getLogger(FlowApprovalSeed::class.java)
     private val jdbc = JdbcTemplate(dataSource)
@@ -187,7 +187,7 @@ class FlowApprovalSeed(
         resource: String,
         name: String,
     ) {
-        definitionService.createDefinition(
+        flow.createDefinition(
             defKey = defKey,
             name = name,
             categoryKey = "seed",
@@ -200,7 +200,7 @@ class FlowApprovalSeed(
                 ?.readBytes()
                 ?.decodeToString()
                 ?: error("审批种子 BPMN 资产缺失：$resource")
-        val result = definitionService.publish(defKey, bpmnXml, BpmnCompiler.COMPILER_VERSION, "sys:flow-seed")
+        val result = flow.publishDefinition(defKey, bpmnXml, "sys:flow-seed")
         log.info(
             "flow approval template published: defKey={} version={} irHash={}",
             defKey,

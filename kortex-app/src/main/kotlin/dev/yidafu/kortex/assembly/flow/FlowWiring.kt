@@ -15,6 +15,8 @@ import dev.yidafu.kortex.flow.api.FlowViewResolutionApi
 import dev.yidafu.kortex.flow.compiler.BpmnCompiler
 import dev.yidafu.kortex.flow.core.definition.*
 import dev.yidafu.kortex.flow.core.definition.FlowDispatchBindingService
+import dev.yidafu.kortex.flow.core.facade.FlowFacade
+import dev.yidafu.kortex.flow.core.facade.FlowFacadeService
 import dev.yidafu.kortex.flow.core.kernel.command.CommandDispatcher
 import dev.yidafu.kortex.flow.core.kernel.command.KernelConfig
 import dev.yidafu.kortex.flow.core.kernel.command.KernelDeps
@@ -379,6 +381,34 @@ class FlowWiring {
         jobOps: FlowJobOpsRepository,
         tx: TransactionExecutor,
     ): FlowDeadJobService = FlowDeadJobService(dispatcher, jobOps, tx)
+
+    /**
+     * 流程域对外单一编程接口（Facade）——协议层与装配根的用例入口。
+     *
+     * 内部编排仍按聚合拆成七个服务（定义写/读、草稿、任务写/读、实例读、死信运维），这里只做用例
+     * 收敛：动作后回读、管理闸前置、载荷缺项分码的出处只有门面一处。协议层因此只注入 [FlowFacade]，
+     * 不持任何具体服务（`FlowLayeringDependencyTest` 机器钉住）。依赖全部按类型解析，不做手工装配。
+     */
+    @Bean
+    @Suppress("LongParameterList") // 用例门面的依赖束 = 七个按聚合拆分的编排服务（参数即 DI 清单）
+    fun flowFacade(
+        definitions: FlowDefinitionService,
+        definitionQuery: FlowDefinitionQueryService,
+        drafts: ProcessDraftService,
+        tasks: FlowTaskService,
+        taskQuery: FlowTaskQueryService,
+        instances: FlowInstanceQueryService,
+        deadJobs: FlowDeadJobService,
+    ): FlowFacade =
+        FlowFacadeService(
+            definitions = definitions,
+            definitionQuery = definitionQuery,
+            drafts = drafts,
+            tasks = tasks,
+            taskQuery = taskQuery,
+            instances = instances,
+            deadJobs = deadJobs,
+        )
 
     @Bean
     fun flowJobScheduler(

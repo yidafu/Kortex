@@ -15,10 +15,7 @@ import dev.yidafu.kortex.design.api.model.TaskPage
 import dev.yidafu.kortex.design.api.model.TaskState
 import dev.yidafu.kortex.design.api.model.TimelinePage
 import dev.yidafu.kortex.design.api.rest.FlowApi
-import dev.yidafu.kortex.flow.core.scheduler.FlowDeadJobService
-import dev.yidafu.kortex.flow.core.task.FlowInstanceQueryService
-import dev.yidafu.kortex.flow.core.task.FlowTaskQueryService
-import dev.yidafu.kortex.flow.core.task.FlowTaskService
+import dev.yidafu.kortex.flow.core.facade.FlowFacade
 import dev.yidafu.kortex.flow.core.task.InstanceOperationCommand
 import dev.yidafu.kortex.flow.core.task.InstanceOperationKind
 import dev.yidafu.kortex.flow.core.task.RejectMode
@@ -35,24 +32,23 @@ import org.springframework.web.bind.annotation.RestController
 
 /*
  * F5 任务面 / 运行面 web 薄层（流程域契约——运行面随 F5）：本层只做三件事——身份提取
- * （requireHumanFlowActor）、wire 词表映射、单行调核心门面。命令装配、授权闸、载荷校验、写后回读、
- * 读面投影与入参钳制一律在核心门面（写面 = FlowTaskService，清单读面 = FlowTaskQueryService，
- * 实例与轨迹读面 = FlowInstanceQueryService，死信运维 = FlowDeadJobService）。
+ * （requireHumanFlowActor）、wire 词表映射、单行调流程域单一门面 `FlowFacade`。
+ *
+ * 命令装配、授权闸、载荷校验、写后回读、读面投影与入参钳制一律在门面与它背后的编排服务里；
+ * 本层不认识任何具体的 core 服务——「协议层只依赖一个接口」这条约束由 ArchUnit 机器钉住
+ * （`FlowLayeringDependencyTest`：web 不得依赖 core 下任何 `*Service`）。
  */
 
 @RestController
 class FlowTaskController(
-    private val tasks: FlowTaskService,
-    private val taskQuery: FlowTaskQueryService,
-    private val instanceQuery: FlowInstanceQueryService,
-    private val deadJobs: FlowDeadJobService,
+    private val flow: FlowFacade,
 ) : FlowApi {
     // ------------------------------------------------------------ 任务操作族
 
     override fun claimFlowTask(
         xActorId: String,
         taskId: String,
-    ): ResponseEntity<TaskState> = ResponseEntity.ok(taskStateOf(tasks.claim(TaskActionCommand(taskIdOf(taskId), xActorId))))
+    ): ResponseEntity<TaskState> = ResponseEntity.ok(taskStateOf(flow.claimTask(taskIdOf(taskId), xActorId, idemKey = null)))
 
     override fun transferFlowTask(
         xActorId: String,
@@ -61,8 +57,11 @@ class FlowTaskController(
     ): ResponseEntity<TaskState> =
         ResponseEntity.ok(
             taskStateOf(
-                tasks.transfer(
-                    TaskActionCommand(taskIdOf(taskId), xActorId, newAssignee = flowTaskTransferRequest.targetAssignee),
+                flow.transferTask(
+                    taskId = taskIdOf(taskId),
+                    actor = xActorId,
+                    target = flowTaskTransferRequest.targetAssignee,
+                    idemKey = null,
                 ),
             ),
         )
@@ -71,34 +70,40 @@ class FlowTaskController(
         xActorId: String,
         taskId: String,
         flowTaskAddSignRequest: FlowTaskAddSignRequest,
-    ): ResponseEntity<TaskState> {
-        // 一期单签位：assignees 首元素（FRONT/BACK × SERIAL/PARALLEL/ORSIGN 多签位词表随 F3 MI 批）
-        val target =
-            flowTaskAddSignRequest.assignees.firstOrNull()
-                ?: throw KortexException(ErrorCodes.BAD_REQUEST, "加签目标处理人必填（assignees 空）")
-        return ResponseEntity.ok(taskStateOf(tasks.addSign(TaskActionCommand(taskIdOf(taskId), xActorId, addedAssignee = target))))
-    }
+    ): ResponseEntity<TaskState> =
+        ResponseEntity.ok(
+            taskStateOf(
+                // 一期单签位（assignees 首元素）与空集合分码都在门面内，端点只搬 wire 字段
+                flow.addSignTask(
+                    taskId = taskIdOf(taskId),
+                    actor = xActorId,
+                    assignees = flowTaskAddSignRequest.assignees,
+                    idemKey = null,
+                ),
+            ),
+        )
 
     override fun completeFlowTask(
         xActorId: String,
         taskId: String,
         flowTaskCompleteRequest: FlowTaskCompleteRequest,
         idempotencyKey: String?,
-    ): ResponseEntity<CompleteResult> {
-        val outcome =
-            tasks.complete(
-                TaskActionCommand(
-                    taskId = taskIdOf(taskId),
-                    actor = requireHumanFlowActor(),
-                    idemKey = idempotencyKey,
-                    vote = flowTaskCompleteRequest.vote.name,
-                    comment = flowTaskCompleteRequest.comment,
-                    rejectTarget = flowTaskCompleteRequest.rejectTarget,
-                    rejectMode = wireRejectModeOf(flowTaskCompleteRequest.rejectMode),
+    ): ResponseEntity<CompleteResult> =
+        ResponseEntity.ok(
+            completeResultOf(
+                flow.completeTask(
+                    TaskActionCommand(
+                        taskId = taskIdOf(taskId),
+                        actor = requireHumanFlowActor(),
+                        idemKey = idempotencyKey,
+                        vote = flowTaskCompleteRequest.vote.name,
+                        comment = flowTaskCompleteRequest.comment,
+                        rejectTarget = flowTaskCompleteRequest.rejectTarget,
+                        rejectMode = wireRejectModeOf(flowTaskCompleteRequest.rejectMode),
+                    ),
                 ),
-            )
-        return ResponseEntity.ok(completeResultOf(outcome, instanceStateOf(instanceQuery.view(outcome.businessKey))))
-    }
+            ),
+        )
 
     // ------------------------------------------------------------ 任务查询族
 
@@ -111,7 +116,9 @@ class FlowTaskController(
         page: Int,
         size: Int,
     ): ResponseEntity<TaskPage> =
-        ResponseEntity.ok(taskPageOf(taskQuery.todo(xActorId, tab, TaskListQuery(sort, defKeys, keyword, page, size))))
+        ResponseEntity.ok(
+            taskPageOf(flow.todoTasks(xActorId, tab, TaskListQuery(sort, defKeys, keyword, page, size))),
+        )
 
     override fun listFlowDoneTasks(
         xActorId: String,
@@ -121,64 +128,72 @@ class FlowTaskController(
         keyword: String?,
         page: Int,
         size: Int,
-    ): ResponseEntity<TaskPage> = ResponseEntity.ok(taskPageOf(taskQuery.done(xActorId, TaskListQuery(sort, defKeys, keyword, page, size))))
+    ): ResponseEntity<TaskPage> =
+        ResponseEntity.ok(
+            taskPageOf(flow.doneTasks(xActorId, TaskListQuery(sort, defKeys, keyword, page, size))),
+        )
 
     // ------------------------------------------------------------ 实例面
 
     override fun startFlowInstance(
         flowInstanceStartRequest: FlowInstanceStartRequest,
         idempotencyKey: String?,
-    ): ResponseEntity<InstanceState> {
-        tasks.start(
-            businessKey = flowInstanceStartRequest.businessKey,
-            defKey = flowInstanceStartRequest.defKey,
-            actor = flowInstanceStartRequest.initiator,
-            idemKey = idempotencyKey,
+    ): ResponseEntity<InstanceState> =
+        ResponseEntity.ok(
+            instanceStateOf(
+                flow.startInstance(
+                    businessKey = flowInstanceStartRequest.businessKey,
+                    defKey = flowInstanceStartRequest.defKey,
+                    actor = flowInstanceStartRequest.initiator,
+                    idemKey = idempotencyKey,
+                ),
+            ),
         )
-        return ResponseEntity.ok(instanceStateOf(instanceQuery.view(flowInstanceStartRequest.businessKey)))
-    }
 
     override fun getFlowInstance(businessKey: String): ResponseEntity<InstanceState> =
-        ResponseEntity.ok(instanceStateOf(instanceQuery.view(businessKey)))
+        ResponseEntity.ok(instanceStateOf(flow.instance(businessKey)))
 
     override fun postFlowInstanceOperation(
         businessKey: String,
         flowInstanceOperationRequest: FlowInstanceOperationRequest,
         idempotencyKey: String?,
-    ): ResponseEntity<InstanceState> {
-        tasks.instanceOperation(
-            InstanceOperationCommand(
-                businessKey = businessKey,
-                op = wireOperationOf(flowInstanceOperationRequest.op),
-                actor = requireHumanFlowActor(),
-                target = flowInstanceOperationRequest.target,
-                reason = flowInstanceOperationRequest.reason,
-                idemKey = idempotencyKey,
+    ): ResponseEntity<InstanceState> =
+        ResponseEntity.ok(
+            instanceStateOf(
+                flow.operateInstance(
+                    InstanceOperationCommand(
+                        businessKey = businessKey,
+                        op = wireOperationOf(flowInstanceOperationRequest.op),
+                        actor = requireHumanFlowActor(),
+                        target = flowInstanceOperationRequest.target,
+                        reason = flowInstanceOperationRequest.reason,
+                        idemKey = idempotencyKey,
+                    ),
+                ),
             ),
         )
-        return ResponseEntity.ok(instanceStateOf(instanceQuery.view(businessKey)))
-    }
 
     override fun listFlowInstanceTimeline(
         businessKey: String,
         page: Int,
         size: Int,
         entryType: String?,
-    ): ResponseEntity<TimelinePage> = ResponseEntity.ok(timelinePageOf(instanceQuery.timeline(businessKey, entryType, page, size)))
+    ): ResponseEntity<TimelinePage> = ResponseEntity.ok(timelinePageOf(flow.timeline(businessKey, entryType, page, size)))
 
-    // ------------------------------------------------------------ 死信运维（管理闸与 CAS 写都在命令面）
+    // ------------------------------------------------------------ 死信运维（管理闸与 CAS 写都在门面背后的命令面）
 
     override fun replayFlowJob(
         jobId: String,
         jobOperationRequest: JobOperationRequest,
-    ): ResponseEntity<JobState> = ResponseEntity.ok(jobStateOf(deadJobs.replay(jobIdOf(jobId), requireHumanFlowActor())))
+    ): ResponseEntity<JobState> = ResponseEntity.ok(jobStateOf(flow.replayDeadJob(jobIdOf(jobId), requireHumanFlowActor(), idemKey = null)))
 
     override fun discardFlowJob(
         jobId: String,
         jobOperationRequest: JobOperationRequest,
-    ): ResponseEntity<JobState> = ResponseEntity.ok(jobStateOf(deadJobs.discard(jobIdOf(jobId), requireHumanFlowActor())))
+    ): ResponseEntity<JobState> =
+        ResponseEntity.ok(jobStateOf(flow.discardDeadJob(jobIdOf(jobId), requireHumanFlowActor(), idemKey = null)))
 
-    // ------------------------------------------------------------ 内部装配（投影族见 FlowTaskWireMappers，读面与钳制见 core 门面）
+    // ------------------------------------------------------------ 内部装配（wire 形状只在本层，投影族见 FlowTaskWireMappers）
 
     private fun taskIdOf(taskId: String): Long = taskId.toLongOrNull() ?: throw KortexException(ErrorCodes.BAD_REQUEST, "任务 id 非法：$taskId")
 

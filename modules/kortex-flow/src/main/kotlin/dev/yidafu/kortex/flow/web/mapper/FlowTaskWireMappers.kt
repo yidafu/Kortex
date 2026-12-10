@@ -9,6 +9,7 @@ import dev.yidafu.kortex.design.api.model.TaskState
 import dev.yidafu.kortex.design.api.model.TaskSummary
 import dev.yidafu.kortex.design.api.model.TimelineEntry
 import dev.yidafu.kortex.design.api.model.TimelinePage
+import dev.yidafu.kortex.flow.core.facade.TaskCompletion
 import dev.yidafu.kortex.flow.core.scheduler.DeadJobView
 import dev.yidafu.kortex.flow.core.task.ActivityView
 import dev.yidafu.kortex.flow.core.task.CompletionOutcome
@@ -149,23 +150,20 @@ internal fun taskStateOf(view: TaskView): TaskState =
         rev = null,
     )
 
-/** 办理结论 → wire（强终臂的任务随实例取消，无独立任务终态可读） */
-internal fun completeResultOf(
-    outcome: CompletionOutcome,
-    instanceState: InstanceState,
-): CompleteResult =
-    when (outcome) {
+/** 办理结果 → wire（强终臂的任务随实例取消，无独立任务终态可读；实例视图由门面同一次回读给出） */
+internal fun completeResultOf(completion: TaskCompletion): CompleteResult =
+    when (val outcome = completion.outcome) {
         is CompletionOutcome.Completed ->
             CompleteResult(
                 taskId = outcome.taskId.toString(),
                 taskState = enumOf(outcome.taskState, CompleteResult.TaskState::valueOf) ?: CompleteResult.TaskState.COMPLETED,
-                instanceState = instanceState,
+                instanceState = instanceStateOf(completion.instance),
             )
 
         is CompletionOutcome.Terminated ->
             CompleteResult(
                 taskId = outcome.taskId.toString(),
                 taskState = CompleteResult.TaskState.CANCELLED_BY_TERMINATE,
-                instanceState = instanceState,
+                instanceState = instanceStateOf(completion.instance),
             )
     }
