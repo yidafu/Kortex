@@ -54,10 +54,25 @@ class FormFieldService(
         val def =
             defRepo.findByKey(formKey) ?: throw KortexException(FormErrorCodes.FORM_DEF_NOT_FOUND, "表单不存在：$formKey")
         FormStateMachine.assertCan(def.status, FormEvent.EDIT_DRAFT)
+        validateFields(def, cmds)
         val actor = ActorContext.require().username
         val now = OffsetDateTime.now(ZoneOffset.UTC)
+        requireCas(
+            defRepo.casDraftWrite(def.id, def.versionNo, actor, now),
+            FormErrorCodes.FORM_VERSION_CONFLICT,
+            "表单已被并发修改，请刷新后重试（version=${def.versionNo}）",
+        )
+        applyFields(formKey, cmds, actor, now)
+    }
 
-        // ① 谓词族前置（与发布校验双闸同源）
+    /**
+     * 字段谓词族校验（草稿单事务保存复用；不写行、不推版本）：
+     * 键/ dataType / 截止标记 / 废弃键复用 / 已发布 dataType 不可变。
+     */
+    internal fun validateFields(
+        def: FormDefRow,
+        cmds: List<FieldSaveCmd>,
+    ) {
         val keyIssues = FieldKeySpecs.keyIssues(cmds)
         if (keyIssues.isNotEmpty()) {
             throw KortexException(ErrorCodes.VALIDATION_FAILED, "字段校验未通过（${keyIssues.size} 项）", keyIssues)
@@ -71,19 +86,20 @@ class FormFieldService(
         if (deadlineIssues.isNotEmpty()) {
             throw KortexException(FormErrorCodes.FORM_DEADLINE_MARKER_INVALID, "截止时间标记非法（${deadlineIssues.size} 项）", deadlineIssues)
         }
+        val existing = fieldRepo.listByFormKey(def.formKey, includeDeprecated = true)
+        assertNoDeprecatedReuse(cmds, existing.associateBy { it.fieldKey })
+        assertPublishedImmutability(def, cmds)
+    }
+
+    /** 字段行写入段（草稿单事务保存复用；调用方已持有事务与主锁）：逐行 upsert + 缺席置废弃 + 审计 */
+    internal fun applyFields(
+        formKey: String,
+        cmds: List<FieldSaveCmd>,
+        actor: String,
+        now: OffsetDateTime,
+    ) {
         val existing = fieldRepo.listByFormKey(formKey, includeDeprecated = true)
         val existingByKey = existing.associateBy { it.fieldKey }
-        assertNoDeprecatedReuse(cmds, existingByKey)
-        assertPublishedImmutability(def, cmds)
-
-        // ② 主锁 CAS 先于行写（冲突整体回滚）
-        requireCas(
-            defRepo.casDraftWrite(def.id, def.versionNo, actor, now),
-            FormErrorCodes.FORM_VERSION_CONFLICT,
-            "表单已被并发修改，请刷新后重试（version=${def.versionNo}）",
-        )
-
-        // ③ 逐行 upsert + 缺席行废弃
         val cmdKeys = cmds.map { it.fieldKey }.toSet()
         for (cmd in cmds) {
             val current = existingByKey[cmd.fieldKey]
@@ -96,7 +112,7 @@ class FormFieldService(
         val deprecatedKeys = existing.filter { !it.deprecated && it.fieldKey !in cmdKeys }.map { it.fieldKey }
         fieldRepo.markDeprecated(formKey, deprecatedKeys, actor, now)
 
-        // ④ 审计摘要（新增/废弃键清单，不塞全文）
+        // 审计摘要（新增/废弃键计数，不塞全文）
         audit.record(
             AuditEntry(
                 "FORM_FIELDS_SAVE",

@@ -5,6 +5,7 @@ import dev.yidafu.kortex.design.api.model.FormCreate
 import dev.yidafu.kortex.design.api.model.FormDef
 import dev.yidafu.kortex.design.api.model.FormDefPage
 import dev.yidafu.kortex.design.api.model.FormDiffReport
+import dev.yidafu.kortex.design.api.model.FormDraftSave
 import dev.yidafu.kortex.design.api.model.FormFieldBinding
 import dev.yidafu.kortex.design.api.model.FormFieldBindingSave
 import dev.yidafu.kortex.design.api.model.FormFieldRow
@@ -16,6 +17,8 @@ import dev.yidafu.kortex.design.api.model.PublishConfigView
 import dev.yidafu.kortex.design.api.model.PublishResult
 import dev.yidafu.kortex.design.api.rest.FormsApi
 import dev.yidafu.kortex.design.modeling.form.core.FormDefService
+import dev.yidafu.kortex.design.modeling.form.core.FormDraftSaveCmd
+import dev.yidafu.kortex.design.modeling.form.core.FormDraftService
 import dev.yidafu.kortex.design.modeling.form.core.FormExchangeService
 import dev.yidafu.kortex.design.modeling.form.core.FormFieldService
 import dev.yidafu.kortex.design.modeling.form.core.FormLayoutService
@@ -33,17 +36,18 @@ import org.springframework.web.bind.annotation.RestController
 
 /*
  * /forms 族协议适配（架构规则 1/5：薄控制器委托 core + mapper 收口）。
- * A2 实现面 = 18 端点（清单/详情/创建/更新/废弃/类型绑定/字段/定稿/布局/发布/启停/版本读/
- * 字段绑定读写）；交换面与引用分析 5 端点随 C6 设计器批补齐（copy/export/import/diff/references）——
- * design 23 path 全真。
+ * A2 实现面 = 19 端点（清单/详情/创建/更新/废弃/类型绑定/字段/定稿/布局/草稿单事务保存/发布/启停/
+ * 版本读/字段绑定读写）；交换面与引用分析 5 端点随 C6 设计器批补齐（copy/export/import/diff/references）——
+ * design 24 path 全真。
  */
 
 @RestController
-@Suppress("LongParameterList") // 协议适配面：/forms 族 23 path 全量委托——构造即生成接口依赖图（薄控制器收口既有口径）
+@Suppress("LongParameterList") // 协议适配面：/forms 族 24 path 全量委托——构造即生成接口依赖图（薄控制器收口既有口径）
 class FormsController(
     private val defService: FormDefService,
     private val fieldService: FormFieldService,
     private val layoutService: FormLayoutService,
+    private val draftService: FormDraftService,
     private val publishService: FormPublishService,
     private val versionQueryService: FormVersionQueryService,
     private val bindingService: FieldBindingService,
@@ -139,6 +143,21 @@ class FormsController(
         body: JsonElement,
     ): ResponseEntity<Unit> {
         layoutService.saveLayout(formKey, body)
+        return ResponseEntity.ok(Unit)
+    }
+
+    override fun saveFormDraft(
+        formKey: String,
+        formDraftSave: FormDraftSave,
+    ): ResponseEntity<Unit> {
+        draftService.save(
+            formKey,
+            FormDraftSaveCmd(
+                fields = formDraftSave.fields.map { it.toCmd() },
+                layout = formDraftSave.layout,
+                bindings = formDraftSave.bindings?.map { it.toCmd() },
+            ),
+        )
         return ResponseEntity.ok(Unit)
     }
 

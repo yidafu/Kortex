@@ -107,7 +107,11 @@ class FormPublishService(
                 layoutOf(effectiveDef),
                 nextVersion,
                 Objects.requireNonNull<WoTypeRow>(woTypeOf(effectiveDef), "校验链通过即绑定节点就绪（#3/#4 已拦）").prefix,
-                bindingService.getBindings(effectiveDef.formKey).map { BindingEntry(it.fieldKey, it.tableName, it.columnName) },
+                bindingService
+                    .getBindings(effectiveDef.formKey)
+                    .filterNot {
+                        it.isDeclaration
+                    }.map { BindingEntry(it.fieldKey, it.tableName, it.columnName) },
                 tableVersions,
                 blocksOf(effectiveDef),
                 tableGroupSnapshotOf(effectiveDef),

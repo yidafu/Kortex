@@ -51,6 +51,19 @@ class FormLayoutService(
         val def =
             defRepo.findByKey(formKey) ?: throw KortexException(FormErrorCodes.FORM_DEF_NOT_FOUND, "表单不存在：$formKey")
         FormStateMachine.assertCan(def.status, FormEvent.EDIT_DRAFT)
+        validateLayout(layoutTree)
+        val actor = ActorContext.require().username
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        requireCas(
+            defRepo.casDraftWrite(def.id, def.versionNo, actor, now),
+            FormErrorCodes.FORM_VERSION_CONFLICT,
+            "表单已被并发修改，请刷新后重试（version=${def.versionNo}）",
+        )
+        applyLayout(formKey, layoutTree, actor, now)
+    }
+
+    /** 布局形态/节点数校验（草稿单事务保存复用；不写行、不推版本） */
+    internal fun validateLayout(layoutTree: JsonElement) {
         val shapeIssues = LayoutBlocks.shapeIssues(layoutTree)
         if (shapeIssues.isNotEmpty()) {
             throw KortexException(
@@ -67,13 +80,15 @@ class FormLayoutService(
                 listOf(FieldIssue("layout", "布局节点数超上限 $maxNodes")),
             )
         }
-        val actor = ActorContext.require().username
-        val now = OffsetDateTime.now(ZoneOffset.UTC)
-        requireCas(
-            defRepo.casDraftWrite(def.id, def.versionNo, actor, now),
-            FormErrorCodes.FORM_VERSION_CONFLICT,
-            "表单已被并发修改，请刷新后重试（version=${def.versionNo}）",
-        )
+    }
+
+    /** 布局行写入段（草稿单事务保存复用；调用方已持有事务与主锁）：update → 0 行则 insert + 审计 */
+    internal fun applyLayout(
+        formKey: String,
+        layoutTree: JsonElement,
+        actor: String,
+        now: OffsetDateTime,
+    ) {
         if (layoutRepo.update(formKey, layoutTree, actor, now) == 0) {
             layoutRepo.insert(formKey, layoutTree, actor, now)
         }
@@ -82,7 +97,7 @@ class FormLayoutService(
                 "FORM_LAYOUT_UPDATE",
                 formKey,
                 actor,
-                buildJsonObject { put("nodeCount", nodeCount) },
+                buildJsonObject { put("nodeCount", countNodes(layoutTree)) },
             ),
         )
     }

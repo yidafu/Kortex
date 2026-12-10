@@ -136,6 +136,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/forms/{formKey}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 设计器草稿单事务保存（fields 必填整批替换；layout/bindings 缺省 = 保持不变；单版本 CAS）
+         * @description 把 fields / layout / bindings 三面写收进一个事务与一次 kx_form_def.version_no CAS：任一面校验失败整体回滚， version_no 只推进一次（不出现「字段已存、布局未存」的中间态）。fields 缺席行置废弃（键永不复用）； bindings 全量替换，允许主表/容器声明行（fieldKey="" / columnName=""）；layout 缺省表示不改动。
+         */
+        put: operations["saveFormDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/forms/{formKey}/publish": {
         parameters: {
             query?: never;
@@ -1644,15 +1666,26 @@ export interface components {
             /** @description 目标工单类型码；null / 空串 = 解绑（wire 与实现同义） */
             woTypeCode?: string | null;
         };
-        /** @description 字段↔列绑定条目（R6 换轨承 kx_field_mapping，裁 direction/transform_rule——全绑定恒双向） */
+        /** @description 字段↔列绑定条目（R6 换轨承 kx_field_mapping，裁 direction/transform_rule——全绑定恒双向）。 声明行 = 整表绑定语义：主表 fieldKey="" 且 columnName=""；subtable 容器 fieldKey=<容器键> 且 columnName=""。 */
         FormFieldBinding: {
+            /** @description 字段键；空串 = 主表级声明行（columnName 必须为空） */
             fieldKey: string;
             tableName: string;
+            /** @description 列名；空串 = 整表声明（主表 / subtable 容器），非空 = 叶子字段列绑定 */
             columnName: string;
         };
-        /** @description 绑定全量替换保存（subtable 字段整表绑定形态随绑定编辑器批定案，本面暂不支持列绑定） */
+        /** @description 绑定全量替换保存（允许主表/容器声明行；subtable 字段仍只接受整表声明，不接受列绑定） */
         FormFieldBindingSave: {
             bindings: components["schemas"]["FormFieldBinding"][];
+        };
+        /** @description 设计器草稿单事务保存载荷：fields 必填（整批替换）；layout / bindings 缺省 = 保持不变（bindings 传 [] = 清空）。 */
+        FormDraftSave: {
+            /** @description 草稿字段行整批替换（缺席行置废弃；键永不复用） */
+            fields: components["schemas"]["FormFieldRow"][];
+            /** @description 布局树整树替换（客户端已把 blocks 段合并进现值；缺省 = 不改动） */
+            layout?: Record<string, unknown>;
+            /** @description 绑定全量替换（允许主表/容器声明行；缺省 = 不改动） */
+            bindings?: components["schemas"]["FormFieldBinding"][];
         };
         /** @description 创建表单（F-M03-14 基本信息弹框——向导第①步启动与"就近创建"共用；前缀不收，随绑定类型派生） */
         FormCreate: {
@@ -3428,6 +3461,34 @@ export interface operations {
                 content?: never;
             };
             409: components["responses"]["Conflict"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    saveFormDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormDraftSave"];
+            };
+        };
+        responses: {
+            /** @description 保存成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
             500: components["responses"]["ServerError"];
         };
     };

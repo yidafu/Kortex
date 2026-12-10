@@ -14,6 +14,8 @@ import dev.yidafu.kortex.design.api.model.PgColumnType
 import dev.yidafu.kortex.design.api.model.TableRole
 import dev.yidafu.kortex.design.api.model.TableStatus
 import dev.yidafu.kortex.design.modeling.form.core.FormDefService
+import dev.yidafu.kortex.design.modeling.form.core.FormDraftSaveCmd
+import dev.yidafu.kortex.design.modeling.form.core.FormDraftService
 import dev.yidafu.kortex.design.modeling.form.core.FormExchangeService
 import dev.yidafu.kortex.design.modeling.form.core.FormFieldService
 import dev.yidafu.kortex.design.modeling.form.core.FormLayoutService
@@ -194,6 +196,7 @@ class FormModelingIT {
         FormReferenceAnalyzer::class,
         FormFieldService::class,
         FormLayoutService::class,
+        FormDraftService::class,
         FormPublishService::class,
         WorkOrderDispatchService::class,
         FlowFormAssetSourceAdapter::class,
@@ -347,6 +350,8 @@ class FormModelingIT {
     @Autowired lateinit var fieldService: FormFieldService
 
     @Autowired lateinit var layoutService: FormLayoutService
+
+    @Autowired lateinit var draftService: FormDraftService
 
     @Autowired lateinit var publishService: FormPublishService
 
@@ -743,6 +748,125 @@ class FormModelingIT {
     }
 
     @Test
+    fun `草稿单事务保存——声明行落库与整批回滚`() {
+        activeTable(
+            "wo_it_draft_main",
+            ColumnDef("col_str", PgColumnType.VARCHAR, length = 64),
+        )
+        activeTable(
+            "wo_it_draft_sub",
+            ColumnDef("col_qty", PgColumnType.INT),
+        )
+        defService.create(FormDefService.CreateCmd("it-draft", "草稿保存", null, null, null))
+
+        val mainDecl = FieldBindingService.BindingCmd("", "wo_it_draft_main", "")
+        val containerDecl = FieldBindingService.BindingCmd("items", "wo_it_draft_sub", "")
+        val leaf = FieldBindingService.BindingCmd("f_str", "wo_it_draft_main", "col_str")
+        val subLeaf = FieldBindingService.BindingCmd("qty", "wo_it_draft_sub", "col_qty")
+        val fields =
+            listOf(
+                cmd("f_str", groupName = "main"),
+                cmd("items", dataType = "subtable", widget = "subtable", sortNo = 2),
+                cmd("qty", dataType = "integer", widget = "number-input", parent = "items", sortNo = 1),
+            )
+
+        // 声明行形态负例（主表带列 / 非容器空列 / 容器带列 / 声明表重复 / 主表声明重复）
+        assertFormError(42201) {
+            draftService.save(
+                "it-draft",
+                FormDraftSaveCmd(fields, null, listOf(FieldBindingService.BindingCmd("", "wo_it_draft_main", "col_str"))),
+            )
+        }
+        assertFormError(42201) {
+            draftService.save(
+                "it-draft",
+                FormDraftSaveCmd(fields, null, listOf(FieldBindingService.BindingCmd("f_str", "wo_it_draft_main", ""))),
+            )
+        }
+        assertFormError(42201) {
+            draftService.save(
+                "it-draft",
+                FormDraftSaveCmd(fields, null, listOf(FieldBindingService.BindingCmd("items", "wo_it_draft_sub", "col_qty"))),
+            )
+        }
+        assertFormError(42201) {
+            draftService.save(
+                "it-draft",
+                FormDraftSaveCmd(fields, null, listOf(mainDecl, FieldBindingService.BindingCmd("items", "wo_it_draft_main", ""))),
+            )
+        }
+        assertFormError(42201) { draftService.save("it-draft", FormDraftSaveCmd(fields, null, listOf(mainDecl, mainDecl))) }
+
+        val before = defService.require("it-draft")
+        draftService.save("it-draft", FormDraftSaveCmd(fields, blocksLayout("main"), listOf(mainDecl, containerDecl, leaf, subLeaf)))
+        val after = defService.require("it-draft")
+        assertEquals(before.versionNo + 1, after.versionNo)
+        assertEquals(3, fieldService.listFieldRows("it-draft").size)
+        val savedBindings = bindingService.getBindings("it-draft")
+        assertEquals(4, savedBindings.size)
+        assertEquals(2, savedBindings.count { it.isDeclaration })
+        assertEquals("it-draft", tx { registryRepo.findByName("wo_it_draft_main") }!!.ownerFormKey)
+        assertEquals("it-draft", tx { registryRepo.findByName("wo_it_draft_sub") }!!.ownerFormKey)
+        val savedLayout = layoutService.getLayout("it-draft") as JsonObject
+        assertEquals("main", (((savedLayout["blocks"] as JsonArray).first() as JsonObject)["blockKey"] as JsonPrimitive).content)
+
+        // 定稿后失败：字段/布局/绑定/版本/定稿标记全部回滚（原子性核心断言）
+        // 直接置位定稿列（不走 finalizeFields——避免向共享 RecordingOutbox 追加事件影响其它用例的计数断言）
+        tx {
+            FormDefTable.update({ FormDefTable.formKey eq "it-draft" }) { it[fieldsFinalized] = true }
+        }
+        val finalized = defService.require("it-draft")
+        assertTrue(finalized.fieldsFinalized)
+        assertFormError(42201) {
+            draftService.save(
+                "it-draft",
+                FormDraftSaveCmd(
+                    listOf(cmd("f_str", label = "不该落库", groupName = "main")),
+                    blocksLayout("other"),
+                    listOf(mainDecl, FieldBindingService.BindingCmd("f_str", "wo_it_draft_main", "nope")),
+                ),
+            )
+        }
+        val rolledBack = defService.require("it-draft")
+        assertEquals(finalized.versionNo, rolledBack.versionNo)
+        assertTrue(rolledBack.fieldsFinalized)
+        assertEquals("f_str", fieldService.listFieldRows("it-draft").first { it.fieldKey == "f_str" }.label)
+        assertEquals(
+            savedBindings.map { it.fieldKey to it.columnName },
+            bindingService.getBindings("it-draft").map { it.fieldKey to it.columnName },
+        )
+        assertEquals(savedLayout, layoutService.getLayout("it-draft"))
+
+        // layout/bindings 缺省 = 保持不变（两个 null 分支）
+        draftService.save(
+            "it-draft",
+            FormDraftSaveCmd(
+                fields.map {
+                    if (it.fieldKey ==
+                        "f_str"
+                    ) {
+                        it.copy(label = "只改字段")
+                    } else {
+                        it
+                    }
+                },
+                null,
+                null,
+            ),
+        )
+        assertEquals(4, bindingService.getBindings("it-draft").size)
+        assertEquals(savedLayout, layoutService.getLayout("it-draft"))
+        assertEquals("只改字段", fieldService.listFieldRows("it-draft").first { it.fieldKey == "f_str" }.label)
+
+        // DISABLED 拒写 40927 + 表单不存在 40425
+        tx {
+            FormDefTable.update({ FormDefTable.formKey eq "it-draft" }) { it[status] = FormStatus.DISABLED.name }
+        }
+        assertFormError(40927) { draftService.save("it-draft", FormDraftSaveCmd(fields, null, null)) }
+        assertFormError(40425) { draftService.save("missing-draft", FormDraftSaveCmd(fields, null, null)) }
+    }
+
+    @Test
     fun `发布校验链快照与版本读面`() {
         woType("040000", "告警", 1, "", null)
         woType("040100", "一网统管", 2, "040000", "GJ01")
@@ -758,8 +882,14 @@ class FormModelingIT {
         assertFalse(unbound.published)
         assertContains(unbound.issues.map { it.checkId }, "12")
 
-        // 绑定后发布成功
-        bindingService.saveBindings("it-pub", listOf(FieldBindingService.BindingCmd("f_str", "wo_it_pub", "col_str")))
+        // 绑定后发布成功（附带主表声明行——声明行不得进快照 bindings）
+        bindingService.saveBindings(
+            "it-pub",
+            listOf(
+                FieldBindingService.BindingCmd("", "wo_it_pub", ""),
+                FieldBindingService.BindingCmd("f_str", "wo_it_pub", "col_str"),
+            ),
+        )
         layoutService.saveLayout("it-pub", blocksLayout("main"))
         val result = publishService.publish("it-pub")
         assertTrue(result.published, "issues=${result.issues}")
@@ -771,6 +901,7 @@ class FormModelingIT {
         // 快照断言：绑定 + 表结构版本集 + 布局（R6 二元锁定）+ 块目录（R13 随快照冻结）
         val snapshotJson = versionQueryService.getVersionSnapshot("it-pub", "1") as JsonObject
         assertEquals(1, (snapshotJson["tableVersions"] as JsonObject).size)
+        assertEquals(1, (snapshotJson["bindings"] as JsonArray).size) // 主表声明行被过滤
         val firstBinding = (snapshotJson["bindings"] as JsonArray).first() as JsonObject
         assertEquals("col_str", (firstBinding["columnName"] as JsonPrimitive).content)
         assertEquals(
@@ -1373,10 +1504,20 @@ class FormModelingIT {
     @Test
     fun `交换面——导出 R6 成员与导入剥离`() {
         exchangeForm("it-ex-io", "EI", "wo_it_ex_io", "050200")
+        // 主表声明行：导出快照只携带叶子列绑定（声明行不随交换面外溢）
+        bindingService.saveBindings(
+            "it-ex-io",
+            listOf(
+                FieldBindingService.BindingCmd("", "wo_it_ex_io", ""),
+                FieldBindingService.BindingCmd("title", "wo_it_ex_io", "col_title"),
+                FieldBindingService.BindingCmd("items.qty", "wo_it_ex_io", "col_dec"),
+            ),
+        )
         val exported = exchangeService.export("it-ex-io")
         // R6 增补成员：绑定清单 + 每引用表结构版本号 + bizPrefix 只读派生（二元锁定）
         assertEquals("050200", (exported["woTypeCode"] as JsonPrimitive).content)
         val firstBinding = exported["bindings"] as JsonArray
+        assertEquals(2, firstBinding.size)
         assertEquals("wo_it_ex_io", ((firstBinding.first() as JsonObject)["tableName"] as JsonPrimitive).content)
         assertEquals(1, (exported["tableVersions"] as JsonObject).size)
         // R13-c：块目录随导出快照整体携带

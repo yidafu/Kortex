@@ -57,7 +57,12 @@ class FlowFormBlockGenerator(
         val existingLayout = layoutRepo.findByKey(formKey)
         if (LayoutBlocks.parse(existingLayout?.layoutTree).isNotEmpty()) return // 已存在块目录不覆盖
         val existingKeys = fieldRepo.listByFormKey(formKey, includeDeprecated = true).map { it.fieldKey }.toSet()
-        val existingSources = bindingRepo.listByFormKey(formKey).map { "${it.tableName}.${it.columnName}" }.toSet()
+        val existingSources =
+            bindingRepo
+                .listByFormKey(formKey)
+                .filterNot { it.isDeclaration }
+                .map { "${it.tableName}.${it.columnName}" }
+                .toSet()
         val plan =
             BlockPlanner.plan(
                 BlockPlanInput(

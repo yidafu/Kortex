@@ -487,6 +487,17 @@ class TableModelingIT {
                 it[updateBy] = "it"
                 it[updateTime] = OffsetDateTime.now(ZoneOffset.UTC)
             }
+            // 主表声明行（空列哨兵）：影响面 fieldCount 只计列绑定，声明行不得虚增
+            FieldBindingTable.insert {
+                it[formKey] = "it-form"
+                it[fieldKey] = ""
+                it[dataTable] = "wo_it_link2"
+                it[columnName] = ""
+                it[createBy] = "it"
+                it[createTime] = OffsetDateTime.now(ZoneOffset.UTC)
+                it[updateBy] = "it"
+                it[updateTime] = OffsetDateTime.now(ZoneOffset.UTC)
+            }
         }
         modelService.createTable(
             TableModelService.CreateCmd(
@@ -500,6 +511,7 @@ class TableModelingIT {
         val detail = planService.detail(plan.id)
         assertEquals(1, detail.impact.referencedBy.size)
         assertEquals("it-form", detail.impact.referencedBy[0].formKey)
+        assertEquals(1, detail.impact.referencedBy[0].fieldCount)
         assertContains(detail.impact.note!!, "天然安全")
     }
 

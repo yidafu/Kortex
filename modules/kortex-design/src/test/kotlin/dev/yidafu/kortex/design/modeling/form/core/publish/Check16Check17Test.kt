@@ -452,6 +452,31 @@ class Check16Check17Test :
                 Check17BlockColumns().check(ctx(rows = rows, bindings = bindings, entries = entries, blocks = blocks, tableGroup = group))
             withClue("实际 issues：$issues") { (issues.isEmpty()) shouldBe true }
         }
+        test("#17 声明行不参与来源面——主表/容器整表声明零 issue（不被报绑定悬空）") {
+            val group =
+                listOf(
+                    groupRow("wo_main", TableGroupRole.MAIN),
+                    groupRow("wo_sub", TableGroupRole.SUB, parent = "wo_main", join = "business_key", sortNo = 1),
+                )
+            val entries = listOf(registry("wo_main"), registry("wo_sub"))
+            val rows =
+                listOf(
+                    field("col", groupName = "basic"),
+                    field("wo_sub", dataType = "subtable", groupName = "sub_wo_sub"),
+                    field("wo_sub.col", parent = "wo_sub"),
+                )
+            val bindings =
+                listOf(
+                    binding("", "wo_main", ""),
+                    binding("wo_sub", "wo_sub", ""),
+                    binding("col", "wo_main"),
+                    binding("wo_sub.col", "wo_sub", "business_key"),
+                )
+            val blocks = listOf(SnapshotBlock("basic", "基本信息", 0), SnapshotBlock("sub_wo_sub", "子表", 1))
+            val issues =
+                Check17BlockColumns().check(ctx(rows = rows, bindings = bindings, entries = entries, blocks = blocks, tableGroup = group))
+            withClue("实际 issues：$issues") { (issues.isEmpty()) shouldBe true }
+        }
         test("#17 块无字段臂——空块单 issue") {
             val group = listOf(groupRow("wo_main", TableGroupRole.MAIN))
             val entries = listOf(registry("wo_main"))

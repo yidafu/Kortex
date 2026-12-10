@@ -124,7 +124,7 @@ class FormExchangeService(
         val rows = fieldRepo.listByFormKey(formKey, includeDeprecated = false)
         val layout = layoutRepo.findByKey(formKey)?.layoutTree
         val bindings =
-            bindingRepo.listByFormKey(formKey).map { BindingEntry(it.fieldKey, it.tableName, it.columnName) }
+            bindingRepo.listByFormKey(formKey).filterNot { it.isDeclaration }.map { BindingEntry(it.fieldKey, it.tableName, it.columnName) }
         val tableVersions =
             tableRegistry
                 .entriesOf(bindings.map { it.tableName }.toSet())
