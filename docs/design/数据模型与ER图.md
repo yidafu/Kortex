@@ -220,7 +220,7 @@ erDiagram
     }
 ```
 
-关系要点：`kx_form_field_binding` 是「表单字段 ↔ 物理列」的唯一绑定面（`form_key + field_key` 唯一），发布校验会拦截未绑定字段。
+关系要点：`kx_form_field_binding` 是「表单字段 ↔ 物理列」的唯一绑定面（`form_key + field_key` 唯一），发布校验会拦截未绑定字段。声明行哨兵 = 主表 `field_key=''` / subtable 容器 `column_name=''`（设计器选表落库，不参与发布快照与运行态列绑定）。
 
 ### 3.2 表单设计域 · 表单定义与发布
 
@@ -1460,7 +1460,7 @@ erDiagram
 
 #### `kx_form_field_binding`
 
-用途：表单字段↔物理列绑定（`form_key + field_key` 唯一；发布校验拦截未绑定字段）。
+用途：表单字段↔物理列绑定（`form_key + field_key` 唯一；发布校验拦截未绑定字段）；设计器主表/容器声明行以空串哨兵落同一表（主表 `field_key=''`、容器 `column_name=''`，不占列绑定语义）。
 
 - 主键：`id`
 - 键与索引：
@@ -1478,6 +1478,8 @@ erDiagram
 | `create_time` | `TIMESTAMPTZ` | 否  | —        | —                                     |
 | `update_by`   | `VARCHAR(64)` | 否  | —        | —                                     |
 | `update_time` | `TIMESTAMPTZ` | 否  | —        | —                                     |
+
+声明行口径：主表声明 `field_key=''` 且 `column_name=''`（`uk_field_binding` 天然至多一行）；subtable 容器声明 `field_key=<容器字段键>` 且 `column_name=''`。发布快照/导出/运行态表组装载只认 `column_name != ''` 的叶子列绑定；DDL 影响面 `fieldCount` 不计声明行。
 
 #### `kx_form_def`
 
