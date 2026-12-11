@@ -8,10 +8,10 @@ import dev.yidafu.kortex.design.api.model.SchemaPlanPage
 import dev.yidafu.kortex.design.api.model.SchemaPlanRejectRequest
 import dev.yidafu.kortex.design.api.model.SchemaPlanStatus
 import dev.yidafu.kortex.design.api.rest.SchemaPlansApi
-import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
 import dev.yidafu.kortex.design.modeling.table.core.SchemaExecutionService
 import dev.yidafu.kortex.design.modeling.table.core.SchemaPlanService
 import dev.yidafu.kortex.design.modeling.table.core.SchemaReviewService
+import dev.yidafu.kortex.design.modeling.table.core.port.FormBindingLookupPort
 import dev.yidafu.kortex.design.modeling.table.domain.repository.SchemaVersionRepository
 import dev.yidafu.kortex.design.modeling.table.domain.table.TableStructure
 import dev.yidafu.kortex.design.modeling.table.web.mapper.schemaPlanPage
@@ -29,13 +29,13 @@ class SchemaPlansController(
     private val planService: SchemaPlanService,
     private val reviewService: SchemaReviewService,
     private val executionService: SchemaExecutionService,
-    private val bindingService: FieldBindingService,
+    private val bindingLookup: FormBindingLookupPort,
     private val versionRepo: SchemaVersionRepository,
 ) : SchemaPlansApi {
     // —— M04 遗留聚合面（/forms/{formKey}/schema-versions，R6 换轨语义 = 引用表结构版本集）——
 
     override fun listFormSchemaVersions(formKey: String): ResponseEntity<List<JsonElement>> {
-        val tables = bindingService.getBindings(formKey).map { it.tableName }.distinct()
+        val tables = bindingLookup.boundTableNamesOfForm(formKey)
         val items =
             tables.flatMap { t -> versionRepo.findByTable(t) }.map { v ->
                 buildJsonObject {
@@ -52,7 +52,7 @@ class SchemaPlansController(
         formKey: String,
         version: String,
     ): ResponseEntity<JsonElement> {
-        val tables = bindingService.getBindings(formKey).map { it.tableName }.distinct()
+        val tables = bindingLookup.boundTableNamesOfForm(formKey)
         val matched = tables.flatMap { t -> versionRepo.findByTable(t) }.filter { it.version.toString() == version }
         val snapshot =
             buildJsonObject {

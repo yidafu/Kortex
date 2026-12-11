@@ -12,16 +12,16 @@ import dev.yidafu.kortex.design.dict.core.DictItemUpdateCmd
 import dev.yidafu.kortex.design.dict.core.DictQueryService
 import dev.yidafu.kortex.design.dict.core.DictTypeCreateCmd
 import dev.yidafu.kortex.design.dict.core.DictTypeUpdateCmd
-import dev.yidafu.kortex.design.dict.core.FormDictReferenceProbe
 import dev.yidafu.kortex.design.dict.domain.repository.DictItemRepository
 import dev.yidafu.kortex.design.dict.domain.repository.DictTypeRepository
 import dev.yidafu.kortex.design.dict.domain.table.DictStatus
 import dev.yidafu.kortex.design.dict.domain.table.DictStructure
-import dev.yidafu.kortex.design.modeling.form.core.FormErrorCodes
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormFieldRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefTable
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldTable
+import dev.yidafu.kortex.design.modeling.form.infra.bridge.FormDictReferenceAdapter
+import dev.yidafu.kortex.design.modeling.form.infra.bridge.WoTypeBoundFormAdapter
 import dev.yidafu.kortex.design.wotype.core.WoTypeAdminService
 import dev.yidafu.kortex.design.wotype.core.WoTypeAggregateService
 import dev.yidafu.kortex.design.wotype.core.WoTypeCreateCmd
@@ -82,7 +82,8 @@ class DictWoTypeIT {
         DictItemRepository::class,
         DictAdminService::class,
         DictQueryService::class,
-        FormDictReferenceProbe::class,
+        FormDictReferenceAdapter::class,
+        WoTypeBoundFormAdapter::class,
         FormFieldRepository::class,
         FormDefRepository::class,
         WoTypeRepository::class,
@@ -388,16 +389,16 @@ class DictWoTypeIT {
         // get 成功读面 + 缺失面 update/changeStatus
         assertEquals("一类", woAdmin.get("010000").name)
         assertFailsWith<KortexException> { woAdmin.update("999998", WoTypeUpdateCmd(null, null, 0), "t") }
-            .let { assertEquals(FormErrorCodes.WOTYPE_NOT_FOUND.code, it.errorCode.code) }
+            .let { assertEquals(WoTypeErrorCodes.WOTYPE_NOT_FOUND.code, it.errorCode.code) }
         assertFailsWith<KortexException> { woAdmin.changeStatus("999997", WoTypeStatus.DISABLED, 0, "t") }
-            .let { assertEquals(FormErrorCodes.WOTYPE_NOT_FOUND.code, it.errorCode.code) }
+            .let { assertEquals(WoTypeErrorCodes.WOTYPE_NOT_FOUND.code, it.errorCode.code) }
         // 编辑（改名/排序）+ CAS + 编码不可改面（载荷不含）
         val renamed = woAdmin.update("010101", WoTypeUpdateCmd("三类改", 5, l3.versionNo), "t")
         assertEquals("三类改", renamed.name)
         assertFailsWith<KortexException> { woAdmin.update("010101", WoTypeUpdateCmd(null, null, l3.versionNo), "t") }
             .let { assertEquals(ErrorCodes.VERSION_CONFLICT.code, it.errorCode.code) }
         assertFailsWith<KortexException> { woAdmin.get("999999") }
-            .let { assertEquals(FormErrorCodes.WOTYPE_NOT_FOUND.code, it.errorCode.code) }
+            .let { assertEquals(WoTypeErrorCodes.WOTYPE_NOT_FOUND.code, it.errorCode.code) }
     }
 
     @Test
@@ -450,7 +451,7 @@ class DictWoTypeIT {
         assertEquals(listOf("200100"), woAggregate.children("200000").map { it.typeCode })
         // 绑定表单：类型不存在 40428 / 未绑定 null / 绑定单值
         assertFailsWith<KortexException> { woAggregate.boundForm("999999") }
-            .let { assertEquals(FormErrorCodes.WOTYPE_NOT_FOUND.code, it.errorCode.code) }
+            .let { assertEquals(WoTypeErrorCodes.WOTYPE_NOT_FOUND.code, it.errorCode.code) }
         assertEquals(null, woAggregate.boundForm("200101"))
         seedFormDef("it-form-wt", "工单表单", "200101")
         val bound = woAggregate.boundForm("200101")

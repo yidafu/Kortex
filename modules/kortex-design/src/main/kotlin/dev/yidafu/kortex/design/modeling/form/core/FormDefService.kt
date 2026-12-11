@@ -17,6 +17,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepositor
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormFieldRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefRow
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
+import dev.yidafu.kortex.design.wotype.core.WoTypeErrorCodes
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeStatus
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -229,14 +230,14 @@ class FormDefService(
         audit.record(AuditEntry("FORM_DISCARD", formKey, actor))
     }
 
-    /** 绑定候选校验（40422 守卫族 + 40428 节点不存在） */
+    /** 绑定候选校验（40422 守卫族在 form；40428 节点不存在随子域归位 wotype） */
     private fun assertBindingCandidate(
         typeCode: String,
         selfFormKey: String,
     ) {
         val node =
             woTypePort.get(typeCode)
-                ?: throw KortexException(FormErrorCodes.WOTYPE_NOT_FOUND, "工单类型节点不存在：$typeCode")
+                ?: throw KortexException(WoTypeErrorCodes.WOTYPE_NOT_FOUND, "工单类型节点不存在：$typeCode")
         if (node.level < 2) {
             throw KortexException(FormErrorCodes.WOTYPE_BINDING_GUARD, "绑定节点限二级/三级（当前 ${node.level} 级）：$typeCode")
         }

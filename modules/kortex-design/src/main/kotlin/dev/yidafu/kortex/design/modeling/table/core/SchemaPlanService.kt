@@ -7,7 +7,7 @@ import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.design.api.SchemaPlanChange
 import dev.yidafu.kortex.design.api.model.SchemaPlanStatus
 import dev.yidafu.kortex.design.api.model.TableStatus
-import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
+import dev.yidafu.kortex.design.modeling.table.core.port.FormBindingLookupPort
 import dev.yidafu.kortex.design.modeling.table.domain.repository.DdlChangeLogRepository
 import dev.yidafu.kortex.design.modeling.table.domain.repository.SchemaChangeRepository
 import dev.yidafu.kortex.design.modeling.table.domain.repository.SchemaPlanRepository
@@ -30,7 +30,8 @@ import org.springframework.transaction.annotation.Transactional
 /*
  * S2 方案生成服务（四步工作流第二步；表单域 ②/ 定案①③）：
  * 对 live 库 diff → 白名单变更集 + checksum，生成即 PENDING_REVIEW；空变更集 NO_CHANGE 短路。
- * 影响面报告经 FieldBindingService 反查（table → form 唯一反查点，方向收口）。
+ * 影响面报告经 FormBindingLookupPort 反查（table → form 唯一反查点，接口在本包、实现在 form 侧——
+ * 模块化设计 §4.1 子域收口：本子域不 import 任何 `modeling.form..` 类型）。
  */
 
 @Service
@@ -42,7 +43,7 @@ class SchemaPlanService(
     private val ddlLogRepo: DdlChangeLogRepository,
     private val reader: CurrentSchemaReader,
     private val renderer: DdlRenderer,
-    private val bindingService: FieldBindingService,
+    private val bindingLookup: FormBindingLookupPort,
 ) {
     data class PlanDetail(
         val plan: SchemaPlanRow,
@@ -163,12 +164,9 @@ class SchemaPlanService(
 
     /** 影响面：反查引用绑定 + 天然安全注记（只增 + 无损放大下演进对既有绑定天然安全）*/
     private fun impactOf(tableName: String): ImpactReport {
-        val refs = bindingService.impactOf(tableName)
+        val refs = bindingLookup.boundFieldCountsOfTable(tableName)
         return ImpactReport(
-            referencedBy =
-                refs
-                    .groupBy { it.formKey }
-                    .map { (formKey, rows) -> ImpactRef(formKey = formKey, fieldCount = rows.size) },
+            referencedBy = refs.map { (formKey, fieldCount) -> ImpactRef(formKey = formKey, fieldCount = fieldCount) },
             note =
                 if (refs.isEmpty()) {
                     "该表暂无表单引用绑定（绑定面随表单子域批次启用）"

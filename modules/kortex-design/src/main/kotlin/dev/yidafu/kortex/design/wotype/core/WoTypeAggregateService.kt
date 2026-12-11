@@ -1,8 +1,7 @@
 package dev.yidafu.kortex.design.wotype.core
 
 import dev.yidafu.kortex.common.api.KortexException
-import dev.yidafu.kortex.design.modeling.form.core.FormErrorCodes
-import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
+import dev.yidafu.kortex.design.wotype.core.port.WoTypeBoundFormPort
 import dev.yidafu.kortex.design.wotype.domain.repository.WoTypeRepository
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeStatus
@@ -38,7 +37,7 @@ data class WoTypeBoundFormDto(
 class WoTypeAggregateService(
     private val repository: WoTypeRepository,
     private val adminService: WoTypeAdminService,
-    private val formDefRepository: FormDefRepository,
+    private val boundFormPort: WoTypeBoundFormPort,
 ) {
     /** 聚合树（scope=enabled / full） */
     @Transactional(readOnly = true)
@@ -55,14 +54,12 @@ class WoTypeAggregateService(
     @Transactional(readOnly = true)
     fun children(parentCode: String): List<WoTypeNodeDto> = adminService.tree("LAZY", parentCode, null).map { it.toNode(emptyList()) }
 
-    /** R10 绑定表单（单值；类型不存在 40422、未绑定 null） */
+    /** R10 绑定表单（单值；类型不存在 40428、未绑定 null） */
     @Transactional(readOnly = true)
     fun boundForm(typeCode: String): WoTypeBoundFormDto? {
         repository.findByCode(typeCode)
-            ?: throw KortexException(FormErrorCodes.WOTYPE_NOT_FOUND, "工单类型不存在：$typeCode")
-        return formDefRepository.findByWoTypeCode(typeCode)?.let { form ->
-            WoTypeBoundFormDto(formKey = form.formKey, formName = form.name, status = form.status.name)
-        }
+            ?: throw KortexException(WoTypeErrorCodes.WOTYPE_NOT_FOUND, "工单类型不存在：$typeCode")
+        return boundFormPort.boundFormOf(typeCode)
     }
 
     // ------------------------------------------------------------------ 内部

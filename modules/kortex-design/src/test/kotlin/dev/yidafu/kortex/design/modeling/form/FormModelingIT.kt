@@ -76,6 +76,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.table.FormWidgetTable
 import dev.yidafu.kortex.design.modeling.form.domain.table.TableGroupRole
 import dev.yidafu.kortex.design.modeling.form.domain.table.WidgetSource
 import dev.yidafu.kortex.design.modeling.form.domain.table.WidgetStatus
+import dev.yidafu.kortex.design.modeling.form.infra.bridge.FormBindingLookupAdapter
 import dev.yidafu.kortex.design.modeling.form.infra.seed.DesignWidgetSeeder
 import dev.yidafu.kortex.design.modeling.table.core.SchemaExecutionService
 import dev.yidafu.kortex.design.modeling.table.core.SchemaPlanService
@@ -233,6 +234,7 @@ class FormModelingIT {
         FieldBindingRepository::class,
         WoTypeRepository::class,
         TableModelService::class,
+        FormBindingLookupAdapter::class,
         SchemaPlanService::class,
         SchemaReviewService::class,
         SchemaExecutionService::class,

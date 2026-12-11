@@ -20,8 +20,8 @@ object FormErrorCodes {
     /** 组件类型不存在（原仓 40423 撞位，K2 取 40427） */
     val FORM_WIDGET_NOT_FOUND = ErrorCode(40427, "FORM_WIDGET_NOT_FOUND")
 
-    /** 工单类型节点不存在（原仓 40422 已被 K2 守卫族占用，节点不存在取 40428） */
-    val WOTYPE_NOT_FOUND = ErrorCode(40428, "WOTYPE_NOT_FOUND")
+    // 40428 工单类型节点不存在已随子域归位到 `wotype.core.WoTypeErrorCodes.WOTYPE_NOT_FOUND`
+    // （模块化设计 §4.1 反向 import 清零：wotype 不得引用 form 的错误码对象）。码值不变，勿在本对象重建。
 
     /** 类型绑定换绑守卫族：目标停用 / 限二三级 / 已被其他表单占用 / 解绑非草稿（40422 族）*/
     val WOTYPE_BINDING_GUARD = ErrorCode(40422, "WOTYPE_BINDING_GUARD")

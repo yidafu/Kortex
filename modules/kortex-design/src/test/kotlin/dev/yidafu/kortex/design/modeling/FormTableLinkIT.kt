@@ -44,6 +44,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FormLayoutReposi
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormTableGroupRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormWidgetRepository
+import dev.yidafu.kortex.design.modeling.form.infra.bridge.FormBindingLookupAdapter
 import dev.yidafu.kortex.design.modeling.form.infra.seed.DesignWidgetSeeder
 import dev.yidafu.kortex.design.modeling.table.core.SchemaExecutionService
 import dev.yidafu.kortex.design.modeling.table.core.SchemaPlanService
@@ -157,6 +158,7 @@ class FormTableLinkIT {
         FieldBindingRepository::class,
         WoTypeRepository::class,
         TableModelService::class,
+        FormBindingLookupAdapter::class,
         SchemaPlanService::class,
         SchemaReviewService::class,
         SchemaExecutionService::class,

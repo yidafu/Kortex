@@ -3,7 +3,6 @@ package dev.yidafu.kortex.design.wotype.core
 import dev.yidafu.kortex.common.api.ErrorCode
 import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
-import dev.yidafu.kortex.design.modeling.form.core.FormErrorCodes
 import dev.yidafu.kortex.design.wotype.domain.repository.WoTypeRepository
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeRow
 import dev.yidafu.kortex.design.wotype.domain.table.WoTypeSource
@@ -31,6 +30,9 @@ object WoTypeErrorCodes {
 
     /** 唯一性族：type_code / prefix / 同父同名（DB UQ 竞态面同码收口） */
     val WOTYPE_DUPLICATE = ErrorCode(42236, "WOTYPE_DUPLICATE")
+
+    /** 工单类型节点不存在（模块化设计 §4.1：错误码随子域归位——原寄放在 form `FormErrorCodes`，码值不变） */
+    val WOTYPE_NOT_FOUND = ErrorCode(40428, "WOTYPE_NOT_FOUND")
 }
 
 /** 类型创建载荷 */
@@ -196,7 +198,7 @@ class WoTypeAdminService(
 
     private fun requireNode(typeCode: String): WoTypeRow =
         repository.findByCode(typeCode)
-            ?: throw KortexException(FormErrorCodes.WOTYPE_NOT_FOUND, "工单类型不存在：$typeCode")
+            ?: throw KortexException(WoTypeErrorCodes.WOTYPE_NOT_FOUND, "工单类型不存在：$typeCode")
 
     /** 祖先链全启用且全在启用集内（编码即路径——至多两跳） */
     private fun ancestryAllPresent(

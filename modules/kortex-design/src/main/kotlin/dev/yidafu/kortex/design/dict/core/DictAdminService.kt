@@ -328,7 +328,11 @@ class DictAdminService(
     }
 }
 
-/** 字典引用探针（kx_form_field.dict_key → (formKey, fieldKey) 清单；表单域内自注入实现） */
+/**
+ * 字典引用探针（kx_form_field.dict_key → (formKey, fieldKey) 清单）。
+ * 接口在消费方（dict）声明，实现在提供方（form 侧 `FormDictReferenceAdapter`）——dict ↛ form 反向 import
+ * 归零的唯一缝（模块化设计 §4.1 / `DesignSubdomainDependencyTest`）。
+ */
 interface DictReferenceProbe {
     fun referencesOfDict(dictKey: String): List<Pair<String, String>>
 }

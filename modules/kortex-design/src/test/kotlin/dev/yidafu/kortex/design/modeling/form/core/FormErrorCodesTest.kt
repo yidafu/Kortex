@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.design.modeling.form.core
 
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.design.wotype.core.WoTypeErrorCodes
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.IsolationMode
@@ -32,7 +33,7 @@ class FormErrorCodesTest :
             FormErrorCodes.FORM_DEF_NOT_FOUND.code shouldBe 40425
             FormErrorCodes.FORM_VERSION_NOT_FOUND.code shouldBe 40426
             FormErrorCodes.FORM_WIDGET_NOT_FOUND.code shouldBe 40427
-            FormErrorCodes.WOTYPE_NOT_FOUND.code shouldBe 40428
+            WoTypeErrorCodes.WOTYPE_NOT_FOUND.code shouldBe 40428 // 子域归位：wotype 自有错误码对象（码值不变）
             FormErrorCodes.WOTYPE_BINDING_GUARD.code shouldBe 40422
             FormErrorCodes.FORM_STATUS_INVALID.code shouldBe 40927
             FormErrorCodes.FORM_FIELD_IMMUTABLE.code shouldBe 42242

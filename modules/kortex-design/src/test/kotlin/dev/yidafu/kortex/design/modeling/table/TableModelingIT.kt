@@ -13,11 +13,13 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FieldBindingRepo
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormDefRepository
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormFieldRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FieldBindingTable
+import dev.yidafu.kortex.design.modeling.form.infra.bridge.FormBindingLookupAdapter
 import dev.yidafu.kortex.design.modeling.table.core.SchemaExecutionService
 import dev.yidafu.kortex.design.modeling.table.core.SchemaPlanService
 import dev.yidafu.kortex.design.modeling.table.core.SchemaReviewService
 import dev.yidafu.kortex.design.modeling.table.core.TableModelService
 import dev.yidafu.kortex.design.modeling.table.core.TableRegistryService
+import dev.yidafu.kortex.design.modeling.table.core.port.FormBindingLookupPort
 import dev.yidafu.kortex.design.modeling.table.domain.repository.DdlChangeLogRepository
 import dev.yidafu.kortex.design.modeling.table.domain.repository.SchemaChangeRepository
 import dev.yidafu.kortex.design.modeling.table.domain.repository.SchemaPlanRepository
@@ -32,6 +34,7 @@ import dev.yidafu.kortex.design.modeling.table.domain.table.TableStructure
 import dev.yidafu.kortex.design.modeling.table.infra.ddl.DdlExecutor
 import dev.yidafu.kortex.design.modeling.table.infra.ddl.DdlRenderer
 import dev.yidafu.kortex.design.modeling.table.infra.introspect.CurrentSchemaReader
+import dev.yidafu.kortex.design.modeling.table.web.SchemaPlansController
 import java.io.File
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -85,6 +88,7 @@ class TableModelingIT {
     @EnableTransactionManagement
     @Import(
         TableModelService::class,
+        FormBindingLookupAdapter::class,
         SchemaPlanService::class,
         SchemaReviewService::class,
         SchemaExecutionService::class,
@@ -195,6 +199,10 @@ class TableModelingIT {
 
     @Autowired
     lateinit var bindingService: FieldBindingService
+
+    /** 表 → 表单反查端口（实现在 form 侧；本 IT 直调控制器端点，实证端口两个方法都接线） */
+    @Autowired
+    lateinit var bindingLookup: FormBindingLookupPort
 
     private fun <T> tx(block: () -> T): T = txTemplate.execute { block() }!!
 
@@ -912,5 +920,37 @@ class TableModelingIT {
         }
         val verifyFailed = executionService.execute(p3.id)
         assertEquals(SchemaPlanStatus.FAILED, verifyFailed.status)
+    }
+
+    @Test
+    fun `M04 版本聚合面 经端口取引用表清单`() {
+        // 模块化设计 §4.1：两个端点经 FormBindingLookupPort（实现在 form 侧）取引用表清单——
+        // table 侧不再直连 FieldBindingService；声明行同样计入表清单（getBindings + distinct 语义）
+        tx {
+            FieldBindingTable.insert {
+                it[formKey] = "it-form-m04"
+                it[fieldKey] = "f1"
+                it[dataTable] = "wo_it_m04"
+                it[columnName] = "a"
+                it[createBy] = "it"
+                it[createTime] = OffsetDateTime.now(ZoneOffset.UTC)
+                it[updateBy] = "it"
+                it[updateTime] = OffsetDateTime.now(ZoneOffset.UTC)
+            }
+        }
+        val controller = SchemaPlansController(planService, reviewService, executionService, bindingLookup, versionRepo)
+        // 控制器端点无自持事务（生产由事务拦截供给）——直调须自包一层
+        val (listed, snapshot, blank) =
+            tx {
+                val versions = controller.listFormSchemaVersions("it-form-m04")
+                val one = controller.getFormSchemaVersion("it-form-m04", "1")
+                Triple(versions, one, controller.listFormSchemaVersions("it-form-unbound"))
+            }
+        assertEquals(listOf("wo_it_m04"), bindingLookup.boundTableNamesOfForm("it-form-m04"))
+        assertEquals(200, listed.statusCode.value())
+        assertTrue(listed.body!!.isEmpty(), "引用表尚无表结构版本 ⇒ 项为空（表清单解析路径已走）")
+        assertEquals(200, snapshot.statusCode.value())
+        assertEquals(200, blank.statusCode.value())
+        assertEquals(emptyList(), bindingLookup.boundTableNamesOfForm("it-form-unbound"))
     }
 }
