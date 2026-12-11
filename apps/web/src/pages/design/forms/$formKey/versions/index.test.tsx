@@ -83,4 +83,57 @@ describe("版本与快照页（/design/forms/$formKey/versions）", () => {
     const diff = screen.getByRole("button", { name: "对比上一版" }) as HTMLButtonElement;
     expect(diff.disabled).toBe(true);
   });
+
+  it("结构化 diff：字段级条目 + 属性级 before → after，不再回显整段 JSON", async () => {
+    await initLocale();
+    stub = stubFetch();
+    stub.on("GET", /\/api\/forms\/device-change\/versions$/, () =>
+      envelope([
+        { version: 2, publishedAt: "2026-11-14T10:00:00Z", publishedBy: "dev-user" },
+        { version: 1, publishedAt: "2026-11-12T09:00:00Z", publishedBy: "dev-user" },
+      ]),
+    );
+    stub.on("GET", /\/api\/forms\/device-change\/versions\/2$/, () =>
+      envelope({ formKey: "device-change", version: 2 }),
+    );
+    stub.on("GET", /\/api\/forms\/device-change\/versions\/diff/, () =>
+      envelope({
+        entries: [
+          {
+            path: "title",
+            change: "MODIFIED",
+            label: "报修标题",
+            parentFieldKey: null,
+            changes: [{ property: "label", before: "旧标题", after: "新标题" }],
+          },
+          { path: "removed", change: "REMOVED", label: "旧字段" },
+          { path: "added", change: "ADDED", label: "新字段", parentFieldKey: "items" },
+        ],
+      }),
+    );
+    renderWithRouter({
+      initialPath: "/design/forms/device-change/versions",
+      mounts: {
+        "/design/forms/$formKey/versions": <FormVersionsPage />,
+        "/design/forms/$formKey": <div data-testid="designer-dest" />,
+      },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("v2")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByText("v2"));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "对比上一版" })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "对比上一版" }));
+    await waitFor(() => {
+      expect(screen.getByText("报修标题")).toBeTruthy();
+    });
+    expect(screen.getByText("修改")).toBeTruthy();
+    expect(screen.getByText("移除")).toBeTruthy();
+    expect(screen.getByText("新增")).toBeTruthy();
+    expect(screen.getByText(/旧标题 → 新标题/)).toBeTruthy();
+    expect(screen.getByText(/父：items/)).toBeTruthy();
+    expect(screen.queryByText(/"entries"/)).toBeNull();
+  });
 });

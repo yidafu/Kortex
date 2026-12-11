@@ -1785,6 +1785,13 @@ class FormModelingIT {
         assertEquals(listOf("a"), byChange["MODIFIED"]?.map { it.path })
         assertEquals(listOf("b"), byChange["REMOVED"]?.map { it.path })
         assertEquals(listOf("c"), byChange["ADDED"]?.map { it.path })
+        // 结构化属性明细：label 一行 before/after + 字段名投影
+        val modified = byChange.getValue("MODIFIED").single()
+        assertEquals("改标", modified.label)
+        val labelChange = modified.changes.single { it.property == "label" }
+        assertEquals("a", labelChange.before)
+        assertEquals("改标", labelChange.after)
+        assertEquals("b", byChange.getValue("REMOVED").single().label)
         // 无变更投影 → 空报告
         val same = versionQueryService.diff(key, v2.toString(), v2.toString())
         assertTrue(same.entries.isEmpty())

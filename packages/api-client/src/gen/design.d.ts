@@ -1739,14 +1739,29 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
-        /** @description 版本对比条目（服务端结构化 diff——字段集增/删/改 + 废弃追溯） */
+        /** @description 版本对比条目（服务端结构化 diff——字段集增/删/改 + 属性级变更明细） */
         FormDiffEntry: {
+            /** @description 字段键（fieldKey） */
             path: string;
             /** @enum {string} */
             change: "ADDED" | "REMOVED" | "MODIFIED";
-            /** @description 变更前值投影（非字符串值 JSON 序列化） */
+            /** @description 变更前投影（兼容字段——属性级明细见 changes） */
             before?: string | null;
-            /** @description 变更后值投影（非字符串值 JSON 序列化） */
+            /** @description 变更后投影（兼容字段——属性级明细见 changes） */
+            after?: string | null;
+            /** @description 字段名称（REMOVED 取旧版 / ADDED 与 MODIFIED 取新版） */
+            label?: string | null;
+            /** @description 父字段键（子表列；顶层字段 null） */
+            parentFieldKey?: string | null;
+            /** @description MODIFIED 的属性级变更清单（ADDED/REMOVED 为空） */
+            changes?: components["schemas"]["FormDiffPropertyChange"][];
+        };
+        FormDiffPropertyChange: {
+            /** @description 属性名（label / parentFieldKey / dataType / widget / required / readonly / hidden / dictKey / semanticRole / sensitivityLevel / sortNo / groupName / span / extJson） */
+            property: string;
+            /** @description 变更前值（字符串投影；null = 缺省） */
+            before?: string | null;
+            /** @description 变更后值（字符串投影；null = 缺省） */
             after?: string | null;
         };
         FormDiffReport: {

@@ -52,10 +52,20 @@ class FormVersionQueryService(
         versionRepo.findByVersion(formKey, version)
             ?: throw KortexException(FormErrorCodes.FORM_VERSION_NOT_FOUND, "表单版本不存在：$formKey#$version")
 
-    /** 版本对比条目（服务端结构化 diff——字段集增/删/改；wire FormDiffEntry 同构） */
+    /** 版本对比条目（服务端结构化 diff——字段集增/删/改 + 属性级变更明细；wire FormDiffEntry 同构） */
     data class DiffEntry(
         val path: String,
         val change: String,
+        val before: String?,
+        val after: String?,
+        val label: String? = null,
+        val parentFieldKey: String? = null,
+        val changes: List<DiffPropertyChange> = emptyList(),
+    )
+
+    /** 属性级变更（property = label/dataType/widget/...；before/after 为字符串投影，null = 缺省） */
+    data class DiffPropertyChange(
+        val property: String,
         val before: String?,
         val after: String?,
     )
@@ -112,20 +122,85 @@ internal fun diffFieldMaps(
 ): List<FormVersionQueryService.DiffEntry> {
     val entries = mutableListOf<FormVersionQueryService.DiffEntry>()
     for (key in (base.keys - target.keys).sorted()) {
-        entries.add(FormVersionQueryService.DiffEntry(key, "REMOVED", projectionOf(base.getValue(key)), null))
+        val field = base.getValue(key)
+        entries.add(
+            FormVersionQueryService.DiffEntry(
+                path = key,
+                change = "REMOVED",
+                before = projectionOf(field),
+                after = null,
+                label = field.label,
+                parentFieldKey = field.parentFieldKey,
+            ),
+        )
     }
     for (key in (target.keys - base.keys).sorted()) {
-        entries.add(FormVersionQueryService.DiffEntry(key, "ADDED", null, projectionOf(target.getValue(key))))
+        val field = target.getValue(key)
+        entries.add(
+            FormVersionQueryService.DiffEntry(
+                path = key,
+                change = "ADDED",
+                before = null,
+                after = projectionOf(field),
+                label = field.label,
+                parentFieldKey = field.parentFieldKey,
+            ),
+        )
     }
     for (key in (base.keys intersect target.keys).sorted()) {
         val before = base.getValue(key)
         val after = target.getValue(key)
-        if (projectionOf(before) != projectionOf(after)) {
-            entries.add(FormVersionQueryService.DiffEntry(key, "MODIFIED", projectionOf(before), projectionOf(after)))
+        val changes = propertyChangesOf(before, after)
+        if (changes.isNotEmpty()) {
+            entries.add(
+                FormVersionQueryService.DiffEntry(
+                    path = key,
+                    change = "MODIFIED",
+                    before = projectionOf(before),
+                    after = projectionOf(after),
+                    label = after.label,
+                    parentFieldKey = after.parentFieldKey,
+                    changes = changes,
+                ),
+            )
         }
     }
     return entries
 }
+
+/** 属性级差异（快照字段全属性；值 = 字符串投影，null = 缺省） */
+private fun propertyChangesOf(
+    before: SnapshotField,
+    after: SnapshotField,
+): List<FormVersionQueryService.DiffPropertyChange> {
+    val afterValues = propertyValuesOf(after).toMap()
+    return propertyValuesOf(before).mapNotNull { (property, beforeValue) ->
+        val afterValue = afterValues[property]
+        if (beforeValue == afterValue) {
+            null
+        } else {
+            FormVersionQueryService.DiffPropertyChange(property, beforeValue, afterValue)
+        }
+    }
+}
+
+private fun propertyValuesOf(field: SnapshotField): List<Pair<String, String?>> =
+    listOf(
+        "label" to field.label,
+        "parentFieldKey" to field.parentFieldKey,
+        "dataType" to field.dataType,
+        "widget" to field.widget,
+        "required" to field.required.toString(),
+        "readonly" to field.readonly.toString(),
+        "hidden" to field.hidden.toString(),
+        "dictKey" to field.dictKey,
+        "semanticRole" to field.semanticRole,
+        "sensitivityLevel" to field.sensitivityLevel,
+        "sortNo" to field.sortNo.toString(),
+        "groupName" to field.groupName,
+        "span" to field.span.toString(),
+        "extJson" to field.extJson?.toString(),
+    )
 
 private fun projectionOf(field: SnapshotField): String =
     listOfNotNull(

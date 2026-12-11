@@ -61,4 +61,38 @@ class FormVersionDiffPureTest :
             bySort.single().before!! shouldContain "sortNo=1"
             bySort.single().after!! shouldContain "sortNo=2"
         }
+
+        test("属性级明细——label / parentFieldKey / groupName / span / extJson 变更逐条列出") {
+            val before =
+                SnapshotField(
+                    fieldKey = "a",
+                    label = "旧标",
+                    dataType = "string",
+                    widget = "input",
+                    sortNo = 1,
+                    groupName = "old",
+                    span = 1,
+                    extJson = kotlinx.serialization.json.JsonPrimitive("old"),
+                )
+            val after =
+                SnapshotField(
+                    fieldKey = "a",
+                    label = "新标",
+                    dataType = "string",
+                    widget = "input",
+                    sortNo = 1,
+                    groupName = "new",
+                    span = 2,
+                    extJson = kotlinx.serialization.json.JsonPrimitive("new"),
+                    parentFieldKey = "items",
+                )
+            val entry = diffFieldMaps(mapOf("a" to before), mapOf("a" to after)).single()
+            entry.change shouldBe "MODIFIED"
+            entry.label shouldBe "新标"
+            entry.parentFieldKey shouldBe "items"
+            entry.changes.map { it.property } shouldBe
+                listOf("label", "parentFieldKey", "groupName", "span", "extJson")
+            entry.changes.first { it.property == "span" }.before shouldBe "1"
+            entry.changes.first { it.property == "span" }.after shouldBe "2"
+        }
     })

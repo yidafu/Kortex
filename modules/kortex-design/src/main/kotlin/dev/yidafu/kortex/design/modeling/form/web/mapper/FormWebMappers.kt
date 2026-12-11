@@ -3,6 +3,7 @@ package dev.yidafu.kortex.design.modeling.form.web.mapper
 import dev.yidafu.kortex.design.api.model.DataType
 import dev.yidafu.kortex.design.api.model.FormDef
 import dev.yidafu.kortex.design.api.model.FormDiffEntry
+import dev.yidafu.kortex.design.api.model.FormDiffPropertyChange
 import dev.yidafu.kortex.design.api.model.FormDiffReport
 import dev.yidafu.kortex.design.api.model.FormFieldBinding
 import dev.yidafu.kortex.design.api.model.FormFieldRow
@@ -133,7 +134,16 @@ fun FormPublishService.PublishResultValue.toWire(): PublishResult =
 
 fun FieldBindingRow.toWire(): FormFieldBinding = FormFieldBinding(fieldKey, tableName, columnName)
 
-fun FormVersionQueryService.DiffEntry.toWire(): FormDiffEntry = FormDiffEntry(path, FormDiffEntry.Change.forValue(change), before, after)
+fun FormVersionQueryService.DiffEntry.toWire(): FormDiffEntry =
+    FormDiffEntry(
+        path = path,
+        change = FormDiffEntry.Change.forValue(change),
+        before = before,
+        after = after,
+        label = label,
+        parentFieldKey = parentFieldKey,
+        changes = changes.map { FormDiffPropertyChange(it.property, it.before, it.after) },
+    )
 
 fun FormVersionQueryService.DiffReport.toWire(): FormDiffReport = FormDiffReport(propertyEntries = entries.map { it.toWire() })
 

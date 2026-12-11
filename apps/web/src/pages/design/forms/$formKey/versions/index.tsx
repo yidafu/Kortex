@@ -41,12 +41,51 @@ const styles = stylex.create({
     whiteSpace: "pre-wrap",
   },
   actions: { alignItems: "center", display: "flex", gap: 8 },
+  diffBody: { display: "flex", flexDirection: "column", gap: 10 },
+  diffSummary: { display: "flex", flexWrap: "wrap", gap: 6 },
+  diffEntry: {
+    borderColor: "var(--kx-border)",
+    borderRadius: 6,
+    borderStyle: "solid",
+    borderWidth: 1,
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+    padding: 8,
+  },
+  diffHead: { alignItems: "center", display: "flex", flexWrap: "wrap", gap: 6 },
+  diffLabel: { fontSize: 12.5, fontWeight: 600 },
+  diffMeta: { color: "var(--kx-fg-muted)", fontSize: 11.5 },
+  diffChanges: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 2,
+    margin: 0,
+    paddingInlineStart: 18,
+  },
+  diffProp: { color: "var(--kx-fg-muted)", fontFamily: "var(--kx-font-mono)", fontSize: 11.5 },
 });
 
 interface VersionSummary {
   version?: number;
   publishedAt?: string | null;
   publishedBy?: string | null;
+}
+
+type FormDiffReport = import("@kortex/api-client").components["schemas"]["FormDiffReport"];
+type FormDiffEntry = import("@kortex/api-client").components["schemas"]["FormDiffEntry"];
+
+/** 变更类型 → Tag tone / 文案（结构化 diff 呈现） */
+function changeTone(change: string): "success" | "danger" | "warning" {
+  if (change === "ADDED") return "success";
+  if (change === "REMOVED") return "danger";
+  return "warning";
+}
+
+function changeLabel(change: string): string {
+  if (change === "ADDED") return "新增";
+  if (change === "REMOVED") return "移除";
+  return "修改";
 }
 
 export function FormVersionsPage() {
@@ -57,6 +96,11 @@ export function FormVersionsPage() {
   const formKey = params.formKey ?? "";
   const [selected, setSelected] = useState<number | null>(null);
   const [detail, setDetail] = useState("");
+  const [diffReport, setDiffReport] = useState<{
+    base: number;
+    target: number;
+    report: FormDiffReport;
+  } | null>(null);
   const versions = useQuery({
     queryKey: ["form-versions", formKey],
     queryFn: async () => {
@@ -69,6 +113,7 @@ export function FormVersionsPage() {
 
   const loadDetail = async (version: number): Promise<void> => {
     setSelected(version);
+    setDiffReport(null);
     try {
       const { data } = await client.GET("/forms/{formKey}/versions/{version}", {
         params: { path: { formKey, version: String(version) } },
@@ -82,13 +127,14 @@ export function FormVersionsPage() {
   const loadDiff = async (): Promise<void> => {
     if (selected === null) return;
     try {
+      const base = Math.max(1, selected - 1);
       const { data } = await client.GET("/forms/{formKey}/versions/diff", {
         params: {
           path: { formKey },
-          query: { base: String(Math.max(1, selected - 1)), target: String(selected) },
+          query: { base: String(base), target: String(selected) },
         },
       });
-      setDetail(JSON.stringify(data ?? {}, null, 2));
+      setDiffReport({ base, target: selected, report: data ?? { entries: [] } });
     } catch {
       toast("版本 diff 暂不可用", "danger");
     }
@@ -147,8 +193,16 @@ export function FormVersionsPage() {
             )}
           </div>
         </Panel>
-        <Panel title="快照（选中版本）">
-          {selected === null ? (
+        <Panel
+          title={
+            diffReport === null
+              ? "快照（选中版本）"
+              : `版本对比 v${diffReport.base} → v${diffReport.target}`
+          }
+        >
+          {diffReport !== null ? (
+            <DiffView report={diffReport.report} />
+          ) : selected === null ? (
             <div {...stylex.props(styles.detail)}>
               选择版本查看快照（快照不可变——发布后内容恒定）
             </div>
@@ -157,6 +211,49 @@ export function FormVersionsPage() {
           )}
         </Panel>
       </div>
+    </div>
+  );
+}
+
+/** 结构化 diff 呈现（按字段条目 + 属性级 before → after；不再回显整段 JSON） */
+function DiffView({ report }: { report: FormDiffReport }) {
+  const entries = (report.entries ?? []) as FormDiffEntry[];
+  if (entries.length === 0) {
+    return <Empty text="两版无字段差异" />;
+  }
+  const count = (change: string): number =>
+    entries.filter((entry) => entry.change === change).length;
+  return (
+    <div {...stylex.props(styles.diffBody)}>
+      <div {...stylex.props(styles.diffSummary)}>
+        <Tag tone="success">{`新增 ${count("ADDED")}`}</Tag>
+        <Tag tone="danger">{`移除 ${count("REMOVED")}`}</Tag>
+        <Tag tone="warning">{`修改 ${count("MODIFIED")}`}</Tag>
+      </div>
+      {entries.map((entry) => (
+        <div key={`${entry.change}:${entry.path}`} {...stylex.props(styles.diffEntry)}>
+          <div {...stylex.props(styles.diffHead)}>
+            <Tag tone={changeTone(entry.change)} dot>
+              {changeLabel(entry.change)}
+            </Tag>
+            <span {...stylex.props(styles.diffLabel)}>{entry.label ?? entry.path}</span>
+            <KeyCap>{entry.path}</KeyCap>
+            {entry.parentFieldKey != null && entry.parentFieldKey !== "" && (
+              <span {...stylex.props(styles.diffMeta)}>{`父：${entry.parentFieldKey}`}</span>
+            )}
+          </div>
+          {(entry.changes ?? []).length > 0 && (
+            <ul {...stylex.props(styles.diffChanges)}>
+              {(entry.changes ?? []).map((change) => (
+                <li key={change.property}>
+                  <span {...stylex.props(styles.diffProp)}>{change.property}</span>
+                  <span>{`：${change.before ?? "∅"} → ${change.after ?? "∅"}`}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
