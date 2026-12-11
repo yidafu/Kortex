@@ -13,7 +13,7 @@ import { FieldHint, Segmented, Switch } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { attrOf } from "./flow-canvas-panel-utils";
+import { attrOf } from "../panel-utils";
 
 const styles = stylex.create({
   card: {

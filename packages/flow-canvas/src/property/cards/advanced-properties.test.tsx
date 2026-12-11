@@ -5,7 +5,7 @@ import { createKortexModeler, importXml, type Modeler } from "@kortex/bpmn";
 import { initLocale } from "@kortex/i18n";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
-import { FlowNodeProperties, type SelectedShape } from "./flow-canvas";
+import { FlowNodeProperties, type SelectedShape } from "../../canvas/flow-canvas";
 
 const TEST_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"

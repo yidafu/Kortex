@@ -19,7 +19,7 @@ import {
   type FlowValidateInput,
   type FlowValidateResult,
   type SelectedShape,
-} from "./index";
+} from "../index";
 
 /** 端口替身：三个方法都是 vi.fn（用例按需覆写返回 / 拒绝，并断言入参） */
 function createApi() {

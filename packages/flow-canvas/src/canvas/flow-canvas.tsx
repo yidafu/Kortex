@@ -17,8 +17,8 @@ import { Button, Tag, toast } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { flowErrorCode, type FlowCanvasApi, type FlowPublishResult } from "./api";
-import { FlowPropertiesPanel, type SelectedShape } from "./flow-canvas-properties";
+import { flowErrorCode, type FlowCanvasApi, type FlowPublishResult } from "../contract/api";
+import { FlowPropertiesPanel, type SelectedShape } from "../property/property-panel";
 
 const idemKey = (): string =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}`;
@@ -83,7 +83,7 @@ export interface FlowCanvasSession {
   selected: SelectedShape | null;
 }
 
-export type { SelectedShape } from "./flow-canvas-properties";
+export type { SelectedShape } from "../property/property-panel";
 
 export interface FlowCanvasProps {
   /** 后端契约端口（保存草稿 / 发布 / 可选条件校验——宿主注入，组件不感知传输层） */

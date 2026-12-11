@@ -1,6 +1,6 @@
 // 画布属性轨·连线侧（bpmn:SequenceFlow 条件卡 + bpmn:ExclusiveGateway 出线概览卡）。
-// 与节点属性卡分文件落位：flow-canvas-properties.tsx 承分派与既有节点卡，新扩展卡按族分文件
-//（advanced / service-task / process / basic）保持单文件行数预算；本文件只提供两张连线侧卡。
+// 与节点属性卡分文件落位：property-panel.tsx 承分派与既有节点卡，扩展卡按族分文件
+//（同级 basic / advanced / service-task / process）保持单文件行数预算；本文件只提供两张连线侧卡。
 //
 // 口径三条：
 // 1. 条件与默认流是**标准 BPMN 面**（sequenceFlow@conditionExpression /
@@ -33,7 +33,7 @@ import { Button, FieldHint, Input, Segmented, Tag, Textarea } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { FlowCanvasApi } from "./api";
+import type { FlowCanvasApi } from "../../contract/api";
 
 /** 事件总线最小面（命令栈修订订阅） */
 interface EventBusPort {

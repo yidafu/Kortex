@@ -1,8 +1,8 @@
 // 画布属性面板（选中图元驱动）。基本属性卡（名称 / 文档 / 只读 ID）对所有图元常挂；
 // 节点侧 = kortex: 扩展卡：表单绑定 / 办理人 / 会签 / 超时动作 / 消息规则 / 操作开关 / 分派参数
-// （后四族见 flow-canvas-advanced-properties.tsx，服务任务见 flow-canvas-service-task-properties.tsx，
-// 无选中 = process 根元素 → 流程配置卡见 flow-canvas-process-properties.tsx）；
-// 连线侧 = 条件卡 + 排他网关出线卡（见 flow-canvas-flow-properties.tsx，本文件只留分派）。
+// （后四族见 cards/advanced-properties.tsx，服务任务见 cards/service-task-properties.tsx，
+// 无选中 = process 根元素 → 流程配置卡见 cards/process-properties.tsx）；
+// 连线侧 = 条件卡 + 排他网关出线卡（见 cards/flow-properties.tsx，本文件只留分派）。
 // 扩展写通道统一走 writeKortexExtension（modeling.updateProperties——extension-write 注：
 // 不直改 businessObject）；文本输入本地草稿 + blur 提交（避免逐键命令污染撤销栈），
 // 开关 / 分段即改即写（提交态显式传参——state 异步不依赖）。空值语义 = 整卡摘除扩展、
@@ -20,18 +20,18 @@ import { Input, Segmented, Switch } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { FlowCanvasApi } from "./api";
-import { GatewayOutgoingCard, SequenceFlowCard } from "./flow-canvas-flow-properties";
-import { BasicPropertiesCard } from "./flow-canvas-basic-properties";
+import type { FlowCanvasApi } from "../contract/api";
+import { GatewayOutgoingCard, SequenceFlowCard } from "./cards/flow-properties";
+import { BasicPropertiesCard } from "./cards/basic-properties";
 import {
   ApprovalCard,
   DispatchCard,
   MessageRuleKeysCard,
   TimeoutActionCard,
-} from "./flow-canvas-advanced-properties";
-import { ServiceTaskCard } from "./flow-canvas-service-task-properties";
-import { FlowConfigCard } from "./flow-canvas-process-properties";
-import { attrOf, compact } from "./flow-canvas-panel-utils";
+} from "./cards/advanced-properties";
+import { ServiceTaskCard } from "./cards/service-task-properties";
+import { FlowConfigCard } from "./cards/process-properties";
+import { attrOf, compact } from "./panel-utils";
 
 /**
  * 选中图元最小面（diagram-js shape / connection / 外部 label 共用）：businessObject 同时承

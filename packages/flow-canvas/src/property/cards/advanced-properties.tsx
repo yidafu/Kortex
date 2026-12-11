@@ -15,7 +15,7 @@ import { Button, Checkbox, FieldHint, Input, Segmented, Textarea } from "@kortex
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { attrOf, hasBlankCsvSegment, splitCsv } from "./flow-canvas-panel-utils";
+import { attrOf, hasBlankCsvSegment, splitCsv } from "../panel-utils";
 
 const styles = stylex.create({
   card: {
