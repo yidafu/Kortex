@@ -10,6 +10,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import kotlinx.serialization.json.JsonPrimitive
 
 /*
  * 版本 diff 纯函数直测（键集增删 + 公共键投影变更；wire FormDiffEntry 同构语义）。
@@ -76,7 +77,7 @@ class FormVersionDiffPureTest :
                     sortNo = 1,
                     groupName = "old",
                     span = 1,
-                    extJson = kotlinx.serialization.json.JsonPrimitive("old"),
+                    extJson = JsonPrimitive("old"),
                 )
             val after =
                 SnapshotField(
@@ -87,7 +88,7 @@ class FormVersionDiffPureTest :
                     sortNo = 1,
                     groupName = "new",
                     span = 2,
-                    extJson = kotlinx.serialization.json.JsonPrimitive("new"),
+                    extJson = JsonPrimitive("new"),
                     parentFieldKey = "items",
                 )
             val entry = diffFieldMaps(mapOf("a" to before), mapOf("a" to after)).single()
