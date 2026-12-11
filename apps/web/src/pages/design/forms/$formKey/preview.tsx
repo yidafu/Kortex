@@ -16,7 +16,6 @@ import { useParams } from "@tanstack/react-router";
 import { createKortexClient } from "@kortex/api-client";
 import { Empty, Panel, toast } from "@kortex/ui";
 
-
 const client = createKortexClient("/api");
 
 const styles = stylex.create({
