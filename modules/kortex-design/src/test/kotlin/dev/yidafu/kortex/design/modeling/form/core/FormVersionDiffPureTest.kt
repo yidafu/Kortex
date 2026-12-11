@@ -1,8 +1,12 @@
 package dev.yidafu.kortex.design.modeling.form.core
 
+import dev.yidafu.kortex.common.api.ErrorCode
+import dev.yidafu.kortex.common.api.FieldIssue
+import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
 import io.kotest.core.spec.IsolationMode
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -94,5 +98,13 @@ class FormVersionDiffPureTest :
                 listOf("label", "parentFieldKey", "groupName", "span", "extJson")
             entry.changes.first { it.property == "span" }.before shouldBe "1"
             entry.changes.first { it.property == "span" }.after shouldBe "2"
+        }
+
+        test("previewIssuesOf：成功空集 / 有明细透传 / 无明细回落空集") {
+            previewIssuesOf { }.shouldBeEmpty()
+            previewIssuesOf {
+                throw KortexException(ErrorCode(40001, "X"), "校验失败", listOf(FieldIssue("title", "必填")))
+            } shouldBe listOf(FieldIssue("title", "必填"))
+            previewIssuesOf { throw KortexException(ErrorCode(40001, "X"), "校验失败") }.shouldBeEmpty()
         }
     })

@@ -10,6 +10,9 @@ import dev.yidafu.kortex.design.api.model.FormFieldBinding
 import dev.yidafu.kortex.design.api.model.FormFieldBindingSave
 import dev.yidafu.kortex.design.api.model.FormFieldRow
 import dev.yidafu.kortex.design.api.model.FormMetaUpdate
+import dev.yidafu.kortex.design.api.model.FormPreviewIssue
+import dev.yidafu.kortex.design.api.model.FormPreviewRequest
+import dev.yidafu.kortex.design.api.model.FormPreviewResult
 import dev.yidafu.kortex.design.api.model.FormPublishRequest
 import dev.yidafu.kortex.design.api.model.FormReference
 import dev.yidafu.kortex.design.api.model.FormVersionSummary
@@ -22,6 +25,8 @@ import dev.yidafu.kortex.design.modeling.form.core.FormDraftService
 import dev.yidafu.kortex.design.modeling.form.core.FormExchangeService
 import dev.yidafu.kortex.design.modeling.form.core.FormFieldService
 import dev.yidafu.kortex.design.modeling.form.core.FormLayoutService
+import dev.yidafu.kortex.design.modeling.form.core.FormPreviewCmd
+import dev.yidafu.kortex.design.modeling.form.core.FormPreviewService
 import dev.yidafu.kortex.design.modeling.form.core.FormPublishService
 import dev.yidafu.kortex.design.modeling.form.core.FormReferenceAnalyzer
 import dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService
@@ -48,6 +53,7 @@ class FormsController(
     private val fieldService: FormFieldService,
     private val layoutService: FormLayoutService,
     private val draftService: FormDraftService,
+    private val previewService: FormPreviewService,
     private val publishService: FormPublishService,
     private val versionQueryService: FormVersionQueryService,
     private val bindingService: FieldBindingService,
@@ -159,6 +165,26 @@ class FormsController(
             ),
         )
         return ResponseEntity.ok(Unit)
+    }
+
+    override fun previewFormDraft(
+        formKey: String,
+        formPreviewRequest: FormPreviewRequest,
+    ): ResponseEntity<FormPreviewResult> {
+        val result =
+            previewService.preview(
+                formKey,
+                FormPreviewCmd(
+                    fields = formPreviewRequest.fields.map { it.toCmd() },
+                    layout = formPreviewRequest.layout,
+                ),
+            )
+        return ResponseEntity.ok(
+            FormPreviewResult(
+                renderPackage = result.renderPackage,
+                issues = result.issues.map { FormPreviewIssue(it.field, it.message) },
+            ),
+        )
     }
 
     override fun publishForm(

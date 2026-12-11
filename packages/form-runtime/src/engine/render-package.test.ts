@@ -84,4 +84,11 @@ describe("coerceRenderPackage（blocks 段）", () => {
     expect(pkg?.form.blocks?.map((block) => block.columns)).toEqual([2, undefined, undefined]);
     expect(pkg?.form.fields.map((field) => field.span)).toEqual([2, undefined, undefined]);
   });
+
+  test("字段 groupName wire 回落到 group（运行态结构段与设计器兼容）", () => {
+    const pkg = coerceRenderPackage(
+      rawOf({ fields: [{ fieldKey: "a", label: "A", dataType: "string", groupName: "g" }] }),
+    );
+    expect(pkg?.form.fields[0]?.group).toBe("g");
+  });
 });

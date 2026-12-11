@@ -158,6 +158,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/forms/{formKey}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 草稿预览包 dry-run（fields/layout 服务端组装渲染包，不落库）
+         * @description 以当前编辑态 fields/layout 组装预览渲染包（bindingRef=designer-preview / START 全字段可编辑）， 同时返回保存前校验的字段级 issues；不写任何表。renderPackage 恒下发（问题不阻断预览渲染）。
+         */
+        post: operations["previewFormDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/forms/{formKey}/publish": {
         parameters: {
             query?: never;
@@ -1686,6 +1708,22 @@ export interface components {
             layout?: Record<string, unknown>;
             /** @description 绑定全量替换（允许主表/容器声明行；缺省 = 不改动） */
             bindings?: components["schemas"]["FormFieldBinding"][];
+        };
+        /** @description 预览 dry-run 载荷（当前编辑态；不落库） */
+        FormPreviewRequest: {
+            fields: components["schemas"]["FormFieldRow"][];
+            /** @description 布局树（blocks[].columns + fieldSpans；缺省 = 未分块/无跨列） */
+            layout?: Record<string, unknown>;
+        };
+        /** @description 预览前保存校验明细（field = 字段键 / layout / tableName） */
+        FormPreviewIssue: {
+            field: string;
+            message: string;
+        };
+        /** @description 预览 dry-run 结果（renderPackage 恒下发；issues = 保存前校验问题，不阻断渲染） */
+        FormPreviewResult: {
+            renderPackage: Record<string, unknown>;
+            issues: components["schemas"]["FormPreviewIssue"][];
         };
         /** @description 创建表单（F-M03-14 基本信息弹框——向导第①步启动与"就近创建"共用；前缀不收，随绑定类型派生） */
         FormCreate: {
@@ -3504,6 +3542,34 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    previewFormDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description 预览包 + 保存前校验明细 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormPreviewResult"];
+                };
+            };
+            404: components["responses"]["NotFound"];
             500: components["responses"]["ServerError"];
         };
     };

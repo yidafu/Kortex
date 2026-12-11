@@ -19,6 +19,8 @@ import dev.yidafu.kortex.design.modeling.form.core.FormDraftService
 import dev.yidafu.kortex.design.modeling.form.core.FormExchangeService
 import dev.yidafu.kortex.design.modeling.form.core.FormFieldService
 import dev.yidafu.kortex.design.modeling.form.core.FormLayoutService
+import dev.yidafu.kortex.design.modeling.form.core.FormPreviewCmd
+import dev.yidafu.kortex.design.modeling.form.core.FormPreviewService
 import dev.yidafu.kortex.design.modeling.form.core.FormPublishService
 import dev.yidafu.kortex.design.modeling.form.core.FormReferenceAnalyzer
 import dev.yidafu.kortex.design.modeling.form.core.FormVersionQueryService
@@ -198,6 +200,7 @@ class FormModelingIT {
         FormFieldService::class,
         FormLayoutService::class,
         FormDraftService::class,
+        FormPreviewService::class,
         FormPublishService::class,
         WorkOrderDispatchService::class,
         FlowFormAssetSourceAdapter::class,
@@ -353,6 +356,8 @@ class FormModelingIT {
     @Autowired lateinit var layoutService: FormLayoutService
 
     @Autowired lateinit var draftService: FormDraftService
+
+    @Autowired lateinit var formPreviewService: FormPreviewService
 
     @Autowired lateinit var publishService: FormPublishService
 
@@ -1040,6 +1045,88 @@ class FormModelingIT {
                 .message
                 .contains("computeRule"),
         )
+    }
+
+    @Test
+    fun `草稿预览 dry-run——服务端组装渲染包与校验明细`() {
+        defService.create(FormDefService.CreateCmd("it-preview", "预览", null, null, null))
+        val fields =
+            listOf(
+                cmd("title", groupName = "main", sortNo = 1),
+                cmd("items", dataType = "subtable", widget = "table-editor", groupName = "sub", sortNo = 2),
+                cmd("qty", parent = "items", sortNo = 1),
+            )
+        val layout =
+            buildJsonObject {
+                put(
+                    "blocks",
+                    buildJsonArray {
+                        add(
+                            buildJsonObject {
+                                put("blockKey", "main")
+                                put("title", "主区")
+                                put("sortNo", 1)
+                                put("columns", 2)
+                            },
+                        )
+                        add(
+                            buildJsonObject {
+                                put("blockKey", "sub")
+                                put("title", "明细")
+                                put("sortNo", 2)
+                            },
+                        )
+                    },
+                )
+                put("fieldSpans", buildJsonObject { put("title", 2) })
+            }
+        val valid = formPreviewService.preview("it-preview", FormPreviewCmd(fields, layout))
+        assertTrue(valid.issues.isEmpty())
+        val pkg = valid.renderPackage as JsonObject
+        assertEquals(
+            "designer-preview",
+            ((pkg["bindingRef"] as JsonObject)["processDefKey"] as JsonPrimitive).content,
+        )
+        assertEquals("START", ((pkg["nodeContext"] as JsonObject)["viewMode"] as JsonPrimitive).content)
+        val form = pkg["form"] as JsonObject
+        val previewFields = form["fields"] as JsonArray
+        val title = previewFields.map { it as JsonObject }.first { (it["fieldKey"] as JsonPrimitive).content == "title" }
+        assertEquals(2, (title["span"] as JsonPrimitive).content.toInt())
+        val items = previewFields.map { it as JsonObject }.first { (it["fieldKey"] as JsonPrimitive).content == "items" }
+        assertTrue((items["children"] as JsonArray).size == 1)
+        assertEquals(
+            2,
+            (((form["blocks"] as JsonArray).first() as JsonObject)["columns"] as JsonPrimitive).content.toInt(),
+        )
+        val editable = (pkg["nodeContext"] as JsonObject)["editableFields"] as JsonArray
+        assertContains(editable.map { (it as JsonPrimitive).content }, "items.qty")
+
+        // 字段键非法：issues 返回 + 渲染包仍下发（dry-run 不中断预览）
+        val invalid = formPreviewService.preview("it-preview", FormPreviewCmd(listOf(cmd("Bad")), null))
+        assertTrue(invalid.issues.isNotEmpty())
+        assertEquals("Bad", invalid.issues.first().field)
+        assertNotNull(invalid.renderPackage)
+
+        // 布局形态非法：issues 定位 layout.blocks
+        val badLayout =
+            buildJsonObject {
+                put(
+                    "blocks",
+                    buildJsonArray {
+                        add(
+                            buildJsonObject {
+                                put("blockKey", "b")
+                                put("title", "x")
+                                put("columns", 9)
+                            },
+                        )
+                    },
+                )
+            }
+        val bad = formPreviewService.preview("it-preview", FormPreviewCmd(fields, badLayout))
+        assertTrue(bad.issues.any { it.field.startsWith("layout.blocks") })
+
+        assertFormError(40425) { formPreviewService.preview("missing-preview", FormPreviewCmd(emptyList(), null)) }
     }
 
     @Test

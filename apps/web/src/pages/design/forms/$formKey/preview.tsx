@@ -2,6 +2,7 @@
 // 不落库不触发建表/发布；渲染器 C5 批的消费落点）。
 import {
   DynamicForm,
+  coerceRenderPackage,
   createBatchDictLoader,
   createHttpDictLoader,
   defaultWidgetMapOf,
@@ -14,12 +15,7 @@ import { useTranslation } from "react-i18next";
 import { useParams } from "@tanstack/react-router";
 import { createKortexClient } from "@kortex/api-client";
 import { Empty, Panel, toast } from "@kortex/ui";
-import {
-  assemblePreviewPackage,
-  layoutBlocksOf,
-  layoutFieldSpansOf,
-  wireRowsToModelRows,
-} from "../../../../lib/designer-preview";
+
 
 const client = createKortexClient("/api");
 
@@ -62,32 +58,51 @@ export function FormPreviewFillPage() {
       return data;
     },
   });
-  // 块目录（R13 C7：layout 行 blocks 段——预览按块分节；空目录 = 渲染零变化）
+  // 布局原树（blocks/fieldSpans 原样交服务端 dry-run；本地不再组装渲染包）
   const layout = useQuery({
     queryKey: ["form-layout", formKey],
     queryFn: async () => {
       const { data } = await client.GET("/forms/{formKey}/layout", {
         params: { path: { formKey } },
       });
-      return { blocks: layoutBlocksOf(data), spans: layoutFieldSpansOf(data) };
+      return data ?? {};
     },
   });
+  const preview = useQuery({
+    queryKey: ["form-preview", formKey, fields.data, layout.data],
+    enabled: formDef.data != null && fields.data !== undefined && layout.data !== undefined,
+    queryFn: async () => {
+      const { data } = await client.POST("/forms/{formKey}/preview", {
+        params: { path: { formKey } },
+        body: { fields: fields.data ?? [], layout: layout.data ?? {} },
+      });
+      return data ?? null;
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+  });
   const pkg = useMemo(() => {
-    if (formDef.data == null || fields.data === undefined || layout.data === undefined) return null;
-    return assemblePreviewPackage(
-      formDef.data,
-      wireRowsToModelRows(fields.data),
-      layout.data.blocks,
-      layout.data.spans,
-    );
-  }, [formDef.data, fields.data, layout.data]);
+    const raw = preview.data?.renderPackage;
+    if (raw === undefined || raw === null) return null;
+    return coerceRenderPackage(raw, "START", {
+      defaultWidgets: formMeta.data !== undefined ? defaultWidgetMapOf(formMeta.data) : undefined,
+    });
+  }, [preview.data, formMeta.data]);
+  const previewIssues = preview.data?.issues ?? [];
 
   if (pkg === null) {
     return (
       <div {...stylex.props(styles.wrap)}>
         <div {...stylex.props(styles.card)}>
           <Panel title={formDef.data?.name ?? formKey}>
-            <Empty text="…" />
+            <Empty
+              text={
+                preview.isError
+                  ? "预览请求失败——请检查后端状态后重试"
+                  : preview.isPending
+                    ? "…"
+                    : "预览不可用（无字段或渲染包无法组装）"
+              }
+            />
           </Panel>
         </div>
       </div>
@@ -100,6 +115,12 @@ export function FormPreviewFillPage() {
           title={formDef.data?.name ?? formKey}
           hint={<span {...stylex.props(styles.title)}>v{formDef.data?.currentVersion ?? 0}</span>}
         >
+          {previewIssues.length > 0 && (
+            <div style={{ color: "var(--kx-warning)", fontSize: 12, marginBottom: 8 }}>
+              保存前校验发现 {previewIssues.length} 项问题（预览仍可继续）：
+              {previewIssues.map((issue) => `${issue.field}：${issue.message}`).join("；")}
+            </div>
+          )}
           <DynamicForm
             pkg={pkg}
             defaultWidgets={

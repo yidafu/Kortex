@@ -134,7 +134,7 @@ function coerceField(raw: unknown, defaultWidgets?: DefaultWidgetMap): FormField
       "sensitivityLevel",
     ) as FormFieldDef["sensitiveLevel"],
     sort: typeof source.sort === "number" ? source.sort : undefined,
-    group: str(source, "group"),
+    group: str(source, "group", "groupName"),
     span: normalizeGrid(source.span),
     placeholder: str(source, "placeholder"),
     fieldConfig: asObject(source.fieldConfig) ?? undefined,

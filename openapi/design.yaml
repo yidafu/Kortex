@@ -324,6 +324,38 @@ paths:
           "$ref": "./common.yaml#/components/responses/ValidationError"
         "500":
           "$ref": "./common.yaml#/components/responses/ServerError"
+  "/forms/{formKey}/preview":
+    parameters:
+      - name: formKey
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Forms
+      operationId: previewFormDraft
+      summary: 草稿预览包 dry-run（fields/layout 服务端组装渲染包，不落库）
+      description:
+        以当前编辑态 fields/layout 组装预览渲染包（bindingRef=designer-preview / START 全字段可编辑），
+        同时返回保存前校验的字段级 issues；不写任何表。renderPackage 恒下发（问题不阻断预览渲染）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/FormPreviewRequest"
+      responses:
+        "200":
+          description: 预览包 + 保存前校验明细
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FormPreviewResult"
+        "404":
+          "$ref": "./common.yaml#/components/responses/NotFound"
+        "500":
+          "$ref": "./common.yaml#/components/responses/ServerError"
   "/forms/{formKey}/publish":
     parameters:
       - name: formKey
@@ -3324,6 +3356,43 @@ components:
           description: 绑定全量替换（允许主表/容器声明行；缺省 = 不改动）
           items:
             "$ref": "#/components/schemas/FormFieldBinding"
+    FormPreviewRequest:
+      type: object
+      description: 预览 dry-run 载荷（当前编辑态；不落库）
+      required:
+        - fields
+      properties:
+        fields:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FormFieldRow"
+        layout:
+          type: object
+          description: 布局树（blocks[].columns + fieldSpans；缺省 = 未分块/无跨列）
+    FormPreviewIssue:
+      type: object
+      description: 预览前保存校验明细（field = 字段键 / layout / tableName）
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+    FormPreviewResult:
+      type: object
+      description: 预览 dry-run 结果（renderPackage 恒下发；issues = 保存前校验问题，不阻断渲染）
+      required:
+        - renderPackage
+        - issues
+      properties:
+        renderPackage:
+          type: object
+        issues:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FormPreviewIssue"
     FormCreate:
       type: object
       description: 创建表单（F-M03-14 基本信息弹框——向导第①步启动与"就近创建"共用；前缀不收，随绑定类型派生）
