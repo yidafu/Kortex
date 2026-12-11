@@ -13,17 +13,29 @@ import dev.yidafu.kortex.common.api.ErrorCode
  * 语义纪律（实现方必须遵守，消费方据此定契约）：
  * ① 上游不可达 / 超时 / 业务码非成功 ⇒ 抛 `KortexException(WorkforceUpstreamErrorCodes.UPSTREAM_UNAVAILABLE)`
  *    ——**不得**返回空集合冒充「查无数据」（空集是权威答案「该部门无人」，与「查不到」语义相反）；
- * ② 「查无此人」是权威答案 ⇒ 返回 null / 空集，不抛；
- * ③ 上游字典原值（accountStatus / status 的多值词表）在本端口边界归一为 [ExternalUserStatus]，
- *    未识别值落 UNKNOWN 并由实现方 WARN——不得静默折算成在职或离职；
+ * ② 「查无此人」是权威答案 ⇒ 返回 null / 空集，不抛；上游以业务码 404 回答的「查无此人」同归本档；
+ * ②b 本服务没带身份 / 没配租户（上游以 401 拒绝）⇒ 抛 [WorkforceUpstreamErrorCodes.UPSTREAM_IDENTITY_MISSING]
+ *    ——这是**我方部署缺项**，与「这次取不到上游」不是同一件事，运维处置动作完全不同（配租户 vs 查网络）；
+ * ③ 上游人员状态字典的归一三分（2026-12-11 业务裁定）：**缺值（上游根本没投状态列）⇒ `ACTIVE`**，
+ *    显式离职 / 禁用 ⇒ `DISABLED`，**给了词表外的非空原值 ⇒ `UNKNOWN` + 实现方 WARN**。「没给」与
+ *    「给了一个不认识的明确值」不是同一件事：前者按默认可派处理，后者是上游改了字典、必须让人看见；
  * ④ 本端口不承诺一致性快照：多次调用可跨上游变更窗口（消费方缓存 TTL 60s 兜底）。
  */
 
 /** 上游部门状态闭集（ENABLED ⇄ DISABLED 可逆；上游词表未识别时由实现方按 DISABLED 归一并 WARN） */
 enum class ExternalDeptStatus { ENABLED, DISABLED }
 
-/** 上游人员状态归一闭集（DISABLED = 停用/离职终态；UNKNOWN = 上游词表外新值——消费方不得当在职放行） */
+/** 上游人员状态归一闭集（DISABLED = 停用/离职终态；UNKNOWN = 上游给了词表外的明确值——消费方不得当在职放行） */
 enum class ExternalUserStatus { ACTIVE, DISABLED, UNKNOWN }
+
+/**
+ * 上游部门节点种类（公司 / 部门 / 班组）。
+ *
+ * 上游 `department.type` 是 1.3.0 起有的显式列（1 公司 / 2 部门 / 3 班组，另有同名数据字典项），
+ * 部门树 VO 直接带这个整型 ⇒ 班组（CREW）层级自此可判，不再靠「根 = 公司、其余 = 部门」的猜测。
+ * 可空是刻意的：上游老数据或词表外取值时实现方给 null，由消费侧回落启发式，**不得**硬判成某一种。
+ */
+enum class ExternalDeptKind { COMPANY, DEPT, CREW }
 
 /** 部门节点投影（上游部门树拍平后的单节点；parentId=null = 根节点） */
 data class ExternalDept(
@@ -34,6 +46,8 @@ data class ExternalDept(
     val status: ExternalDeptStatus = ExternalDeptStatus.ENABLED,
     /** 部门负责人（上游有则填——OrgSuperiorResolver / DEPT 可见域数据源；上游无该面 = null） */
     val leaderUserId: Long? = null,
+    /** 节点种类（上游 `type` 归一；上游缺列或词表外 = null ⇒ 消费侧回落层级启发式） */
+    val nodeType: ExternalDeptKind? = null,
 )
 
 /** 人员投影（上游 UserBasicsVO 的必要子集——上游 VO 类型止步于实现方，不外溢进端口签名） */
@@ -94,7 +108,12 @@ interface ExternalWorkforcePort {
     /** 全量角色（上游无分页面时一次取全；空集 = 权威「无角色」） */
     fun listRoles(): List<ExternalRole>
 
-    /** 角色圈人（ROLE 分派器数据源；离职者由实现方原样返回，状态过滤在消费侧） */
+    /**
+     * 角色圈人（ROLE 分派器数据源）。
+     *
+     * 实现方注意：上游这一面在 **SQL 侧就强制「在职 ∧ 启用」**，调用方无法关闭——
+     * 所以「离职者原样返回、过滤在消费侧」的口径在本面不成立（消费侧拿到的已经是筛过的人）。
+     */
     fun usersByRole(roleId: Long): List<ExternalUser>
 
     /** 关键字搜索（姓名 / 账号模糊——上游无该端点时实现方抛 50101 占位，不返回空集冒充「搜不到」） */
@@ -105,8 +124,17 @@ interface ExternalWorkforcePort {
     ): ExternalUserPage
 }
 
-/** 人资上游不可达错误码（五位 = 三位 HTTP 状态 + 段内序号；503xx 段号位已登记）*/
+/** 人资上游错误码（五位 = 三位 HTTP 状态 + 段内序号；503xx 段号位已登记）*/
 object WorkforceUpstreamErrorCodes {
     /** 上游人力服务不可达 / 超时 / 业务码非成功（区别于「查无此人」的 null/空集权威答案） */
     val UPSTREAM_UNAVAILABLE = ErrorCode(50301, "UPSTREAM_UNAVAILABLE")
+
+    /**
+     * 本服务没带身份或没配租户 ⇒ 上游按其租户口径拒绝（业务码 401 / 404）。
+     *
+     * 为什么不复用 50301：那条文案让运维去查网络与对方实例，而本码的成因在**我方部署**
+     * （缺租户配置 / 非请求线程无登录态可透传），查上游实例永远查不出来。
+     * HTTP 状态仍取 503——这是服务端缺陷态，不是调用方的 401（调用方压根没要求这个租户）。
+     */
+    val UPSTREAM_IDENTITY_MISSING = ErrorCode(50302, "UPSTREAM_IDENTITY_MISSING")
 }

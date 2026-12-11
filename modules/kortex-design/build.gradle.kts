@@ -35,7 +35,7 @@ dependencies {
         exclude(group = "tools.jackson")
     }
     // IT：Testcontainers 真 PG（podman 口径见环境坑；建表走 Table 对象同源 SchemaUtils，
-    // 生产通道 = kortex-app MigrationRunner 应用迁移 SQL——两路同源于 Table 对象权威，非双源）
+    // 生产通道 = kortex-app Liquibase changelog 应用迁移 SQL——两路同源于 Table 对象权威，非双源）
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     // IT 走与生产同构的 ExposedAutoConfiguration 桥接（DataSource/TransactionTemplate 自动配置）
     testImplementation("org.springframework.boot:spring-boot-starter-jdbc") { exclude(group = "com.fasterxml.jackson") }
@@ -166,7 +166,8 @@ kover {
 }
 
 // IT 建表直接执行 kortex-app 迁移 SQL 真身（V1__*.sql 同源引用——零双源；
-// 生产通道 = app MigrationRunner，一致性由 app 侧 IT 同文件建表后全链走查）
+// 生产通道 = kortex-app Liquibase changelog（migrations/db.changelog-master.yaml 逐条登记），
+// 一致性由 app 侧 IT 同文件建表后全链走查；本模块只取 SQL 文件裸执行，不引 Liquibase）
 kotlin {
     sourceSets {
         getByName("test") {

@@ -100,7 +100,7 @@ private fun ownerConnection(pg: PostgreSQLContainer<*>): Connection = DriverMana
 
 private fun appConnection(pg: PostgreSQLContainer<*>): Connection = DriverManager.getConnection(pg.jdbcUrl, "kortex_app", "kortex_app")
 
-/** 迁移真身执行（与 MigrationRunner 同形：整文件单次 execute 多语句——DO $$ 块原样通过） */
+/** 迁移真身执行（与生产通道 Liquibase `sqlFile splitStatements:false` 同形：整文件单次 execute 多语句——DO $$ 块原样通过） */
 private fun runMigrations(owner: Connection) {
     listOf("V2__platform_core.sql", "V5__audit.sql").forEach { name ->
         val sql =

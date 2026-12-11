@@ -25,7 +25,7 @@
 
 1. 步长半天~一天，可再拆；每步字段：**目标 / 原仓取材 / 落点 / 验证门禁**。
 2. 步内流程：读原仓取材 → 落码/迁移 → 测试 → 全仓门禁绿（`./gradlew test` + `pnpm gate`）→ commit（格式 `P2.3: <内容>`）→ 里程碑尾更新 AGENTS.md。
-3. 迁移步固定含人工核对（Exposed Migrations PG 列类型漏检风险）。
+3. 迁移步固定含人工核对（PG 列类型漏检风险；Liquibase 只作执行器，SQL 原文人工审核）。
 4. 行为分歧、取材清单外的范围冲动 → 记入「待裁定」，不擅自偏离。
 5. 每里程碑出口打 tag（p1…p6），可回退锚点。
 
@@ -67,7 +67,7 @@
 
 | #   | 步骤                         | 取材 / 说明                                                                                           | 验证门禁                                   |
 | --- | ---------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| 2.1 | `kx_form_def` Table + 首迁移 | Exposed Migrations：Table → diff SQL → 人工审核 → runner                                              | 迁移脚本评审 + ScaffoldBootIT 起服应用成功 |
+| 2.1 | `kx_form_def` Table + 首迁移 | Table → diff SQL → 人工审核 → Liquibase 逐条登记执行                                                  | 迁移脚本评审 + ScaffoldBootIT 起服应用成功 |
 | 2.2 | GET /forms 清单              | form/core+domain+web 对齐（分页钳制 1..200、信封）                                                    | Testcontainers IT 对齐原仓行为样例         |
 | 2.3 | 表单详情读                   | fields/layout JSONB 经 KJson 解码（`ignoreUnknownKeys` 语义回归）                                     | IT + 契约样例反序列化测试                  |
 | 2.4 | 创建 / 更新                  | draft 语义、乐观锁 CAS                                                                                | IT（并发更新冲突用例）                     |

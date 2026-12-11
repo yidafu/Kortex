@@ -41,3 +41,13 @@ docs/design/archive/
 docs/工单业务流程/_archive/
 .zcode/
 .workbuddy/
+dist-docs/
+.run/
+
+# 本机门禁/构建日志（终端重定向的复跑留证，只在当次排障有用，不入库）
+build-gate*.log
+# 热线演练脚本的本地运行态（run.mjs 写、probe-*.mjs 读；里面是本机 dev 库的资产 id）
+tools/hotline-drill/state.json
+# 文档站是 npm 独立链（锁 = website/package-lock.json）；pnpm 产物 = 误用生成，不入库
+website/pnpm-lock.yaml
+website/pnpm-workspace.yaml

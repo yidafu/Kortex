@@ -235,16 +235,16 @@ graph LR
 
 偏离原仓处以裁定注明，重验义务与技术细节见 AGENTS.md 技术栈节（唯一权威，此处仅索引级汇总）。
 
-| 面     | 选型                                                                                                                                                                            |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 后端   | Kotlin 2.4.10 + JDK 25（jvmToolchain 钉版）+ Spring Boot 4.1 WebMVC + Exposed 1.6.1 + Exposed Migrations（diff 生成 SQL + 自建薄 runner，取代 Liquibase）+ 虚拟线程最大限度启用 |
-| 存储   | PostgreSQL 19（落地期镜像 18-alpine 占位）；JSONB 快照 / JSON 列；kotlinx.serialization 1.12.0 全仓统一（Jackson 全家移除，KJson 单例三开关）                                   |
-| 构建   | Gradle 9.8.2 + kortex-bom（java-platform）+ libs.versions.toml；ktlint + detekt 2.0.0-alpha.6 双硬门禁                                                                          |
-| 前端   | React 19 + TypeScript 7 + Vite 8（rolldown/oxc）+ StyleX + Radix Primitives + TanStack Query/Router/Form/Table；React Compiler 启用（oxc-transform-react）                      |
-| 契约   | spec-first OpenAPI → openapi-generator（kotlin-spring，kotlinx 口径）+ openapi-typescript；oasdiff breaking 门禁                                                                |
-| 测试   | JUnit 5 + Testcontainers（podman / PostgreSQL）；Vitest + Testing Library + stubFetch（不引 MSW）；Playwright 主链路 E2E 1 条                                                   |
-| 表达式 | 单栈 QuickJS（D2，FL2 修订）：表单校验 / 计算 / 默认值 + 写接管变更集 + 流程网关条件同栈，服务端沙箱求值，一套超时 / 配额 / 异常隔离                                            |
-| 文档站 | Docusaurus 3.10.2（website/ npm 独立链，内容直连 docs/ 不搬移）                                                                                                                 |
+| 面     | 选型                                                                                                                                                                                         |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 后端   | Kotlin 2.4.10 + JDK 25（jvmToolchain 钉版）+ Spring Boot 4.1 WebMVC + Exposed 1.6.1 + Liquibase 作 DDL 执行器（人工审核的 `V*.sql` 原文逐条登记执行，2026-12-11 裁定）+ 虚拟线程最大限度启用 |
+| 存储   | PostgreSQL 19（落地期镜像 18-alpine 占位）；JSONB 快照 / JSON 列；kotlinx.serialization 1.12.0 全仓统一（Jackson 全家移除，KJson 单例三开关）                                                |
+| 构建   | Gradle 9.8.2 + kortex-bom（java-platform）+ libs.versions.toml；ktlint + detekt 2.0.0-alpha.6 双硬门禁                                                                                       |
+| 前端   | React 19 + TypeScript 7 + Vite 8（rolldown/oxc）+ StyleX + Radix Primitives + TanStack Query/Router/Form/Table；React Compiler 启用（oxc-transform-react）                                   |
+| 契约   | spec-first OpenAPI → openapi-generator（kotlin-spring，kotlinx 口径）+ openapi-typescript；oasdiff breaking 门禁                                                                             |
+| 测试   | JUnit 5 + Testcontainers（podman / PostgreSQL）；Vitest + Testing Library + stubFetch（不引 MSW）；Playwright 主链路 E2E 1 条                                                                |
+| 表达式 | 单栈 QuickJS（D2，FL2 修订）：表单校验 / 计算 / 默认值 + 写接管变更集 + 流程网关条件同栈，服务端沙箱求值，一套超时 / 配额 / 异常隔离                                                         |
+| 文档站 | Docusaurus 3.10.2（website/ npm 独立链，内容直连 docs/ 不搬移）                                                                                                                              |
 
 ## 5 平台横切内核（kortex-common）
 
@@ -257,7 +257,7 @@ graph LR
 | api/ErrorCodes + KortexException                                  | 五位错误码 = 三位 HTTP 状态 + 段内序号；新码随域落码登记错误码占用表                                                                                |
 | json/KJson + web/KortexWebConfiguration                           | 全仓唯一 Json 单例（ignoreUnknownKeys 等三开关）+ /api 前缀 + converter 装配                                                                        |
 | db/AuditColumns                                                   | 审计四件套（create_by / create_time / update_by / update_time），时间列恒 timestamptz（D42）                                                        |
-| migration/MigrationRunner                                         | 启动按文件名升序应用 migrations（版本 + sha256 fail-fast，单文件单事务）                                                                            |
+| assembly/migration/LiquibaseLegacyHistoryConfiguration            | 切换期一次性归一：旧 runner 历史表 → Liquibase 历史表（趟外独立连接跑基线 changelog）                                                               |
 | spi/SpiRegistry                                                   | 扩展点注册（SpiTypeKeys 续编）                                                                                                                      |
 | api/audit + IdempotencyPort + OutboxPublisher + KEvent + 平台三表 | 域收编前暂承载（消息域 N1 / 接入域 I2 收编，切片 A 偏离注记）                                                                                       |
 | ActorContext / ActorContextFilter                                 | X-Actor-Id 头最小身份载体（登录态闸关时的缺省态）；开启 `kortex.auth.enabled` 后由公司登录态回填同一快照（AGENTS.md 内网接入面裁定）                |
@@ -283,7 +283,7 @@ graph LR
 ## 7 数据架构
 
 - **单 PostgreSQL 单库**，无分库分表，tenant_id 仅预留；容量核对与压测定参归 M8。
-- **schema 唯一权威源 = Kotlin Table 对象**（规则 7）：Exposed Migrations 对 live PG diff 生成 SQL → 人工审核入库 → 自建薄 runner 启动应用（版本 + 校验和，已应用脚本被改即 fail-fast）；迁移 SQL 全平台唯一落点 `kortex-app/src/main/resources/migrations/`，回滚 SQL 随迁移人工归档。
+- **schema 唯一权威源 = Kotlin Table 对象**（规则 7）：人工审核入库的 SQL 原文由 Liquibase 逐条登记执行（历史表 `kx_database_changelog` + 校验和，已应用脚本被改即 fail-fast）；迁移 SQL 全平台唯一落点 `kortex-app/src/main/resources/migrations/`，回滚 SQL 随迁移人工归档。
 - **表设计纪律**：审计四件套混入平台自有表；时间列恒 timestamptz；乐观锁 CAS（version_no）；逻辑删除位读过滤；发布快照 / IR / seed_json 等 JSONB 载体收编各域 CarrierTypes；索引 init 显式命名。
 - **动态业务表**（R6）：表单族经表建模器 DDL 白名单建表，kx_table_registry 登记，跨 form_key 禁共表；运行态按快照绑定投影读写（BusinessDataWritePort 六原语唯一落库通道）。
 - **域表规模感**（提案口径）：平台三表（幂等 / 发件箱 / 数据变更）+ 表单域设计态表族 + 分派 9 表 + SLA 七表族 + 人员组织 9 表 + 排班 17 表 + 消息 9 表 + 统计 3 表 + 审计 4 表 + 流程域自有表全集（流程引擎核心设计 §2.6）。

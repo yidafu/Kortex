@@ -1,6 +1,6 @@
 # Kortex2 数据模型与 ER 图
 
-> 生成口径：本文以 `kortex-app/src/main/resources/migrations/` 合并链（本检出 Kortex 段 V1–V10；上游同步包的 UWOC 段 V200–V202 不在本检出）的物理 DDL 为唯一事实源（73 张平台自有表），与 `modules/**/domain/table/*Tables.kt` 的 Exposed 映射双源一致；运行业务表（动态表）以表建模器快照为准。
+> 生成口径：本文以 `kortex-app/src/main/resources/migrations/` 合并链（本检出 Kortex 段 V1–V10 + dev 种子段 V900/V901，共 12 个脚本）的物理 DDL 为唯一事实源（73 张平台自有表 = `kx_*`）；**执行器 = Liquibase**（`db.changelog-master.yaml` 逐条 `sqlFile` 登记、changelog 内零 DDL，历史表 `kx_database_changelog`）。上游同步包另有 UWOC 段 V200–V202 / V206，**本检出未引入**（§6.7 保留为扩展口径）。与 `modules/**/domain/table/*Tables.kt` 的 Exposed 映射双源一致；运行业务表（动态表）以表建模器快照为准。
 > 读法：§1–§5 = 模型层（域划分、ER 图、关系字典、链路契约）；§6 = 物理数据字典（逐表逐列，可当查询手册）；§7–§9 = 迁移演进、未落表面与维护方式。
 > 本文档不替代各域《核心设计》——表级裁定理由以域文档与迁移脚本注释为准，这里只做数据面横切汇总。
 
@@ -1239,7 +1239,7 @@ erDiagram
 
 ## 6. 物理数据字典
 
-> 由迁移 DDL 机械生成：列名 / 类型 / 可空 / 默认 / 键位与索引均取自合并链迁移 DDL（本检出 V1–V10）。`键` 列中 `PK` = 主键，`UQ` = 单列唯一，`FK→` = 本文定义逻辑外键（库内无约束），`IDX` = 单列普通索引。多列索引统一列在每张表的「键与索引」条目。
+> 由迁移 DDL 机械生成：列名 / 类型 / 可空 / 默认 / 键位与索引均取自合并链迁移 DDL（Kortex 段 V1–V10；执行器 = Liquibase，登记见 `db.changelog-master.yaml`）。`键` 列中 `PK` = 主键，`UQ` = 单列唯一，`FK→` = 本文定义逻辑外键（库内无约束），`IDX` = 单列普通索引。多列索引统一列在每张表的「键与索引」条目。
 
 ### 6.1 平台横切与接入
 
@@ -3495,7 +3495,7 @@ COALESCE(end_at,'infinity'),'[)') WITH &&)` —— 同一被代理人同时段�
 
 ### 7.1 迁移清单
 
-本检出迁移链共 12 个脚本（Kortex 段 V1–V10 + dev 种子段 V900/V901；门控开 = 历史表 12 行，门控关 = 10 行）。下表 V200–V202 三行属上游同步包的 UWOC 段，**本检出未引入**，保留为扩展口径：
+本检出迁移链共 12 个脚本（Kortex 段 V1–V10 + dev 种子段 V900/V901；历史表 = `kx_database_changelog`，缺省 contexts 哨兵 `platform` 记 **10 行**，开 `SPRING_LIQUIBASE_CONTEXTS=dev-seed` 记 **12 行**）。下表 V200–V202 与 V206 四行属上游同步包的 UWOC 段，**本检出未引入**，保留为扩展口径：
 
 | 版本 | 内容                                                                                                                                                                                     | 表数        |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
@@ -3515,22 +3515,22 @@ COALESCE(end_at,'infinity'),'[)') WITH &&)` —— 同一被代理人同时段�
 | V900 | dev seed：人员组织演示数据（demo-alice 等）                                                                                                                                              | 0           |
 | V901 | dev seed：远传表报警、异常上报（动态表示例 + 表单 + 类型）+ 表单发布配置固化 UPDATE                                                                                                      | 2（业务表） |
 
-> V200+ = UWOC 业务层保留段（表名不带 `kx_` 前缀，见 §6.7「UWOC 自有表」）；V900+ = dev 种子保留段（门控
-> `kortex.migration.dev-seed`，缺省 false）。runner 按文件名**数值**升序，故种子恒在所有平台 DDL 之后应用；门控关时
-> V900 / V901 不应用也不记史（本检出历史表 10 行）。
+> V200+ = UWOC 业务层保留段（表名不带 `kx_` 前缀，见 §6.7「UWOC 自有表」，本检出未引入）；V900+ = dev 种子保留段
+> （Liquibase `context: dev-seed`，旧 `kortex.migration.dev-seed` 键已退役）。changelog 按登记序应用，种子段恒在所有
+> 平台 DDL 之后；contexts 不含 `dev-seed` 时 V900 / V901 不应用也不记史（本检出历史表 10 行）。
 
 ### 7.2 结构治理规则
 
-| 规则         | 内容                                                                                                                       |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| 唯一权威     | Kotlin Exposed `Table` 对象是 schema 唯一权威源；迁移 SQL 是人工审核后的执行产物（Exposed Migrations diff 工具挂账基建批） |
-| 双源校验     | IT 用 `SchemaUtils.validateTableScheme` 校验迁移 SQL 与 Table 对象逐列一致                                                 |
-| 只增不删     | 平台自有表演进只允许新增表 / 加列 / 加索引 / 无损放大列类型；不删列、不改名、不收窄类型                                    |
-| 动态表白名单 | `CREATE_TABLE` / `ADD_COLUMN` / `CREATE_INDEX` / `ALTER_COL_TYPE` 四类；回滚 SQL 归档                                      |
-| 版本排序     | `migrations/*.sql` 按版本号**数值**升序应用（字典序 `V10 < V2` 是实证坑）；已应用脚本被改即 fail-fast                      |
-| 时间列       | 一律 `timestamptz`（D42）；新表不得出现 naive `timestamp`                                                                  |
-| 索引命名     | `uk_`（唯一）/ `idx_`（普通）/ `uq_`（历史遗留唯一）；部分唯一索引显式命名并注明不变式                                     |
-| 枚举         | `varchar` 无 `CHECK`；值域登记在就近 Kotlin enum 与 OpenAPI 契约                                                           |
+| 规则         | 内容                                                                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 唯一权威     | Kotlin Exposed `Table` 对象是 schema 唯一权威源；迁移 SQL 是人工审核后的执行产物，由 Liquibase 逐条登记执行（`db.changelog-master.yaml`，changelog 内零 DDL） |
+| 双源校验     | IT 用 `SchemaUtils.validateTableScheme` 校验迁移 SQL 与 Table 对象逐列一致                                                                                    |
+| 只增不删     | 平台自有表演进只允许新增表 / 加列 / 加索引 / 无损放大列类型；不删列、不改名、不收窄类型                                                                       |
+| 动态表白名单 | `CREATE_TABLE` / `ADD_COLUMN` / `CREATE_INDEX` / `ALTER_COL_TYPE` 四类；回滚 SQL 归档                                                                         |
+| 登记顺序     | `db.changelog-master.yaml` 逐条显式登记（**不用 `includeAll`**——字典序 `V10 < V2` 是实证坑）；已应用脚本被改即校验和不匹配、启动失败                          |
+| 时间列       | 一律 `timestamptz`（D42）；新表不得出现 naive `timestamp`                                                                                                     |
+| 索引命名     | `uk_`（唯一）/ `idx_`（普通）/ `uq_`（历史遗留唯一）；部分唯一索引显式命名并注明不变式                                                                        |
+| 枚举         | `varchar` 无 `CHECK`；值域登记在就近 Kotlin enum 与 OpenAPI 契约                                                                                              |
 
 ### 7.3 新增表检查清单
 
@@ -3559,7 +3559,7 @@ COALESCE(end_at,'infinity'),'[)') WITH &&)` —— 同一被代理人同时段�
 
 ## 9. 维护与复现
 
-- **事实源**：`kortex-app/src/main/resources/migrations/` 合并链（本检出 V1–V10 平台表；UWOC 表见上游同步包）+ `modules/**/domain/table/*Tables.kt`（映射）；动态表以 `kx_table_registry.structure_def` 与 `kx_schema_version.structure_snapshot` 为准。
+- **事实源**：`kortex-app/src/main/resources/migrations/` 合并链（本检出 V1–V10 平台表 + dev 种子段 V900/V901；UWOC 表见上游同步包）+ `modules/**/domain/table/*Tables.kt`（映射）；执行器 = Liquibase（`db.changelog-master.yaml` 登记）；动态表以 `kx_table_registry.structure_def` 与 `kx_schema_version.structure_snapshot` 为准。
 - **复现**：本文 §6 的列/类型/默认值/索引由迁移 DDL 机械解析生成；表注释取自迁移脚本注释，人工校订。
 - **校验**：`node website/scripts/check-mermaid.mjs` 解析全部 Mermaid 块；`node website/scripts/check-sidebar.mjs` 校验文档已在 `website/sidebars.js` 登记；`pnpm docs:build` 为文档站门禁。
 - **更新时机**：新增迁移、新增/删除表、列语义变更、跨域引用变更时同步更新本文，并在 §7.1 迁移清单追加版本行。

@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
 /**
- * 平台审计记录端口（审计域 A2 批契约位，kortex-common 承载——横切记录面与 MigrationRunner 同理，
+ * 平台审计记录端口（审计域 A2 批契约位，kortex-common 承载——平台横切记录面同 AuditColumns 口径，
  * 承审计域设计「AuditRecorder（kortex-common api/audit，含 NoOp）」）。
  *
  * 语义：随调用方事务写入（MANDATORY——调用方回滚审计行一并回滚）；掩码/明细上限/读端点

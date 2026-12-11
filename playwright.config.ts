@@ -64,11 +64,12 @@ export default defineConfig({
     },
     {
       // 切片 D 全链 E2E（e2e/flow-approval-full-chain.spec.ts）环境位：
-      // - KORTEX_MIGRATION_DEVSEED=true 开 dev 种子门控（V13 人员/角色 + BE-FLOW 审批种子模板
-      //   dev_seed_ 段脚本——审批人/处置人主体与种子模板均取种子集，helpers/flow-api.ts 常量）；
+      // - SPRING_LIQUIBASE_CONTEXTS=dev-seed 开 dev 种子门控（V900 人员/角色 + V901 演示表单，
+      //   changelog 里标 `context: dev-seed` 的段——审批人/处置人主体取种子集，helpers/flow-api.ts 常量；
+      //   2026-12-11 Liquibase 切换批，旧 KORTEX_MIGRATION_DEVSEED 退役）；
       // - KORTEX_SLA_SCAN_DEADLINECRON 扫描加速 60s→10s（kortex.sla.scan.deadline-cron 放宽绑定
       //   ——超期落标断言 tier-2 免长等；主链路不受扰：扫描对无 SLA 单据为空转）
-      command: `SERVER_PORT=${E2E_BACKEND_PORT} KORTEX_MIGRATION_DEVSEED=true KORTEX_FLOW_APPROVAL_SEED_ENABLED=true KORTEX_SLA_SCAN_DEADLINECRON='0/10 * * * * ?' ./gradlew bootRun`,
+      command: `SERVER_PORT=${E2E_BACKEND_PORT} SPRING_LIQUIBASE_CONTEXTS=dev-seed KORTEX_FLOW_APPROVAL_SEED_ENABLED=true KORTEX_SLA_SCAN_DEADLINECRON='0/10 * * * * ?' ./gradlew bootRun`,
       env: {
         ...process.env,
         KORTEX_CRYPTO_KEY: E2E_CRYPTO_KEY,

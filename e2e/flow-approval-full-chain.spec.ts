@@ -5,8 +5,8 @@
 //
 // 前置资产经 API 供给（E2E 惯例——前置不走 UI）：工单类型（本 spec 独立子码/prefix，与
 // designer-main-path 同窗共存零冲突）/ ACTIVE 数据表（真 DDL 通道）/ SLA 策略（ABSOLUTE TTR，
-// 超期支资产）。审批种子模板 = BE-FLOW V17 dev_seed（playwright.config webServer 已开
-// KORTEX_MIGRATION_DEVSEED；defKey/审批人以常量对齐，见 helpers/flow-api.ts 契约对齐点）。
+// 超期支资产）。审批种子模板 = dev 种子段 V901（playwright.config webServer 已设
+// SPRING_LIQUIBASE_CONTEXTS=dev-seed；defKey/审批人以常量对齐，见 helpers/flow-api.ts 契约对齐点）。
 //
 // 裁量注记（红板节同源）：
 // - 发布走 API 直调（UI 发布弹框一期无审批配置卡——approvalKey 无 UI 入口）；

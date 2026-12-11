@@ -63,15 +63,15 @@ bcprov = "1.85.2"
 [libraries]
 # Spring Boot BOM：非 boot 子工程经 platform() 引入，与 kortex-app 同源同版取 Spring 生态坐标
 spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
-# D21：Exposed 仅作运行时映射/查询 DSL，禁运行期建表；平台自有表变迁走 Exposed Migrations
+# D21：Exposed 仅作运行时映射/查询 DSL，禁运行期建表；表变迁走 Liquibase（2026-12-11 裁定）
 exposed-core = { module = "org.jetbrains.exposed:exposed-core", version.ref = "exposed" }
 exposed-jdbc = { module = "org.jetbrains.exposed:exposed-jdbc", version.ref = "exposed" }
 exposed-spring-boot4-starter = { module = "org.jetbrains.exposed:exposed-spring-boot4-starter", version.ref = "exposed" }
 exposed-json = { module = "org.jetbrains.exposed:exposed-json", version.ref = "exposed" }
 exposed-java-time = { module = "org.jetbrains.exposed:exposed-java-time", version.ref = "exposed" }
-# Exposed Migrations（2026-11-05 裁定，取代 Liquibase）：diff→SQL 生成（MigrationUtils）+ 自建薄 runner 执行
-exposed-migration-core = { module = "org.jetbrains.exposed:exposed-migration-core", version.ref = "exposed" }
-exposed-migration-jdbc = { module = "org.jetbrains.exposed:exposed-migration-jdbc", version.ref = "exposed" }
+# 表变迁执行器 = Liquibase（2026-12-11 裁定，取代 Exposed Migrations + 自建薄 runner）。
+# 版本不在本目录钉：随 boot BOM 供版（4.1.2 → liquibase-core 5.0.4），坐标只在 kortex-app 声明
+# （迁移链是装配根资产，域模块零 Liquibase 依赖）。
 # JSON 序列化统一 kotlinx.serialization（2026-11-05 裁定，取代 Jackson；插件随 Kotlin 钉版）
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }

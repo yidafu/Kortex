@@ -33,8 +33,15 @@ internal class DeploymentGateProbeApplication
     classes = [DeploymentGateProbeApplication::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
+        // 本探针只问「缺省开关下装了什么 bean」，不该碰任何库。
+        // 排除项必须用 boot 4 的真身包名（`…jdbc.autoconfigure…` / `…liquibase.autoconfigure…`）：
+        // 旧的 `org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration` 在 boot 4 已挪窝，
+        // 写了等于没写——数据源照装、`application.yaml` 的缺省 URL（本机 kortex2）照连。切换批之前没有
+        // 执行器，连上了也不动它；Liquibase 一进装配面，这条漏排除就让探针在他人真库上跑整条 DDL 链
+        // （真测实测：V1 撞 relation already exists，整类上下文加载失败）⇒ 数据源与 Liquibase 两条都排干净。
         "spring.autoconfigure.exclude=" +
-            "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration," +
+            "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration," +
+            "org.springframework.boot.liquibase.autoconfigure.LiquibaseAutoConfiguration," +
             "org.jetbrains.exposed.v1.spring.boot4.autoconfigure.ExposedAutoConfiguration",
     ],
 )

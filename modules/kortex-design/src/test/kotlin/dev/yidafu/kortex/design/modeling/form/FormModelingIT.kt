@@ -159,7 +159,7 @@ import org.testcontainers.utility.DockerImageName
  * 表单子域全链 IT（Testcontainers 真 PG；A2 验证面）：
  * 种子（24 BUILTIN + 幂等三态）→ 建单（键校验/绑定四守卫）→ 字段（谓词族/废弃/不可变/定稿）
  * → 布局 → 绑定（全量替换/owner 锁）→ 发布（校验链/快照/事件/幂等防呆）→ 版本读面。
- * 建表 = 执行 V1 迁移 SQL 真身（test resources 挂 app migrations 目录，与生产 MigrationRunner 同文件）。
+ * 建表 = 执行 V1 迁移 SQL 真身（test resources 挂 app migrations 目录，与生产通道 Liquibase 同一文件）。
  */
 
 @SpringBootTest(classes = [FormModelingIT.Cfg::class])

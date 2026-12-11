@@ -598,6 +598,10 @@ ON CONFLICT DO NOTHING;
 -- ===========================================================================
 -- 种子收尾：固化两份演示表单的发布配置（TD-01，原 V32）
 -- 只冻结上面两份种子自己声明的配置；绝不从可变的表单定义反推历史配置。
+-- ⚠ 判「jsonb 键存在」用 jsonb_exists() 而非 `?` 算子：JDBC 驱动把 `?` 当参数占位符（改写为 $1），
+--   Liquibase 走 prepareStatement ⇒ 用 `?` 本脚本必执行失败（2026-12-11 Liquibase 切换批 podman 真库实测：
+--   旧 runner 走 plain Statement 侥幸发原文才可用）。迁移脚本一律禁 `?` 算子，
+--   机器钉 = LiquibaseChangelogGuardTest「迁移脚本禁用 ? 算子」。
 -- ===========================================================================
 UPDATE kx_form_version AS v
 SET snapshot = v.snapshot || jsonb_build_object('publishConfig', seed.config)
@@ -610,4 +614,4 @@ WHERE v.form_key = seed.form_key
   AND v.version = 1
   AND v.create_by = 'seed'
   AND v.snapshot -> 'json' ->> 'formKey' = seed.form_key
-  AND NOT (v.snapshot ? 'publishConfig');
+  AND NOT jsonb_exists(v.snapshot, 'publishConfig');

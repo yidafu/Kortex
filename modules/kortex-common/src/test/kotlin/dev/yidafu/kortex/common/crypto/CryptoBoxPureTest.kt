@@ -7,7 +7,7 @@ import io.kotest.matchers.shouldBe
 /*
  * sha256Hex 负字节行常驻锚（2026-11-14 P3 收口批——同型对照行）：
  * Byte 有符号 → 无符号掩码两位小写 hex（toString(16) 出 "-xx" 假和 / String.format("%02x") 符号
- * 扩展出 8 位——两坑同源实证；MigrationRunner checksum 同型算法私有实现，行为面由 IT 承载）。
+ * 扩展出 8 位——两坑同源实证；sha256→hex 同型算法在 design 域 Checksums 有常驻锚）。
  * CryptoBox 全语义用例（构造 fail-fast / 往返 / decrypt fail-closed / IV 随机）承载 = kortex-intake
  * IntakeAuthPureTest，本文件不重复。
  */

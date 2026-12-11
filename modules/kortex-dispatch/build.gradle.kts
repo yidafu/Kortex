@@ -117,7 +117,7 @@ kover {
 }
 
 // IT 建表直接执行 kortex-app 迁移 SQL 真身（V7__*.sql 同源引用——零双源；
-// 生产通道 = app MigrationRunner，一致性由 app 侧 IT 同文件建表后全链走查）
+// 生产通道 = kortex-app Liquibase changelog，一致性由 app 侧 IT 同文件建表后全链走查）
 kotlin {
     sourceSets {
         getByName("test") {

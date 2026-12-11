@@ -17,7 +17,7 @@ import org.jetbrains.exposed.v1.json.jsonb
  * R15-1 批增 2 表——kx_node_binding / kx_flow_form_release；R15-3 批 kx_process_def 增草稿两列——
  * draft_xml/draft_version_no。迁移段合并后同落 V9__flow.sql（表组草稿 kx_form_table_group 随设计域
  * 落 V1__design_modeling.sql）。
- * 与 V9__flow.sql 迁移 SQL 逐列人工对照一致（Exposed Migrations diff 工具挂账基建批，
+ * 与 V9__flow.sql 迁移 SQL 逐列人工对照一致（Liquibase 只作执行器，changelog 逐条登记该脚本，
  * 手写 SQL 人工审核即权威——规则 7 Table 对象 = schema 唯一权威源，迁移 SQL 为其投影）。
  *
  * 定式差异（SQL 头注同源注记）：

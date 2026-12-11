@@ -31,13 +31,28 @@ spring:
       # VT 不解除连接池瓶颈：按 PG 会话预算独立设定（脚手架小值，压测期调优）
       maximum-pool-size: ${KORTEX_HIKARI_MAX_POOL:12}
       minimum-idle: ${KORTEX_HIKARI_MIN_IDLE:2}
+  # 平台自有表变迁唯一通道（2026-12-11 裁定：Liquibase 取代 Exposed Migrations + 自建薄 runner）：
+  # 启动期（bean 初始化期，早于任何 ApplicationRunner 与首个请求）按 changelog 登记序应用
+  # classpath:migrations 下人工审核的 SQL 脚本，只增不改；校验和不匹配即启动失败。
+  # DDL 语义与登记口径见 migrations/db.changelog-master.yaml 头注（含新增迁移三步流程）。
+  liquibase:
+    # 运维键名 KORTEX_MIGRATION_ENABLED 保留（改名即动运维口径）；关闸仅限显式豁免的特殊测试装配
+    enabled: ${KORTEX_MIGRATION_ENABLED:true}
+    change-log: classpath:migrations/db.changelog-master.yaml
+    # 历史表守 kx_ 命名域（ER 文档 §7 已登记两表）；基线 SQL 里的表名字面量与本键一一对应
+    database-change-log-table: kx_database_changelog
+    database-change-log-lock-table: kx_database_changelog_lock
+    # 禁遥测外呼（内网部署零外呼纪律；Liquibase 缺省会上报使用统计）
+    analytics-enabled: false
+    # dev 演示种子门控（旧 kortex.migration.dev-seed 的替代，旧键 KORTEX_MIGRATION_DEVSEED 退役）：
+    # 值 = Liquibase contexts，多值逗号分隔。缺省必须是**非空哨兵** platform：Liquibase 的「不指定 contexts」
+    # = 不过滤，不是「只跑无 context 的段」——真库实测空 Contexts 与 null 都会把 context: dev-seed 的
+    # V900/V901 一起应用，所以「干脆不配 = 更安全」在这里是反的。哨兵名不在链上声明 ⇒ 无 context 的
+    # 平台段照跑、种子段不跑。开种子 = SPRING_LIQUIBASE_CONTEXTS=dev-seed；**不得置空**
+    # （空串同样 = 不过滤 = 演示数据进生产库）。
+    contexts: ${SPRING_LIQUIBASE_CONTEXTS:platform}
 
 kortex:
-  migration:
-    # 平台自有表变迁唯一通道（Exposed Migrations 自建薄 runner，2026-11-05 裁定取代 Liquibase）：
-    # 启动时按历史表顺序应用 classpath:migrations 目录全部 .sql 脚本，只增不改
-    enabled: ${KORTEX_MIGRATION_ENABLED:true}
-    locations: classpath:migrations
   crypto:
     # CryptoBox AES-GCM 密钥（接入集成域凭证 secret 密文落库——kx_intake_credential enc:v1: 前缀）；
     # 空值/公开占位串构造即拒（fail-fast）；轮换语义随 I3 开放面联裁

@@ -63,6 +63,12 @@ dependencies {
     implementation(libs.exposed.spring.boot4.starter)
     implementation(libs.exposed.json)
     implementation(libs.exposed.java.time)
+    // 表变迁唯一执行器 = Liquibase（2026-12-11 裁定，取代 Exposed Migrations + 自建薄 runner）：
+    // 只入装配根（迁移链 migrations/ + changelog 是装配根资产，域模块零 Liquibase 依赖）。
+    // 版本随 boot BOM（4.1.2 → liquibase-core 5.0.4）；starter 带出 spring-boot-liquibase 自动配置
+    // + jdbc 面。liquibase-core 依赖面实测零 Jackson（pom 取证：snakeyaml / commons-* / opencsv /
+    // jaxb-api），与本模块 Jackson 全排除不冲突；changelog 用 YAML ⇒ 不触发 JAXB 与 XSD 离线校验面。
+    implementation("org.springframework.boot:spring-boot-starter-liquibase")
     implementation("org.springframework.boot:spring-boot-starter-webmvc") {
         // JSON 统一 kotlinx.serialization（2026-11-05 裁定）：Jackson 从 starter 链排除，
         // converter 面只剩 KotlinSerializationJsonHttpMessageConverter（Boot 4.1 检测 Json bean 自动装配）。
@@ -100,8 +106,8 @@ dependencies {
 }
 
 tasks.test {
-    // 迁移 runner 显式开启（默认 true，测试同生产口径——schema 真实经迁移通道建立）
-    systemProperty("kortex.migration.enabled", "true")
+    // 迁移通道显式开启（默认 true，测试同生产口径——schema 真实经 Liquibase 迁移建立）
+    systemProperty("spring.liquibase.enabled", "true")
     // 行数门禁源码根锚点：arch/SourceFileLineBudgetTest 以此定位手写主源码树
     systemProperty("kortex.repo.root", rootDir.absolutePath)
 }

@@ -113,7 +113,7 @@ dev.yidafu.kortex.sla
 
 ### 2.3 数据模型（8 张表 = 7 张对齐原仓 + 1 张 Kortex2 新增〔2026-11-15 节点级规则裁定〕，列集 1:1 对齐原仓，此处只记 Kortex2 差异）
 
-审计四件套 + tenant_id 预留 + timestamptz（D42）；JSONB 载体一律 kotlinx @Serializable 强类型（SlaClockConfig/PauseConfig/EscalationTiers Carrier，禁 String/Map 裸承载）；迁移走 Exposed Migrations diff → 人工审核 → 薄 runner。
+审计四件套 + tenant_id 预留 + timestamptz（D42）；JSONB 载体一律 kotlinx @Serializable 强类型（SlaClockConfig/PauseConfig/EscalationTiers Carrier，禁 String/Map 裸承载）；迁移走 Liquibase（人工审核的 `V*.sql` 原文由 `db.changelog-master.yaml` 逐条登记执行）。
 
 | 表                      | Kortex2 差异与要点                                                                                                                                                                                                                                                                                                                                                                   |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

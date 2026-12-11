@@ -64,7 +64,7 @@ import org.testcontainers.utility.DockerImageName
 /*
  * 表结构子域全链 IT（Testcontainers 真 PG；审核流验证面 = P6.2 收口门禁）：
  * 建模（草稿/白名单）→ 方案生成（diff/短接/查重）→ 审核（批准/驳回重提）→ 执行（逐条/登记三件套/
- * checksum 防御）→ drift。建表走 Table 对象同源 SchemaUtils（生产通道 = app MigrationRunner
+ * checksum 防御）→ drift。建表走 Table 对象同源 SchemaUtils（生产通道 = app Liquibase changelog
  * 应用 V1__design_modeling.sql；双源一致性由 app 侧 TableMigrationIT validateTableScheme 校验）。
  */
 
@@ -120,7 +120,7 @@ class TableModelingIT {
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = 执行 V1 迁移 SQL 真身（与生产 MigrationRunner 同文件；test resources 挂 app migrations 目录） */
+    /** 建表 = 执行 V1 迁移 SQL 真身（与生产通道 Liquibase 同一文件；test resources 挂 app migrations 目录） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {

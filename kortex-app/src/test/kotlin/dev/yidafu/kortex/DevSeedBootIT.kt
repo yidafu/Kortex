@@ -21,15 +21,16 @@ import org.testcontainers.junit.jupiter.Testcontainers
 /*
  * dev 门控种子 + actor 主数据解析 IT（W4 门禁：dev 种子迁移门控断言「开 = 最小集在库」；
  * X-Actor-Id 拦截器矩阵——缺省匿名放行 / 未知 40102 / 离职 40103 / 在册解析通过回填规范快照）。
- * 独立 Spring 上下文（dev-seed=true 门控开——ScaffoldBootIT 恒关面互补；V900/V901 种子 SQL 真身列对齐
- * 同证——种子列集由代理盲写，真 PG 应用即列集校验）。
+ * 独立 Spring 上下文（`spring.liquibase.contexts=dev-seed` 门控开——门控关面由其余装配 IT 互补；
+ * V900/V901 种子 SQL 真身列对齐同证——种子列集由代理盲写，真 PG 应用即列集校验）。
  */
 @Testcontainers
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
         "kortex.crypto.key=it-crypto-key-0123456789abcdef",
-        "kortex.migration.dev-seed=true",
+        // dev 种子门控开 = Liquibase contexts（2026-12-11 切换批，取代旧 kortex.migration.dev-seed）
+        "spring.liquibase.contexts=dev-seed",
     ],
 )
 class DevSeedBootIT {
@@ -62,27 +63,47 @@ class DevSeedBootIT {
     @Test
     fun `dev 种子门控开——最小集在库（公司1+部门2+班组树1+班组1+人员3+角色2）`() {
         dataSource.connection.use { conn ->
-            fun count(table: String): Int =
+            fun scalarInt(sql: String): Int =
                 conn
                     .createStatement()
                     .use { st ->
-                        st.executeQuery("SELECT count(*) FROM $table").use { rs ->
+                        st.executeQuery(sql).use { rs ->
                             rs.next()
                             rs.getInt(1)
                         }
                     }
+
+            fun count(table: String): Int = scalarInt("SELECT count(*) FROM $table")
             assertEquals(4, count("kx_org_unit"))
             assertEquals(1, count("kx_crew_tree"))
             assertEquals(3, count("kx_person"))
             assertEquals(2, count("kx_role"))
-            // 门控开的上下文 = 合并链 12 个文件全入历史表（门控关只记 10 行——V900/V901 两段 dev_seed
-            // 不记历史、不应用，ScaffoldBootIT 面互补）。合并链账目：V1 设计域（表建模 + 表单 + dict +
-            // 表组草稿）、V2 平台横切（幂等 / 出箱事件 + N1 匹配列 / 表单数据变更）、V3 运行态工单
-            // （主表族 + 草稿 + 审批闸 + 办理台账 + 两个钉版列）、V4 分派、V5 审计、V6 接入、
-            // V7 人员组织、V8 SLA、V9 流程（引擎 11 表 + 联合发布两表 + 变量面 + 草稿轴）、V10 消息
-            // （N2 三表 + 预置种子 + N3/N4 五表）；本仓为 Kortex 核心侧，不含 UWOC 段（V200–V202）
-            // ⇒ 历史表 12 行；dev 种子段 V900 人员演示、V901 两份流程表单演示种子 + 发布配置固化
-            assertEquals(12, count("kx_migration_history"))
+            // 门控开的上下文 = 链上 12 个 changeset 全记 EXECUTED（门控关只记 10 行——V900/V901 两段
+            // dev_seed 不应用也不记史，Liquibase contexts 语义与旧 kortex.migration.dev-seed 门控等价）。
+            // 历史表 = kx_database_changelog（Liquibase 切换批，取代 kx_migration_history）；
+            // 新库不碰旧库归一 changelog（那个只在库上有 kx_migration_history 时由 update 前钩子跑），
+            // 故这里没有 MARK_RAN 行，12 行全是本轮真应用的 EXECUTED。
+            // 链上账目（登记序见 migrations/db.changelog-master.yaml）：V1 设计域、V2 平台横切、
+            // V3 运行态工单、V4 分派、V5 审计、V6 接入、V7 人员组织、V8 SLA、V9 流程、V10 消息；
+            // 本仓为 Kortex 核心侧，不含 UWOC 段（V200 / V201 / V202 / V206）；
+            // dev 种子段 V900 人员演示、V901 两份流程表单演示种子 + 发布配置固化
+            assertEquals(
+                12,
+                scalarInt("SELECT count(*) FROM kx_database_changelog WHERE exectype = 'EXECUTED'"),
+            )
+            assertEquals(
+                0,
+                scalarInt("SELECT count(*) FROM kx_database_changelog WHERE exectype <> 'EXECUTED'"),
+            )
+            // 种子段两行的 contexts 列 = changelog 声明的 dev-seed（列名 5.x 是复数；旧库基线 SQL 与此同形，
+            // 写漏即被判未应用而重放 V900 ⇒ 撞主键）
+            assertEquals(
+                2,
+                scalarInt(
+                    "SELECT count(*) FROM kx_database_changelog " +
+                        "WHERE exectype = 'EXECUTED' AND contexts = 'dev-seed'",
+                ),
+            )
         }
     }
 

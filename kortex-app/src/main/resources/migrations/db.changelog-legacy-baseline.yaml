@@ -1,0 +1,83 @@
+# ─────────────────────────────────────────────────────────────────────────────────────────────
+# 旧 runner 历史 → Liquibase 历史：一次性归一 changelog（2026-12-11 Liquibase 切换批）
+#
+# 谁跑它：`assembly/migration/LiquibaseLegacyHistoryConfiguration.kt`——挂在 Boot 的
+#   `Customizer<Liquibase>` 钩子上（`spring-boot-liquibase` 在 `createLiquibase` 末尾回调，
+#   即正式 `update()` 之前），用**另一条连接**跑完本文件。库上没有 kx_migration_history（= 新库）
+#   时该钩子连本文件都不加载 ⇒ 新库的 Liquibase 历史表里不会出现这里的行。
+#
+# 为什么必须在正式 update 之前、且必须另起一条连接（podman 真库实测的框架行为）：
+#   Liquibase 在开跑时把历史表快照一次性读进内存，**趟内**新写入的历史行对它不可见。基线若作为
+#   正式链里的首个 changeset，它写完 12 行后 Liquibase 仍会照跑 V1 ⇒ 已迁移库首条 DDL 即
+#   relation already exists 启动失败（第二趟才干净）。放在正式 update 之前跑完，update 读到的是
+#   已含基线行的新快照 ⇒ 一趟零重复 DDL。
+#
+# 为什么归一不可省：本地 kortex2 / E2E 库 / 公司测试库都由旧 runner 迁过，不归一 = Liquibase 视其
+#   为空库 ⇒ 每个脚本重放。
+# 为什么不用 Liquibase 自带的 changelogSync：changelogSync 把「当前所有待应用 changeset」一律记成
+#   已执行，落后于链的库（测试环境常见）会被静默跳过新脚本 = 丢 schema 不报错。本文件按版本令牌
+#   逐个 JOIN 旧历史表 ⇒ 只认该库真应用过的版本，没应用过的（含切换之后新增的脚本）照常应用。
+#
+# MD5SUM 写 NULL = Liquibase 对空校验和不做校验并在下次运行回填（官方 clearCheckSums 语义），
+#   基线行因此不必伪造旧文件内容摘要。
+# 列名与列宽以 Liquibase 5.0.4 真身为准（真库实测）：id / author / filename / dateexecuted /
+#   orderexecuted / exectype / md5sum / description / comments / tag / liquibase / contexts /
+#   labels / deployment_id——4.x 的 context 列在 5.x 改名 contexts；exectype 与 deployment_id 是
+#   VARCHAR(10)、md5sum 是 VARCHAR(35)、其余文本列 VARCHAR(255)；tag / liquibase 本基线不写 = NULL。
+#   ⇒ deployment_id 的哨兵值只有 10 字符空间（本基线写 'baseline'）。列名或列宽再漂移 = 本 INSERT
+#   启动即「column does not exist / value too long」显式失败，由 LiquibaseMigrationIT 真库场景钉住。
+# 表名与文件名两处字面量与 application.yaml 的 spring.liquibase.database-change-log-table、
+#   以及两个 changelog 的 logicalFilePath 一一对应，改其一须同步另一（守卫测试逐条钉）。
+# ─────────────────────────────────────────────────────────────────────────────────────────────
+databaseChangeLog:
+  # 本文件自身 changeset 的归属（与正式链 db.changelog-master.yaml 区分：基线行记的是正式链，
+  # 见下面 INSERT 里硬写的 filename；本 changeset 自己的记账行记本文件）
+  - logicalFilePath: migrations/db.changelog-legacy-baseline.yaml
+
+  # ── 旧薄 runner 历史 → Liquibase 历史（一次性；旧历史表不存在的库由调用方直接跳过本文件）────────
+  - changeSet:
+      id: baseline-legacy-kx-migration-history
+      author: kortex
+      comment: 旧 runner 历史表 kx_migration_history 的已应用版本归一进 Liquibase 历史表
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: kx_migration_history
+      changes:
+        - sql: |
+            -- 只认当前链上的 12 个版本令牌（硬编码 = cutover 时点的冻结事实，后续新增迁移不再动这里）；
+            -- JOIN 旧历史表 ⇒ 该库没应用过的版本（典型 = 门控关时的 V900/V901）不写基线，后开仍会应用。
+            -- 旧链遗留行（V11–V33 一类）落不进 VALUES ⇒ 天然不写；这类库早已被判定不可升级（AGENTS 迁移段），
+            -- 其后续 changeset 会撞「relation already exists」显式失败，不会被静默当成已迁移。
+            INSERT INTO kx_database_changelog
+                (id, author, filename, dateexecuted, orderexecuted, exectype, md5sum,
+                 description, comments, contexts, labels, deployment_id)
+            SELECT b.id,
+                   'kortex',
+                   'migrations/db.changelog-master.yaml',
+                   COALESCE(h.applied_at, CURRENT_TIMESTAMP),
+                   row_number() OVER (ORDER BY b.ord),
+                   'EXECUTED',
+                   NULL,
+                   'sqlFile',
+                   '旧 runner 历史基线归一（2026-12-11 Liquibase 切换）',
+                   -- 种子段的 contexts 列（Liquibase 5.0.4 实测列名 = 复数 contexts，4.x 的 context 已改名）
+                   -- 必须与正式链 changelog 的声明一致：V900 非幂等（显式 id 直插），
+                   -- 基线写漏会被判「未应用」而重放，撞主键
+                   CASE WHEN b.id IN ('V900', 'V901') THEN 'dev-seed' ELSE NULL END,
+                   NULL,
+                   'baseline'
+              FROM (VALUES
+                        ('V1', 1), ('V2', 2), ('V3', 3), ('V4', 4), ('V5', 5),
+                        ('V6', 6), ('V7', 7), ('V8', 8), ('V9', 9), ('V10', 10),
+                        ('V900', 900), ('V901', 901)
+                   ) AS b (id, ord)
+              JOIN kx_migration_history h
+                ON split_part(h.version, '__', 1) = b.id
+             WHERE NOT EXISTS (
+                       SELECT 1
+                         FROM kx_database_changelog d
+                        WHERE d.id = b.id
+                          AND d.author = 'kortex'
+                          AND d.filename = 'migrations/db.changelog-master.yaml'
+                   )

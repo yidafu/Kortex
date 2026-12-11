@@ -1,0 +1,168 @@
+# ─────────────────────────────────────────────────────────────────────────────────────────────
+# 平台表变迁唯一 changelog（2026-12-11 裁定：Liquibase 取代 Exposed Migrations + 自建薄 runner）
+#
+# 分工（改这里之前先读）：
+#   · schema 唯一权威源仍是 Kotlin Exposed `Table` 对象 + 人工审核后的 SQL 脚本（AGENTS 规则 7）——
+#     Liquibase 只负责执行器 / 历史表 / 校验和 / 锁 / 上下文，DDL 语义一律不搬进 YAML；
+#   · SQL 文件与本文件同目录（`classpath:migrations/` 仍是全平台唯一迁移落点），本文件逐条显式登记，
+#     **不用 includeAll**（includeAll 按字典序排 = `V10 < V2`，正是本仓 2026-11-13 实测踩过的坑）；
+#   · 新增迁移三步：① 写 V<n>__<desc>.sql（人工审核、只增不删）② 在**末尾追加**一个 changeSet
+#     （id = 版本令牌，三条语义锚属性照抄）③ 对旧库起一次服确认只应用新 changeset。
+#     漏登记由 LiquibaseChangelogGuardTest 拦编译期（磁盘 *.sql 与本文件登记集合必须相等），
+#     这条断言就是旧 runner「整目录扫描」保护力的替代者。
+#
+# 三条语义锚属性（每个 sqlFile 必须逐条在场，守卫测试逐条钉死）：
+#   · splitStatements: false  整文件一次 execute——`DO $$ … $$` 与含分号的字符串原样通过，
+#                             与旧 runner 的 statement.execute(整文件) 同形（拆语句会截断 DO 块）；
+#   · encoding: UTF-8         `COMMENT ON … IS '中文'` 是落库数据不是注释，编码漂移即数据损坏；
+#   · relativeToChangelogFile: true   与本文件同目录的兄弟文件，单 JAR 内零 `..` 路径歧义。
+# 事务语义：changeset 级单事务（Liquibase 缺省 runInTransaction=true）= 旧 runner 的单文件单事务，
+# 脚本半途失败整体回滚，不留半应用版本。已登记脚本被改 = 校验和不匹配启动失败（只增不改纪律）。
+#
+# 旧库切换：不在本文件里。已迁移过的库（本地 kortex2 / E2E 库 / 公司测试库）首次起服时，由
+# assembly/migration/LiquibaseLegacyHistoryConfiguration.kt 在正式 update **之前**先跑兄弟文件
+# db.changelog-legacy-baseline.yaml 把旧 runner 历史归一进 kx_database_changelog，本文件的 12 段
+# 因而只对新库执行。为什么不能把基线放成本文件的第一个 changeset：Liquibase 开跑时一次性读入历史
+# 表快照，趟内写入的历史行对同一趟不可见 ⇒ 已迁移库照样从 V1 重放（真库实测），机制细节见那个文件头注。
+# ─────────────────────────────────────────────────────────────────────────────────────────────
+databaseChangeLog:
+  # FILENAME 确定性：历史表按此值记录归属，旧库基线 SQL（db.changelog-legacy-baseline.yaml 里硬写的
+  # filename 字面量）与 LiquibaseMigrationIT 都依赖它，不随启动方式 / 工作目录漂移 ⇒ 改这里必须同步那里
+  - logicalFilePath: migrations/db.changelog-master.yaml
+
+  # ── Kortex 平台段 V1–V10 ───────────────────────────────────────────────────────────────────────
+  - changeSet:
+      id: V1
+      author: kortex
+      comment: 设计域——表建模 + 表单族 + 字典 + kx_wo_type + 表组草稿
+      changes:
+        - sqlFile:
+            path: V1__design_modeling.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+            encoding: UTF-8
+
+  - changeSet:
+      id: V2
+      author: kortex
+      comment: 平台横切三表——幂等 / 发件箱（含 N1 匹配状态机列）/ 数据变更
+      changes:
+        - sqlFile:
+            path: V2__platform_core.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+            encoding: UTF-8
+
+  - changeSet:
+      id: V3
+      author: kortex
+      comment: 运行态工单八表——主表族 / 草稿 / 审批闸位实例 / 办理台账
+      changes:
+        - sqlFile:
+            path: V3__runtime_work_order.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+            encoding: UTF-8
+
+  - changeSet:
+      id: V4
+      author: kortex
+      comment: 分派域七表 + ADMIN 区划列表与 CAPACITY 停用行种子
+      changes:
+        - sqlFile:
+            path: V4__dispatch.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+            encoding: UTF-8
+
+  - changeSet:
+      id: V5
+      author: kortex
+      comment: 审计双表 + 只追加授权（GRANT/REVOKE 覆盖三张只追加表）
+      changes:
+        - sqlFile:
+            path: V5__audit.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+            encoding: UTF-8
+
+  - changeSet:
+      id: V6
+      author: kortex
+      comment: 接入凭证
+      changes:
+        - sqlFile:
+            path: V6__intake.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+            encoding: UTF-8
+
+  - changeSet:
+      id: V7
+      author: kortex
+      comment: 人员组织九表 + btree_gist 扩展与代理排他约束
+      changes:
+        - sqlFile:
+            path: V7__workforce.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+            encoding: UTF-8
+
+  - changeSet:
+      id: V8
+      author: kortex
+      comment: SLA 策略 / 升级链 / 工单双时钟 / 催办 / 升级执行 / 任务期限
+      changes:
+        - sqlFile:
+            path: V8__sla.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+            encoding: UTF-8
+
+  - changeSet:
+      id: V9
+      author: kortex
+      comment: 流程域——引擎 11 表 + 联合发布两表 + 变量面 + 草稿轴
+      changes:
+        - sqlFile:
+            path: V9__flow.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+            encoding: UTF-8
+
+  - changeSet:
+      id: V10
+      author: kortex
+      comment: 消息渠道 / 模板 / 规则 + 内置渠道与 17 模板 / 17 规则预置行 + 待发消息五表
+      changes:
+        - sqlFile:
+            path: V10__message.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+            encoding: UTF-8
+
+  # ── dev 种子段 V900+（context: dev-seed = 旧 kortex.migration.dev-seed 门控的替代）───────────────
+  # 语义等价：不开 = 不应用也不记史，后开不欠账；开 = SPRING_LIQUIBASE_CONTEXTS=dev-seed 随正常序应用
+  - changeSet:
+      id: V900
+      author: kortex
+      context: dev-seed
+      comment: dev 种子——人员组织演示数据（demo-alice 等，FlowApprovalSeed 与 E2E 取人来源）
+      changes:
+        - sqlFile:
+            path: V900__dev_seed_workforce_demo.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+            encoding: UTF-8
+
+  - changeSet:
+      id: V901
+      author: kortex
+      context: dev-seed
+      comment: dev 种子——演示表单 / 动态表 / 流程定义与发布配置固化
+      changes:
+        - sqlFile:
+            path: V901__dev_seed_demo_forms.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+            encoding: UTF-8

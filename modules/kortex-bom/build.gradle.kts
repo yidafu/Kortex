@@ -8,16 +8,15 @@ plugins {
 
 dependencies {
     constraints {
-        // D21：Exposed 仅作运行时映射与查询 DSL，禁运行期建表（SchemaUtils）；表变迁走 Exposed Migrations
+        // D21：Exposed 仅作运行时映射与查询 DSL，禁运行期建表（SchemaUtils）；
+        // 表变迁走 Liquibase（2026-12-11 裁定取代 Exposed Migrations + 自建薄 runner）——
+        // 原 exposed-migration-core/-jdbc 两条约束随裁定退役（全仓零代码使用：官方只有 diff→SQL 生成，
+        // 无执行器/历史表/回滚，且 diff 工具从未落地），执行器坐标只在装配根 kortex-app 声明。
         api(libs.exposed.core)
         api(libs.exposed.jdbc)
         api(libs.exposed.spring.boot4.starter)
         api(libs.exposed.json)
         api(libs.exposed.java.time)
-        // Exposed Migrations（2026-11-05 裁定，取代 Liquibase）：官方仅 diff→SQL 生成，
-        // 执行器/历史表/回滚 = 自建薄 runner（kortex-common.migration）
-        api(libs.exposed.migration.core)
-        api(libs.exposed.migration.jdbc)
         // JSON 统一 kotlinx.serialization（2026-11-05 裁定，取代 Jackson）；时间载体 kotlinx.datetime.Instant
         api(libs.kotlinx.serialization.json)
         api(libs.kotlinx.datetime)

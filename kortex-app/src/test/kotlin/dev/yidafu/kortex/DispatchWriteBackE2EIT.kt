@@ -36,8 +36,9 @@ import org.testcontainers.junit.jupiter.Testcontainers
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
         "kortex.crypto.key=it-crypto-key-0123456789abcdef",
-        // dev 种子开门（V900——demo-alice/demo-bob ACTIVE 画像供给分派目标）
-        "kortex.migration.devSeed=true",
+        // dev 种子开门（V900——demo-alice/demo-bob ACTIVE 画像供给分派目标）；
+        // Liquibase contexts 路线（2026-12-11 切换批，取代旧 kortex.migration.devSeed）
+        "spring.liquibase.contexts=dev-seed",
     ],
 )
 @Testcontainers

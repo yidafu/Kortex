@@ -34,8 +34,9 @@ import org.testcontainers.junit.jupiter.Testcontainers
 @SpringBootTest(
     properties = [
         "kortex.crypto.key=it-crypto-key-0123456789abcdef",
-        // dev 种子开门——V900 demo 画像 + V901 小表告警草稿（发布夹具源）
-        "kortex.migration.devSeed=true",
+        // dev 种子开门——V900 demo 画像 + V901 小表告警草稿（发布夹具源）；
+        // Liquibase contexts 路线（2026-12-11 切换批，取代旧 kortex.migration.devSeed）
+        "spring.liquibase.contexts=dev-seed",
         // V901 种子表单声明 approvalGates[COMPLETION]=std-approval；联合发布复用臂重跑整条校验链后
         // #20 要该模板「存在 ∧ 已发布 ∧ 未挂起」——故本 IT 与 dev/E2E 同形开审批种子（缺省关 = 声明悬空）
         "kortex.flow.approval-seed.enabled=true",

@@ -52,7 +52,7 @@ import org.testcontainers.utility.DockerImageName
  * → 默认声明作用域重跑（改 dictStructure 强制 42239）→ 启停矩阵（DefaultDisableSpec 40921 /
  * 聚合面 ENABLED 过滤 = renderPackage 数据源写后即生效）→ 23505 竞态分流真闸
  * （空串作用域与 NULL 同桶——应用预检不可见，真库 uk_form_widget_default_* 23505 → 42239）。
- * 建表 = 执行 V1 迁移 SQL 真身（与生产 MigrationRunner 同文件）。
+ * 建表 = 执行 V1 迁移 SQL 真身（与生产通道 Liquibase 同一文件）。
  */
 
 @SpringBootTest(classes = [FormWidgetRegistrationIT.Cfg::class])

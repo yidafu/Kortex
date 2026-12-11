@@ -43,7 +43,7 @@ Playwright E2E——落位 spec 两档：
 ### 前置（相对主链路的增量）
 
 1. **webServer bootRun 环境位**（playwright.config.ts 已配）：
-   - `KORTEX_MIGRATION_DEVSEED=true`——开 dev 种子门控（`kortex.migration.dev-seed`）：组织/人员演示种子在 V900（demo-alice
+   - `SPRING_LIQUIBASE_CONTEXTS=dev-seed`——开 dev 种子段（Liquibase contexts；缺省 profile 是非空哨兵 `platform`，种子不进生产）：组织/人员演示种子在 V900（demo-alice
      审批 / demo-bob 处置主体）+ 流程表单演示种子在 V901（BE-FLOW 审批种子模板）；
    - `KORTEX_SLA_SCAN_DEADLINECRON='0/10 * * * * ?'`——超期扫描 cron 60s → 10s（tier-2 断言免长等；
      无 SLA 单据扫描空转，主链路不受扰）。
@@ -143,7 +143,7 @@ Playwright E2E——落位 spec 两档：
 pnpm e2e        # 先归档旧 e2e/out（tools/prepare-e2e-out.mjs）再 playwright test；
                 # webServer 双进程自动拉起（退出码语义，retries 0）
                 #   1) pnpm --filter @kortex/web build + vite preview --port 4173
-                #   2) ./gradlew bootRun（8080，迁移 V1.. 随启动应用 + devSeed 种子；就绪判定 = /api/health）
+                #   2) ./gradlew bootRun（8080，Liquibase 随启动应用 migrations 链 + dev-seed 种子段；就绪判定 = /api/health）
 pnpm gate:full  # 前端全链 gate + E2E（本地一键完整门禁）
 pnpm e2e -- designer-main-path            # 回归基线单跑（1 条）
 pnpm e2e -- flow-approval-full-chain.spec # 全链单跑（9 条）
@@ -156,7 +156,7 @@ CI（`.github/workflows/gate.yml`）把 `pnpm gate`、`./gradlew clean build --n
 
 - `reuseExistingServer: !CI`：本地已有 4173/8080 在服则直接复用（并行会话 WIP 期
   主仓 `./gradlew bootRun` 可能编不过——可从 HEAD 干净 worktree 起 bootRun，前端主仓是干净的）。
-  **注意**：复用在服 bootRun 时，webServer env（devSeed / 扫描 cron）不会施加——全链跑需
+  **注意**：复用在服 bootRun 时，webServer env（SPRING_LIQUIBASE_CONTEXTS / 扫描 cron）不会施加——全链跑需
   自行带 env 起服或清掉在服进程。
 - 失败留证：`e2e/out/` 下 trace（retain-on-failure）+ 截图（only-on-failure）。**每次运行前**
   旧目录被重命名归档到系统临时目录（不删除），避免 Playwright 启动清空数百个旧产物时
@@ -232,7 +232,7 @@ E2E 步骤⑤「表结构未就绪」实证）；spec 前置工单类型改存�
 | #   | 缺陷（联跑实证）                                                                                  | 修复（D 批）                                                                          |
 | --- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | 1   | flow 控制器 CGLIB 代理失败（kortex-flow 缺 kotlin-spring 插件，final 类无法代理）→ 起服崩         | build.gradle.kts + `alias(libs.plugins.kotlin.spring)` + kotlin-reflect               |
-| 2   | ApplicationRunner 字母序先于迁移：FlowApprovalSeed 先于 V17 查表 → 起服崩                         | MigrationRunner `@Order(0)`（迁移恒先于种子/调度 runner）                             |
+| 2   | ApplicationRunner 字母序先于迁移：FlowApprovalSeed 先于 V17 查表 → 起服崩                         | 旧 runner 时代：`MigrationRunner @Order(0)`（迁移恒先于种子/调度 runner）             |
 | 3   | flow 端点 50001：读面裸调 Exposed DSL 无事务上下文                                                | FlowTaskController/FlowDefinitionController 读路径 `tx.inTransaction` 包裹            |
 | 4   | 建单 eventId 67>64 溢出（`"$eventId-wo"`——A4 期 outbox stub 潜伏，D 全链首真跑即爆）              | DocumentSubmitService eventId 改独立 sha256（CREATE-WO 语义入摘要）                   |
 | 5   | 命令摘要 98>64 溢出（`command.toString()` 直存 request_hash varchar(64)——T0 Fake 无列宽校验潜伏） | CommandDispatcher.digestOf 改 sha256 hex 恰 64                                        |

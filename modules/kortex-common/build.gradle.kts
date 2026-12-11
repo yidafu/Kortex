@@ -1,5 +1,5 @@
 // 平台公共内核：统一 Json 单例 / API 信封与全局异常处理 / /api 路径前缀装配 /
-// 审计列基接口 / Exposed Migrations 自建薄 runner。域内不建 common/ 杂物包（架构规则 5），
+// 审计列基接口 / 平台健康探针。域内不建 common/ 杂物包（架构规则 5），
 // 平台级横切收敛在此。
 import kotlinx.kover.gradle.plugin.dsl.AggregationType
 import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
@@ -31,8 +31,8 @@ dependencies {
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter")
     // 单测框架迁移批（2026-12-08）：Kotest 以引擎身份接入 JUnit Platform（kotest-runner-junit6），
-    // JUnit 5 平台与 Jupiter 引擎保留——本模块 Testcontainers 真 PG 的 MigrationRunnerOrderIT 走
-    // Jupiter 扩展；Gradle test 任务本身也按 JUnit Platform 发现。断言统一 kotest-assertions-core。
+    // JUnit 5 平台与 Jupiter 引擎保留——本模块测试面按 JUnit Platform 发现（Kotest 只是多挂一个引擎）。
+    // 断言统一 kotest-assertions-core。
     testImplementation(libs.kotest.runner.junit6)
     testImplementation(libs.kotest.assertions.core)
     //  单元级用例化（2026-11-14 P3 收口批）：MockHttpServletRequest/Response
@@ -41,11 +41,9 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-test")
     // ApplicationContextRunner 断言载体（AssertableApplicationContext 的 AssertProvider 超型需在 classpath）
     testImplementation("org.assertj:assertj-core")
-    // IT：Testcontainers 真 PG（迁移执行序回归锚——挂账收口；
-    // podman 口径承环境坑）
-    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
-    testImplementation("org.testcontainers:testcontainers-postgresql")
-    testImplementation("org.postgresql:postgresql")
+    // Testcontainers 真 PG 三件已摘除（2026-12-11 Liquibase 切换批）：本模块唯一容器 IT 是
+    // MigrationRunnerOrderIT，随自建 runner 一起退役——迁移执行面（真库应用 / 幂等 / 基线归一 /
+    // 编码）的容器级承载移到装配根 kortex-app（LiquibaseMigrationIT：迁移链与 changelog 都在那儿）。
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -101,15 +99,17 @@ kover {
                     // P3 收口批（2026-11-14 残余修复批——单元级全数落位后重实测钉版 95/85；
                     // 2026-11-15 复核：实测 95.66/86.05，BRANCH 余量仅 1.05pt 故不上调，原注「95/86」是笔误）：
                     // 行为面 = KJson 三开关与 carrier 往返 + GlobalExceptionHandler 七 handler 矩阵
-                    // + MigrationRunner（数值序回归锚 IT 七例 / 版本号纯函数）+ 健康探针纯函数面
+                    // + 健康探针纯函数面
                     // + converter 写路径五例（运行时包装/信封透传 walker/Unit 臂/多态/媒体类型）
                     // + MVC 装配四例（前缀谓词/bean/filter 注册序/customizer 可构造）
                     // + actor 双 filter 生命周期矩阵（MockHttpServletRequest——最小载体五例 + 解析六臂）
                     // + SpiRegistry 七行 + AuditRecorder 端口壳三例 + AuditColumns 三例
                     // + SchedulingConfiguration 装配开关。残差 = 死防御臂/合成物：
-                    // applyScript requireNotNull(filename)（Resource 解析器恒供名）、GEH message/默认值
-                    // null 回落 micro 臂、run() 资源名异常臂、SpiRegistry check/replace 竞态 micro 臂、
-                    // 数据载体合成成员（AuditEntry/ActorSnapshot equals-copy）——排除面三类随上注
+                    // GEH message/默认值 null 回落 micro 臂、SpiRegistry check/replace 竞态 micro 臂、
+                    // 数据载体合成成员（AuditEntry/ActorSnapshot equals-copy）——排除面三类随上注。
+                    // ⚠ 2026-12-11 Liquibase 切换批：MigrationRunner（含其七例真库 IT 与两例纯函数）
+                    // 整体退役——被删的是被 IT 全覆盖的类，比值口径下本模块覆盖率随之变化，
+                    // 阈值以 cleanTest 后实测为准重钉（Liquibase 执行器面在 kortex-app，不进本模块分母）。
                     minValue = 95
                 }
                 bound {

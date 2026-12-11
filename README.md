@@ -107,7 +107,7 @@ flowchart TB
 | ------------ | ---------------------------------------------------------------------------- |
 | 语言与运行时 | Kotlin 2.4.10 · JDK 25（虚拟线程）                                           |
 | 后端框架     | Spring Boot 4.1.2 · WebMVC                                                   |
-| 持久化       | PostgreSQL 19（目标；16+ 可运行）· Exposed 1.6.1 · Exposed Migrations        |
+| 持久化       | PostgreSQL 19（目标；16+ 可运行）· Exposed 1.6.1 · Liquibase（DDL 执行器）   |
 | 序列化       | kotlinx.serialization 1.12.0（全仓唯一 `Json`，未知键容错）                  |
 | 表达式       | QuickJS 服务端沙箱（quickjs-kt 1.0.15），校验 / 计算 / 默认值 / 网关条件同栈 |
 | 契约         | OpenAPI 3 · openapi-generator 7.25 · openapi-typescript                      |
@@ -166,7 +166,7 @@ export KORTEX_DATASOURCE_PASSWORD=admin123
 pnpm dev
 ```
 
-需要演示数据时，以 `KORTEX_MIGRATION_DEVSEED=true ./gradlew bootRun` 启动 dev 种子（组织 / 人员 / 审批模板）。
+需要演示数据时，以 `SPRING_LIQUIBASE_CONTEXTS=dev-seed ./gradlew bootRun` 起服即应用 dev 种子段（V900/V901：组织 / 人员 / 审批模板；缺省 profile 的种子过滤口径见 `AGENTS.md`）。
 
 常用命令：
 
