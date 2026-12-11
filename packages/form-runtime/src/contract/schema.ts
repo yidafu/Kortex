@@ -115,6 +115,8 @@ export interface FormFieldDef {
   sensitiveLevel?: SensitiveLevel;
   sort?: number;
   group?: string;
+  /** 块内跨列数（1..块 columns；缺省 1 = 单列占位，渲染端按块列数收窄） */
+  span?: number;
   placeholder?: string;
   fieldConfig?: FieldConfig;
   /** widget 配置项（kx_form_widget.config_schema 的实例值） */
@@ -252,6 +254,8 @@ export interface FormBlockDef {
   blockKey: string;
   title: string;
   sortNo?: number;
+  /** 块栏栅格列数（1/2/3；缺省 1 = 单列直排） */
+  columns?: number;
 }
 
 /** 表单结构（渲染包 form 段；快照 schema 的字段树载体） */

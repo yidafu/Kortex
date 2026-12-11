@@ -251,6 +251,7 @@ export function FormDesignerPage({ sessionBar, formKey: formKeyProp }: FormDesig
       formKey,
       widgets: (formMeta.data?.widgets ?? []) as WidgetMeta[],
       fields: designer.schema?.fields ?? [],
+      blocks: designer.schema?.blocks ?? [],
       resolveDictStructure: (dictKey) => {
         const hit = (dictTypes.data ?? []).find((entry) => entry.dictKey === dictKey);
         return hit ? { dictKey: hit.dictKey, structure: hit.structure } : undefined;

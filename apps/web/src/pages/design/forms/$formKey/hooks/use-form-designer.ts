@@ -5,7 +5,9 @@
 // 绑定草稿暂存 = state 承载（独立暂存非 fieldConfig 通道）；保存走 mutation variables
 // 携最新草稿（React Compiler immutability 纪律——事件回调内零 ref.current 写入）。
 import {
+  applyFieldSpans,
   fieldsToRows,
+  fieldSpansOf,
   filterDeprecatedRows,
   pruneBindings,
   rowsToFields,
@@ -16,7 +18,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, createKortexClient } from "@kortex/api-client";
 import { toast } from "@kortex/ui";
-import { layoutBlocksOf } from "../../../../../lib/designer-preview";
+import { layoutBlocksOf, layoutFieldSpansOf } from "../../../../../lib/designer-preview";
 
 const client = createKortexClient("/api");
 
@@ -116,7 +118,12 @@ export function useFormDesigner(formKey: string) {
   const [dirty, setDirty] = useState(false);
   const appliedJson = useRef<string | null>(null);
 
-  const serverFields = useMemo(() => toDesignerFields(fields.data ?? []), [fields.data]);
+  // 块列数 / 字段跨列随 layout 树到达：列数进 blocks，span 合并回字段树（不在字段行里持久化）
+  const serverSpans = useMemo(() => layoutFieldSpansOf(layout.data), [layout.data]);
+  const serverFields = useMemo(
+    () => applyFieldSpans(toDesignerFields(fields.data ?? []), serverSpans),
+    [fields.data, serverSpans],
+  );
   const serverBlocks = useMemo(() => layoutBlocksOf(layout.data), [layout.data]);
   const serverSchemaJson = JSON.stringify({ fields: serverFields, blocks: serverBlocks });
 
@@ -161,7 +168,7 @@ export function useFormDesigner(formKey: string) {
     mutationFn: async (vars: {
       schema: FormDesignSchema;
       bindings: readonly FormBindingRow[];
-      serverBlocksJson: string;
+      serverLayoutJson: string;
       layoutRaw: Record<string, unknown> | null;
       bindingsReady: boolean;
     }) => {
@@ -170,12 +177,17 @@ export function useFormDesigner(formKey: string) {
         layout?: Record<string, unknown>;
         bindings?: FormBindingRow[];
       } = { fields: fieldsToRows(vars.schema.fields) };
-      // 块目录变更才写 layout：并入读回现值，避免整树替换把其它布局键清掉（JSON 同值跳过）
+      // 块目录 / 跨列变更才写 layout：并入读回现值，避免整树替换把其它布局键清掉（JSON 同值跳过）
+      const spans = fieldSpansOf(vars.schema.fields);
       if (
         vars.layoutRaw !== null &&
-        JSON.stringify(vars.schema.blocks ?? []) !== vars.serverBlocksJson
+        JSON.stringify({ blocks: vars.schema.blocks ?? [], spans }) !== vars.serverLayoutJson
       ) {
-        body.layout = { ...vars.layoutRaw, blocks: vars.schema.blocks ?? [] };
+        body.layout = {
+          ...vars.layoutRaw,
+          blocks: vars.schema.blocks ?? [],
+          fieldSpans: spans,
+        };
       }
       // 绑定全量上送（含声明行）：保证首次选表声明落库，并顺带清掉删字段后的悬空行。
       // 未加载时省略（undefined）——绝不能拿空数组把服务端绑定清空。
@@ -209,11 +221,11 @@ export function useFormDesigner(formKey: string) {
     await save.mutateAsync({
       schema: schema ?? { fields: [] },
       bindings: bindingsStage.rows,
-      serverBlocksJson: JSON.stringify(serverBlocks),
+      serverLayoutJson: JSON.stringify({ blocks: serverBlocks, spans: serverSpans }),
       layoutRaw: layout.data ?? null,
       bindingsReady: bindings.data !== undefined,
     });
-  }, [save, schema, bindingsStage, serverBlocks, layout.data, bindings.data]);
+  }, [save, schema, bindingsStage, serverBlocks, serverSpans, layout.data, bindings.data]);
 
   return {
     form: form.data,
@@ -234,7 +246,7 @@ export function useFormDesigner(formKey: string) {
         .mutateAsync({
           schema,
           bindings: bindingsStage.rows,
-          serverBlocksJson: JSON.stringify(serverBlocks),
+          serverLayoutJson: JSON.stringify({ blocks: serverBlocks, spans: serverSpans }),
           layoutRaw: layout.data ?? null,
           bindingsReady: bindings.data !== undefined,
         })

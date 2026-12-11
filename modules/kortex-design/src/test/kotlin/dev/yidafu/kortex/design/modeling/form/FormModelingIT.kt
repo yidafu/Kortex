@@ -1167,6 +1167,58 @@ class FormModelingIT {
     }
 
     @Test
+    fun `布局列数与跨列随发布快照冻结`() {
+        woType("120000", "栅格根", 1, "", null)
+        woType("120100", "栅格子", 2, "120000", "GG01")
+        activeTable(
+            "wo_it_grid",
+            ColumnDef("col_a", PgColumnType.VARCHAR, length = 64),
+            ColumnDef("col_b", PgColumnType.VARCHAR, length = 64),
+        )
+        defService.create(FormDefService.CreateCmd("it-grid", "栅格", null, null, "120100"))
+        fieldService.saveFields(
+            "it-grid",
+            listOf(
+                cmd("f_a", groupName = "main", sortNo = 1),
+                cmd("f_b", groupName = "main", sortNo = 2),
+            ),
+        )
+        bindingService.saveBindings(
+            "it-grid",
+            listOf(
+                FieldBindingService.BindingCmd("f_a", "wo_it_grid", "col_a"),
+                FieldBindingService.BindingCmd("f_b", "wo_it_grid", "col_b"),
+            ),
+        )
+        layoutService.saveLayout(
+            "it-grid",
+            buildJsonObject {
+                put(
+                    "blocks",
+                    buildJsonArray {
+                        add(
+                            buildJsonObject {
+                                put("blockKey", "main")
+                                put("title", "主区")
+                                put("sortNo", 1)
+                                put("columns", 2)
+                            },
+                        )
+                    },
+                )
+                put("fieldSpans", buildJsonObject { put("f_a", 2) })
+            },
+        )
+        assertTrue(publishService.publish("it-grid").published)
+        val snapshot = versionQueryService.getVersionSnapshot("it-grid", "1") as JsonObject
+        val block = (snapshot["blocks"] as JsonArray).first() as JsonObject
+        assertEquals(2, (block["columns"] as JsonPrimitive).content.toInt())
+        val fields = (snapshot["fields"] as JsonArray).map { it as JsonObject }
+        assertEquals(2, (fields.first { (it["fieldKey"] as JsonPrimitive).content == "f_a" }["span"] as JsonPrimitive).content.toInt())
+        assertNull(fields.first { (it["fieldKey"] as JsonPrimitive).content == "f_b" }["span"]) // 缺省 span=1 不落键
+    }
+
+    @Test
     fun `publish 携 publishConfig——声明锁定落库与沿用库现值分支`() {
         woType("070000", "声明锁定", 1, "", null)
         woType("070100", "声明锁定子", 2, "070000", "PB01")

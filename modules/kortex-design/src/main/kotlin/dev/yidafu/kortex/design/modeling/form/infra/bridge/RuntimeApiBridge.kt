@@ -160,6 +160,7 @@ class FormSnapshotApiBridge(
                         required = it.required,
                         parentFieldKey = it.parentFieldKey,
                         groupName = it.groupName,
+                        span = it.span,
                         dictKey = it.dictKey,
                         semanticRole = it.semanticRole,
                         sensitivityLevel = it.sensitivityLevel,
@@ -167,7 +168,7 @@ class FormSnapshotApiBridge(
                     )
                 },
             // R15-6 渲染包结构段——块目录随 form_version 冻结（发布快照 blocks 段投影）
-            blocks = snapshot.blocks.map { SnapshotBlockView(it.blockKey, it.title, it.sortNo) },
+            blocks = snapshot.blocks.map { SnapshotBlockView(it.blockKey, it.title, it.sortNo, it.columns) },
             bindings = snapshot.bindings.map { BindingView(it.fieldKey, it.tableName, it.columnName) },
             tableVersions = snapshot.tableVersions,
             publishConfig = payload.publishConfig ?: PublishConfigView(),

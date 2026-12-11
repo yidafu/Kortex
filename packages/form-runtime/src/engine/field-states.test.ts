@@ -114,4 +114,17 @@ describe("expandBlockSections（节序与节内序）", () => {
     });
     expect(expandBlockSections(pkg)).toEqual([{ title: "基础", items: [{ key: "a" }] }]);
   });
+
+  test("栅格：块 columns 与字段 span 透传（缺省 span 不落段，渲染端按列数收窄）", () => {
+    const pkg = pkgOf({
+      fields: [
+        fieldOf({ key: "a", label: "A", group: "g", span: 2 }),
+        fieldOf({ key: "b", label: "B", group: "g" }),
+      ],
+      blocks: [{ blockKey: "g", title: "栅格块", columns: 2 }],
+    });
+    const sections = expandBlockSections(pkg);
+    expect(sections?.[0]?.columns).toBe(2);
+    expect(sections?.[0]?.items.map((item) => item.span)).toEqual([2, undefined]);
+  });
 });

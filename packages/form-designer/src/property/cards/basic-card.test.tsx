@@ -35,7 +35,12 @@ function renderCard(props: Partial<PropertyCardProps> & { field: FormFieldDef })
   const view = render(
     <BasicCard
       field={props.field}
-      context={{ formKey: "repair", widgets: [], fields: props.context?.fields ?? FIELDS }}
+      context={{
+        formKey: "repair",
+        widgets: [],
+        fields: props.context?.fields ?? FIELDS,
+        blocks: props.context?.blocks,
+      }}
       onChange={props.onChange ?? onChange}
     />,
   );
@@ -141,5 +146,32 @@ describe("BasicCard（键三连校验——U10 major-7）", () => {
     fireEvent.click(screen.getByRole("switch", { name: "主记录模式" }));
     const patch = onChange.mock.calls.at(-1)?.[0] as FormFieldDef;
     expect(patch.fieldConfig?.primaryMode).toBeUndefined();
+  });
+
+  test("归属块且列数 > 1 时展示跨列选择（按块列数收窄）", () => {
+    const { onChange } = renderCard({
+      field: field({ group: "main", span: 2 }),
+      context: {
+        formKey: "repair",
+        widgets: [],
+        fields: FIELDS,
+        blocks: [{ blockKey: "main", title: "主区", columns: 2 }],
+      },
+    });
+    fireEvent.change(screen.getByLabelText("跨列数"), { target: { value: "1" } });
+    expect(onChange).toHaveBeenCalledWith({ span: 1 });
+  });
+
+  test("单列块 / 未归属块不展示跨列选择", () => {
+    renderCard({
+      field: field({ group: "narrow" }),
+      context: {
+        formKey: "repair",
+        widgets: [],
+        fields: FIELDS,
+        blocks: [{ blockKey: "narrow", title: "单列", columns: 1 }],
+      },
+    });
+    expect(screen.queryByLabelText("跨列数")).toBeNull();
   });
 });

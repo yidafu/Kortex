@@ -16,7 +16,7 @@ import * as stylex from "@stylexjs/stylex";
 import { createContext, useContext, useId, type ComponentType, type ReactNode } from "react";
 import type { DictBinding } from "../model/schema";
 import type { FieldBinding } from "../model/binding";
-import type { DataType, FormFieldDef, WidgetMeta } from "@kortex/form-runtime";
+import type { DataType, FormBlockDef, FormFieldDef, WidgetMeta } from "@kortex/form-runtime";
 import { Button } from "@kortex/ui";
 import { propertyCardStyles } from "../shared/styles";
 
@@ -85,6 +85,8 @@ export interface FormDesignContext {
   bindings?: readonly FieldBinding[];
   /** 绑定写通道（选表 / 选列 / 拓扑声明回传；apps 层暂存并入 meta-bar 保存编排 bindings PUT） */
   onBindingChange?: (bindings: FieldBinding[]) => void;
+  /** 内容块目录（basic 卡跨列选项按块 columns 收窄；未供给 = 全部按单列处理） */
+  blocks?: readonly FormBlockDef[];
   /**
    * 发布配置·SLA 策略选项（storage 卡发布配置段 slaKey 下拉数据源——GET /sla-policies
    * 管理页资产清单，宿主装配注入；未供给即空目录 + 引导注记）。

@@ -65,4 +65,23 @@ describe("coerceRenderPackage（blocks 段）", () => {
     );
     expect(pkg?.form.blocks).toEqual([{ blockKey: "snake", title: "snake", sortNo: 1 }]);
   });
+
+  test("栅格：块 columns / 字段 span 容错投影（1..3 之外 / 非数字回落缺省）", () => {
+    const pkg = coerceRenderPackage(
+      rawOf({
+        blocks: [
+          { blockKey: "g", title: "栅格", columns: 2 },
+          { blockKey: "bad", title: "越界", columns: 9 },
+          { blockKey: "nan", title: "非数", columns: "x" },
+        ],
+        fields: [
+          { key: "a", label: "A", dataType: "string", group: "g", span: 2 },
+          { key: "b", label: "B", dataType: "string", group: "g", span: 9 },
+          { key: "c", label: "C", dataType: "string", group: "g", span: "x" },
+        ],
+      }),
+    );
+    expect(pkg?.form.blocks?.map((block) => block.columns)).toEqual([2, undefined, undefined]);
+    expect(pkg?.form.fields.map((field) => field.span)).toEqual([2, undefined, undefined]);
+  });
 });

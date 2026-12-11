@@ -15,6 +15,7 @@ import { useState, type ReactNode } from "react";
 import type { FormBlockDef, FormFieldDef } from "@kortex/form-runtime";
 import { fieldStats, tableSections, type FieldPath } from "../model/field-tree";
 import { blockGroups, type BlockFieldGroup } from "../model/blocks";
+import { MAX_BLOCK_COLUMNS } from "../model/layout";
 import type { FieldBinding } from "../model/binding";
 import { FieldListSection } from "./field-list-section";
 import { FieldListRow } from "./field-list-row";
@@ -86,6 +87,8 @@ export interface FieldListCardProps {
   onBlockRemove?: (blockKey: string) => void;
   /** 块上移下移（reorderBlocks ±1；首尾禁用边界） */
   onBlockMove?: (blockKey: string, direction: -1 | 1) => void;
+  /** 块栅格列数（1..3；未挂回调时列数选择器隐藏） */
+  onBlockColumns?: (blockKey: string, columns: number) => void;
   /** 字段改归属（moveFieldToBlock；null = 移出块 → 未分组） */
   onFieldAssign?: (path: FieldPath, blockKey: string | null) => void;
 }
@@ -104,6 +107,7 @@ export function FieldListCard({
   onBlockRename,
   onBlockRemove,
   onBlockMove,
+  onBlockColumns,
   onFieldAssign,
 }: FieldListCardProps): ReactNode {
   const stats = fieldStats(fields);
@@ -153,6 +157,7 @@ export function FieldListCard({
               onBlockRename={onBlockRename}
               onBlockRemove={onBlockRemove}
               onBlockMove={onBlockMove}
+              onBlockColumns={onBlockColumns}
               onFieldAssign={onFieldAssign}
               onBlockCreate={onBlockCreate}
             />
@@ -199,6 +204,7 @@ interface BlockFieldSectionProps {
   onBlockRename?: (blockKey: string, title: string) => void;
   onBlockRemove?: (blockKey: string) => void;
   onBlockMove?: (blockKey: string, direction: -1 | 1) => void;
+  onBlockColumns?: (blockKey: string, columns: number) => void;
   onFieldAssign?: (path: FieldPath, blockKey: string | null) => void;
 }
 
@@ -218,6 +224,7 @@ function BlockFieldSection({
   onBlockRename,
   onBlockRemove,
   onBlockMove,
+  onBlockColumns,
   onFieldAssign,
 }: BlockFieldSectionProps): ReactNode {
   const block = group.block;
@@ -285,6 +292,19 @@ function BlockFieldSection({
           </>
         )}
         <span {...stylex.props(styles.blockCount)}>{`${group.items.length} 个字段`}</span>
+        {block !== null && !renaming && onBlockColumns !== undefined && (
+          <Select
+            value={String(block.columns ?? 1)}
+            size="sm"
+            width={92}
+            ariaLabel={`块列数 ${block.title}`}
+            options={Array.from({ length: MAX_BLOCK_COLUMNS }, (_, index) => ({
+              value: String(index + 1),
+              label: `${index + 1} 列`,
+            }))}
+            onChange={(next) => onBlockColumns(block.blockKey, Number(next))}
+          />
+        )}
         <span {...stylex.props(styles.grow)} />
         {block !== null && !renaming && (
           <>

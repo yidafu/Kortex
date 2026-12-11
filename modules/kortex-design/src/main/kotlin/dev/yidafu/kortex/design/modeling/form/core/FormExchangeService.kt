@@ -226,7 +226,7 @@ class FormExchangeService(
             woTypeCode = def.woTypeCode,
             bizPrefix = def.woTypeCode?.let { woTypePort.get(it)?.prefix },
             schemaVersion = schemaVersion,
-            fields = FieldNode.build(rows),
+            fields = FieldNode.build(rows, LayoutBlocks.spansOf(layout)),
             layout = layout,
             blocks = LayoutBlocks.parse(layout), // R13-c：块目录随快照整体携带（交换面与发布装配同源解析）
             bindings = bindings,

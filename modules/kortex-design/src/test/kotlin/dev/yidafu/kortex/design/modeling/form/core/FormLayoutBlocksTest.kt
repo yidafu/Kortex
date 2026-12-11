@@ -141,4 +141,143 @@ class FormLayoutBlocksTest :
             val issues = LayoutBlocks.shapeIssues(layout(listOf(block("dup"), block("dup"))))
             issues.single().message shouldBe "blockKey 重复：dup"
         }
+
+        test("parse columns 收窄与 spansOf 容错") {
+            val parsed =
+                LayoutBlocks.parse(
+                    buildJsonObject {
+                        put(
+                            "blocks",
+                            buildJsonArray {
+                                add(
+                                    buildJsonObject {
+                                        put("blockKey", "b1")
+                                        put("title", "两列")
+                                        put("columns", 2)
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
+                                        put("blockKey", "b2")
+                                        put("title", "越界")
+                                        put("columns", 9)
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
+                                        put("blockKey", "b3")
+                                        put("title", "非整")
+                                        put("columns", "x")
+                                    },
+                                )
+                            },
+                        )
+                    },
+                )
+            parsed.map { it.columns } shouldBe listOf(2, 3, 1)
+            LayoutBlocks
+                .spansOf(
+                    buildJsonObject {
+                        put(
+                            "fieldSpans",
+                            buildJsonObject {
+                                put("a", 2)
+                                put("b", 4)
+                                put("c", "x")
+                                put("d", buildJsonObject { put("nested", 1) })
+                                put("e", 0)
+                                put("", 1)
+                            },
+                        )
+                    },
+                ) shouldBe mapOf("a" to 2)
+            LayoutBlocks.spansOf(null) shouldBe emptyMap()
+            LayoutBlocks.spansOf(JsonPrimitive("x")) shouldBe emptyMap()
+        }
+
+        test("shape columns 与 fieldSpans 分支") {
+            val issues =
+                LayoutBlocks.shapeIssues(
+                    buildJsonObject {
+                        put(
+                            "blocks",
+                            buildJsonArray {
+                                add(
+                                    buildJsonObject {
+                                        put("blockKey", "b1")
+                                        put("title", "x")
+                                        put("columns", 0)
+                                    },
+                                )
+                            },
+                        )
+                        put(
+                            "fieldSpans",
+                            buildJsonObject {
+                                put("a", 4)
+                                put("b", "x")
+                                put("c", 0)
+                                put("d", buildJsonArray { add(JsonPrimitive(1)) })
+                                put("", 1)
+                            },
+                        )
+                    },
+                )
+            issues.map { it.message } shouldBe
+                listOf(
+                    "columns 必须为 1..3 的整数",
+                    "跨列数必须为 1..3 的整数：a",
+                    "跨列数必须为 1..3 的整数：b",
+                    "跨列数必须为 1..3 的整数：c",
+                    "跨列数必须为 1..3 的整数：d",
+                    "fieldSpans 键必须为非空字段键",
+                )
+            LayoutBlocks
+                .shapeIssues(buildJsonObject { put("fieldSpans", 1) })
+                .single()
+                .message shouldBe "fieldSpans 必须为对象"
+            LayoutBlocks
+                .shapeIssues(
+                    buildJsonObject {
+                        put(
+                            "blocks",
+                            buildJsonArray {
+                                add(
+                                    buildJsonObject {
+                                        put("blockKey", "b1")
+                                        put("title", "x")
+                                        put("columns", "NaN")
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
+                                        put("blockKey", "b2")
+                                        put("title", "y")
+                                        put("columns", 9)
+                                    },
+                                )
+                            },
+                        )
+                    },
+                ).map { it.message } shouldBe
+                listOf("columns 必须为 1..3 的整数", "columns 必须为 1..3 的整数")
+            LayoutBlocks
+                .shapeIssues(
+                    buildJsonObject {
+                        put(
+                            "blocks",
+                            buildJsonArray {
+                                add(
+                                    buildJsonObject {
+                                        put("blockKey", "b1")
+                                        put("title", "x")
+                                        put("columns", 3)
+                                    },
+                                )
+                            },
+                        )
+                        put("fieldSpans", buildJsonObject { put("a", 2) })
+                    },
+                ).shouldBeEmpty()
+        }
     })

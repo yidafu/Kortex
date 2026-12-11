@@ -61,6 +61,17 @@ export {
 } from "./model/blocks";
 export type { BlockFieldGroup } from "./model/blocks";
 
+/* ---------- model/layout：块列数与字段跨列 ---------- */
+export {
+  MAX_BLOCK_COLUMNS,
+  applyFieldSpans,
+  blockColumnsOf,
+  clampFieldSpans,
+  clampSpan,
+  fieldSpansOf,
+  setBlockColumns,
+} from "./model/layout";
+
 /* ---------- model/linkage：联动规则 parse/serialize ---------- */
 export {
   EFFECT_OPTIONS,

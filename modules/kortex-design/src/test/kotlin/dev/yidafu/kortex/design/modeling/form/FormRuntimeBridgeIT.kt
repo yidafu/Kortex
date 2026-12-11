@@ -192,8 +192,8 @@ class FormRuntimeBridgeIT {
                 woTypeCode = woTypeCode,
                 bizPrefix = "ITSP",
                 // R15-6：块目录 + 字段块归属随快照冻结（桥投影回填面）
-                fields = listOf(SnapshotField("note", "备注", "string", "input", groupName = "basic")),
-                blocks = listOf(SnapshotBlock("basic", "基本信息", 1)),
+                fields = listOf(SnapshotField("note", "备注", "string", "input", groupName = "basic", span = 2)),
+                blocks = listOf(SnapshotBlock("basic", "基本信息", 1, columns = 2)),
                 bindings = listOf(BindingEntry("note", "biz_$formKey", "note")),
                 tableVersions = mapOf("biz_$formKey" to 3),
             )
@@ -240,7 +240,9 @@ class FormRuntimeBridgeIT {
         assertEquals(1, snapshot.fields.size)
         assertEquals("note", snapshot.fields.single().fieldKey)
         assertEquals("basic", snapshot.fields.single().groupName, "字段块归属随快照投影")
+        assertEquals(2, snapshot.fields.single().span, "字段跨列随快照投影")
         assertEquals(listOf("basic"), snapshot.blocks.map { it.blockKey }, "块目录随快照投影")
+        assertEquals(2, snapshot.blocks.single().columns, "块列数随快照投影")
         assertEquals(1, snapshot.bindings.size)
         assertEquals("biz_wf-pub", snapshot.bindings.single().tableName)
         assertEquals(mapOf("biz_wf-pub" to 3), snapshot.tableVersions)

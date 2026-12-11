@@ -14,11 +14,13 @@ import {
   appendAt,
   createField,
   moveAt,
+  clampFieldSpans,
   moveFieldToBlock,
   removeAt,
   removeBlock,
   renameBlock,
   reorderBlocks,
+  setBlockColumns,
   siblingsOf,
   updateAt,
   type FieldPath,
@@ -192,7 +194,8 @@ export function ModelingSplit({
                     setSelectedPath((prev) => adjustAfterRemove(prev, path));
                   }}
                   onFieldAssign={(path, blockKey) => {
-                    replace(moveFieldToBlock(fields, path, blockKey));
+                    // 改归属后按目标块列数收窄 span（跨列不得超出新块）
+                    replace(clampFieldSpans(moveFieldToBlock(fields, path, blockKey), blocks));
                   }}
                   onBlockCreate={(title) => {
                     replaceBlocks(addBlock(blocks, title));
@@ -205,6 +208,14 @@ export function ModelingSplit({
                   }}
                   onBlockMove={(blockKey, direction) => {
                     replaceBlocks(reorderBlocks(blocks, blockKey, direction));
+                  }}
+                  onBlockColumns={(blockKey, columns) => {
+                    const nextBlocks = setBlockColumns(blocks, blockKey, columns);
+                    onChange({
+                      ...schema,
+                      blocks: nextBlocks,
+                      fields: clampFieldSpans(fields, nextBlocks),
+                    });
                   }}
                 />
               </div>

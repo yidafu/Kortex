@@ -101,6 +101,13 @@ function strArray(source: Loose | null, ...keys: string[]): string[] {
   return [];
 }
 
+/** 1..3 栅格数归一（列数 / 跨列共用；非法值返回 undefined → 渲染端缺省 1） */
+function normalizeGrid(raw: unknown): number | undefined {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return undefined;
+  const value = Math.trunc(raw);
+  return value >= 1 && value <= 3 ? value : undefined;
+}
+
 function coerceField(raw: unknown, defaultWidgets?: DefaultWidgetMap): FormFieldDef | null {
   const source = asObject(raw);
   if (!source) return null;
@@ -128,6 +135,7 @@ function coerceField(raw: unknown, defaultWidgets?: DefaultWidgetMap): FormField
     ) as FormFieldDef["sensitiveLevel"],
     sort: typeof source.sort === "number" ? source.sort : undefined,
     group: str(source, "group"),
+    span: normalizeGrid(source.span),
     placeholder: str(source, "placeholder"),
     fieldConfig: asObject(source.fieldConfig) ?? undefined,
     widgetConfig: asObject(source.widgetConfig) ?? undefined,
@@ -150,6 +158,7 @@ function coerceBlock(raw: unknown): FormBlockDef | null {
     blockKey,
     title: str(source, "title", "name") ?? blockKey,
     sortNo: typeof sortNoRaw === "number" ? sortNoRaw : 0,
+    columns: normalizeGrid(source.columns),
   };
 }
 

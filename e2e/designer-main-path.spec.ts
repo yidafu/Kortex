@@ -221,6 +221,14 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
     await page.getByLabel("列绑定 issue_count").selectOption("issue_count");
   });
 
+  // ---------- ④a 栅格：块列数 2 + 问题描述跨 2 列（布局树 columns/fieldSpans 落库） ----------
+  await test.step("栅格布局：块 2 列 + 字段跨 2 列", async () => {
+    if (adopted) return;
+    await page.getByLabel("块列数 基本信息").selectOption("2");
+    await page.getByRole("button", { name: "字段 问题描述" }).click();
+    await page.getByLabel("跨列数").selectOption("2");
+  });
+
   // ---------- ④b 布局断言（面板三段落码批——页面满高 + 属性卡区独立滚）----------
   await test.step("布局：页面满高不出滚动条 + 属性卡区独立滚", async () => {
     // 收养态未走 ③ 的 UI 建字段，深链直进设计器（被收养表单含同名字段——主链路种子恒有）
@@ -308,6 +316,11 @@ test("主链路：设计器搭表单 → 发布 → 渲染器回填提交", asyn
     await expect(page.locator('[data-kx-field="issue_title"]')).toBeVisible();
     await expect(page.locator('[data-kx-field="issue_title"]')).toContainText("问题描述");
     await expect(page.locator('[data-kx-field="issue_count"]')).toBeVisible();
+    // 栅格：块 2 列 + 问题描述跨 2 列（预览本地组装直接消费 schema 的 columns/span）
+    if (!adopted) {
+      await expect(page.locator('[data-columns="2"]').first()).toBeVisible();
+      await expect(page.locator('[data-kx-span="2"]').first()).toBeVisible();
+    }
   });
 
   // ---------- ⑧ 回填提交：提交试算 toast 回显（FD6 不落库——本期终断点） ----------

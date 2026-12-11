@@ -174,11 +174,15 @@ export function expandBlockSections(pkg: RenderPackage): LayoutSection[] | null 
   const ungrouped: { key: string; span?: number }[] = [];
   for (const field of pkg.form.fields) {
     const bucket = field.group !== undefined ? byKey.get(field.group) : undefined;
-    (bucket ?? ungrouped).push({ key: field.key });
+    (bucket ?? ungrouped).push({ key: field.key, span: field.span });
   }
   const sections: LayoutSection[] = ordered
     .filter((block) => (byKey.get(block.blockKey) ?? []).length > 0)
-    .map((block) => ({ title: block.title, items: byKey.get(block.blockKey) ?? [] }));
+    .map((block) => ({
+      title: block.title,
+      columns: block.columns,
+      items: byKey.get(block.blockKey) ?? [],
+    }));
   if (ungrouped.length > 0) {
     sections.push({
       title: message("formRuntime.ungroupedSection"),

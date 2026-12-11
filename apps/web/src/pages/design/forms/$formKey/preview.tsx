@@ -17,6 +17,7 @@ import { Empty, Panel, toast } from "@kortex/ui";
 import {
   assemblePreviewPackage,
   layoutBlocksOf,
+  layoutFieldSpansOf,
   wireRowsToModelRows,
 } from "../../../../lib/designer-preview";
 
@@ -68,12 +69,17 @@ export function FormPreviewFillPage() {
       const { data } = await client.GET("/forms/{formKey}/layout", {
         params: { path: { formKey } },
       });
-      return layoutBlocksOf(data);
+      return { blocks: layoutBlocksOf(data), spans: layoutFieldSpansOf(data) };
     },
   });
   const pkg = useMemo(() => {
     if (formDef.data == null || fields.data === undefined || layout.data === undefined) return null;
-    return assemblePreviewPackage(formDef.data, wireRowsToModelRows(fields.data), layout.data);
+    return assemblePreviewPackage(
+      formDef.data,
+      wireRowsToModelRows(fields.data),
+      layout.data.blocks,
+      layout.data.spans,
+    );
   }, [formDef.data, fields.data, layout.data]);
 
   if (pkg === null) {

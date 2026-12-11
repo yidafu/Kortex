@@ -3,7 +3,7 @@
 // 树扁转换复用 @kortex/form-designer model 单源（收编单点——apps 侧 import 消费）。
 // R13 块模型（C7）：块目录 = layout 行 {blocks:[...]}（GET /forms/{formKey}/layout），
 // 预览组装透传 form.blocks（缺席/空目录 = 渲染零变化口径）。
-import { rowsToFields, type FormFieldRow } from "@kortex/form-designer";
+import { applyFieldSpans, rowsToFields, type FormFieldRow } from "@kortex/form-designer";
 import type {
   FormBlockDef,
   FormDesignSchema,
@@ -54,13 +54,32 @@ export function layoutBlocksOf(raw: unknown): FormBlockDef[] {
     const item = entry as { blockKey?: unknown; title?: unknown; sortNo?: unknown };
     if (typeof item.blockKey !== "string" || item.blockKey === "") continue;
     if (typeof item.title !== "string" || item.title === "") continue;
+    const columns = (entry as { columns?: unknown }).columns;
     out.push({
       blockKey: item.blockKey,
       title: item.title,
       ...(typeof item.sortNo === "number" && Number.isFinite(item.sortNo)
         ? { sortNo: item.sortNo }
         : {}),
+      ...(typeof columns === "number" && columns >= 1 && columns <= 3 ? { columns } : {}),
     });
+  }
+  return out;
+}
+
+/**
+ * layout wire → 字段跨列段（`fieldSpans:{fieldKey:span}`；非法条目剔除）。
+ * 与 layoutBlocksOf 同源，供预览与设计器加载共用。
+ */
+export function layoutFieldSpansOf(raw: unknown): Record<string, number> {
+  if (typeof raw !== "object" || raw === null || !("fieldSpans" in raw)) return {};
+  const source = (raw as { fieldSpans?: unknown }).fieldSpans;
+  if (typeof source !== "object" || source === null || Array.isArray(source)) return {};
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (key === "" || typeof value !== "number" || !Number.isFinite(value)) continue;
+    const span = Math.trunc(value);
+    if (span >= 1 && span <= 3) out[key] = span;
   }
   return out;
 }
@@ -70,9 +89,10 @@ export function assemblePreviewPackage(
   formDef: PreviewFormDef,
   rows: readonly FormFieldRow[],
   blocks?: readonly FormBlockDef[],
+  fieldSpans?: Readonly<Record<string, number>>,
 ): RenderPackage {
   const form: FormDesignSchema = {
-    fields: rowsToFields(rows),
+    fields: applyFieldSpans(rowsToFields(rows), fieldSpans ?? {}),
     ...(blocks !== undefined && blocks.length > 0 ? { blocks: [...blocks] } : {}),
   };
   const paths = leafPaths(form.fields);

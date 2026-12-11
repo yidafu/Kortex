@@ -8,12 +8,14 @@
  * key 变更不级联改写 linkage / agg / compute 已引用旧键的规则——悬空引用由发布校验 #8 拦截。
  */
 
-import { Input, Switch } from "@kortex/ui";
+import { Input, Select, Switch } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useState, type ReactNode } from "react";
 import type { FormFieldDef } from "@kortex/form-runtime";
+import { clampSpan } from "../../model/layout";
 import { FIELD_KEY_PATTERN, FIELD_KEY_REGEX } from "../../model/schema";
 import { isSqlKeyword } from "../../shared/sql-keywords";
+import { blockColumnsOf } from "../../model/layout";
 import { CardHint, CardRow, CardShell, type PropertyCardProps } from "../property-card";
 
 /** 全树字段键集（主表 + 子表列递归——键段唯一是路径拼接的前提） */
@@ -33,6 +35,8 @@ export function BasicCard({ field, context, onChange }: PropertyCardProps): Reac
   // （key 重挂处置——零渲染期比对、零 effect setState）
   const [keyDraft, setKeyDraft] = useState<string | null>(null);
   const [keyError, setKeyError] = useState<string | null>(null);
+  // 块栅格：字段归属块且块列数 > 1 时才出现「跨列」选项（值按列数收窄）
+  const layoutColumns = blockColumnsOf(context.blocks, field.group);
 
   const keyConflict = (candidate: string): string | null => {
     const others = new Set<string>();
@@ -132,6 +136,21 @@ export function BasicCard({ field, context, onChange }: PropertyCardProps): Reac
         </div>
       </CardRow>
       <CardHint>隐藏字段发起与办理视图均不渲染，仅保留定义与历史数据。</CardHint>
+      {field.group !== undefined && layoutColumns > 1 && (
+        <CardRow label="跨列">
+          <Select
+            value={String(clampSpan(field.span, layoutColumns))}
+            ariaLabel="跨列数"
+            size="sm"
+            width={90}
+            options={Array.from({ length: layoutColumns }, (_, index) => ({
+              value: String(index + 1),
+              label: `${index + 1} 列`,
+            }))}
+            onChange={(next) => onChange({ span: Number(next) })}
+          />
+        </CardRow>
+      )}
       {field.dataType === "subtable" && (
         <>
           <CardRow label="主记录模式">

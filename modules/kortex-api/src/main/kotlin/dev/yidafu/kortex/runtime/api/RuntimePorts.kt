@@ -24,6 +24,8 @@ data class SnapshotFieldView(
     val parentFieldKey: String? = null,
     // R15-6 块归属（渲染包裁剪——字段按 groupName 进块；缺省 null = 无归属旧形态零扰动）
     val groupName: String? = null,
+    // 块内跨列数（1..块 columns；缺省 1 = 单列占位——渲染端按块列数收窄）
+    val span: Int = 1,
     val dictKey: String? = null,
     val semanticRole: String? = null,
     val sensitivityLevel: String = "NONE",
@@ -36,6 +38,8 @@ data class SnapshotBlockView(
     val blockKey: String,
     val title: String,
     val sortNo: Int,
+    // 块栏栅格列数（1/2/3；缺省 1 = 单列直排）
+    val columns: Int = 1,
 )
 
 /** 字段↔列绑定视图（R6 快照成员投影） */

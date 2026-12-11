@@ -36,6 +36,8 @@ data class SnapshotField(
     val sensitivityLevel: String = "NONE",
     val sortNo: Int = 0,
     val groupName: String? = null,
+    /** 块内跨列数（1..块 columns；缺省 1 = 单列占位） */
+    val span: Int = 1,
     val extJson: JsonElement? = null,
     val children: List<SnapshotField> = emptyList(),
 )
@@ -54,6 +56,8 @@ data class SnapshotBlock(
     val blockKey: String,
     val title: String,
     val sortNo: Int = 0,
+    /** 块栏栅格列数（1/2/3；缺省 1 = 单列直排） */
+    val columns: Int = 1,
 )
 
 /** 表组快照成员（表组定义拷贝随 form_version 不可变；structureVersion = 发布时注册中心现状）*/
@@ -116,13 +120,14 @@ object SnapshotAssembler {
         blocks: List<SnapshotBlock>,
         tableGroup: List<SnapshotTableGroupEntry> = emptyList(),
         declarations: List<BindingEntry> = emptyList(),
+        fieldSpans: Map<String, Int> = emptyMap(),
     ): FormSnapshot =
         FormSnapshot(
             formKey = def.formKey,
             version = nextVersion,
             woTypeCode = def.woTypeCode,
             bizPrefix = bizPrefix,
-            fields = FieldNode.build(rows),
+            fields = FieldNode.build(rows, fieldSpans),
             layout = layout,
             blocks = blocks,
             tableGroup = tableGroup,

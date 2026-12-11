@@ -186,6 +186,58 @@ describe("toDesignerFields（读侧废弃行过滤）", () => {
       stub.restore();
     }
   });
+  test("layout 装载块列数与字段跨列，保存回写 blocks.columns + fieldSpans", async () => {
+    const stub = stubFetch();
+    try {
+      stub.on("GET", /\/api\/forms\/f1\/fields$/, () => envelope([row("title")]));
+      stub.on("GET", /\/api\/forms\/f1\/bindings$/, () => envelope([]));
+      stub.on("GET", /\/api\/forms\/f1\/layout$/, () =>
+        envelope({
+          blocks: [{ blockKey: "b1", title: "基本信息", sortNo: 1, columns: 2 }],
+          fieldSpans: { title: 2 },
+        }),
+      );
+      stub.on("GET", /\/api\/forms\/f1$/, () =>
+        envelope({ formKey: "f1", name: "表单", status: "DRAFT", currentVersion: 0 }),
+      );
+      stub.on("PUT", /\/api\/forms\/f1\/draft$/, () => envelope(null));
+
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      );
+      const { result } = renderHook(() => useFormDesigner("f1"), { wrapper });
+      await waitFor(() => {
+        expect(result.current.schema?.blocks?.[0]?.columns).toBe(2);
+        expect(result.current.schema?.fields[0]?.span).toBe(2);
+      });
+      act(() => {
+        const block = result.current.schema?.blocks?.[0];
+        result.current.change({
+          fields: (result.current.schema?.fields ?? []).map((field) => ({
+            ...field,
+            span: undefined,
+          })),
+          blocks: block !== undefined ? [{ ...block, columns: 3 }] : [],
+        });
+      });
+      act(() => {
+        result.current.save();
+      });
+      await waitFor(() => {
+        expect(stub.calls.some((call) => call.method === "PUT")).toBe(true);
+      });
+      const put = stub.calls.find((call) => call.method === "PUT");
+      expect(put?.body).toMatchObject({
+        layout: {
+          blocks: [{ blockKey: "b1", title: "基本信息", sortNo: 1, columns: 3 }],
+          fieldSpans: {},
+        },
+      });
+    } finally {
+      stub.restore();
+    }
+  });
 });
 
 describe("saveFailureOf（保存失败呈现）", () => {

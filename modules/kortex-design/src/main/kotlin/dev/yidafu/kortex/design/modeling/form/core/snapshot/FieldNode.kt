@@ -10,17 +10,23 @@ import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldRow
 
 object FieldNode {
     /** 行集 → 树（顶层序 = sortNo, fieldKey；孤儿行〔父键不在行集内〕平铺挂顶层不丢弃） */
-    fun build(rows: List<FormFieldRow>): List<SnapshotField> {
+    fun build(
+        rows: List<FormFieldRow>,
+        spans: Map<String, Int> = emptyMap(),
+    ): List<SnapshotField> {
         val sorted = rows.sortedWith(compareBy({ it.sortNo }, { it.fieldKey }))
         val keySet = rows.map { it.fieldKey }.toSet()
         val byParent = sorted.groupBy { it.parentFieldKey }
         val topLevel =
             (byParent[null].orEmpty() + sorted.filter { row -> row.parentFieldKey != null && row.parentFieldKey !in keySet })
                 .sortedWith(compareBy({ it.sortNo }, { it.fieldKey }))
-        return topLevel.map { it.toNode(byParent) }
+        return topLevel.map { it.toNode(byParent, spans) }
     }
 
-    private fun FormFieldRow.toNode(childrenOf: Map<String?, List<FormFieldRow>>): SnapshotField =
+    private fun FormFieldRow.toNode(
+        childrenOf: Map<String?, List<FormFieldRow>>,
+        spans: Map<String, Int>,
+    ): SnapshotField =
         SnapshotField(
             fieldKey = fieldKey,
             parentFieldKey = parentFieldKey,
@@ -36,8 +42,9 @@ object FieldNode {
             sensitivityLevel = sensitivityLevel,
             sortNo = sortNo,
             groupName = groupName,
+            span = spans[fieldKey] ?: 1,
             extJson = extJson,
-            children = childrenOf[fieldKey].orEmpty().map { it.toNode(childrenOf) },
+            children = childrenOf[fieldKey].orEmpty().map { it.toNode(childrenOf, spans) },
         )
 
     /** 树 → 扁平行（深度优先；diff / 不可变校验 / 指纹比对共用） */

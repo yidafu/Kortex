@@ -104,6 +104,7 @@ class FormPublishService(
         val deprecatedKeys = SnapshotAssembler.deprecatedKeysOf(previousKeys, rowsOf(effectiveDef))
         val dictKeys = dictKeysOf(effectiveDef)
         val tableVersions = tableVersionsOf(effectiveDef)
+        val layoutTree = layoutOf(effectiveDef)
         // 叶子列绑定进 bindings（运行态消费面）；整表声明行单独进 declarations（草稿脏稿判定 + 交换回读）
         val currentBindings = bindingService.getBindings(effectiveDef.formKey)
         val bindingEntries = currentBindings.filterNot { it.isDeclaration }.map { BindingEntry(it.fieldKey, it.tableName, it.columnName) }
@@ -112,14 +113,15 @@ class FormPublishService(
             SnapshotAssembler.assemble(
                 effectiveDef,
                 rowsOf(effectiveDef),
-                layoutOf(effectiveDef),
+                layoutTree,
                 nextVersion,
                 Objects.requireNonNull<WoTypeRow>(woTypeOf(effectiveDef), "校验链通过即绑定节点就绪（#3/#4 已拦）").prefix,
                 bindingEntries,
                 tableVersions,
-                blocksOf(effectiveDef),
+                LayoutBlocks.parse(layoutTree),
                 tableGroupSnapshotOf(effectiveDef),
                 declarationEntries,
+                LayoutBlocks.spansOf(layoutTree),
             )
         val actor = ActorContext.require().username
         val now = OffsetDateTime.now(ZoneOffset.UTC)
@@ -218,8 +220,6 @@ class FormPublishService(
 
     /** 发布过闸即布局行在场（#13 块目录非空已拦）——JDK 内在断言零 kover 合成分支（L102 同款口径） */
     private fun layoutOf(def: FormDefRow) = Objects.requireNonNull<FormLayoutRow>(layoutRepo.findByKey(def.formKey)).layoutTree
-
-    private fun blocksOf(def: FormDefRow) = LayoutBlocks.parse(layoutOf(def))
 
     /** 发布过闸即 woTypeCode 已绑（#3/#4 已拦）——JDK 内在断言零 kover 合成分支（L102 同款口径） */
     private fun woTypeOf(def: FormDefRow) = woTypePort.get(Objects.requireNonNull<String>(def.woTypeCode))

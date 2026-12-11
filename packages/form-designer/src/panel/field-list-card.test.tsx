@@ -66,6 +66,7 @@ function setup(overrides?: {
   const onBlockRename = vi.fn();
   const onBlockRemove = vi.fn();
   const onBlockMove = vi.fn();
+  const onBlockColumns = vi.fn();
   const onFieldAssign = vi.fn();
   render(
     <FieldListCard
@@ -84,6 +85,7 @@ function setup(overrides?: {
             onBlockRename,
             onBlockRemove,
             onBlockMove,
+            onBlockColumns,
             onFieldAssign,
           }
         : {})}
@@ -98,6 +100,7 @@ function setup(overrides?: {
     onBlockRename,
     onBlockRemove,
     onBlockMove,
+    onBlockColumns,
     onFieldAssign,
   };
 }
@@ -120,6 +123,16 @@ function headButton(head: HTMLElement, label: string): HTMLButtonElement {
 }
 
 describe("FieldListCard（分节结构）", () => {
+  test("块列数选择器回传（1..3）", () => {
+    const { onBlockColumns } = setup({
+      fields: BLOCKED_FIELDS,
+      blocks: BLOCKS,
+      withBlockCallbacks: true,
+    });
+    fireEvent.change(screen.getByLabelText("块列数 申请信息"), { target: { value: "2" } });
+    expect(onBlockColumns).toHaveBeenCalledWith("apply", 2);
+  });
+
   test("fieldStats 统计标签 + 分节头渲染（主表 / 子表；容器不进行）", () => {
     setup();
     expect(screen.getByText("4 个字段 · 1 个子表")).toBeTruthy();
