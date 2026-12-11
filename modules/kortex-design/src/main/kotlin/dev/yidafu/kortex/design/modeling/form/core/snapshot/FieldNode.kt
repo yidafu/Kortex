@@ -23,6 +23,7 @@ object FieldNode {
     private fun FormFieldRow.toNode(childrenOf: Map<String?, List<FormFieldRow>>): SnapshotField =
         SnapshotField(
             fieldKey = fieldKey,
+            parentFieldKey = parentFieldKey,
             label = label,
             dataType = dataType,
             widget = widget,

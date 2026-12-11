@@ -123,8 +123,9 @@ class FormExchangeService(
         val def = defRepo.findByKey(formKey) ?: throw KortexException(FormErrorCodes.FORM_DEF_NOT_FOUND, "表单不存在：$formKey")
         val rows = fieldRepo.listByFormKey(formKey, includeDeprecated = false)
         val layout = layoutRepo.findByKey(formKey)?.layoutTree
-        val bindings =
-            bindingRepo.listByFormKey(formKey).filterNot { it.isDeclaration }.map { BindingEntry(it.fieldKey, it.tableName, it.columnName) }
+        val currentBindings = bindingRepo.listByFormKey(formKey)
+        val bindings = currentBindings.filterNot { it.isDeclaration }.map { BindingEntry(it.fieldKey, it.tableName, it.columnName) }
+        val declarations = currentBindings.filter { it.isDeclaration }.map { BindingEntry(it.fieldKey, it.tableName, it.columnName) }
         val tableVersions =
             tableRegistry
                 .entriesOf(bindings.map { it.tableName }.toSet())
@@ -132,7 +133,7 @@ class FormExchangeService(
         return KJson.default
             .encodeToJsonElement(
                 FormSnapshot.serializer(),
-                buildSnapshot(def, rows, layout, bindings, tableVersions),
+                buildSnapshot(def, rows, layout, bindings, tableVersions, declarations),
             ).jsonObject
     }
 
@@ -210,12 +211,14 @@ class FormExchangeService(
         }
     }
 
+    @Suppress("LongParameterList") // 交换快照装配入参 = 快照成员逐项（参数对象只加解包噪音）
     private fun buildSnapshot(
         def: FormDefRow,
         rows: List<FormFieldRow>,
         layout: JsonElement?,
         bindings: List<BindingEntry>,
         tableVersions: Map<String, Int>,
+        declarations: List<BindingEntry>,
     ): FormSnapshot =
         FormSnapshot(
             formKey = def.formKey,
@@ -227,6 +230,7 @@ class FormExchangeService(
             layout = layout,
             blocks = LayoutBlocks.parse(layout), // R13-c：块目录随快照整体携带（交换面与发布装配同源解析）
             bindings = bindings,
+            declarations = declarations,
             tableVersions = tableVersions,
         )
 }

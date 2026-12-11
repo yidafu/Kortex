@@ -63,6 +63,7 @@ import dev.yidafu.kortex.design.modeling.form.domain.repository.FormVersionRepos
 import dev.yidafu.kortex.design.modeling.form.domain.repository.FormWidgetRepository
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormDefTable
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormFieldTable
+import dev.yidafu.kortex.design.modeling.form.domain.table.FormLayoutTable
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormStatus
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormVersionTable
 import dev.yidafu.kortex.design.modeling.form.domain.table.FormWidgetTable
@@ -901,7 +902,8 @@ class FormModelingIT {
         // 快照断言：绑定 + 表结构版本集 + 布局（R6 二元锁定）+ 块目录（R13 随快照冻结）
         val snapshotJson = versionQueryService.getVersionSnapshot("it-pub", "1") as JsonObject
         assertEquals(1, (snapshotJson["tableVersions"] as JsonObject).size)
-        assertEquals(1, (snapshotJson["bindings"] as JsonArray).size) // 主表声明行被过滤
+        assertEquals(1, (snapshotJson["bindings"] as JsonArray).size) // 主表声明行被过滤出 bindings
+        assertEquals(1, (snapshotJson["declarations"] as JsonArray).size) // 声明行单独段落（脏稿判定/交换回读）
         val firstBinding = (snapshotJson["bindings"] as JsonArray).first() as JsonObject
         assertEquals("col_str", (firstBinding["columnName"] as JsonPrimitive).content)
         assertEquals(
@@ -1038,6 +1040,130 @@ class FormModelingIT {
                 .message
                 .contains("computeRule"),
         )
+    }
+
+    @Test
+    fun `草稿脏稿判定——布局绑定声明行表组与类型重绑`() {
+        woType("090000", "脏稿根", 1, "", null)
+        woType("090100", "脏稿一", 2, "090000", "DG01")
+        woType("090200", "脏稿二", 2, "090000", "DG02")
+        activeTable(
+            "wo_it_dirty",
+            ColumnDef("col_a", PgColumnType.VARCHAR, length = 64),
+            ColumnDef("col_b", PgColumnType.VARCHAR, length = 64),
+        )
+        activeTable("wo_it_dirty_sub", ColumnDef("col_c", PgColumnType.VARCHAR, length = 64))
+        defService.create(FormDefService.CreateCmd("it-dirty", "脏稿", null, null, "090100"))
+        fieldService.saveFields(
+            "it-dirty",
+            listOf(
+                cmd("f_a", groupName = "main", sortNo = 1),
+                cmd("items", dataType = "subtable", widget = "table-editor", groupName = "sub_items", sortNo = 2),
+                cmd("qty", parent = "items", sortNo = 1),
+            ),
+        )
+
+        fun layoutOf(mainTitle: String): JsonObject =
+            buildJsonObject {
+                put(
+                    "blocks",
+                    buildJsonArray {
+                        add(
+                            buildJsonObject {
+                                put("blockKey", "main")
+                                put("title", mainTitle)
+                                put("sortNo", 1)
+                            },
+                        )
+                        add(
+                            buildJsonObject {
+                                put("blockKey", "sub_items")
+                                put("title", "子表")
+                                put("sortNo", 2)
+                            },
+                        )
+                    },
+                )
+            }
+        bindingService.saveBindings(
+            "it-dirty",
+            listOf(
+                FieldBindingService.BindingCmd("f_a", "wo_it_dirty", "col_a"),
+                FieldBindingService.BindingCmd("qty", "wo_it_dirty_sub", "col_c"),
+            ),
+        )
+        layoutService.saveLayout("it-dirty", layoutOf("主区"))
+        val firstDirtyPublish = publishService.publish("it-dirty")
+        assertTrue(firstDirtyPublish.published, "issues=${firstDirtyPublish.issues}")
+        // 快照字段保留 parentFieldKey（子表列不得被扁平成主表字段——指纹比对与运行态同源）
+        val dirtyPayload =
+            tx {
+                SnapshotAssembler.parse(assertNotNull(formVersionRepo.findByVersion("it-dirty", 1)).snapshot)
+            }
+        assertTrue(SnapshotAssembler.fieldsOf(dirtyPayload).any { it.fieldKey == "qty" && it.parentFieldKey == "items" })
+        assertFalse(publishService.hasDraftChanges("it-dirty"))
+
+        // 仅布局（块标题）变更 → 脏；发布后清零
+        layoutService.saveLayout("it-dirty", layoutOf("主区改名"))
+        assertTrue(publishService.hasDraftChanges("it-dirty"))
+        assertEquals(2, publishService.publish("it-dirty").version)
+        assertFalse(publishService.hasDraftChanges("it-dirty"))
+
+        // 仅叶子绑定（列）变更 → 脏；发布后清零
+        bindingService.saveBindings(
+            "it-dirty",
+            listOf(
+                FieldBindingService.BindingCmd("f_a", "wo_it_dirty", "col_b"),
+                FieldBindingService.BindingCmd("qty", "wo_it_dirty_sub", "col_c"),
+            ),
+        )
+        assertTrue(publishService.hasDraftChanges("it-dirty"))
+        assertEquals(3, publishService.publish("it-dirty").version)
+        assertFalse(publishService.hasDraftChanges("it-dirty"))
+
+        // 仅声明行变更（主表 + 容器）→ 脏；发布后清零
+        bindingService.saveBindings(
+            "it-dirty",
+            listOf(
+                FieldBindingService.BindingCmd("", "wo_it_dirty", ""),
+                FieldBindingService.BindingCmd("items", "wo_it_dirty_sub", ""),
+                FieldBindingService.BindingCmd("f_a", "wo_it_dirty", "col_b"),
+                FieldBindingService.BindingCmd("qty", "wo_it_dirty_sub", "col_c"),
+            ),
+        )
+        assertTrue(publishService.hasDraftChanges("it-dirty"))
+        assertEquals(4, publishService.publish("it-dirty").version)
+        assertFalse(publishService.hasDraftChanges("it-dirty"))
+
+        // 类型重绑 → 脏；发布后清零
+        defService.changeBinding("it-dirty", "090200")
+        assertTrue(publishService.hasDraftChanges("it-dirty"))
+        assertEquals(5, publishService.publish("it-dirty").version)
+        assertFalse(publishService.hasDraftChanges("it-dirty"))
+
+        // 表组变更 → 脏（只判脏不发布：表组会引入 #16/#17 约束）
+        tx {
+            groupRepo.insert(
+                "it-dirty",
+                "wo_it_dirty",
+                TableGroupRole.MAIN,
+                null,
+                null,
+                "主表",
+                0,
+                0,
+                "it",
+                OffsetDateTime.now(ZoneOffset.UTC),
+            )
+        }
+        assertTrue(publishService.hasDraftChanges("it-dirty"))
+        tx { groupRepo.deleteByFormKey("it-dirty") }
+
+        // 布局行被绕过写入口删除 → 与快照 layout 不等，同样判脏（防御臂）
+        tx {
+            FormLayoutTable.deleteWhere { FormLayoutTable.formKey eq "it-dirty" }
+        }
+        assertTrue(publishService.hasDraftChanges("it-dirty"))
     }
 
     @Test
@@ -1518,6 +1644,7 @@ class FormModelingIT {
         assertEquals("050200", (exported["woTypeCode"] as JsonPrimitive).content)
         val firstBinding = exported["bindings"] as JsonArray
         assertEquals(2, firstBinding.size)
+        assertEquals(1, (exported["declarations"] as JsonArray).size)
         assertEquals("wo_it_ex_io", ((firstBinding.first() as JsonObject)["tableName"] as JsonPrimitive).content)
         assertEquals(1, (exported["tableVersions"] as JsonObject).size)
         // R13-c：块目录随导出快照整体携带

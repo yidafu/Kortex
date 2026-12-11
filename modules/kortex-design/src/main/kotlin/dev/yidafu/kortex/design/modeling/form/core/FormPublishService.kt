@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.actor.ActorContext
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.common.api.audit.AuditEntry
 import dev.yidafu.kortex.common.api.audit.AuditRecorder
+import dev.yidafu.kortex.common.json.KJson
 import dev.yidafu.kortex.design.modeling.form.core.binding.FieldBindingService
 import dev.yidafu.kortex.design.modeling.form.core.event.FormDomainEvent
 import dev.yidafu.kortex.design.modeling.form.core.flowform.NodeBindingService
@@ -14,6 +15,8 @@ import dev.yidafu.kortex.design.modeling.form.core.publish.FormPublishCheck
 import dev.yidafu.kortex.design.modeling.form.core.publish.PublishContext
 import dev.yidafu.kortex.design.modeling.form.core.publish.PublishIssueValue
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.BindingEntry
+import dev.yidafu.kortex.design.modeling.form.core.snapshot.FieldNode
+import dev.yidafu.kortex.design.modeling.form.core.snapshot.FormSnapshot
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotAssembler
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotField
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotPayload
@@ -39,6 +42,7 @@ import dev.yidafu.kortex.runtime.api.PublishConfigView
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.Objects
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.springframework.stereotype.Service
@@ -100,6 +104,10 @@ class FormPublishService(
         val deprecatedKeys = SnapshotAssembler.deprecatedKeysOf(previousKeys, rowsOf(effectiveDef))
         val dictKeys = dictKeysOf(effectiveDef)
         val tableVersions = tableVersionsOf(effectiveDef)
+        // 叶子列绑定进 bindings（运行态消费面）；整表声明行单独进 declarations（草稿脏稿判定 + 交换回读）
+        val currentBindings = bindingService.getBindings(effectiveDef.formKey)
+        val bindingEntries = currentBindings.filterNot { it.isDeclaration }.map { BindingEntry(it.fieldKey, it.tableName, it.columnName) }
+        val declarationEntries = currentBindings.filter { it.isDeclaration }.map { BindingEntry(it.fieldKey, it.tableName, it.columnName) }
         val snapshot =
             SnapshotAssembler.assemble(
                 effectiveDef,
@@ -107,14 +115,11 @@ class FormPublishService(
                 layoutOf(effectiveDef),
                 nextVersion,
                 Objects.requireNonNull<WoTypeRow>(woTypeOf(effectiveDef), "校验链通过即绑定节点就绪（#3/#4 已拦）").prefix,
-                bindingService
-                    .getBindings(effectiveDef.formKey)
-                    .filterNot {
-                        it.isDeclaration
-                    }.map { BindingEntry(it.fieldKey, it.tableName, it.columnName) },
+                bindingEntries,
                 tableVersions,
                 blocksOf(effectiveDef),
                 tableGroupSnapshotOf(effectiveDef),
+                declarationEntries,
             )
         val actor = ActorContext.require().username
         val now = OffsetDateTime.now(ZoneOffset.UTC)
@@ -264,19 +269,83 @@ class FormPublishService(
         audit.record(AuditEntry(action, formKey, actor, buildJsonObject { put("to", target.name) }))
     }
 
-    /** 声明变动也需发布；旧版缺配置可经重新校验后发布新版本，不改历史版本。 */
+    /**
+     * 草稿脏稿判定（决定已发布表单能否再发布）：
+     * 与上版快照比较 fields / layout（含块目录）/ 叶子绑定 / 整表声明行 / 表组 / woTypeCode / publishConfig；
+     * 任一不同 = 有草稿变更。旧版快照缺配置或解析失败 = 放行（防呆，不把历史数据问题当「无变更」）。
+     */
     private fun hasDraftChanges(def: FormDefRow): Boolean {
         val previous = previousPayloadOf(def) ?: return true
         if (previous.publishConfig != def.publishConfig) return true
-        val previousFields = decodedFields(previous) ?: return true
-        val previousFingerprints = previousFields.map { FieldKeySpecs.fingerprintOf(it) }.sortedBy { it.fieldKey }
-        val currentFingerprints =
-            fieldRepo
-                .listByFormKey(def.formKey, includeDeprecated = false)
-                .map { FieldKeySpecs.fingerprintOf(it) }
-                .sortedBy { it.fieldKey }
-        return previousFingerprints != currentFingerprints
+        val snapshot = decodeSnapshot(previous) ?: return true
+        return snapshotDiffers(snapshot, def)
     }
+
+    /** 快照逐段比对（任一段不同 = 有草稿变更；|| 短路保持「先字段后布局」的既有语义） */
+    private fun snapshotDiffers(
+        snapshot: FormSnapshot,
+        def: FormDefRow,
+    ): Boolean =
+        snapshot.woTypeCode != def.woTypeCode ||
+            fieldFingerprintsOf(snapshot.fields) != currentFieldFingerprints(def) ||
+            snapshot.layout != currentLayoutOf(def) ||
+            bindingFingerprintOf(snapshot.bindings) != currentBindingFingerprint(def) ||
+            declarationFingerprintOf(snapshot.declarations) != currentDeclarationFingerprint(def) ||
+            tableGroupFingerprintOf(snapshot.tableGroup) != currentTableGroupFingerprint(def)
+
+    /** 上版快照整体解码（失败 = 放行发布；字段/布局/声明段共用一次解码） */
+    private fun decodeSnapshot(payload: SnapshotPayload): FormSnapshot? =
+        runCatching { KJson.default.decodeFromJsonElement(FormSnapshot.serializer(), payload.json) }.getOrNull()
+
+    private fun fieldFingerprintsOf(fields: List<SnapshotField>): List<FieldKeySpecs.FieldFingerprint> =
+        FieldNode.flatten(fields).map { FieldKeySpecs.fingerprintOf(it) }.sortedBy { it.fieldKey }
+
+    private fun currentFieldFingerprints(def: FormDefRow): List<FieldKeySpecs.FieldFingerprint> =
+        fieldRepo
+            .listByFormKey(def.formKey, includeDeprecated = false)
+            .map { FieldKeySpecs.fingerprintOf(it) }
+            .sortedBy { it.fieldKey }
+
+    private fun currentLayoutOf(def: FormDefRow): JsonElement? = layoutRepo.findByKey(def.formKey)?.layoutTree
+
+    private fun bindingFingerprintOf(bindings: List<BindingEntry>): Map<String, Pair<String, String>> =
+        bindings.associate { it.fieldKey to (it.tableName to it.columnName) }
+
+    private fun currentBindingFingerprint(def: FormDefRow): Map<String, Pair<String, String>> =
+        bindingService
+            .getBindings(def.formKey)
+            .filterNot { it.isDeclaration }
+            .associate { it.fieldKey to (it.tableName to it.columnName) }
+
+    private fun declarationFingerprintOf(declarations: List<BindingEntry>): Map<String, Pair<String, String>> =
+        declarations.associate { it.fieldKey to (it.tableName to it.columnName) }
+
+    private fun currentDeclarationFingerprint(def: FormDefRow): Map<String, Pair<String, String>> =
+        bindingService
+            .getBindings(def.formKey)
+            .filter { it.isDeclaration }
+            .associate { it.fieldKey to (it.tableName to it.columnName) }
+
+    private fun tableGroupFingerprintOf(entries: List<SnapshotTableGroupEntry>): Map<String, TableGroupFingerprint> =
+        entries.associate {
+            it.tableName to TableGroupFingerprint(it.role, it.parentTableName, it.joinColumn, it.displayName, it.sortNo)
+        }
+
+    private fun currentTableGroupFingerprint(def: FormDefRow): Map<String, TableGroupFingerprint> =
+        groupRepo
+            .listByFormKey(def.formKey)
+            .associate {
+                it.tableName to TableGroupFingerprint(it.role.name, it.parentTableName, it.joinColumn, it.displayName, it.sortNo)
+            }
+
+    /** 表组脏稿指纹（排除 structureVersion——结构版本漂移由发布校验 #11 承担，不混入草稿变更） */
+    private data class TableGroupFingerprint(
+        val role: String,
+        val parentTableName: String?,
+        val joinColumn: String?,
+        val displayName: String?,
+        val sortNo: Int,
+    )
 
     /** 上版快照扁平字段集（行缺失/解析失败降级 null——防呆放行发布，原仓口径）*/
     private fun previousFieldsOf(def: FormDefRow): List<SnapshotField>? = previousPayloadOf(def)?.let(::decodedFields)

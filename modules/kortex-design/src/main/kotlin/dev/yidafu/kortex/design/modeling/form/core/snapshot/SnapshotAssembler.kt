@@ -83,7 +83,10 @@ data class FormSnapshot(
     val blocks: List<SnapshotBlock> = emptyList(),
     /** 表组定义拷贝（R15：结构+版本集随快照冻结——空表组 = 独立表单，encodeDefaults=false 零线格式扰动）*/
     val tableGroup: List<SnapshotTableGroupEntry> = emptyList(),
+    /** 叶子列绑定（运行态唯一消费面） */
     val bindings: List<BindingEntry> = emptyList(),
+    /** 设计器整表声明行（主表 / 容器；不参与运行态列绑定，随快照冻结以支撑草稿脏稿判定与交换回读） */
+    val declarations: List<BindingEntry> = emptyList(),
     val tableVersions: Map<String, Int> = emptyMap(),
 )
 
@@ -112,6 +115,7 @@ object SnapshotAssembler {
         tableVersions: Map<String, Int>,
         blocks: List<SnapshotBlock>,
         tableGroup: List<SnapshotTableGroupEntry> = emptyList(),
+        declarations: List<BindingEntry> = emptyList(),
     ): FormSnapshot =
         FormSnapshot(
             formKey = def.formKey,
@@ -123,6 +127,7 @@ object SnapshotAssembler {
             blocks = blocks,
             tableGroup = tableGroup,
             bindings = bindings,
+            declarations = declarations,
             tableVersions = tableVersions,
         )
 
