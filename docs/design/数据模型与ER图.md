@@ -1,6 +1,6 @@
 # Kortex2 数据模型与 ER 图
 
-> 生成口径：本文以 `kortex-app/src/main/resources/migrations/V1–V28` 的物理 DDL 为唯一事实源（73 张平台自有表），与 `modules/**/domain/table/*Tables.kt` 的 Exposed 映射双源一致；运行业务表（动态表）以表建模器快照为准。
+> 生成口径：本文以 `kortex-app/src/main/resources/migrations/` 合并链（本检出 Kortex 段 V1–V10；上游同步包的 UWOC 段 V200–V202 不在本检出）的物理 DDL 为唯一事实源（73 张平台自有表），与 `modules/**/domain/table/*Tables.kt` 的 Exposed 映射双源一致；运行业务表（动态表）以表建模器快照为准。
 > 读法：§1–§5 = 模型层（域划分、ER 图、关系字典、链路契约）；§6 = 物理数据字典（逐表逐列，可当查询手册）；§7–§9 = 迁移演进、未落表面与维护方式。
 > 本文档不替代各域《核心设计》——表级裁定理由以域文档与迁移脚本注释为准，这里只做数据面横切汇总。
 
@@ -12,7 +12,7 @@ Kortex2 的持久化面由两类表构成，治理方式完全不同：
 
 | 类别                     | 数量           | 产生方式                                     | 结构权威                                                     | 典型表                                        |
 | ------------------------ | -------------- | -------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------- |
-| **平台自有表**           | 73             | 迁移脚本静态建表（V1–V28）                   | Kotlin Exposed `Table` 对象（迁移 SQL 为人工审核产物）       | `kx_work_order`、`kx_flow_task`、`kx_person`  |
+| **平台自有表**           | 73             | 迁移脚本静态建表（本检出 V1–V10）            | Kotlin Exposed `Table` 对象（迁移 SQL 为人工审核产物）       | `kx_work_order`、`kx_flow_task`、`kx_person`  |
 | **运行业务表**（动态表） | 按表单发布增长 | 表建模器审核通过后由 DDL 网关 `CREATE TABLE` | `kx_table_registry.structure_def` + `kx_schema_version` 快照 | `wo_remote_meter_alarm`、`wo_abnormal_report` |
 
 动态表不进迁移链，结构演进走「表结构先行」白名单变更（`CREATE_TABLE` / `ADD_COLUMN` / `CREATE_INDEX` / `ALTER_COL_TYPE`，只增不删）；每一版结构在 `kx_schema_version` 留不可变快照，表单发布时锁定的「表结构版本集」即引用这些快照。动态表以 `business_key` 与工单主表 1:1 关联，系统列（`id` / `business_key` / 审计四件套）由块生成器跳过、不生成表单字段行。
@@ -85,6 +85,7 @@ erDiagram
     kx_form_version ||--o{ kx_work_order : "发起快照"
     kx_flow_form_release ||--o{ kx_flow_execution : "release_id 钉版"
     kx_flow_form_release |o--o{ kx_work_order : "dispatch_release_id 钉版"
+    kx_flow_form_release |o--o{ kx_work_order : "flow_release_id 钉版（闸位共读）"
     kx_work_order ||--|| kx_wo_deadline : "SLA 投影"
     kx_work_order ||--o{ kx_wo_transition : "状态迁移"
     kx_work_order ||--o{ kx_flow_execution : "审批实例"
@@ -459,7 +460,7 @@ erDiagram
     }
 ```
 
-关系要点：`kx_wo_transition` 是业务审计权威（`business_key + seq` 唯一，`event_id` 唯一即幂等层）；`kx_wo_handle_record` 是人员维度只追加台账（与迁移日志同事务双写、`event_id` 同锚，`actor_key + occurred_at` 支撑「我经手」历史与人员统计，不替代迁移日志的状态审计权威）；`kx_wo_extension` 用部分唯一索引保证「每单至多一条 PENDING」；`kx_wo_gate_instance.approval_instance_id` 就是流程引擎键（PRE 闸 = `business_key`，中后置闸 = `businessKey::G::{gateId}`），因此它关联到 `kx_flow_execution.business_key` 而非 `instance_id`。
+关系要点：`kx_wo_transition` 是业务审计权威（`business_key + seq` 唯一，`event_id` 唯一即幂等层）；`kx_wo_handle_record` 是人员维度只追加台账（与迁移日志同事务双写、`event_id` 同锚，`actor_key + occurred_at` 支撑「我经手」历史与人员统计，不替代迁移日志的状态审计权威）；`kx_wo_extension` 用部分唯一索引保证「每单至多一条 PENDING」；`kx_wo_gate_instance.approval_instance_id` 就是流程引擎键（PRE 闸 = `business_key`，中后置闸 = `G::{gateId}`），因此它关联到 `kx_flow_execution.business_key` 而非 `instance_id`。
 
 ### 3.5 流程域 · 定义与发布
 
@@ -1238,7 +1239,7 @@ erDiagram
 
 ## 6. 物理数据字典
 
-> 由迁移 DDL 机械生成：列名 / 类型 / 可空 / 默认 / 键位与索引均取自 `V1–V28`。`键` 列中 `PK` = 主键，`UQ` = 单列唯一，`FK→` = 本文定义逻辑外键（库内无约束），`IDX` = 单列普通索引。多列索引统一列在每张表的「键与索引」条目。
+> 由迁移 DDL 机械生成：列名 / 类型 / 可空 / 默认 / 键位与索引均取自合并链迁移 DDL（本检出 V1–V10）。`键` 列中 `PK` = 主键，`UQ` = 单列唯一，`FK→` = 本文定义逻辑外键（库内无约束），`IDX` = 单列普通索引。多列索引统一列在每张表的「键与索引」条目。
 
 ### 6.1 平台横切与接入
 
@@ -1607,7 +1608,7 @@ erDiagram
   - `uk_form_widget_key`（`widget_key`，唯一）
   - `idx_form_widget_source`（`source`）
   - `idx_form_widget_status`（`status`）
-  - 20 个 `uk_form_widget_default_<dataType>` 部分唯一索引（`default_for` 包含对应 dataType 时生效；完整清单见 V2 迁移）
+  - 20 个 `uk_form_widget_default_<dataType>` 部分唯一索引（`default_for` 包含对应 dataType 时生效；完整清单见 V1 迁移）
 - D20 权威源；`source` ∈ `BUILTIN` / `CUSTOM` / `PLUGIN`，`data_types` 为封闭集（20 值）。
 
 | 列               | 类型           | 空  | 默认        | 键  |
@@ -1762,44 +1763,45 @@ erDiagram
 - 管控列（`status` 与各时刻列）只经状态命令写，表单数据不可写；`doc_version` 单调递增。
 - `business_key` 是行内唯一业务键，全链路（流程/分派/SLA/消息/审计/动态表）以它关联。
 
-| 列                      | 类型            | 空  | 默认       | 键                                                   |
-| ----------------------- | --------------- | --- | ---------- | ---------------------------------------------------- |
-| `id`                    | `BIGINT`        | 否  | identity   | PK                                                   |
-| `business_key`          | `VARCHAR(64)`   | 否  | —          | UQ                                                   |
-| `form_key`              | `VARCHAR(64)`   | 否  | —          | FK→kx_form_def.form_key                              |
-| `form_version`          | `INTEGER`       | 否  | —          | —                                                    |
-| `dispatch_release_id`   | `VARCHAR(64)`   | 是  | —          | 逻辑引用 `kx_flow_form_release.release_id`；建单锁定 |
-| `wo_type_code`          | `VARCHAR(6)`    | 否  | —          | FK→kx_wo_type.type_code · IDX                        |
-| `wo_type_sub_code`      | `VARCHAR(6)`    | 是  | —          | —                                                    |
-| `dept_code`             | `VARCHAR(64)`   | 否  | —          | FK→kx_org_unit.org_key · IDX                         |
-| `dept_name`             | `VARCHAR(128)`  | 否  | —          | —                                                    |
-| `title`                 | `VARCHAR(256)`  | 是  | —          | —                                                    |
-| `description`           | `VARCHAR(2048)` | 是  | —          | —                                                    |
-| `priority`              | `VARCHAR(16)`   | 否  | `'NORMAL'` | —                                                    |
-| `started_by`            | `VARCHAR(64)`   | 否  | —          | FK→kx_person.username · IDX                          |
-| `started_by_name`       | `VARCHAR(64)`   | 是  | —          | —                                                    |
-| `started_at`            | `TIMESTAMPTZ`   | 否  | —          | IDX                                                  |
-| `handler_actor`         | `VARCHAR(64)`   | 是  | —          | FK→kx_person.username · IDX                          |
-| `handler_name`          | `VARCHAR(64)`   | 是  | —          | —                                                    |
-| `pool_key`              | `VARCHAR(64)`   | 是  | —          | FK→kx_wo_pool.pool_key                               |
-| `pool_name`             | `VARCHAR(128)`  | 是  | —          | —                                                    |
-| `source_channel`        | `VARCHAR(16)`   | 否  | —          | —                                                    |
-| `source_system`         | `VARCHAR(64)`   | 是  | —          | FK→kx_intake_credential.system_key                   |
-| `deadline_at`           | `TIMESTAMPTZ`   | 是  | —          | IDX                                                  |
-| `longitude`             | `NUMERIC(10,7)` | 是  | —          | —                                                    |
-| `latitude`              | `NUMERIC(9,7)`  | 是  | —          | —                                                    |
-| `coord_system`          | `VARCHAR(8)`    | 是  | `'GCJ02'`  | —                                                    |
-| `processing_started_at` | `TIMESTAMPTZ`   | 是  | —          | —                                                    |
-| `completed_at`          | `TIMESTAMPTZ`   | 是  | —          | —                                                    |
-| `assigned_at`           | `TIMESTAMPTZ`   | 是  | —          | —                                                    |
-| `close_reason`          | `VARCHAR(32)`   | 是  | —          | —                                                    |
-| `status`                | `VARCHAR(24)`   | 否  | —          | IDX                                                  |
-| `doc_version`           | `INTEGER`       | 否  | `1`        | —                                                    |
-| `version_no`            | `BIGINT`        | 否  | `0`        | —                                                    |
-| `create_by`             | `VARCHAR(64)`   | 否  | —          | —                                                    |
-| `create_time`           | `TIMESTAMPTZ`   | 否  | —          | —                                                    |
-| `update_by`             | `VARCHAR(64)`   | 否  | —          | —                                                    |
-| `update_time`           | `TIMESTAMPTZ`   | 否  | —          | —                                                    |
+| 列                      | 类型            | 空  | 默认       | 键                                                                                   |
+| ----------------------- | --------------- | --- | ---------- | ------------------------------------------------------------------------------------ |
+| `id`                    | `BIGINT`        | 否  | identity   | PK                                                                                   |
+| `business_key`          | `VARCHAR(64)`   | 否  | —          | UQ                                                                                   |
+| `form_key`              | `VARCHAR(64)`   | 否  | —          | FK→kx_form_def.form_key                                                              |
+| `form_version`          | `INTEGER`       | 否  | —          | —                                                                                    |
+| `dispatch_release_id`   | `VARCHAR(64)`   | 是  | —          | 逻辑引用 `kx_flow_form_release.release_id`；建单锁定                                 |
+| `flow_release_id`       | `VARCHAR(64)`   | 是  | —          | 逻辑引用 `kx_flow_form_release.release_id`；建单锁定，本单全部审批闸位与节点视图共读 |
+| `wo_type_code`          | `VARCHAR(6)`    | 否  | —          | FK→kx_wo_type.type_code · IDX                                                        |
+| `wo_type_sub_code`      | `VARCHAR(6)`    | 是  | —          | —                                                                                    |
+| `dept_code`             | `VARCHAR(64)`   | 否  | —          | FK→kx_org_unit.org_key · IDX                                                         |
+| `dept_name`             | `VARCHAR(128)`  | 否  | —          | —                                                                                    |
+| `title`                 | `VARCHAR(256)`  | 是  | —          | —                                                                                    |
+| `description`           | `VARCHAR(2048)` | 是  | —          | —                                                                                    |
+| `priority`              | `VARCHAR(16)`   | 否  | `'NORMAL'` | —                                                                                    |
+| `started_by`            | `VARCHAR(64)`   | 否  | —          | FK→kx_person.username · IDX                                                          |
+| `started_by_name`       | `VARCHAR(64)`   | 是  | —          | —                                                                                    |
+| `started_at`            | `TIMESTAMPTZ`   | 否  | —          | IDX                                                                                  |
+| `handler_actor`         | `VARCHAR(64)`   | 是  | —          | FK→kx_person.username · IDX                                                          |
+| `handler_name`          | `VARCHAR(64)`   | 是  | —          | —                                                                                    |
+| `pool_key`              | `VARCHAR(64)`   | 是  | —          | FK→kx_wo_pool.pool_key                                                               |
+| `pool_name`             | `VARCHAR(128)`  | 是  | —          | —                                                                                    |
+| `source_channel`        | `VARCHAR(16)`   | 否  | —          | —                                                                                    |
+| `source_system`         | `VARCHAR(64)`   | 是  | —          | FK→kx_intake_credential.system_key                                                   |
+| `deadline_at`           | `TIMESTAMPTZ`   | 是  | —          | IDX                                                                                  |
+| `longitude`             | `NUMERIC(10,7)` | 是  | —          | —                                                                                    |
+| `latitude`              | `NUMERIC(9,7)`  | 是  | —          | —                                                                                    |
+| `coord_system`          | `VARCHAR(8)`    | 是  | `'GCJ02'`  | —                                                                                    |
+| `processing_started_at` | `TIMESTAMPTZ`   | 是  | —          | —                                                                                    |
+| `completed_at`          | `TIMESTAMPTZ`   | 是  | —          | —                                                                                    |
+| `assigned_at`           | `TIMESTAMPTZ`   | 是  | —          | —                                                                                    |
+| `close_reason`          | `VARCHAR(32)`   | 是  | —          | —                                                                                    |
+| `status`                | `VARCHAR(24)`   | 否  | —          | IDX                                                                                  |
+| `doc_version`           | `INTEGER`       | 否  | `1`        | —                                                                                    |
+| `version_no`            | `BIGINT`        | 否  | `0`        | —                                                                                    |
+| `create_by`             | `VARCHAR(64)`   | 否  | —          | —                                                                                    |
+| `create_time`           | `TIMESTAMPTZ`   | 否  | —          | —                                                                                    |
+| `update_by`             | `VARCHAR(64)`   | 否  | —          | —                                                                                    |
+| `update_time`           | `TIMESTAMPTZ`   | 否  | —          | —                                                                                    |
 
 #### `kx_wo_transition`
 
@@ -2111,26 +2113,26 @@ erDiagram
 WHERE fork_base IS NOT NULL AND state IN ('READY'`, `'ACTIVE'`，唯一）
 - `uk_flow_join_active`（部分唯一）保证并发首达 join 记账收敛；`fork_base` / `arrived_count` 是 join 计数位。
 
-| 列                       | 类型           | 空  | 默认       | 键                                                          |
-| ------------------------ | -------------- | --- | ---------- | ----------------------------------------------------------- |
-| `id`                     | `BIGINT`       | 否  | —          | PK                                                          |
-| `instance_id`            | `VARCHAR(64)`  | 否  | —          | FK→kx_flow_execution.instance_id · IDX                      |
-| `execution_id`           | `BIGINT`       | 否  | —          | FK→kx_flow_execution.id · IDX                               |
-| `activity_id`            | `VARCHAR(128)` | 否  | —          | —                                                           |
-| `parent_inst_id`         | `BIGINT`       | 是  | —          | FK→kx_flow_activity_inst.id · IDX                           |
-| `mi_role`                | `VARCHAR(8)`   | 是  | —          | —                                                           |
-| `mi_index`               | `INTEGER`      | 是  | —          | —                                                           |
-| `state`                  | `VARCHAR(32)`  | 否  | `'ACTIVE'` | IDX                                                         |
-| `fork_base`              | `INTEGER`      | 是  | —          | —                                                           |
-| `arrived_count`          | `INTEGER`      | 否  | `0`        | —                                                           |
-| `mi_total`               | `INTEGER`      | 否  | `0`        | —                                                           |
-| `mi_active`              | `INTEGER`      | 否  | `0`        | —                                                           |
-| `mi_completed`           | `INTEGER`      | 否  | `0`        | —                                                           |
-| `mi_reject`              | `INTEGER`      | 否  | `0`        | —                                                           |
-| `mi_remaining_assignees` | `JSONB`        | 是  | —          | V33：顺序会签剩余人员的冻结顺序；并行与无可信名单的存量为空 |
-| `entered_at`             | `TIMESTAMPTZ`  | 否  | —          | —                                                           |
-| `completed_at`           | `TIMESTAMPTZ`  | 是  | —          | —                                                           |
-| `rev`                    | `BIGINT`       | 否  | `0`        | —                                                           |
+| 列                       | 类型           | 空  | 默认       | 键                                                         |
+| ------------------------ | -------------- | --- | ---------- | ---------------------------------------------------------- |
+| `id`                     | `BIGINT`       | 否  | —          | PK                                                         |
+| `instance_id`            | `VARCHAR(64)`  | 否  | —          | FK→kx_flow_execution.instance_id · IDX                     |
+| `execution_id`           | `BIGINT`       | 否  | —          | FK→kx_flow_execution.id · IDX                              |
+| `activity_id`            | `VARCHAR(128)` | 否  | —          | —                                                          |
+| `parent_inst_id`         | `BIGINT`       | 是  | —          | FK→kx_flow_activity_inst.id · IDX                          |
+| `mi_role`                | `VARCHAR(8)`   | 是  | —          | —                                                          |
+| `mi_index`               | `INTEGER`      | 是  | —          | —                                                          |
+| `state`                  | `VARCHAR(32)`  | 否  | `'ACTIVE'` | IDX                                                        |
+| `fork_base`              | `INTEGER`      | 是  | —          | —                                                          |
+| `arrived_count`          | `INTEGER`      | 否  | `0`        | —                                                          |
+| `mi_total`               | `INTEGER`      | 否  | `0`        | —                                                          |
+| `mi_active`              | `INTEGER`      | 否  | `0`        | —                                                          |
+| `mi_completed`           | `INTEGER`      | 否  | `0`        | —                                                          |
+| `mi_reject`              | `INTEGER`      | 否  | `0`        | —                                                          |
+| `mi_remaining_assignees` | `JSONB`        | 是  | —          | V9：顺序会签剩余人员的冻结顺序；并行与无可信名单的存量为空 |
+| `entered_at`             | `TIMESTAMPTZ`  | 否  | —          | —                                                          |
+| `completed_at`           | `TIMESTAMPTZ`  | 是  | —          | —                                                          |
+| `rev`                    | `BIGINT`       | 否  | `0`        | —                                                          |
 
 #### `kx_flow_task`
 
@@ -3033,7 +3035,7 @@ COALESCE(end_at,'infinity'),'[)') WITH &&)` —— 同一被代理人同时段�
 违例 SQLSTATE `23P01` 由 `WorkforceProxyService.mapExclusion` 转 42201 语义拒（并发窗口第二道，前置校验为第一道）。
 逻辑删除位：无（区间自然失效，删除面未开）。
 
-#### UWOC 网格与运营配置表（V201–V205 段，2026-12-08 批次1 起）
+#### UWOC 网格与运营配置表（V201–V202 段，2026-12-08 批次1 起）
 
 取材 = 只读参考仓 `grid-service`（`tb_grid_version_maintain` / `tb_grid_maintain` / `gis.tb_grid_base` /
 `tb_repair_site_base_info` / `tb_wo_dispatch_config`），**带过滤移植**：PostGIS 与 4549 平面米坐标整套不迁移
@@ -3057,31 +3059,31 @@ COALESCE(end_at,'infinity'),'[)') WITH &&)` —— 同一被代理人同时段�
 索引另有 `idx_uwoc_grid_version_create_time (create_time DESC)`。「至多一个生效版本」是**参考仓缺、下游却
 依赖其结果**的三处补强之一：参考仓取生效版本用无 `ORDER BY` 的 `selectOneByQuery`，多行启用时取到哪行由数据库决定。
 
-**`uwoc_grid`** · 版本内网格（迁移 V201 + V204 名单列；`grid_id` = 派单配置 GRID 档的匹配轴）
+**`uwoc_grid`** · 版本内网格（迁移 V201，四张名单列已折进建表段；`grid_id` = 派单配置 GRID 档的匹配轴）
 
-| 列                  | 类型            | 空  | 默认        | 键 / 约束                                                                                                 |
-| ------------------- | --------------- | --- | ----------- | --------------------------------------------------------------------------------------------------------- |
-| `id`                | `BIGINT`        | 否  | identity    | PK；坐标重叠多命中时**按 id 升序取第一条**（可复现的全部依据）                                            |
-| `tenant_id`         | `VARCHAR(32)`   | 否  | `'DEFAULT'` | —                                                                                                         |
-| `version_id`        | `BIGINT`        | 否  | —           | FK → `uwoc_grid_version.id`；IDX `(version_id, enabled)`                                                  |
-| `grid_id`           | `VARCHAR(40)`   | 否  | —           | **UNIQUE**；UUID 业务键，整版复制时**重新生成**（同一块网格在不同版本是不同 `grid_id`）                   |
-| `grid_name`         | `VARCHAR(120)`  | 否  | —           | UNIQUE `(version_id, grid_name)`（同版本内名称唯一 = 补强之二）                                           |
-| `dept_id`           | `VARCHAR(64)`   | 否  | `''`        | 基础平台部门树节点 id 字符串（空串 = 未配）；IDX                                                          |
-| `dept_name`         | `VARCHAR(120)`  | 否  | `''`        | 展示位（写入时按部门树解析落快照，读面不再回查）                                                          |
-| `belong_center`     | `VARCHAR(120)`  | 否  | `''`        | 归属营业厅/中心（自由文本）                                                                               |
-| `belong_area`       | `VARCHAR(255)`  | 否  | `''`        | 归属辖区（自由文本）                                                                                      |
-| `grid_admins`       | `JSONB`         | 否  | `'[]'`      | **网格长名单**（V204，承参考仓 `grid_admin`）；条目 `{"username","name"}`；CHECK `jsonb_typeof = 'array'` |
-| `grid_members`      | `JSONB`         | 否  | `'[]'`      | 网格员名单（承 `grid_member`）；同上                                                                      |
-| `meter_readers`     | `JSONB`         | 否  | `'[]'`      | 抄表员名单（承 `meter_member`）；同上                                                                     |
-| `other_members`     | `JSONB`         | 否  | `'[]'`      | 其他人员名单（承 `other_member`）；同上                                                                   |
-| `geom`              | `JSONB`         | 否  | —           | GeoJSON Geometry（`EPSG:4326`，`Polygon`/`MultiPolygon`）；无 PostGIS，判定走 JTS                         |
-| `area_sqm`          | `NUMERIC(18,2)` | 否  | `0`         | 写入时算定的平方米面积（统计与重叠排序用，**不参与命中判定**）                                            |
-| `geometry_repaired` | `BOOLEAN`       | 否  | `FALSE`     | 是否经 `buffer(0)` 自交修复落库（修复失败不落库，回 42284）                                               |
-| `enabled`           | `BOOLEAN`       | 否  | `TRUE`      | 停用 = 退出坐标命中判定，但目录端口仍能解析历史配置引用的网格                                             |
-| `version_no`        | `INTEGER`       | 否  | `0`         | 乐观锁 CAS（整版保存、启停、名单整组替换三者互斥）                                                        |
-| 审计四件套          | —               | 否  | —           | 同上                                                                                                      |
+| 列                  | 类型            | 空  | 默认        | 键 / 约束                                                                                                        |
+| ------------------- | --------------- | --- | ----------- | ---------------------------------------------------------------------------------------------------------------- |
+| `id`                | `BIGINT`        | 否  | identity    | PK；坐标重叠多命中时**按 id 升序取第一条**（可复现的全部依据）                                                   |
+| `tenant_id`         | `VARCHAR(32)`   | 否  | `'DEFAULT'` | —                                                                                                                |
+| `version_id`        | `BIGINT`        | 否  | —           | FK → `uwoc_grid_version.id`；IDX `(version_id, enabled)`                                                         |
+| `grid_id`           | `VARCHAR(40)`   | 否  | —           | **UNIQUE**；UUID 业务键，整版复制时**重新生成**（同一块网格在不同版本是不同 `grid_id`）                          |
+| `grid_name`         | `VARCHAR(120)`  | 否  | —           | UNIQUE `(version_id, grid_name)`（同版本内名称唯一 = 补强之二）                                                  |
+| `dept_id`           | `VARCHAR(64)`   | 否  | `''`        | 基础平台部门树节点 id 字符串（空串 = 未配）；IDX                                                                 |
+| `dept_name`         | `VARCHAR(120)`  | 否  | `''`        | 展示位（写入时按部门树解析落快照，读面不再回查）                                                                 |
+| `belong_center`     | `VARCHAR(120)`  | 否  | `''`        | 归属营业厅/中心（自由文本）                                                                                      |
+| `belong_area`       | `VARCHAR(255)`  | 否  | `''`        | 归属辖区（自由文本）                                                                                             |
+| `grid_admins`       | `JSONB`         | 否  | `'[]'`      | **网格长名单**（V201 建表段，承参考仓 `grid_admin`）；条目 `{"username","name"}`；CHECK `jsonb_typeof = 'array'` |
+| `grid_members`      | `JSONB`         | 否  | `'[]'`      | 网格员名单（承 `grid_member`）；同上                                                                             |
+| `meter_readers`     | `JSONB`         | 否  | `'[]'`      | 抄表员名单（承 `meter_member`）；同上                                                                            |
+| `other_members`     | `JSONB`         | 否  | `'[]'`      | 其他人员名单（承 `other_member`）；同上                                                                          |
+| `geom`              | `JSONB`         | 否  | —           | GeoJSON Geometry（`EPSG:4326`，`Polygon`/`MultiPolygon`）；无 PostGIS，判定走 JTS                                |
+| `area_sqm`          | `NUMERIC(18,2)` | 否  | `0`         | 写入时算定的平方米面积（统计与重叠排序用，**不参与命中判定**）                                                   |
+| `geometry_repaired` | `BOOLEAN`       | 否  | `FALSE`     | 是否经 `buffer(0)` 自交修复落库（修复失败不落库，回 42284）                                                      |
+| `enabled`           | `BOOLEAN`       | 否  | `TRUE`      | 停用 = 退出坐标命中判定，但目录端口仍能解析历史配置引用的网格                                                    |
+| `version_no`        | `INTEGER`       | 否  | `0`         | 乐观锁 CAS（整版保存、启停、名单整组替换三者互斥）                                                               |
+| 审计四件套          | —               | 否  | —           | 同上                                                                                                             |
 
-四张名单列（V204）的三条口径，逐条都是「不收口就会出错」的形态：
+四张名单列（V201）的三条口径，逐条都是「不收口就会出错」的形态：
 
 - **角色即列，条目不带 `humanType`**——参考仓旧版 `tb_grid_base.grid_member` 是一张 `memberList` + 条目上的
   `humanType`（`grid-admin` / `grid-member` / `grid-meter-reader`），其统计侧要整份展开这一列才能回答
@@ -3101,27 +3103,27 @@ COALESCE(end_at,'infinity'),'[)') WITH &&)` —— 同一被代理人同时段�
 
 **`uwoc_repair_site`** · 抢修站点（迁移 V202；`site_code` = 唯一匹配轴）
 
-| 列                 | 类型            | 空  | 默认        | 键 / 约束                                                                                                                                        |
-| ------------------ | --------------- | --- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`               | `BIGINT`        | 否  | identity    | PK                                                                                                                                               |
-| `tenant_id`        | `VARCHAR(32)`   | 否  | `'DEFAULT'` | —                                                                                                                                                |
-| `site_code`        | `VARCHAR(64)`   | 否  | —           | **UNIQUE** `uk_uwoc_repair_site_code`；保存后不可改（派单配置行存的是它）                                                                        |
-| `site_name`        | `VARCHAR(128)`  | 否  | `''`        | 只作展示与模糊检索，匹配一律用 `site_code`                                                                                                       |
-| `dept_id`          | `VARCHAR(60)`   | 否  | —           | 基础平台部门树节点 id（与工单总表 `dept_id` 同 id 空间；⛔不是本地组织表主键）                                                                   |
-| `dept_name`        | `VARCHAR(60)`   | 否  | `''`        | 展示位                                                                                                                                           |
-| `address`          | `VARCHAR(255)`  | 否  | `''`        | 自由文本                                                                                                                                         |
-| `longitude`        | `NUMERIC(10,7)` | 是  | —           | WGS84 十进制度（**禁 double、禁平面米坐标**，写入零换算）；值域与成对同条 CHECK 兜底                                                             |
-| `latitude`         | `NUMERIC(10,7)` | 是  | —           | 同上；`ck_uwoc_repair_site_lonlat` 要求两列**成对**存在或成对为空——单侧为空即双双为空，只给一列的写入被拒（成对臂显式带 `IS NOT NULL`，见 V205） |
-| `manage_area`      | `VARCHAR(1024)` | 否  | `''`        | 负责区域自由文本                                                                                                                                 |
-| `enabled`          | `BOOLEAN`       | 否  | `TRUE`      | 停用 = 不再被新增推荐，**既有派单配置行一律不动**                                                                                                |
-| `team_member_list` | `JSONB`         | 否  | `'[]'`      | 班组成员数组；键闭集 `name/phoneNumber/username/userId/userType`，仅 `name` 必填，`userId` 是**字符串**（19 位雪花，数字载体必丢精度）           |
-| `contact_list`     | `JSONB`         | 否  | `'[]'`      | 联系人数组，同闭集                                                                                                                               |
-| `version_no`       | `INTEGER`       | 否  | `0`         | 乐观锁 CAS                                                                                                                                       |
-| 审计四件套         | —               | 否  | —           | 同上                                                                                                                                             |
+| 列                 | 类型            | 空  | 默认        | 键 / 约束                                                                                                                                                   |
+| ------------------ | --------------- | --- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`               | `BIGINT`        | 否  | identity    | PK                                                                                                                                                          |
+| `tenant_id`        | `VARCHAR(32)`   | 否  | `'DEFAULT'` | —                                                                                                                                                           |
+| `site_code`        | `VARCHAR(64)`   | 否  | —           | **UNIQUE** `uk_uwoc_repair_site_code`；保存后不可改（派单配置行存的是它）                                                                                   |
+| `site_name`        | `VARCHAR(128)`  | 否  | `''`        | 只作展示与模糊检索，匹配一律用 `site_code`                                                                                                                  |
+| `dept_id`          | `VARCHAR(60)`   | 否  | —           | 基础平台部门树节点 id（与工单总表 `dept_id` 同 id 空间；⛔不是本地组织表主键）                                                                              |
+| `dept_name`        | `VARCHAR(60)`   | 否  | `''`        | 展示位                                                                                                                                                      |
+| `address`          | `VARCHAR(255)`  | 否  | `''`        | 自由文本                                                                                                                                                    |
+| `longitude`        | `NUMERIC(10,7)` | 是  | —           | WGS84 十进制度（**禁 double、禁平面米坐标**，写入零换算）；值域与成对同条 CHECK 兜底                                                                        |
+| `latitude`         | `NUMERIC(10,7)` | 是  | —           | 同上；`ck_uwoc_repair_site_lonlat` 要求两列**成对**存在或成对为空——单侧为空即双双为空，只给一列的写入被拒（成对臂显式带 `IS NOT NULL`，已折进 V202 建表段） |
+| `manage_area`      | `VARCHAR(1024)` | 否  | `''`        | 负责区域自由文本                                                                                                                                            |
+| `enabled`          | `BOOLEAN`       | 否  | `TRUE`      | 停用 = 不再被新增推荐，**既有派单配置行一律不动**                                                                                                           |
+| `team_member_list` | `JSONB`         | 否  | `'[]'`      | 班组成员数组；键闭集 `name/phoneNumber/username/userId/userType`，仅 `name` 必填，`userId` 是**字符串**（19 位雪花，数字载体必丢精度）                      |
+| `contact_list`     | `JSONB`         | 否  | `'[]'`      | 联系人数组，同闭集                                                                                                                                          |
+| `version_no`       | `INTEGER`       | 否  | `0`         | 乐观锁 CAS                                                                                                                                                  |
+| 审计四件套         | —               | 否  | —           | 同上                                                                                                                                                        |
 
 索引另有 `idx_uwoc_repair_site_dept (dept_id, enabled)`。坐标 CHECK 是第二道，应用层 42287 是第一道（与参考仓「先本地校验后落库」同序）。
 
-**`uwoc_wo_dispatch_config`** · 工单处置人 / 审核人配置（迁移 V203；一行 = 一个「工单类型 × 范围」轴）
+**`uwoc_wo_dispatch_config`** · 工单处置人 / 审核人配置（迁移 V202；一行 = 一个「工单类型 × 范围」轴）
 
 | 列                       | 类型           | 空  | 默认        | 键 / 约束                                                                            |
 | ------------------------ | -------------- | --- | ----------- | ------------------------------------------------------------------------------------ |
@@ -3244,7 +3246,7 @@ COALESCE(end_at,'infinity'),'[)') WITH &&)` —— 同一被代理人同时段�
 - 键与索引：
   - `uk_msg_rule_key`（`rule_key`，唯一）
   - `idx_msg_rule_status_event`（`status`, `event_type`）
-- V22 预置 17 条规则与 17 个模板（生产平台资产，随迁移链必载）；催办/超时族缺省 `MERGE 300` 秒抑制风暴。
+- V10 预置 17 条规则与 17 个模板（生产平台资产，随迁移链必载）；催办/超时族缺省 `MERGE 300` 秒抑制风暴。
 
 | 列                        | 类型           | 空  | 默认          | 键                              |
 | ------------------------- | -------------- | --- | ------------- | ------------------------------- |
@@ -3437,7 +3439,7 @@ COALESCE(end_at,'infinity'),'[)') WITH &&)` —— 同一被代理人同时段�
   - `idx_op_log_actor`（`actor_id`, `create_time`）
   - `idx_op_log_actor_key`（`actor_key`, `business_key`）
   - `idx_op_log_business`（`business_key`, `create_time`）
-- 复合主键 `(id, create_time)` 为按月分区预留；应用运行角色仅 `SELECT/INSERT`（V8 授权段）。
+- 复合主键 `(id, create_time)` 为按月分区预留；应用运行角色仅 `SELECT/INSERT`（V5 授权段）。
 
 | 列              | 类型           | 空  | 默认        | 键                            |
 | --------------- | -------------- | --- | ----------- | ----------------------------- |
@@ -3493,46 +3495,29 @@ COALESCE(end_at,'infinity'),'[)') WITH &&)` —— 同一被代理人同时段�
 
 ### 7.1 迁移清单
 
-迁移链共 27 个脚本（V1–V28，缺 V6；其中 V13 / V26 / V27 为 dev seed）：
+本检出迁移链共 12 个脚本（Kortex 段 V1–V10 + dev 种子段 V900/V901；门控开 = 历史表 12 行，门控关 = 10 行）。下表 V200–V202 三行属上游同步包的 UWOC 段，**本检出未引入**，保留为扩展口径：
 
-| 版本      | 内容                                                                                                                             | 表数        |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| V1        | 表结构建模六表                                                                                                                   | 6           |
-| V2        | 表单定义六表（含 `kx_wo_type`）                                                                                                  | 6           |
-| V3        | 平台横切三表（幂等 / 发件箱 / 数据变更）                                                                                         | 3           |
-| V4        | 运行态工单五表 + `kx_form_def.publish_config`                                                                                    | 5           |
-| V5        | 字典两表                                                                                                                         | 2           |
-| V7        | 分派域七表 + 区域/分派器种子                                                                                                     | 7           |
-| V8        | 审计双表 + 只追加授权                                                                                                            | 2           |
-| V9        | 接入凭证                                                                                                                         | 1           |
-| V10       | 人员组织五表                                                                                                                     | 5           |
-| V11       | 发件箱匹配五列 + 索引                                                                                                            | 0（增列）   |
-| V12       | 角色 / 人员角色 / 代理 / 负载四表 + 排他约束                                                                                     | 4           |
-| V13       | dev seed（人员组织演示数据）                                                                                                     | 0           |
-| V14       | SLA 策略 / 升级链 / 工单时钟三表                                                                                                 | 3           |
-| V15       | 工单草稿                                                                                                                         | 1           |
-| V16       | 工单首响钟列                                                                                                                     | 0（增列）   |
-| V17       | 流程核心十一表 + 行号序列                                                                                                        | 11          |
-| V18       | 表组 / 节点绑定 / 联合发布三表 + `release_id` 列                                                                                 | 3           |
-| V19       | 流程定义草稿两列                                                                                                                 | 0（增列）   |
-| V20       | `columnType` wire 值规范化（数据修复）                                                                                           | 0           |
-| V21       | 流程实例变量                                                                                                                     | 1           |
-| V22       | 消息渠道 / 模板 / 规则三表 + 17 规则与模板种子                                                                                   | 3           |
-| V23       | 待发消息 / 死信 / 发送日志 / 站内信 / 探活五表                                                                                   | 5           |
-| V24       | 工单审批闸位实例                                                                                                                 | 1           |
-| V25       | 催办 / 升级执行 / 任务时钟三表 + 首响越限列                                                                                      | 3           |
-| V26 / V27 | dev seed：远传表报警、异常上报（动态表示例 + 表单 + 类型）                                                                       | 2（业务表） |
-| V28       | 人员办理台账 `kx_wo_handle_record` + 存量迁移日志回填                                                                            | 1           |
-| V29–V31   | 工单分派草稿、联合发布引用、建单钉版三列（可空、不回填）                                                                         | 0           |
-| V200      | UWOC 段首表 `uwoc_workforce_proxy_config` + 三索引 + 排他约束                                                                    | 1           |
-| V201      | UWOC 网格版本 + 版本内网格（几何 jsonb/无 PostGIS）+ partial unique 生效版本键                                                   | 2           |
-| V202      | UWOC 抢修站点 `uwoc_repair_site` + 编码唯一键 + 经纬度成对值域 CHECK                                                             | 1           |
-| V203      | UWOC 工单处置人/审核人配置 `uwoc_wo_dispatch_config` + 轴唯一键 + 档位与范围键两条 CHECK                                         | 1           |
-| V204      | `uwoc_grid` 补四张名单列（网格长 / 网格员 / 抄表员 / 其他人员，jsonb 默认 `'[]'` + 数组形态 CHECK）                              | 0           |
-| V205      | 重定义 `ck_uwoc_repair_site_lonlat`：成对臂补 `IS NOT NULL`（原式含 NULL 操作数 ⇒ CHECK 得 NULL 而放行单侧坐标）+ 存量半对行归一 | 0           |
+| 版本 | 内容                                                                                                                                                                                     | 表数        |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| V1   | 设计域：表建模（表 / 列 / 审核）+ 表单（`kx_form_def` 含 `publish_config`、field / layout / version / widget / field_binding）+ 字典两表 + `kx_wo_type` + 表组草稿 `kx_form_table_group` | 15          |
+| V2   | 平台横切三表（幂等 / 发件箱含 N1 匹配状态机列 / 数据变更）                                                                                                                               | 3           |
+| V3   | 运行态工单八表（主表族含分派与联合发布钉版列 / 草稿 / 审批闸位实例 / 办理台账）                                                                                                          | 8           |
+| V4   | 分派域七表 + `kx_region_list` ADMIN 系统列表与 `kx_dispatch_dispatcher_state` CAPACITY 停用行种子                                                                                        | 7           |
+| V5   | 审计双表 + 只追加授权（GRANT/REVOKE 只覆盖 `kx_op_log` / `kx_op_detail` / `kx_form_data_change`）                                                                                        | 2           |
+| V6   | 接入凭证                                                                                                                                                                                 | 1           |
+| V7   | 人员组织九表（组织 / 班组 / 人员 / 角色 / 代理 / 负载）+ `btree_gist` 扩展与 `ex_proxy_config_person_period` 排他约束                                                                    | 9           |
+| V8   | SLA 策略 / 升级链 / 工单双时钟（含首响与首响越限列）/ 催办 / 升级执行 / 任务期限                                                                                                         | 6           |
+| V9   | 流程域：引擎 11 表 + 行号序列 + `kx_node_binding` / `kx_flow_form_release` / `kx_flow_variable` + `kx_process_def` 草稿两列与顺序 MI 剩余名单列                                          | 14          |
+| V10  | 消息渠道 / 模板 / 规则三表 + in-site 内置渠道与 17 模板 / 17 规则预置行（生产平台资产，`ON CONFLICT DO NOTHING`）+ 待发消息五表                                                          | 8           |
+| V200 | UWOC 段首表 `uwoc_workforce_proxy_config` + 三索引 + `btree_gist` 排他约束                                                                                                               | 1           |
+| V201 | UWOC 网格版本 + 版本内网格（几何 jsonb / 无 PostGIS、partial unique 生效版本键、四张名单列与数组形态 CHECK）                                                                             | 2           |
+| V202 | UWOC 抢修站点 `uwoc_repair_site`（`ck_uwoc_repair_site_lonlat` 取 NULL-safe 终态：成对臂带显式 `IS NOT NULL`）+ `uwoc_wo_dispatch_config`（轴唯一键 + 档位与范围键两条 CHECK）           | 2           |
+| V900 | dev seed：人员组织演示数据（demo-alice 等）                                                                                                                                              | 0           |
+| V901 | dev seed：远传表报警、异常上报（动态表示例 + 表单 + 类型）+ 表单发布配置固化 UPDATE                                                                                                      | 2（业务表） |
 
-> V200+ = UWOC 业务层保留段（表名不带 `kx_` 前缀，见 §6.7「UWOC 自有表」）。本表之后 V32/V33 两行的
-> 登记滞后（存量清单未随流程批补齐），补齐属文档债，不影响 runner 按数值升序应用。
+> V200+ = UWOC 业务层保留段（表名不带 `kx_` 前缀，见 §6.7「UWOC 自有表」）；V900+ = dev 种子保留段（门控
+> `kortex.migration.dev-seed`，缺省 false）。runner 按文件名**数值**升序，故种子恒在所有平台 DDL 之后应用；门控关时
+> V900 / V901 不应用也不记史（本检出历史表 10 行）。
 
 ### 7.2 结构治理规则
 
@@ -3553,7 +3538,7 @@ COALESCE(end_at,'infinity'),'[)') WITH &&)` —— 同一被代理人同时段�
 - [ ] 主键、`tenant_id`、审计四件套、`version_no`（可变表）按 §1.4 定式取舍，并在表注释写明理由。
 - [ ] 每列有中文注释或表注释覆盖用途；状态列注明值域 enum 出处。
 - [ ] 索引显式命名；业务不变式优先用部分唯一索引兜底。
-- [ ] 新增迁移脚本 `V29__...sql`（只增），同步 Exposed `Table` 对象与行 POJO。
+- [ ] 新增迁移脚本 `V11__...sql`（只增），同步 Exposed `Table` 对象与行 POJO。
 - [ ] 更新本文档 §1.2 表量、§3 分域图、§4 关系字典与 §6 数据字典。
 - [ ] 若引入跨域引用，登记逻辑外键与约束归属（应用层 / 部分唯一索引 / 软关联）。
 
@@ -3574,7 +3559,7 @@ COALESCE(end_at,'infinity'),'[)') WITH &&)` —— 同一被代理人同时段�
 
 ## 9. 维护与复现
 
-- **事实源**：`kortex-app/src/main/resources/migrations/V1–V28`（平台表）+ `modules/**/domain/table/*Tables.kt`（映射）；动态表以 `kx_table_registry.structure_def` 与 `kx_schema_version.structure_snapshot` 为准。
+- **事实源**：`kortex-app/src/main/resources/migrations/` 合并链（本检出 V1–V10 平台表；UWOC 表见上游同步包）+ `modules/**/domain/table/*Tables.kt`（映射）；动态表以 `kx_table_registry.structure_def` 与 `kx_schema_version.structure_snapshot` 为准。
 - **复现**：本文 §6 的列/类型/默认值/索引由迁移 DDL 机械解析生成；表注释取自迁移脚本注释，人工校订。
 - **校验**：`node website/scripts/check-mermaid.mjs` 解析全部 Mermaid 块；`node website/scripts/check-sidebar.mjs` 校验文档已在 `website/sidebars.js` 登记；`pnpm docs:build` 为文档站门禁。
 - **更新时机**：新增迁移、新增/删除表、列语义变更、跨域引用变更时同步更新本文，并在 §7.1 迁移清单追加版本行。

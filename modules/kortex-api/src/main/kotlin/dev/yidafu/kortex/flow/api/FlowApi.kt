@@ -237,15 +237,42 @@ data class SubmitView(
     // R15-6 块级投影（渲染包裁剪第一层——字段集已含；缺省空 = 未换轨实现旧形态，消费侧回落全量）
     val displayBlocks: List<String> = emptyList(),
     val editableBlocks: List<String> = emptyList(),
+    /** 绑定基线档位（缺省 BOUND = 命中绑定的常态；消费侧据此区分「按绑定裁剪」与「退化呈现」）*/
+    val baseline: ViewBaseline = ViewBaseline.BOUND,
 )
 
-/** 任务视图解析引用（R15-6 ——输入从绑定行换为 release + nodeKey；taskId 在场时 nodeKey/assignee 由流程域内解析）*/
+/**
+ * 节点视图的绑定基线档位——把「解析到了什么」从「返回了什么形状」里显式分离。
+ *
+ * 之前消费侧只能看 `editableFieldKeys` 是否为空，空集既可能是「该节点确实零可编辑块」（BOUND），
+ * 也可能是「压根没有绑定基线」（存量实例 / 独立表单），还可能是「结构版本行查无」（数据异常）——
+ * 三者对写入面的含义完全不同（照常收窄 / 兼容回落 / 必须收紧），静默同形即 fail-open 的温床。
+ */
+enum class ViewBaseline {
+    /** 命中绑定（release 快照段 / 节点绑定行 / IR 内嵌段）——块集按绑定精确裁剪，含空集 */
+    BOUND,
+
+    /** 无绑定基线（存量实例、独立表单）——整表单呈现 + 零可编辑，写入面按既有兼容口径回落缺省 */
+    UNBOUND,
+
+    /** 结构不可解析（表单版本快照行查无 = 数据异常）——呈现与写入都取最保守档，不回落全可编辑 */
+    UNRESOLVABLE,
+}
+
+/**
+ * 任务视图解析引用（R15-6 ——输入从绑定行换为 release + nodeKey；taskId 在场时 nodeKey/actor 由流程域内解析）
+ *
+ * [actor] = **谁在看 / 在改**，两消费面同源同义：写面（E8 权限集桥）传提交命令的操作人，
+ * 读面（工单详情聚合）传任务行的当前处理人。一期二值口径：非空 = 允许按绑定裁剪出可编辑态，
+ * 空 = 只读呈现（未挂人任务 / 未带操作人的读面）。真正的写入合法性由工单状态机命令守卫裁决，
+ * 本字段只决定呈现与收窄，不做授权判定。
+ */
 @Serializable
 data class TaskViewRef(
     val businessKey: String,
     val taskId: Long? = null,
     val nodeKey: String? = null,
-    val assignee: String? = null,
+    val actor: String? = null,
     /** START / TASK / HISTORY 词表（null = TASK 任务语义）*/
     val viewMode: String? = null,
 )
@@ -278,13 +305,13 @@ data class ApprovalTemplateRef(
 interface FlowViewResolutionApi {
     /**
      * taskRef → 视图集。[businessKey] = 单据锚（快照读取）；[nodeKey] = 流程节点键（发布快照绑定行）；
-     * [assignee] = 三态（本人 / 候选 / 只读——一期二值：assignee 非空 = editable，否则 display）。
-     * 实例 / 节点不存在 = null。
+     * [actor] = 谁在看 / 在改（三态之一期二值：非空 = editable 按绑定裁剪，空 = 只读 display——
+     * 见 [TaskViewRef.actor]）。实例 / 节点不存在 = null。
      */
     fun resolve(
         businessKey: String,
         nodeKey: String,
-        assignee: String?,
+        actor: String?,
     ): SubmitView?
 
     /**
@@ -293,5 +320,5 @@ interface FlowViewResolutionApi {
      * viewMode = START 全量可编辑 / HISTORY 全量只读，均不查绑定）。默认实现委托旧三参签名，
      * 既有实现零破坏渐进换轨。
      */
-    fun resolve(ref: TaskViewRef): SubmitView? = resolve(ref.businessKey, ref.nodeKey ?: return null, ref.assignee)
+    fun resolve(ref: TaskViewRef): SubmitView? = resolve(ref.businessKey, ref.nodeKey ?: return null, ref.actor)
 }

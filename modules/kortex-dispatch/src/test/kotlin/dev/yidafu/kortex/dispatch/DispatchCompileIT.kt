@@ -291,14 +291,14 @@ class DispatchCompileIT {
         ): List<ScoredTarget> = emptyList()
     }
 
-    /** 建表 = V7 迁移真身（DispatchDomainIT 同款口径） */
+    /** 建表 = V4 迁移真身（DispatchDomainIT 同款口径） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
                 SchemaBoot::class.java.classLoader
-                    .getResource("V7__dispatch.sql")!!
+                    .getResource("V4__dispatch.sql")!!
                     .readText()
             val statements =
                 sql

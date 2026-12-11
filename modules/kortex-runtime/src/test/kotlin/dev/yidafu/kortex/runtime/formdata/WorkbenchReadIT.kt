@@ -12,6 +12,7 @@ import dev.yidafu.kortex.common.spi.SpiRegistry
 import dev.yidafu.kortex.flow.api.FlowViewResolutionApi
 import dev.yidafu.kortex.flow.api.SubmitView
 import dev.yidafu.kortex.flow.api.TaskViewRef
+import dev.yidafu.kortex.flow.api.ViewBaseline
 import dev.yidafu.kortex.intake.core.idempotency.IdempotencyPortImpl
 import dev.yidafu.kortex.intake.domain.repository.IntakeIdempotencyRepository
 import dev.yidafu.kortex.message.api.KEvent
@@ -122,7 +123,7 @@ import org.testcontainers.utility.DockerImageName
 
 /*
  * WB1/WB2/WB3 读面全链 IT（三行测试要点逐条）：真 PG（Testcontainers）
- * 执行 V2/V3/V4/V15 迁移真身 + 业务动态表建表；WB4 数据查询面独立 IT（DataQueryIT——V8 op_log +
+ * 执行 V1+V2+V3 迁移真身 + 业务动态表建表；WB4 数据查询面独立 IT（DataQueryIT——V5 op_log +
  * pg_class 熔断注入场景分离，避免本类场景互扰）。
  */
 @SpringBootTest(classes = [WorkbenchReadIT.Cfg::class])
@@ -262,20 +263,16 @@ class WorkbenchReadIT {
         fun schemaBoot(ds: DataSource): WbSchemaBoot = WbSchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = V2/V3/V4/V15 迁移真身 + 业务动态表（主表 wo_it_record + 子表 wo_it_item） */
+    /** 建表 = V1+V2+V3 迁移真身 + 业务动态表（主表 wo_it_record + 子表 wo_it_item） */
     class WbSchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val migrations =
                 listOf(
-                    "V2__design_modeling_form.sql",
-                    "V3__platform_core.sql",
-                    "V4__runtime_work_order.sql",
-                    "V15__runtime_wo_draft.sql",
-                    "V24__runtime_wo_gate.sql",
-                    "V28__runtime_wo_handle_record.sql",
-                    "V31__runtime_work_order_dispatch_pin.sql",
+                    "V1__design_modeling.sql",
+                    "V2__platform_core.sql",
+                    "V3__runtime_work_order.sql",
                 ).joinToString("\n") {
                     WbSchemaBoot::class.java.classLoader
                         .getResource(it)!!
@@ -361,8 +358,8 @@ class WorkbenchReadIT {
         override fun resolve(
             businessKey: String,
             nodeKey: String,
-            assignee: String?,
-        ): SubmitView? = next.also { refs += TaskViewRef(businessKey, nodeKey = nodeKey, assignee = assignee) }
+            actor: String?,
+        ): SubmitView? = next.also { refs += TaskViewRef(businessKey, nodeKey = nodeKey, actor = actor) }
 
         override fun resolve(ref: TaskViewRef): SubmitView? = next.also { refs += ref }
     }
@@ -1805,6 +1802,20 @@ class WorkbenchReadIT {
         val degradedPkg = checkNotNull(degraded.renderPackage)
         assertTrue(degradedPkg.degraded)
         assertNull(degradedPkg.form)
+        // 结构不可解析档（表单版本快照行查无）→ 同样不裁剪 + degraded 如实置位；
+        // 空块集在这里是「无从判定」，若据其裁剪详情会被裁成空表单（fail-closed 的是写面，不是呈现面）
+        flowViewApi.next =
+            SubmitView(
+                formKey = "render-form5",
+                formVersion = 1,
+                displayBlocks = listOf("basic"),
+                editableBlocks = listOf("basic"),
+                baseline = ViewBaseline.UNRESOLVABLE,
+            )
+        val unresolvable = inTx { aggregator.aggregate("BK-RP6", null, "bob", "TASK", 7L) }
+        val unresolvablePkg = checkNotNull(unresolvable.renderPackage)
+        assertTrue(unresolvablePkg.degraded, "无从判定档如实降级")
+        assertNull(unresolvablePkg.form, "不裁剪 = 渲染包不造值但也不按空块集裁剪")
         // HISTORY 词表（显式视角）——只读且不查绑定
         val history = inTx { aggregator.aggregate("BK-RP6", null, "bob", "HISTORY", null) }
         val historyPkg = checkNotNull(history.renderPackage)

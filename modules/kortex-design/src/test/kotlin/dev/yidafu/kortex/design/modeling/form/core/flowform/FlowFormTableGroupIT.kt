@@ -43,7 +43,7 @@ import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 
 /*
- * 表组写链 IT（R15-2——真 PG + V1/V2/V4/V17/V18 迁移 SQL 真身；仓/适配器/生成器/锁定器全真走查）：
+ * 表组写链 IT（R15-2——真 PG + V1+V3+V9 迁移 SQL 真身；仓/适配器/生成器/锁定器全真走查）：
  * 保存落行（版本集体推进）→ 块目录/字段行/绑定行真落库（平台字段绑 ORDER 白名单 + 跨表同名消解 +
  * 系统列排除 + 控件缺位降级——本上下文无组件种子）→ 已存在块目录不覆盖 → CAS 40902 →
  * 锁定器四臂（成功/幂等/抢先 42249/悬空 40423）。
@@ -97,19 +97,16 @@ class FlowFormTableGroupIT {
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = 执行 V1+V2+V4+V17+V18 迁移 SQL 真身（FlowFormReadIT 同款清单） */
+    /** 建表 = 执行 V1+V3+V9 迁移 SQL 真身（FlowFormReadIT 同款清单） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
                 listOf(
-                    "V1__design_modeling_table.sql",
-                    "V2__design_modeling_form.sql",
-                    "V4__runtime_work_order.sql",
-                    "V17__flow_core_tables.sql",
-                    "V18__flow_form_release.sql",
-                    "V29__design_work_order_dispatch.sql",
+                    "V1__design_modeling.sql",
+                    "V3__runtime_work_order.sql",
+                    "V9__flow.sql",
                 ).joinToString("\n") {
                     SchemaBoot::class.java.classLoader
                         .getResource(it)!!

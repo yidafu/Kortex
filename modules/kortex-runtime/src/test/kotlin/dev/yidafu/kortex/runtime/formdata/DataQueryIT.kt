@@ -41,7 +41,7 @@ import org.testcontainers.utility.DockerImageName
 
 /*
  * WB4 数据查询面 IT（WB4 行——熔断阈值族逐条 / 白名单 42201 /
- * 算子矩阵 / LIKE 转义 / 参与视角三路下推 / 缺省序 / size ≤0 totalPages null；V8 op_log 真身 +
+ * 算子矩阵 / LIKE 转义 / 参与视角三路下推 / 缺省序 / size ≤0 totalPages null；V5 op_log 真身 +
  * pg_class reltuples 直改注入熔断两态）。
  */
 @SpringBootTest(classes = [DataQueryIT.Cfg::class])
@@ -97,15 +97,14 @@ class DataQueryIT {
         fun orgQueryApi(): FakeOrgQueryApiDataQuery = FakeOrgQueryApiDataQuery()
     }
 
-    /** 建表 = V4 工单主表（LEFT JOIN 维度源）+ V8 op_log 真身（参与视角自证子查询）+ WB4 业务三表（主/子/裸边） */
+    /** 建表 = V2 工单主表（LEFT JOIN 维度源）+ V1 op_log 真身（参与视角自证子查询）+ WB4 业务三表（主/子/裸边） */
     class DqSchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
-            exec(classpathSql("V2__design_modeling_form.sql"))
-            exec(classpathSql("V4__runtime_work_order.sql"))
-            exec(classpathSql("V31__runtime_work_order_dispatch_pin.sql"))
-            exec(classpathSql("V8__audit.sql"))
+            exec(classpathSql("V1__design_modeling.sql"))
+            exec(classpathSql("V3__runtime_work_order.sql"))
+            exec(classpathSql("V5__audit.sql"))
             exec(
                 """
                 CREATE TABLE dq_main (

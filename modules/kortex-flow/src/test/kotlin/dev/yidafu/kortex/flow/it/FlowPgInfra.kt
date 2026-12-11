@@ -36,7 +36,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.testcontainers.containers.PostgreSQLContainer
 
 /*
- * 流程域 IT 基建（切片 D——Testcontainers 真 PG；建表 = 执行 kortex-app V17 迁移 SQL 真身
+ * 流程域 IT 基建（切片 D——Testcontainers 真 PG；建表 = 执行 kortex-app V9 迁移 SQL 真身
  * （表单域 sla/workforce IT 同源引用零双源）；Exposed Database.connect + 事务桥 =
  * TransactionExecutor 端口真实现形（app 装配 = Spring tx 桥，本处 = Exposed 裸事务桥——语义同面）。
  */
@@ -62,12 +62,7 @@ object FlowPgInfra {
             ?: synchronized(this) {
                 database
                     ?: run {
-                        applyScript("V17__flow_core_tables.sql")
-                        applyScript("V18__flow_form_release.sql")
-                        applyScript("V19__process_draft.sql")
-                        applyScript("V21__flow_variable.sql")
-                        applyScript("V30__flow_work_order_dispatch.sql")
-                        applyScript("V33__flow_sequential_mi_roster.sql")
+                        applyScript("V9__flow.sql")
                         Database.connect(dataSource).also { database = it }
                     }
             }

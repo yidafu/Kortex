@@ -8,6 +8,8 @@ export interface ReadinessStep {
   step: string;
   ready: boolean;
   reason: string;
+  /** 就绪态补充提醒（就绪 ≠ 终态时有值，如步⑦已发布但草稿比发布态更新；缺省 = 无提醒） */
+  note?: string;
 }
 
 export type FlowStepKey = "1" | "2" | "3" | "4" | "5" | "6" | "7";
@@ -71,6 +73,8 @@ export interface DerivedFlowStep {
   state: "done" | "current" | "todo";
   /** 未就绪原因（就绪时缺省；blockedHint 载体） */
   reason?: string;
+  /** 就绪态补充提醒（未就绪时缺省——语义归 reason，两者不同时出现） */
+  note?: string;
 }
 
 /**
@@ -96,6 +100,7 @@ export function deriveFlowSteps(
       labelKey: STEP_LABEL_KEYS[key],
       state,
       reason: entry.ready ? undefined : entry.reason || undefined,
+      note: entry.ready ? entry.note || undefined : undefined,
     };
   });
 }

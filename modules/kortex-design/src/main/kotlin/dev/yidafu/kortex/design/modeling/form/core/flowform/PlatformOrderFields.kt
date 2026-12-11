@@ -7,7 +7,7 @@ import dev.yidafu.kortex.design.modeling.table.core.CompatMatrix
  * 平台默认字段词表（R15-b + 2026-11-14 用户裁定①——平台字段绑 kx_work_order 白名单列，
  * 不在业务表重复建列；basic 块自动带平台字段 + MAIN 非系统列，业务表只承载系统列 + 业务列）。
  *
- * 白名单列集 = R11 主表基本信息列在 kx_work_order（V4 迁移）的实际在场子集：
+ * 白名单列集 = R11 主表基本信息列在 kx_work_order（V3 迁移）的实际在场子集：
  * 附件（attachments）「如有」——主表无此列，一期词表不含（列由平台迁移通道扩列后随本表增补）。
  * 管控列（status/handler/pool/时刻列等）禁绑 = 白名单封闭集的反向语义（Check17 唯一判据 =
  * ORDER 根绑定列 ∈ 白名单），不另立管控列黑名单双源。

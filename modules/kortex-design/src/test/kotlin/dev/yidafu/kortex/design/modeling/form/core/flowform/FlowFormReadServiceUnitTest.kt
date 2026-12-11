@@ -171,15 +171,16 @@ private class FakeRegistry(
     override fun countActiveTables(): Int = activeCount
 }
 
-/** 两扩展服务 + 读服务同源直构（source 共用——fake 单实例） */
+/** 两扩展服务 + 读服务同源直构（source 共用——fake 单实例；draftDirty = ⑦ 提醒脏位替身） */
 private class Harness(
     val source: FlowFormAssetSource,
     val registry: TableRegistryReadPort = FakeRegistry(),
     val flowAssets: FlowFormAssetReadPort? = null,
+    val draftDirty: Boolean = false,
 ) {
     private val bindings = NodeBindingService(source, NoOpAuditRecorder, flowAssets)
     private val dispatches = NodeDispatchService(bindings, source, NoOpAuditRecorder, flowAssets)
-    val read = FlowFormReadService(source, registry, bindings, dispatches, flowAssets)
+    val read = FlowFormReadService(source, registry, bindings, dispatches, flowAssets, FormDraftDirtySource { draftDirty })
 }
 
 class FlowFormReadServiceUnitTest :
@@ -190,7 +191,8 @@ class FlowFormReadServiceUnitTest :
             source: FlowFormAssetSource,
             registry: TableRegistryReadPort = FakeRegistry(),
             flowAssets: FlowFormAssetReadPort? = null,
-        ) = Harness(source, registry, flowAssets).read
+            draftDirty: Boolean = false,
+        ) = Harness(source, registry, flowAssets, draftDirty).read
         test("formKey 不存在——detail 与 table-group 双入口 40439") {
             val svc = service(FakeSource(def = null))
             val exDetail = shouldThrow<KortexException> { svc.getDetail("ghost") }
@@ -428,6 +430,43 @@ class FlowFormReadServiceUnitTest :
                 )
             (!unreleased[6].ready) shouldBe true
             (unreleased[6].reason) shouldBe (FlowFormReadService.REASON_STEP7)
+        }
+        test("readiness ⑦ note 四臂——已发布∧草稿更新才提醒（未发布无「已发布」可落后）") {
+            fun step7(
+                released: Int?,
+                dirty: Boolean,
+            ) = FlowFormReadService.readinessOf(
+                activeTables = 1,
+                mainCount = 1,
+                groupSize = 1,
+                blocksCount = 1,
+                processLinked = true,
+                processDraftReady = true,
+                unboundNodes = emptyList(),
+                undispatchedNodes = emptyList(),
+                latestReleaseVersion = released,
+                formDraftDirty = dirty,
+            )[6]
+
+            withClue("已发布 + 草稿更新 = 提醒") {
+                (step7(2, true).note) shouldBe (FlowFormReadService.NOTE_STEP7_DRAFT_AHEAD)
+            }
+            withClue("已发布 + 草稿即发布态 = 无提醒") { (step7(2, false).note) shouldBe ("") }
+            withClue("未发布 = 无提醒（语义归 reason）") { (step7(null, true).note) shouldBe ("") }
+            (step7(null, true).reason) shouldBe (FlowFormReadService.REASON_STEP7)
+            withClue("未发布 + 草稿干净 = 无提醒") { (step7(null, false).note) shouldBe ("") }
+        }
+        test("⑦ note 经聚合读落地——脏位端口注入，就绪步带提醒") {
+            val source = FakeSource(def = def(approvalKey = "std-approval"), group = listOf(groupRow("wo_main", TableGroupRole.MAIN)))
+            val agg =
+                service(
+                    source,
+                    FakeRegistry(activeCount = 1),
+                    flowAssets = FakeFlowAssets(latest = 3, xml = "<bpmn/>", versionNo = 4),
+                    draftDirty = true,
+                ).getDetail("ff_main")
+            (agg.readiness[6].ready) shouldBe true
+            (agg.readiness[6].note) shouldBe (FlowFormReadService.NOTE_STEP7_DRAFT_AHEAD)
         }
         test("表组投影——registry 富化 ACTIVE owner 版本 与悬空缺位") {
             val source =

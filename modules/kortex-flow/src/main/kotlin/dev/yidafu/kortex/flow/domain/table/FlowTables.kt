@@ -14,10 +14,10 @@ import org.jetbrains.exposed.v1.json.jsonb
 
 /*
  * 流程域自有表全集（切片 D / F1+F2——列集的一期 11 表落位；
- * R15-1 批增 2 表——kx_node_binding / kx_flow_form_release〔
- * V18__flow_form_release.sql 同批〕；R15-3 批 kx_process_def 增草稿两列——draft_xml/draft_version_no，
- * V19__process_draft.sql）。
- * 与 V17/V18/V19 迁移 SQL 逐列人工对照一致（Exposed Migrations diff 工具挂账基建批，
+ * R15-1 批增 2 表——kx_node_binding / kx_flow_form_release；R15-3 批 kx_process_def 增草稿两列——
+ * draft_xml/draft_version_no。迁移段合并后同落 V9__flow.sql（表组草稿 kx_form_table_group 随设计域
+ * 落 V1__design_modeling.sql）。
+ * 与 V9__flow.sql 迁移 SQL 逐列人工对照一致（Exposed Migrations diff 工具挂账基建批，
  * 手写 SQL 人工审核即权威——规则 7 Table 对象 = schema 唯一权威源，迁移 SQL 为其投影）。
  *
  * 定式差异（SQL 头注同源注记）：
@@ -44,10 +44,10 @@ object ProcessDefTable : LongIdTable("kx_process_def"), AuditColumns {
     val deleted = bool("deleted").default(false)
     val versionNo = long("version_no").default(0)
 
-    /** 草稿 BPMN XML 全文（R15-3 V19——NULL = 无草稿，读通道回落最新已发布版本 bpmn_xml） */
+    /** 草稿 BPMN XML 全文（R15-3 草稿轴——NULL = 无草稿，读通道回落最新已发布版本 bpmn_xml） */
     val draftXml = text("draft_xml").nullable()
 
-    /** 草稿乐观锁 CAS 计数器（R15-3 V19——首存携 0 失配 40980；与定义态 version_no 正交不互扰） */
+    /** 草稿乐观锁 CAS 计数器（R15-3 草稿轴——首存携 0 失配 40980；与定义态 version_no 正交不互扰） */
     val draftVersionNo = long("draft_version_no").default(0)
     override val createBy = varchar("create_by", 64)
     override val createTime = timestampWithTimeZone("create_time")
@@ -165,7 +165,7 @@ object FlowActivityInstTable : Table("kx_flow_activity_inst") {
     }
 }
 
-/** kx_flow_task 任务（R12-c seed_json 列；完成幂等部分唯一索引 V17 人工补段） */
+/** kx_flow_task 任务（R12-c seed_json 列；完成幂等部分唯一索引 V9 人工补段） */
 object FlowTaskTable : Table("kx_flow_task") {
     val id = long("id")
     val instanceId = varchar("instance_id", 64)
@@ -186,7 +186,7 @@ object FlowTaskTable : Table("kx_flow_task") {
     val seedJson = jsonb("seed_json", JsonElementCarrier::serialize, JsonElementCarrier::deserialize).nullable()
     val rev = long("rev").default(0)
 
-    // DB 侧 default now() 盖戳（V17）——内核行对象零时间源纪律，INSERT 不带列即由库缺省填充
+    // DB 侧 default now() 盖戳（V9）——内核行对象零时间源纪律，INSERT 不带列即由库缺省填充
     val createdAt = timestampWithTimeZone("created_at").nullable()
 
     override val primaryKey = PrimaryKey(id)
@@ -366,7 +366,7 @@ object FlowFormReleaseTable : Table("kx_flow_form_release") {
     init {
         uniqueIndex(customIndexName = "uk_flow_form_release_version", formKey, releaseVersion)
         uniqueIndex(customIndexName = "uk_flow_form_release_idem", idempotencyKey)
-        // release_version DESC 降序仅 V18 SQL 侧表达（Exposed DSL 无降序索引登记）——读侧 orderBy DESC
+        // release_version DESC 降序仅 V9 SQL 侧表达（Exposed DSL 无降序索引登记）——读侧 orderBy DESC
         // 消费，本索引登记为同列升序（仅扫描优化面，语义一致）
         index(customIndexName = "idx_flow_form_release_form", isUnique = false, formKey, releaseVersion)
     }

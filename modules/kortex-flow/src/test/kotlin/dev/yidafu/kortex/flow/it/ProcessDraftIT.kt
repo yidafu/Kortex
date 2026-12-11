@@ -21,7 +21,7 @@ import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.jdbc.insert
 
 /*
- * 草稿轴 IT（R15-3——真 PG + V19 迁移真身：PUT draft CAS 40980 / PARSE 拒存 42304 / 定义查无 40412 /
+ * 草稿轴 IT（R15-3——真 PG + V9 迁移真身：PUT draft CAS 40980 / PARSE 拒存 42304 / 定义查无 40412 /
  * 草稿优先读通道回落 / 节点扩展合并 + ensureDefinition createIfAbsent 通道；纯函数面归
  * ProcessDraftXmlTest——本 IT 事务/仓/CAS 面。编译器真身 BpmnCompiler testImplementation 直引，
  * F1 发布管线 IT 同款口径）。
@@ -44,7 +44,7 @@ private const val BPMN =
   </bpmn:process>
 </bpmn:definitions>"""
 
-/** 测试侧插行（kx_process_def 最小列集——草稿两列随 V19 缺省填充） */
+/** 测试侧插行（kx_process_def 最小列集——草稿两列随 V9 缺省填充） */
 private fun insertDefRow(defKey: String) {
     ProcessDefTable.insert {
         it[processDefKey] = defKey

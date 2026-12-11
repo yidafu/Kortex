@@ -197,13 +197,15 @@ data class WorkOrderDispatchTrigger(
  * 闸位审批启动载体（端口泛化 + 九-3 定式——kortex-runtime GateService 为唯一调用方，
  * defKey 解析职责上收调用方，流程域适配器退纯转发）。[engineKey] = 引擎键（= 引擎 businessKey /
  * 实例 id / 事件 scope.businessKey 三同值）：PRE 档 = 工单 businessKey（既有形态零回归）；
- * 中后置档 = `{businessKey}::G::{gateId}` 合成键（uk_flow_business_key
- * 「同键一实例」语义保持且多闸位并存合法）。[gate] = 闸位词值（封闭集校验归调用方）；[defKey] =
- * 声明键解析产物（发起时固化）；[requestPayload] = 发起命令原参（CANCEL reason / TRANSFER 目标——
- * 通过后驱动命令实参源；null = 无参闸）。
+ * 中后置档 = `G::{gateId}` 合成键（uk_flow_business_key
+ * 「同键一实例」语义保持且多闸位并存合法）。[businessKey] = **工单轴业务号**（与 engineKey 区分：
+ * 中后置档的引擎键是合成键，回指工单只靠本字段——联合发布钉版按单取锚的唯一路径，多闸位不 skew）。
+ * [gate] = 闸位词值（封闭集校验归调用方）；[defKey] = 声明键解析产物（发起时固化）；[requestPayload] =
+ * 发起命令原参（CANCEL reason / TRANSFER 目标——通过后驱动命令实参源；null = 无参闸）。
  */
 data class GateStartApproval(
     val engineKey: String,
+    val businessKey: String,
     val gate: String,
     val defKey: String,
     val initiator: String,
@@ -217,6 +219,15 @@ data class GateStartApproval(
 interface WorkOrderApprovalPort {
     /** 启动闸位审批（闸位绑定命令改道 / 建单前置段——流程实例由流程域建） */
     fun start(request: GateStartApproval)
+
+    /**
+     * 建单期联合发布钉版解析（一单一定案：后续所有闸位与节点视图都读这一版，发布新版本不影响在途单）。
+     * 缺省 null = 无联合发布基线（独立表单 / 纯审批流程 / 存量定义），消费侧回落「最新发布」语义。
+     */
+    fun releaseIdForNewOrder(
+        formKey: String,
+        defKey: String?,
+    ): String? = null
 
     /** 闸位撤回（发起人守卫在流程命令侧；[approvalInstanceId] = 引擎键——PRE 行 = businessKey 同值） */
     fun withdrawGate(

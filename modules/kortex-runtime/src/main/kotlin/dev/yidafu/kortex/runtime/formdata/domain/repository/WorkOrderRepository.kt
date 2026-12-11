@@ -71,6 +71,7 @@ class WorkOrderRepository {
         completedAt: OffsetDateTime? = null,
         closeReason: String? = null,
         dispatchReleaseId: String? = null,
+        flowReleaseId: String? = null,
     ): Long =
         WorkOrderTable
             .insert {
@@ -78,6 +79,7 @@ class WorkOrderRepository {
                 it[WorkOrderTable.formKey] = formKey
                 it[WorkOrderTable.formVersion] = formVersion
                 it[WorkOrderTable.dispatchReleaseId] = dispatchReleaseId
+                it[WorkOrderTable.flowReleaseId] = flowReleaseId
                 it[WorkOrderTable.woTypeCode] = woTypeCode
                 it[WorkOrderTable.woTypeSubCode] = woTypeSubCode
                 it[WorkOrderTable.deptCode] = deptCode

@@ -10,7 +10,7 @@ import org.jetbrains.exposed.v1.json.jsonb
 
 /*
  * kx_outbox_event 发件箱本体（N1 收编 common PlatformTables 同表
- * 的域内 Table 对象；建表 = V3，匹配状态机列 = V11〔零新表 ALTER〕，本对象零建表职责 D21）。
+ * 的域内 Table 对象；建表 = V2，匹配状态机列 = V10〔零新表 ALTER〕，本对象零建表职责 D21）。
  * 同表双 Table 对象临时并存（common 侧切片 A 版不动——物理收编由主会话集线批执行）。
  *
  * 与目标面的差异注记（列已存在/缺位的落位时序）：
@@ -19,7 +19,7 @@ import org.jetbrains.exposed.v1.json.jsonb
  * - doc_version 为切片 A 遗留列保留（common KEvent 载体面）——message.api KEvent 无此字段，恒 null；
  * - status 列 DEFAULT 仍 'PENDING'（V3 面）——本域入箱显式写 PENDING_MATCH；旧值 PENDING（common
  *   OutboxJdbcPublisher 写入）在拾取谓词兼容，收编完成后仅存三态；
- * - task_id 已建（V11）——站内信 target_type 推导取值源随任务面批启用。
+ * - task_id 已建（V2 段）——站内信 target_type 推导取值源随任务面批启用。
  */
 
 /** 匹配三态（wire 即列值——枚举列 varchar 无 CHECK，值域权威 = 本 enum 就近声明）*/

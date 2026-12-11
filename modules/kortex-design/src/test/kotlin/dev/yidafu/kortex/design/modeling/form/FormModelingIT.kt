@@ -29,10 +29,14 @@ import dev.yidafu.kortex.design.modeling.form.core.flowform.FakeFlowFormPort
 import dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormAssetSourceAdapter
 import dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormListService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.FlowFormReadService
+import dev.yidafu.kortex.design.modeling.form.core.flowform.FormDraftDirtySourceAdapter
 import dev.yidafu.kortex.design.modeling.form.core.flowform.FormReleasePortAdapter
 import dev.yidafu.kortex.design.modeling.form.core.flowform.NodeBindingService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.NodeDispatchService
 import dev.yidafu.kortex.design.modeling.form.core.flowform.PreviewService
+import dev.yidafu.kortex.design.modeling.form.core.flowform.TableGroupDraftStoreAdapter
+import dev.yidafu.kortex.design.modeling.form.core.flowform.TableGroupOwnerLocker
+import dev.yidafu.kortex.design.modeling.form.core.flowform.TableGroupOwnerRegistryAdapter
 import dev.yidafu.kortex.design.modeling.form.core.flowform.WorkOrderDispatchService
 import dev.yidafu.kortex.design.modeling.form.core.port.QuickJsScriptEvaluatorAdapter
 import dev.yidafu.kortex.design.modeling.form.core.port.TableRegistryReadAdapter
@@ -155,7 +159,7 @@ import org.testcontainers.utility.DockerImageName
  * 表单子域全链 IT（Testcontainers 真 PG；A2 验证面）：
  * 种子（24 BUILTIN + 幂等三态）→ 建单（键校验/绑定四守卫）→ 字段（谓词族/废弃/不可变/定稿）
  * → 布局 → 绑定（全量替换/owner 锁）→ 发布（校验链/快照/事件/幂等防呆）→ 版本读面。
- * 建表 = 执行 V1+V2 迁移 SQL 真身（test resources 挂 app migrations 目录，与生产 MigrationRunner 同文件）。
+ * 建表 = 执行 V1 迁移 SQL 真身（test resources 挂 app migrations 目录，与生产 MigrationRunner 同文件）。
  */
 
 @SpringBootTest(classes = [FormModelingIT.Cfg::class])
@@ -205,8 +209,12 @@ class FormModelingIT {
         WorkOrderDispatchService::class,
         FlowFormAssetSourceAdapter::class,
         FlowFormReadService::class,
+        FormDraftDirtySourceAdapter::class,
         FlowFormListService::class,
         FormReleasePortAdapter::class,
+        TableGroupDraftStoreAdapter::class,
+        TableGroupOwnerRegistryAdapter::class,
+        TableGroupOwnerLocker::class,
         PreviewService::class,
         NodeBindingService::class,
         NodeDispatchService::class,
@@ -289,19 +297,16 @@ class FormModelingIT {
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = 执行 V1+V2 迁移 SQL 真身 */
+    /** 建表 = 执行 V1 迁移 SQL 真身 */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
                 listOf(
-                    "V1__design_modeling_table.sql",
-                    "V2__design_modeling_form.sql",
-                    "V4__runtime_work_order.sql",
-                    "V17__flow_core_tables.sql",
-                    "V18__flow_form_release.sql",
-                    "V29__design_work_order_dispatch.sql",
+                    "V1__design_modeling.sql",
+                    "V3__runtime_work_order.sql",
+                    "V9__flow.sql",
                 ).joinToString("\n") {
                     SchemaBoot::class.java.classLoader
                         .getResource(it)!!
@@ -751,6 +756,14 @@ class FormModelingIT {
         tableRegistryService.releaseOwnerForForm("unregistered", "it-bind", "it", OffsetDateTime.now(ZoneOffset.UTC)) // 缺失 no-op
         bindingService.saveBindings("it-bind", listOf(binding("f_str", "wo_it_bind", "col_str"))) // 全量替换（f_dt 移除）
         assertEquals(1, bindingService.getBindings("it-bind").size)
+
+        // 解绑即释放：整组换表后旧表 owner 归空，他族随后绑旧表放行
+        // （写面先占是早告警面，锁随绑定存续——独占的定案点在联合发布事务 CAS）
+        activeTable("wo_it_bind2", ColumnDef("col_str", PgColumnType.VARCHAR, length = 64))
+        bindingService.saveBindings("it-bind", listOf(binding("f_str", "wo_it_bind2", "col_str")))
+        assertEquals(null, tx { registryRepo.findByName("wo_it_bind") }!!.ownerFormKey, "解绑释放旧表 owner")
+        assertEquals("it-bind", tx { registryRepo.findByName("wo_it_bind2") }!!.ownerFormKey, "新表先占")
+        bindingService.saveBindings("it-bind2", listOf(binding("g_str", "wo_it_bind", "col_str"))) // 释放后可被他族先占
     }
 
     @Test
@@ -2171,6 +2184,120 @@ class FormModelingIT {
         }
         val artifact = tx { releasePortAdapter.publishForRelease("it-relwarn", "it", OffsetDateTime.now(ZoneOffset.UTC)) }
         assertTrue(artifact.warnings.any { it.contains("detail") }, "WARN 进产物：${artifact.warnings}")
+        // 复用臂同样过链（无脏稿 = 复用 v1，WARN 照样随行——脏稿判据不含块目录/节点绑定）
+        val reuseWarn = tx { releasePortAdapter.publishForRelease("it-relwarn", "it", OffsetDateTime.now(ZoneOffset.UTC)) }
+        assertTrue(reuseWarn.reused, "无脏稿 = 复用版本")
+        assertTrue(reuseWarn.warnings.any { it.contains("detail") }, "复用臂 WARN 进产物：${reuseWarn.warnings}")
+    }
+
+    @Test
+    fun `复用臂同事务重跑校验链——表单无脏稿但节点绑定悬空拦发`() {
+        // 场景 = 「校验后改稿」窗口：表单侧六段快照全同（故走复用臂），脏的只有流程草稿的节点绑定，
+        // 绑到块目录里没有的块。复用臂不跑链 = 未校验发布直接落台账（本用例钉住的正是这个洞）。
+        // 触发面取流程草稿而非表单布局：本仓脏稿判据已含布局（块目录改动会走脏稿臂），
+        // 只有流程草稿面的改动才留在判据之外，能真正把复用臂这条路走通
+        relportFixture("it-relreuse", "081000", "081100", "wo_it_relreuse", "FP10")
+        flowPort.draft("std-relreuse-flow", listOf(ProcessNodeRef("n1", "审批")))
+        flowPort.mergeForTest(
+            "std-relreuse-flow",
+            bindings =
+                listOf(
+                    ProcessNodeBindingRef(
+                        "n1",
+                        "it-relreuse",
+                        0,
+                        listOf(ProcessBlockModeRef("basic", "EDIT")),
+                    ),
+                ),
+            dispatches =
+                listOf(
+                    ProcessNodeDispatchRef(
+                        "n1",
+                        """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}],"fallbackChain":["SUPERIOR"]}""",
+                    ),
+                ),
+        )
+        tx {
+            defRepo.updatePublishConfig(
+                tx { defRepo.findByKey("it-relreuse") }!!.id,
+                PublishConfigView(approvalKey = "std-relreuse-flow"),
+                "it",
+                OffsetDateTime.now(ZoneOffset.UTC),
+            )
+        }
+        // 首发过闸（v1）
+        val first = tx { releasePortAdapter.publishForRelease("it-relreuse", "it", OffsetDateTime.now(ZoneOffset.UTC)) }
+        assertEquals(1, first.formVersion)
+        // 只改流程草稿的节点绑定：n1 改指不在块目录的 ghost（Check18 ② ERROR）。表单侧判据全同
+        // （字段 / 布局含块目录 / 绑定 / 声明行 / 表组 / 类型绑定 / 发布配置均未动）⇒ 仍判「无脏稿」走复用臂，
+        // 故这条拦发只可能来自复用臂的链，不是脏稿臂顺带跑的
+        flowPort.mergeForTest(
+            "std-relreuse-flow",
+            bindings =
+                listOf(
+                    ProcessNodeBindingRef("n1", "it-relreuse", 0, listOf(ProcessBlockModeRef("ghost", "EDIT"))),
+                ),
+            dispatches =
+                listOf(
+                    ProcessNodeDispatchRef(
+                        "n1",
+                        """{"nodeKey":"n1","steps":[{"dispatcher":"PERSON","config":{"user":"a"}}],"fallbackChain":["SUPERIOR"]}""",
+                    ),
+                ),
+        )
+        assertFalse(publishService.hasDraftChanges("it-relreuse"), "流程草稿改动不入表单脏稿判据")
+        val ex =
+            assertFailsWith<KortexException> {
+                tx { releasePortAdapter.publishForRelease("it-relreuse", "it", OffsetDateTime.now(ZoneOffset.UTC)) }
+            }
+        assertEquals(42271, ex.errorCode.code)
+        assertTrue(ex.issues.orEmpty().any { it.field == "18" }, "复用臂携 Check18 issues：${ex.issues}")
+        // 复用臂零写面：拦发后 currentVersion 仍为 1
+        assertEquals(1, defService.require("it-relreuse").currentVersion)
+        // 绑定声明读面（flow 侧首发校验锚）：绑定在 = 声明键；未绑 / 查无 = null（MANDATORY 读面——事务内调）
+        val bound =
+            tx {
+                Triple(
+                    releasePortAdapter.boundProcessDefKey("it-relreuse"),
+                    releasePortAdapter.boundProcessDefKey("it-relport"),
+                    releasePortAdapter.boundProcessDefKey("it-ghost"),
+                )
+            }
+        assertEquals(Triple("std-relreuse-flow", null, null), bound)
+    }
+
+    @Test
+    fun `联合发布独占定案——发布臂落 owner 锁与他族抢表拦发`() {
+        // 一表一次（裁定②四类全独占）的权威落点 = 联合发布事务：表组生成器直插的绑定行不占锁、
+        // 字段绑定写面的先占声明随解绑释放，只有发布臂 CAS 定案（否则两张从未落锁的表单可双双发布同表）
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        activeTable("wo_it_owner", ColumnDef("col_str", PgColumnType.VARCHAR, length = 64))
+        // woType 码取 AABBCC 路径码（#4 的祖先链由码推导，不是 parent_code——一级须 AA0000 形态）
+        ownerFixture("it-own-a", "210000", "211100", "wo_it_owner", "FP21")
+        assertEquals(null, tx { registryRepo.findByName("wo_it_owner") }!!.ownerFormKey, "生成器绑定行不占锁")
+
+        tx { releasePortAdapter.publishForRelease("it-own-a", "it", now) }
+        assertEquals("it-own-a", tx { registryRepo.findByName("wo_it_owner") }!!.ownerFormKey, "发布臂 CAS 独占")
+
+        // 他族抢同表：发布校验拦（42271 携跨族明细），owner 锁不动、零新版本
+        ownerFixture("it-own-b", "220000", "221100", "wo_it_owner", "FP22")
+        val ex =
+            assertFailsWith<KortexException> {
+                tx { releasePortAdapter.publishForRelease("it-own-b", "it", now) }
+            }
+        assertEquals(42271, ex.errorCode.code)
+        // 跨族明细按引用面出闸：绑定行引用 = #12，表组行引用 = #16（本上下文只挂 #12——
+        // #16/#17 归表组 IT 与校验单测，两臂同码同处置）
+        assertTrue(ex.issues.orEmpty().any { it.field == "12" || it.field == "16" }, "他族占用进跨族明细：${ex.issues}")
+        assertEquals("it-own-a", tx { registryRepo.findByName("wo_it_owner") }!!.ownerFormKey)
+        assertEquals(0, defService.require("it-own-b").currentVersion)
+
+        // 幂等重放：同 form 再发一次不撞自己的锁
+        fieldService.saveFields("it-own-a", listOf(cmd("f_str", groupName = "basic"), cmd("f_str2", groupName = "basic")))
+        tx { bindingRepo.insert("it-own-a", "f_str2", "wo_it_owner", "col_str", "it", now) }
+        val again = tx { releasePortAdapter.publishForRelease("it-own-a", "it", now) }
+        assertEquals(2, again.formVersion)
+        assertFalse(again.reused)
     }
 
     @Test
@@ -2328,6 +2455,26 @@ class FormModelingIT {
         layoutService.saveLayout(defKey, blocksLayout("basic"))
         tx {
             groupRepo.insert(defKey, table, TableGroupRole.MAIN, null, null, "主表", 0, 0, "it", OffsetDateTime.now(ZoneOffset.UTC))
+        }
+    }
+
+    /** 独占定案夹具（与 relportFixture 同形，唯一差别 = 绑定行走仓直插 = 表组生成器同路径，不经字段绑定写面 ⇒ owner 锁缺位） */
+    private fun ownerFixture(
+        formKey: String,
+        woType: String,
+        woTypeParent: String,
+        table: String,
+        prefix: String,
+    ) {
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        woType(woType, "独占·$formKey", 1, "", null)
+        woType(woTypeParent, "独占二级·$formKey", 2, woType, prefix)
+        defService.create(FormDefService.CreateCmd(formKey, "独占定案", null, null, woTypeParent))
+        fieldService.saveFields(formKey, listOf(cmd("f_str", groupName = "basic")))
+        layoutService.saveLayout(formKey, blocksLayout("basic"))
+        tx {
+            groupRepo.insert(formKey, table, TableGroupRole.MAIN, null, null, "主表", 0, 0, "it", now)
+            bindingRepo.insert(formKey, "f_str", table, "col_str", "it", now)
         }
     }
 }

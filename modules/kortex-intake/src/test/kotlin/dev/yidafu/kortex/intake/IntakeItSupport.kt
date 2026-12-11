@@ -46,13 +46,13 @@ class RecordingAuditRecorder : AuditRecorder {
     }
 }
 
-/** 建表 = V3 + V9 迁移真身（平台幂等表 + 凭证表——测试上下文同源引用） */
+/** 建表 = V2+V6 迁移真身（平台幂等表 + 凭证表——测试上下文同源引用） */
 class IntakeSchemaBoot(
     private val ds: DataSource,
 ) {
     fun createAll() {
         val sql =
-            listOf("V3__platform_core.sql", "V9__intake.sql").joinToString("\n") {
+            listOf("V2__platform_core.sql", "V6__intake.sql").joinToString("\n") {
                 IntakeSchemaBoot::class.java.classLoader
                     .getResource(it)!!
                     .readText()

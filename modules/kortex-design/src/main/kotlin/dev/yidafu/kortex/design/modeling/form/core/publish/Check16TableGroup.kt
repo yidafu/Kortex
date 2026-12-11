@@ -13,7 +13,8 @@ import org.springframework.stereotype.Component
  *  表组校验（R15-2，checkId=16 severity=E，step="2" 表组口径）：
  * 主表恰 1；角色合法（行载体枚举封闭集——脏数据防御臂）；SUB 有 parent+join 且父表在场；表 ACTIVE；
  * 无重复；跨族 owner 未锁定（2026-11-14 用户裁定②四类全独占——覆盖 MANAGED/ASSOC 共享豁免，
- * 任何角色被他族锁定即拦，42249 语义）；join 列类型与父表 business_key 相容（相容矩阵唯一出处）。
+ * 任何角色被他族锁定即拦；本闸 = 发布期复核，锁的写入点 = 联合发布事务 CAS 与字段绑定写面先占声明）；
+ * join 列类型与父表 business_key 相容（相容矩阵唯一出处）。
  * drift 无阻断 = #11 既有漂移闸语义（表组表已入 ctx.tableEntries，本检查不重复报）。
  * 独立表单零回归：表组草稿行空 = 非流程表单，本检查跳过（MAIN 恰 1 语义不适用）。
  */
@@ -49,7 +50,7 @@ class Check16TableGroup : FormPublishCheck {
                     issues +=
                         issue(
                             "跨族 owner 已锁定（一表一次四类全独占，2026-11-14 用户裁定②）：${row.tableName}" +
-                                " 已被 ${entry.ownerFormKey} 占用（42249）",
+                                " 已被 ${entry.ownerFormKey} 占用（独占定案点 = 联合发布事务 CAS，本闸为其发布期复核）",
                             tableName = row.tableName,
                         )
                 }

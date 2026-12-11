@@ -6,7 +6,7 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_msg_send_log 发送日志（列集 1:1——建表 = kortex-app V23）。
+ * kx_msg_send_log 发送日志（列集 1:1——建表 = kortex-app V10）。
  * 只追加：每次【生效】尝试一条（作废尝试 = 回写被拒/续期失败，零日志零死信）；
  * attempt_no 对消息单调 = max(attempt_no)+1（人工重发 retry_count 清零后仍递增——审计序号
  * 必须单调，防两条 attempt 1，原仓 DeliveryPipelineService.kt:433-437 锚）。

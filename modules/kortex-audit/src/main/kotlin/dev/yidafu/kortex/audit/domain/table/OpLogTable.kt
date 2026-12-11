@@ -9,7 +9,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 /**
  * kx_op_log 主日志（权威列集；只追加——ArchUnit 守卫 + 数据库 REVOKE 双保障）。
  *
- * 物理形态（V8__audit.sql）：复合主键 `(id, create_time)` 分区预留建表即用（day-one 不分区，
+ * 物理形态（V5__audit.sql）：复合主键 `(id, create_time)` 分区预留建表即用（day-one 不分区，
  * 按月分区随 A7+ 量触发）——Table 对象仅运行时映射（D21），create_time 由写入路径显式赋值；
  * 流程上下文五列与 engine_event_id 随 R1/路径 B 裁不建（删列注记）。
  * update_* 四件套恒等 create_*（只追加纯预留，stampCreated 一次写齐）。

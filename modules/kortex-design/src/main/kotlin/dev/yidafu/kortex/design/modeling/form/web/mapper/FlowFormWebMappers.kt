@@ -63,7 +63,14 @@ fun List<GroupEntryProjection>.toTableGroupView(): TableGroupView =
     )
 
 fun List<ReadinessStep>.toWire(): List<FlowFormReadinessStep> =
-    map { FlowFormReadinessStep(step = it.step.toString(), ready = it.ready, reason = it.reason) }
+    map {
+        FlowFormReadinessStep(
+            step = it.step.toString(),
+            ready = it.ready,
+            reason = it.reason,
+            note = it.note,
+        )
+    }
 
 /** 聚合详情 → Wire（R15-3：nodeBindings/nodeDispatchers 真投影——两服务读通道直供） */
 fun FlowFormAggregate.toDetail(): FlowFormDetail =

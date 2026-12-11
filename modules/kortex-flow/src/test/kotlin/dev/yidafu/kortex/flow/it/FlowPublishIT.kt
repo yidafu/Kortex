@@ -63,7 +63,7 @@ class FlowPublishIT :
             )
 
         beforeTest {
-            PgHarness.boot() // 容器 + V17 先决（类字母序先跑时 truncate 前必须建表）
+            PgHarness.boot() // 容器 + V9 流程迁移段先决（类字母序先跑时 truncate 前必须建表）
             truncateFlowTables()
         }
 

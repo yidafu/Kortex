@@ -43,6 +43,7 @@ import org.springframework.stereotype.Component
 class FlowApprovalAdapter(
     private val dispatcher: CommandDispatcher,
     private val releaseRepo: FlowFormReleaseRepository,
+    private val orders: WorkOrderRepository,
 ) : WorkOrderApprovalPort {
     private val log = LoggerFactory.getLogger(FlowApprovalAdapter::class.java)
 
@@ -54,20 +55,29 @@ class FlowApprovalAdapter(
                 businessKey = request.engineKey,
                 defKey = request.defKey,
                 actor = request.initiator,
-                releaseId = releaseIdOf(request.formKey, request.defKey),
+                releaseId = releaseIdOf(request),
             ),
         )
     }
 
     /**
-     * 联合发布钉版解析（R15-6 ——本点位是唯一同时握有 formKey + defKey 的装配点，故解析在此而非
+     * 建单期联合发布钉版解析（R15-6——本点位是唯一同时握有 formKey + defKey 的装配点，故解析在此而非
      * 内核 StartHandler：内核零台账依赖保持纯函数纪律）。查无 = null 诚实可空：独立表单 / 纯审批流程 /
      * 存量定义无联合发布基线均属合法形态，fail-fast 会打死既有全链。
      */
-    private fun releaseIdOf(
+    override fun releaseIdForNewOrder(
         formKey: String,
-        defKey: String,
-    ): String? = releaseRepo.findLatestByFormAndProcess(formKey, defKey)?.releaseId
+        defKey: String?,
+    ): String? = defKey?.let { releaseRepo.findLatestByFormAndProcess(formKey, it)?.releaseId }
+
+    /**
+     * 闸位发起取版（一单一定案）：优先用工单行建单期落的钉版，中后置闸与前置闸因此同版——否则建单之后
+     * 再发一次联合发布，同一张单的前后闸位就会读两套节点视图 / 两套字段权限。工单行查无或列为空
+     * （存量单、非联合发布表单、直连 flow-forms 独立实例）= 回落最新发布，既有语义零回归。
+     */
+    private fun releaseIdOf(request: GateStartApproval): String? =
+        orders.findByBusinessKey(request.businessKey)?.flowReleaseId
+            ?: releaseIdForNewOrder(request.formKey, request.defKey)
 
     override fun withdrawGate(
         approvalInstanceId: String,

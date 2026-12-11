@@ -85,7 +85,7 @@ import org.testcontainers.utility.DockerImageName
  * locked 不清空 / CAS 40902）；⑤ 渲染兜底 C-36 三级逐段；⑥ 注册表 ↔ 种子规则对账断言（11-10 清偿）；
  * ⑦ 种子幂等重跑零副作用。
  *
- * 建表 + 种子 = V22 迁移真身（三表 + 17 规则 + 17 模板 + in-site 渠道）；决策段经 RouteKernel 真链
+ * 建表 + 种子 = V10 消息域迁移真身（渠道 / 模板 / 规则三表 + 17 条预置规则 + 17 份模板 + 站内信渠道）；决策段经 RouteKernel 真链
  * （RuleMatcher → RecipientResolver → TemplateService/TemplateRenderer → QuickJS），落库外壳经
  * OutboxMatcher（N2 边界：消息行不落库，事件置 MATCHED + note——kx_outbox_message 随 N3）。
  */
@@ -164,20 +164,17 @@ class N2RuleMatchingIT {
     }
 
     /**
-     * 建表 + 种子 = 迁移真身（V3 出箱 + V11 匹配列 + V22 规则/模板/渠道——序即文件序；⑦ 重跑幂等断言
-     * 同源——零双源）。V3/V11 无 IF NOT EXISTS 非幂等，每 JVM 只应用一次（伴生集合守卫）；V22 全量
-     * 幂等（CREATE IF NOT EXISTS + ON CONFLICT DO NOTHING）重放即 ⑦ 断言本体。
+     * 建表 + 种子 = 迁移真身（V2 平台横切 + V10 消息域——出箱表、匹配状态机列、规则 / 模板 / 渠道三表与预置
+     * 种子同文件，序即文件序；⑦ 重跑幂等断言同源——零双源）。V10 全量幂等（CREATE IF NOT EXISTS +
+     * ON CONFLICT DO NOTHING）重放即 ⑦ 断言本体；V2 非幂等，每 JVM 只应用一次（伴生集合守卫）。
      */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun applyAll() {
             listOf(
-                "V3__platform_core.sql",
-                "V11__message_outbox_match.sql",
-                "V22__message_rule_template.sql",
-                // N3 接线：matchOne 落库外壳（kx_outbox_message）随 V23 在链——N2 建表面同步扩域
-                "V23__message_delivery_notification.sql",
+                "V2__platform_core.sql",
+                "V10__message.sql",
             ).forEach { file ->
                 if (file != SEED_FILE && !appliedOnce.add(file)) return@forEach
                 val sql =
@@ -189,7 +186,7 @@ class N2RuleMatchingIT {
         }
 
         companion object {
-            private const val SEED_FILE = "V22__message_rule_template.sql"
+            private const val SEED_FILE = "V10__message.sql"
             private val appliedOnce = mutableSetOf<String>()
         }
     }
@@ -307,7 +304,7 @@ class N2RuleMatchingIT {
         assertEquals(SEED_RULE_COUNT to SEED_TEMPLATE_COUNT, counts.first, "17 规则 + 17 模板")
         assertEquals(1, counts.second, "in-site 渠道单行（C-36 默认模板接线）")
 
-        // ⑦ 种子幂等：V22 真身重跑（CREATE IF NOT EXISTS + ON CONFLICT DO NOTHING）零副作用
+        // ⑦ 种子幂等：V10 真身重跑（CREATE IF NOT EXISTS + ON CONFLICT DO NOTHING）零副作用
         SchemaBoot(dataSource).applyAll()
         assertEquals(assetCounts(), counts, "重跑零重复")
     }

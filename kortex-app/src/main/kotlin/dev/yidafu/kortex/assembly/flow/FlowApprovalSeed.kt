@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component
  *    `FlowFacade` 的**真实发布管线**落库（编译 + V1/V2 校验 + 三元快照——种子即管线回归语料，
  *    ir_hash 编译真值）。装配根消费门面而非具体服务：创建与发布两步只有一条编程入口。
  * 幂等：定义已存在（含发布版）即整段跳过；演示表单先于流程发布（V2 引用存在性前置依赖）。
- * 人/角色依赖 V13 workforce 种子（demo-alice onDuty）。
+ * 人/角色依赖 V900 dev 种子（demo-alice onDuty）。
  */
 @Component
 class FlowApprovalSeed(

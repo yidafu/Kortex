@@ -2831,6 +2831,11 @@ export interface components {
             ready: boolean;
             /** @description 未就绪原因（就绪时为空串） */
             reason: string;
+            /**
+             * @description 就绪态补充提醒（就绪 ≠ 终态时用；如 ⑦ 已联合发布但表单草稿此后又有改动——需重新联合发布方对新单生效）。
+             *     无提醒时为空串或缺席；不得与 reason 混用（reason 只表达未就绪）。
+             */
+            note?: string;
         };
         /** @description 工作台聚合详情（summary + tableGroup + blocks + processDraft + bindings + dispatch + readiness 七步；R15-3 起 nodeBindings/nodeDispatchers 投影流程草稿扩展） */
         FlowFormDetail: {

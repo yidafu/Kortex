@@ -48,7 +48,7 @@ dependencies {
     // Gradle test 任务本身也按 JUnit Platform 发现。断言统一 kotest-assertions-core。
     testImplementation(libs.kotest.runner.junit6)
     testImplementation(libs.kotest.assertions.core)
-    // F2 IT：Testcontainers 真 PG（建表 = 执行 kortex-app 迁移 SQL 真身——V17 同源引用零双源）
+    // F2 IT：Testcontainers 真 PG（建表 = 执行 kortex-app 迁移 SQL 真身——V9 同源引用零双源）
     testImplementation(platform(libs.spring.boot.dependencies))
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
@@ -56,7 +56,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-// IT 建表直接执行 kortex-app 迁移 SQL 真身（V17 同源引用——零双源；sla/workforce 批同款口径）
+// IT 建表直接执行 kortex-app 迁移 SQL 真身（V9 同源引用——零双源；sla/workforce 批同款口径）
 kotlin {
     sourceSets {
         getByName("test") {

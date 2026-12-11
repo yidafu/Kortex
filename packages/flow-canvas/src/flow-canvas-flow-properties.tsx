@@ -1,6 +1,6 @@
 // 画布属性轨·连线侧（bpmn:SequenceFlow 条件卡 + bpmn:ExclusiveGateway 出线概览卡）。
-// 与节点属性卡分文件落位：flow-canvas-properties.tsx 承 kortex 三卡已近 500 行预算，
-// 分派入口保留在原文件（本文件只提供两张新卡）。
+// 与节点属性卡分文件落位：flow-canvas-properties.tsx 承分派与既有节点卡，新扩展卡按族分文件
+//（advanced / service-task / process / basic）保持单文件行数预算；本文件只提供两张连线侧卡。
 //
 // 口径三条：
 // 1. 条件与默认流是**标准 BPMN 面**（sequenceFlow@conditionExpression /

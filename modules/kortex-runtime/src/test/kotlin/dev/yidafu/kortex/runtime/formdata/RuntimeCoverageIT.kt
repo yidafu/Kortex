@@ -391,12 +391,9 @@ class RuntimeCoverageIT {
         fun createAll() {
             val migrations =
                 listOf(
-                    "V2__design_modeling_form.sql",
-                    "V3__platform_core.sql",
-                    "V4__runtime_work_order.sql",
-                    "V24__runtime_wo_gate.sql",
-                    "V28__runtime_wo_handle_record.sql",
-                    "V31__runtime_work_order_dispatch_pin.sql",
+                    "V1__design_modeling.sql",
+                    "V2__platform_core.sql",
+                    "V3__runtime_work_order.sql",
                 ).joinToString("\n") {
                     CovSchemaBoot::class.java.classLoader
                         .getResource(it)!!

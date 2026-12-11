@@ -7,7 +7,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * kx_outbox_message 待发消息（列集 1:1——建表 = kortex-app V23；
+ * kx_outbox_message 待发消息（列集 1:1——建表 = kortex-app V10；
  * 本对象零建表职责 D21，运行时映射声明）。两表状态机第二表：四态状态机
  * PENDING → SENDING（原子认领 SKIP LOCKED）/ SENDING → SENT / PENDING（失败退避·限速让路·
  * 悬挂回收）/ DEAD（失败超限）；DEAD → PENDING（人工死信重发，unique_id 不变）。

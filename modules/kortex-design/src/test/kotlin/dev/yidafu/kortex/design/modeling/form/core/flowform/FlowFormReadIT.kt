@@ -32,7 +32,7 @@ import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 
 /*
- * 流程表单聚合读 IT（R15-1 起底、R15-3 扩展服务装配——真 PG + V1/V2/V4/V17/V18 迁移 SQL 真身；
+ * 流程表单聚合读 IT（R15-1 起底、R15-3 扩展服务装配——真 PG + V1+V3+V9 迁移 SQL 真身；
  * 适配器/仓读链/registry 富化真库走查——单测 fake 面之外的事务面）。flow 端口（FlowFormAssetReadPort）
  * 本上下文不装——缺位降级臂即 prod 独立 design 运行面同形；装配桥真判据（④⑤⑥ 真值 + 扩展投影）
  * 由 FlowFormNodeIT（端口契约 fake 在场）+ kortex-app 侧 IT/冒烟承载。
@@ -76,24 +76,25 @@ class FlowFormReadIT {
         @Bean
         fun auditRecorder(): AuditRecorder = NoOpAuditRecorder
 
+        /** ⑦ 提醒脏位替身（恒干净 = 既有就绪断言零扰动；真适配器委派发布服务脏判据，归 FormModelingIT 装配面） */
+        @Bean
+        fun formDraftDirtySource(): FormDraftDirtySource = FormDraftDirtySource { false }
+
         /** flow 端口缺位上下文（prod 独立 design 运行面同形——空防降级臂 IT 走查；在场装配真判据归 FlowFormNodeIT） */
         @Bean
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = 执行 V1+V2+V17+V18 迁移 SQL 真身（test resources 挂 app migrations 目录——零双源；FormModelingIT 同款；V4 供 kx_form_def.publish_config 列基座、V17 供 V18 的 execution 增列基座） */
+    /** 建表 = 执行 V1+V3+V9 迁移 SQL 真身（test resources 挂 app migrations 目录——零双源；FormModelingIT 同款；publish_config 列与 execution 增列已折进各自建表段） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
                 listOf(
-                    "V1__design_modeling_table.sql",
-                    "V2__design_modeling_form.sql",
-                    "V4__runtime_work_order.sql",
-                    "V17__flow_core_tables.sql",
-                    "V18__flow_form_release.sql",
-                    "V29__design_work_order_dispatch.sql",
+                    "V1__design_modeling.sql",
+                    "V3__runtime_work_order.sql",
+                    "V9__flow.sql",
                 ).joinToString("\n") {
                     SchemaBoot::class.java.classLoader
                         .getResource(it)!!

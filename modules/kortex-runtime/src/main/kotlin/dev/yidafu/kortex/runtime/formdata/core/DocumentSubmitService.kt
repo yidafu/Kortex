@@ -22,6 +22,7 @@ import dev.yidafu.kortex.runtime.api.PublishedSnapshot
 import dev.yidafu.kortex.runtime.api.SlaDocumentClockPort
 import dev.yidafu.kortex.runtime.api.SubmitPackage
 import dev.yidafu.kortex.runtime.api.WoTypeApi
+import dev.yidafu.kortex.runtime.api.WorkOrderApprovalPort
 import dev.yidafu.kortex.runtime.api.WorkOrderDispatchPort
 import dev.yidafu.kortex.runtime.formdata.core.event.RuntimeEvents
 import dev.yidafu.kortex.runtime.formdata.core.takeover.WriteInvocation
@@ -109,6 +110,7 @@ class DocumentSubmitService(
     private val commandService: WorkOrderCommandService,
     private val gateService: GateService,
     private val dispatchPort: WorkOrderDispatchPort,
+    private val approvalPort: WorkOrderApprovalPort,
 ) {
     // 幂等胶水单源（WriteIdempotencySupport 收敛批——回放形态注入：首响应 = DocumentMutationResult 快照）
     private val idemSupport =
@@ -163,6 +165,10 @@ class DocumentSubmitService(
             formKey = snapshot.formKey,
             formVersion = snapshot.version,
             dispatchReleaseId = dispatchPort.releaseIdAtCreation(snapshot),
+            // 联合发布工单级钉版：建单即定案，本单后续所有闸位（前置 / 中置 / 办结 / 取消 / 转派）与
+            // 节点视图都读这一版——发布新版本只影响新单。解析缺位 = null（无联合发布基线，
+            // 审批侧回落「最新发布」既有语义）。
+            flowReleaseId = approvalPort.releaseIdForNewOrder(snapshot.formKey, snapshot.publishConfig.approvalKey),
             woTypeCode = snapshot.woTypeCode ?: "000000",
             deptCode = dept?.code ?: "ROOT",
             deptName = dept?.name ?: "未解析部门",

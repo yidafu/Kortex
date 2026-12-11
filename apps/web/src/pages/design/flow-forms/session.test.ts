@@ -74,6 +74,25 @@ describe("deriveFlowSteps（五态推导 + current 叠加）", () => {
     expect(steps[0]?.state).toBe("current");
     expect(steps[1]?.state).toBe("done");
   });
+
+  it("就绪步携带 note；未就绪步不携 note（提醒语义归就绪态，未就绪归 reason）", () => {
+    const r = readiness(true, true, true, true, true, true, true);
+    const withNote: ReadinessStep[] = r.map((entry) =>
+      entry.step === "7" ? { ...entry, note: "草稿比发布态更新" } : entry,
+    );
+    expect(deriveFlowSteps(withNote, "7")[7 - 1]).toMatchObject({
+      key: "7",
+      state: "current",
+      note: "草稿比发布态更新",
+    });
+    const notReady = deriveFlowSteps(
+      [{ step: "7", ready: false, reason: "尚未联合发布", note: "脏" }],
+      "7",
+    );
+    expect(notReady[7 - 1]?.note).toBeUndefined();
+    expect(notReady[7 - 1]?.reason).toBe("尚未联合发布");
+    expect(deriveFlowSteps(readiness(true), "1")[0]?.note).toBeUndefined();
+  });
 });
 
 describe("矩阵三态循环（— → 展示 → 编辑 → —）", () => {

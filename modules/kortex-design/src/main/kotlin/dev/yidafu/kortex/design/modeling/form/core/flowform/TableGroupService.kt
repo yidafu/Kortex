@@ -30,7 +30,8 @@ import org.springframework.transaction.annotation.Transactional
  * 表组草稿写服务（R15-2 A 交付——表组与表关系 + 2026-11-14 用户裁定②「一表一次四类全独占」，
  * 裁定②覆盖的 MANAGED/ASSOC 共享豁免表述：任何角色，首次发布均把 kx_table_registry.
  * owner_form_key CAS 锁入本 form_key；已被他族锁定（非空且 ≠ 本 form）的表四类一律禁选/禁发布 42249。
- * 保存期 = 硬闸校验（owner 非空且非本 form 即拒），锁定写入 = TableGroupOwnerLocker（发布期，R15-4 接线）。
+ * 保存期 = 硬闸校验（owner 非空且非本 form 即拒），锁定写入 = 字段绑定写面先占声明（FieldBindingService）
+ * + 联合发布事务 CAS 定案（TableGroupOwnerLocker——本服务生成的绑定行不占锁，见该器头注）。
  *
  * 全量替换 + CAS：version_no = 表组草稿行集体乐观锁（契约 TableGroupSave.versionNo；失配 40902）；
  * 保存成功后自动生成块目录草稿初始值（幂等——FlowFormBlockGeneration）。

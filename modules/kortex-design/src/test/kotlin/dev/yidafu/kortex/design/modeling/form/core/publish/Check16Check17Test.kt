@@ -224,7 +224,10 @@ class Check16Check17Test :
                     ),
                 )
             val issue = issues.first { it.message.contains("四类全独占") }
-            (issue.message.contains("42249")) shouldBe true
+            // 本闸出诊断不出错误码：发布面 = 42271 携 checkId=16 明细（42249 属表组保存 / 绑定写面 /
+            // 发布事务内竞态窗口，写进 issue 文案会把前端引到错的处置分支）
+            (issue.message.contains("42249")) shouldBe false
+            (issue.message.contains("独占定案点")) shouldBe true
             (issue.message.contains("ff_other")) shouldBe true
             (issue.tableName) shouldBe ("wo_locked")
         }

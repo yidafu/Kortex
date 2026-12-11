@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
 import dev.yidafu.kortex.flow.api.FormDirectoryRef
 import dev.yidafu.kortex.flow.api.FormVersionStructure
+import dev.yidafu.kortex.flow.api.ViewBaseline
 import dev.yidafu.kortex.flow.compiler.BpmnCompiler
 import dev.yidafu.kortex.flow.core.FIXED_CLOCK
 import dev.yidafu.kortex.flow.core.FakeAssignment
@@ -289,7 +290,7 @@ class FlowGateArmsIT :
 
         // ------------------------------------------------------------ 视图解析缺席族
 
-        test("视图解析——rel 缺席与结构缺席与 assignee 只读三臂") {
+        test("视图解析——rel 缺席与结构缺席与 actor 只读三臂") {
             val rels = DocumentRelApiStub()
             val directory = FormDirectoryStub()
             directory.register(
@@ -306,10 +307,14 @@ class FlowGateArmsIT :
                 )
             // rel 缺席 → null
             inTx { svc.resolve("BK-NOREL", "t1", "alice") }.shouldBeNull()
-            // 结构缺席（目录无该版本）→ null
+            // 结构缺席（目录无该版本）= 数据异常档：不给 null 也不冒充整表单——空块集 + UNRESOLVABLE，
+            // 消费侧据档保原样（呈现）/ 收紧（写入），不把「查不到结构」偷换成「全量可编辑」
             rels.register("BK-NOSTRUCT", "seed-approval-sheet", 99)
-            inTx { svc.resolve("BK-NOSTRUCT", "t1", "alice") }.shouldBeNull()
-            // assignee null = 只读态（实例缺席链 binding null → 整表退化展示）
+            val unresolvable = checkNotNull(inTx { svc.resolve("BK-NOSTRUCT", "t1", "alice") })
+            unresolvable.baseline shouldBe ViewBaseline.UNRESOLVABLE
+            unresolvable.displayBlocks.shouldBeEmpty()
+            unresolvable.editableBlocks.shouldBeEmpty()
+            // actor null = 只读态（实例缺席链 binding null → 整表退化展示）
             rels.register("BK-RO", "seed-approval-sheet", 1)
             val view = inTx { svc.resolve("BK-RO", "t1", null) }!!
             view.displayFieldKeys shouldBe listOf("apply-title", "approval-opinion")

@@ -1,22 +1,26 @@
--- V17: 流程域核心表（切片 D / F1+F2 —— 引擎自有表全集的一期子集）
--- 11 表：定义资产三表 + 执行态四表 + 历史三表 + 转移日志。
--- 不建（已裁定）：kx_flow_outbox（归一平台 kx_outbox_event）/ kx_flow_approval(+_item)（延期族归
--- 表单域 R4）/ kx_process_migration_* 四表（F7 批）。
+-- 流程域合并迁移：引擎核心 11 表（切片 D / F1+F2）+ R15 联合发布两表（表组已并设计域）+ 实例变量面。
+-- 合并来源 = 原 V17 + 原 V18 + 原 V19 + 原 V21 + 原 V30 + 原 V33；折进建表的四处列变更：
+--   · kx_process_def.draft_xml / draft_version_no（原 V19，R15-3 草稿轴）——PUT 草稿唯一草稿源，发布读通道
+--     草稿优先、回落最新已发布版本 bpmn_xml；draft_version_no 是草稿乐观锁（失配 40980 PROC_DRAFT_CONFLICT），
+--     与行级 version_no 正交不互扰；草稿 = 可覆盖工作面，审计走 kx_op_log 写路径面，故无审计四件套伴随；
+--   · kx_flow_execution.release_id（原 V18，R15-1 在途钉版）——存量 null 兼容，无 release 实例回落既有语义；
+--   · kx_flow_form_release.wo_dispatch_ref（原 V30）——发布期固化的工单族派单引用；
+--   · kx_flow_activity_inst.mi_remaining_assignees（原 V33）——仅新建顺序 MI 激活持有权威剩余名单。
+-- 不建（已裁定）：kx_flow_outbox（归一平台 kx_outbox_event）/ kx_flow_approval(+_item)（延期族归表单域 R4）/
+-- kx_process_migration_* 四表（F7 批）。
 --
 -- 列集定式核对（与 domain/table/FlowTables.kt 逐列人工对照——Exposed Migrations diff 工具挂账基建批，
 -- 本文件手写 SQL 人工审核即权威）：
 -- * 时间列一律 timestamptz（D42）；
 -- * def / version 两表持审计四件套 + version_no CAS（定义资产可变面——定义挂起 / 元数据改名）；
--- * 执行态四表（execution / activity_inst / task / job）= 引擎内核态表：rev 乐观锁即 CAS 载体
---   （内核 ExecutionRow.rev——定式核对「version_no CAS」在执行态四表映射为 rev，同一语义位），
---   不持审计四件套（内核 store 写面无 actor 上下文；表自身时间列承载时点——引擎表即一等公民例外，
---   「历史三表与转移日志只增不删」同族豁免口径的写侧对称面）；
+-- * 执行态四表（execution / activity_inst / task / job）= 引擎内核态表：rev 乐观锁即 CAS 载体（内核
+--   ExecutionRow.rev——定式核对「version_no CAS」在执行态四表映射为 rev，同一语义位），不持审计四件套
+--   （内核 store 写面无 actor 上下文；表自身时间列承载时点）；
 -- * 快照 / 历史三表 / 转移日志 = INSERT-only，无 CAS 无审计列（豁免先例 kx_escalation_execution）；
 -- * 行 id：执行态四表主键 = 内核 RowIdSequence 分配（DB 侧序号源 kx_flow_row_seq，跨四表共享——
---   单调全局唯一即表内唯一）；历史三表 / 转移日志 = BIGSERIAL 自增（内核行对象无 id）。
--- * 根执行行 = 实例头（instance head）：def_key / process_version / ir_json 三列仅根执行行非空
---   （「根执行 = 流程实例标识」承载实例钉版 IR——规则 3 在途钉快照；无独立 kx_flow_instance 表，
---   设计回填注记随落码批）。
+--   单调全局唯一即表内唯一）；历史三表 / 转移日志 = BIGSERIAL 自增（内核行对象无 id）；
+-- * 根执行行 = 实例头：def_key / process_version / ir_json 三列仅根执行行非空（「根执行 = 流程实例标识」
+--   承载实例钉版 IR——规则 3 在途钉快照；无独立 kx_flow_instance 表，设计回填注记随落码批）。
 
 -- 序号源（内核 RowIdSequence DB 实现——执行态四表行 id 单源）
 CREATE SEQUENCE IF NOT EXISTS kx_flow_row_seq AS BIGINT START WITH 1 INCREMENT BY 1;
@@ -35,6 +39,8 @@ CREATE TABLE kx_process_def (
     source        VARCHAR(16)  NOT NULL DEFAULT 'CUSTOM',
     status        VARCHAR(16)  NOT NULL DEFAULT 'EDITING',
     deleted       BOOLEAN      NOT NULL DEFAULT FALSE,
+    draft_xml     TEXT,
+    draft_version_no BIGINT    NOT NULL DEFAULT 0,
     version_no    BIGINT       NOT NULL DEFAULT 0,
     create_by     VARCHAR(64)  NOT NULL,
     create_time   TIMESTAMPTZ  NOT NULL,
@@ -101,6 +107,7 @@ CREATE TABLE kx_flow_execution (
     def_key             VARCHAR(128),
     process_version     INT,
     ir_json             JSONB,
+    release_id          VARCHAR(64),
     CONSTRAINT uk_flow_business_key UNIQUE (business_key)
 );
 CREATE INDEX idx_flow_execution_instance ON kx_flow_execution (instance_id);
@@ -123,6 +130,7 @@ CREATE TABLE kx_flow_activity_inst (
     mi_active     INT         NOT NULL DEFAULT 0,
     mi_completed  INT         NOT NULL DEFAULT 0,
     mi_reject     INT         NOT NULL DEFAULT 0,
+    mi_remaining_assignees JSONB,
     entered_at    TIMESTAMPTZ NOT NULL,
     completed_at  TIMESTAMPTZ,
     rev           BIGINT      NOT NULL DEFAULT 0
@@ -271,3 +279,65 @@ CREATE TABLE kx_flow_transition_log (
 );
 CREATE INDEX idx_flow_log_instance ON kx_flow_transition_log (instance_id);
 CREATE INDEX idx_flow_log_business ON kx_flow_transition_log (business_key);
+
+-- ---------------------------------------------------------------------------
+-- flow 子域：节点×块绑定（R15 发布态——kortex:formBinding 的 kx_node_binding 载体正式启用；
+-- 发布态 INSERT-only，无 CAS 无审计列，改 = 新 release）。
+-- ---------------------------------------------------------------------------
+CREATE TABLE kx_node_binding (
+    id              BIGSERIAL PRIMARY KEY,
+    process_def_key VARCHAR(64) NOT NULL,
+    process_version INT         NOT NULL,
+    node_key        VARCHAR(64) NOT NULL,
+    form_key        VARCHAR(64) NOT NULL,
+    form_version    INT         NOT NULL,
+    blocks          JSONB       NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL,
+    CONSTRAINT uk_node_binding UNIQUE (process_def_key, process_version, node_key)
+);
+
+-- ---------------------------------------------------------------------------
+-- flow 子域：联合发布快照台账（R15——INSERT-only；release_version = 发布序号非版本轴）。
+-- idx_flow_form_release_form 的 release_version DESC 降序仅 SQL 侧表达（Exposed DSL 无降序索引登记），
+-- Table 对象同名列升序登记——读侧 orderBy DESC 消费，索引仅扫描优化面。
+-- 回滚口径：只增表/列；回滚 = 停用新链路 + 清空台账（发布台账保留审计优先，实际不回滚发布行）。
+-- ---------------------------------------------------------------------------
+CREATE TABLE kx_flow_form_release (
+    release_id       VARCHAR(64)  PRIMARY KEY,
+    form_key         VARCHAR(64)  NOT NULL,
+    process_def_key  VARCHAR(64)  NOT NULL,
+    release_version  INT          NOT NULL,
+    form_version     INT          NOT NULL,
+    process_version  INT          NOT NULL,
+    table_versions   JSONB        NOT NULL,
+    table_group      JSONB        NOT NULL,
+    blocks           JSONB        NOT NULL,
+    node_bindings    JSONB        NOT NULL,
+    dispatch_refs    JSONB        NOT NULL,
+    wo_dispatch_ref  JSONB,
+    ir_hash          VARCHAR(64)  NOT NULL,
+    manifest_hash    VARCHAR(64)  NOT NULL,
+    idempotency_key  VARCHAR(128),
+    published_by     VARCHAR(64)  NOT NULL,
+    published_at     TIMESTAMPTZ  NOT NULL,
+    CONSTRAINT uk_flow_form_release_version UNIQUE (form_key, release_version),
+    CONSTRAINT uk_flow_form_release_idem UNIQUE (idempotency_key)
+);
+CREATE INDEX idx_flow_form_release_form ON kx_flow_form_release (form_key, release_version DESC);
+
+-- ---------------------------------------------------------------------------
+-- kx_flow_variable 流程实例变量面（D2 写回真实化批——TaskAssignmentPort.setVariables 落点；
+-- 分派写回四通道之①流程变量）。背景：TaskAssignmentPort 起步 = NoOp 降级形态（写回仅留痕），D2 批
+-- 真实适配器 FlowTaskAssignmentAdapter 绑定 kx_flow_task（已裁定——任务面唯一表），流程变量通道在
+-- 流程域此表落位：实例作用域键值对，upsert 覆盖写。消费方 = 分派 OutcomeWriter（键面
+-- dispatch_<role>_assignees）与后续网关条件 / 重解析 ruleInputs 的变量回读。
+-- 值载体 = JSONB（List<String> / 标量 / 嵌套结构通用）；无审计列（内核态面——执行态四表同款豁免口径，
+-- 写面无 actor 上下文）。
+-- ---------------------------------------------------------------------------
+CREATE TABLE kx_flow_variable (
+    instance_id VARCHAR(64)  NOT NULL,
+    var_key     VARCHAR(128) NOT NULL,
+    var_value   JSONB        NOT NULL,
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    PRIMARY KEY (instance_id, var_key)
+);

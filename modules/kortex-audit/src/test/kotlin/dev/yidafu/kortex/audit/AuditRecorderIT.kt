@@ -64,7 +64,7 @@ import org.testcontainers.utility.DockerImageName
 
 /*
  * A2 写入管线全链 IT（测试要点 A2 行）：真 PG（Testcontainers）执行
- * V3 + V8 迁移真身；断言对象 = 同事务回滚联动（双向原子）/ MANDATORY 负例 / 掩码 fail-safe
+ * V2+V5 迁移真身；断言对象 = 同事务回滚联动（双向原子）/ MANDATORY 负例 / 掩码 fail-safe
  * 原值不存在性 / 明细上限 2000 截断计数 / 通用记录缝最小面 / 请求环境三元组 / 值截断边界。
  * 业务写代理 = kx_outbox_event 行（平台表——回滚联动断言锚）；断言一律按本用例唯一标记收敛
  * （JUnit 方法序不保证，禁全表 count）。
@@ -579,12 +579,12 @@ class AuditRecorderIT {
         override fun isAuditor(): Boolean = auditor
     }
 
-    /** 建表 = V3（平台三表，kx_form_data_change 在内）+ V8（审计双表 + REVOKE/GRANT）迁移真身——零双源 */
+    /** 建表 = V2（平台三表，kx_form_data_change 在内）+ V5（审计双表 + REVOKE/GRANT）迁移真身——零双源 */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun boot() {
-            listOf("V3__platform_core.sql", "V8__audit.sql").forEach { name ->
+            listOf("V2__platform_core.sql", "V5__audit.sql").forEach { name ->
                 val sql =
                     SchemaBoot::class.java.classLoader
                         .getResource(name)!!

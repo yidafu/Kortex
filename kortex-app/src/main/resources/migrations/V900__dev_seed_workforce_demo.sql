@@ -1,7 +1,14 @@
--- V13 dev 演示种子（W4 落位，人员组织演示口径；门控 = kortex.migration.dev-seed 缺省 false——
--- 本文件名描述段 dev_seed_ 起头，门控关时 MigrationRunner 整体跳过〔不应用不记历史表〕；IT/生产不载）。
+-- dev 演示种子段（号段 V900+：恒在平台域与 UWOC 段全部 DDL 之后应用）。
+-- 文件名描述段 dev_seed_ 起头 = 门控位：kortex.migration.dev-seed 缺省 false 时 MigrationRunner 整体跳过
+-- 〔不应用、不记历史表〕，IT / 生产不载；开闸（env KORTEX_MIGRATION_DEVSEED=true）时随正常序应用。
+-- 幂等纪律：全部 INSERT ... ON CONFLICT DO NOTHING / CREATE TABLE IF NOT EXISTS + setval 对齐 identity 序列，
+-- 重复应用零报错零重复，与手工搭过的同键演示数据共存（已存在行原样保留，不覆盖）。
+
+-- 人员组织演示种子（W4 落位口径，原 V13）。
 -- 种子内容（最小集）：根公司 1（org_key = kortex2-demo-company）+ 部门 2 + 班组树 1 + 班组 1 +
--- 人员 3（覆盖 ACTIVE/LEAVE 态）+ 角色 2。固定 id 显式插入 + setval 对齐 identity 序列（防后继自增撞种 id）。
+-- 人员 3（覆盖 ACTIVE / LEAVE 态）+ 角色 2。
+-- ⚠ 演示人员 demo-alice（onDuty）等行是流程审批种子（FlowApprovalSeed）与 E2E 待办链的取人来源，
+--   删本文件即断那条链。
 
 -- 根公司（COMPANY 可作根——层级矩阵口径）
 INSERT INTO kx_org_unit (id, org_key, name, org_type, parent_id, path, sort_order, status, create_by, create_time, update_by, update_time)

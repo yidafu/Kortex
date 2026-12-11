@@ -9,7 +9,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * kx_msg_rule 规则资产（列集 1:1——建表 = kortex-app V22，本对象仅
+ * kx_msg_rule 规则资产（列集 1:1——建表 = kortex-app V10，本对象仅
  * 运行时映射声明 D21 零建表职责）。规则状态机双轴：status × locked_template_version
  * 正交——新建初始 DISABLED；编辑置回 DISABLED 待发布且 locked 不清空；publish 不翻转 status。
  * 无逻辑删除列（通用纪律②——停用 = status 可逆切换）；乐观锁 version_no（管理端实体）。

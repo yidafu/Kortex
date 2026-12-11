@@ -249,10 +249,10 @@ data class RegisterWidgetCommand(
     val renderer: String?,
 )
 
-/** uk_form_widget_default_ 部分唯一索引名前缀（V2 迁移逐 dataType 建索引） */
+/** uk_form_widget_default_ 部分唯一索引名前缀（V1 迁移逐 dataType 建索引） */
 internal const val WIDGET_DEFAULT_INDEX_PREFIX = "uk_form_widget_default_"
 
-/** uk_form_widget_key 键唯一索引名（V2 迁移） */
+/** uk_form_widget_key 键唯一索引名（V1 迁移） */
 internal const val WIDGET_KEY_INDEX = "uk_form_widget_key"
 
 /**

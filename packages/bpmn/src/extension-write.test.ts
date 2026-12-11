@@ -43,6 +43,36 @@ describe("extension-write（kortex: 扩展写入助手）", () => {
     }
   });
 
+  test("process 根元素：flowConfig upsert 落 process extensionElements 并往返保真", async () => {
+    const modeler = createKortexModeler();
+    try {
+      await importXml(modeler, MINIMAL_PROCESS_XML);
+      const root = modeler
+        .get<{ getRootElement(): RegistryElement }>("canvas", true)
+        .getRootElement();
+      if (!root?.businessObject) throw new Error("process 根元素未就绪");
+
+      writeKortexExtension(modeler, root, "kortex:FlowConfig", {
+        recallEnabled: false,
+        transferredHandlerVisibility: "CURRENT",
+      });
+      expect(readKortexExtension(root.businessObject, "kortex:FlowConfig")).toMatchObject({
+        recallEnabled: false,
+        transferredHandlerVisibility: "CURRENT",
+      });
+
+      const exported = await modeler.saveXML({ format: false });
+      const xml = exported.xml ?? "";
+      expect(xml).toContain(
+        '<kortex:flowConfig recallEnabled="false" transferredHandlerVisibility="CURRENT"',
+      );
+      // process 级扩展至多一份（upsert 不重复追加）
+      expect(xml.match(/<kortex:flowConfig/g) ?? []).toHaveLength(1);
+    } finally {
+      modeler.destroy();
+    }
+  });
+
   test("removeKortexExtension：按型摘除，其余扩展保留；清空后容器一并移除", async () => {
     const modeler = createKortexModeler();
     try {

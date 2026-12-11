@@ -4,6 +4,7 @@ import dev.yidafu.kortex.flow.api.FlowFormDirectoryPort
 import dev.yidafu.kortex.flow.api.FlowViewResolutionApi
 import dev.yidafu.kortex.flow.api.SubmitView
 import dev.yidafu.kortex.flow.api.TaskViewRef
+import dev.yidafu.kortex.flow.api.ViewBaseline
 import dev.yidafu.kortex.flow.core.kernel.engine.ExecutionStore
 import dev.yidafu.kortex.flow.core.kernel.engine.InstanceSnapshot
 import dev.yidafu.kortex.flow.domain.repository.FlowFormReleaseRepository
@@ -27,11 +28,12 @@ import kotlinx.serialization.json.jsonPrimitive
  *   ① 实例头 release_id → 台账 nodeBindings 快照段（在途隔离：发布 v2 不扰在途 v1）
  *   ② `kx_node_binding` (defKey, processVersion, nodeKey) 行（无 release 的既有实例）
  *   ③ 发布版 IR 内嵌 kortex:formBinding（存量语义：绑定缺席 = 整表单展示退化只读）
- *   全臂落空 = 只读整表（displayBlocks 空 → editable 空，消费侧按 degraded 呈现，不静默放开）；
+ *   全臂落空 = 只读整表 + baseline=UNBOUND（合法存量形态，消费侧按档回落）；
+ *   结构版本行查无 = 空集 + baseline=UNRESOLVABLE（数据异常，不冒充「整表单展示」也不放开写入）；
  * - viewMode 词表：START = 全块全编辑（发起新单，不查绑定）/ HISTORY = 全块零编辑 /
  *   null 或未知 = TASK（任务语义，走降级链）；
- * - editablePaths / rowOperationFlags 由可编辑块展开生成（assignee 非空 = 可编辑三态之本人/候选态，
- *   空 = 只读态——一期二值口径）。
+ * - editablePaths / rowOperationFlags 由可编辑块展开生成（actor 非空 = 可编辑三态之本人/候选态，
+ *   空 = 只读态——一期二值口径，见 TaskViewRef.actor）。
  */
 class FlowViewResolutionService(
     private val store: ExecutionStore,
@@ -42,8 +44,8 @@ class FlowViewResolutionService(
     override fun resolve(
         businessKey: String,
         nodeKey: String,
-        assignee: String?,
-    ): SubmitView? = resolve(TaskViewRef(businessKey = businessKey, nodeKey = nodeKey, assignee = assignee))
+        actor: String?,
+    ): SubmitView? = resolve(TaskViewRef(businessKey = businessKey, nodeKey = nodeKey, actor = actor))
 
     override fun resolve(ref: TaskViewRef): SubmitView? {
         val rel = relApi.relOf(ref.businessKey) ?: return null
@@ -58,11 +60,24 @@ class FlowViewResolutionService(
             }
         val formKey = bound?.formKey ?: rel.formKey
         val formVersion = bound?.formVersion ?: rel.formVersion
-        val structure = directory.structureOf(formKey, formVersion) ?: return null
+        val structure =
+            directory.structureOf(formKey, formVersion)
+                ?: // 已发布版本的结构行不可变且永久在场——查无 = 数据异常。异常不冒充「整表单展示」：
+                // 块集与字段集一律空（呈现面靠 baseline 保住原样，写入面靠 baseline 收紧），
+                // 不把「查不到结构」偷换成「全量可编辑」。
+                return SubmitView(
+                    formKey = formKey,
+                    formVersion = formVersion,
+                    baseline = ViewBaseline.UNRESOLVABLE,
+                )
+        // 可用块集判据：臂给出**非空**块集才算有绑定基线。绑定行 / manifest 命中但块载体缺失、
+        // 非数组、空数组 = 没给出可用块，与未命中同档（UNBOUND）——呈现走结构目录兜底、可编辑零，
+        // 但档位如实标注：消费侧不再把「无从判定」当成「绑定说了要这些块」。
+        val boundBlocks = bound?.blocks?.takeIf { it.isNotEmpty() }
         val displayBlocks =
             when (mode) {
                 ViewMode.START, ViewMode.HISTORY -> structure.blocks
-                ViewMode.TASK -> bound?.blocks?.map { it.blockKey }?.ifEmpty { structure.blocks } ?: structure.blocks
+                ViewMode.TASK -> boundBlocks?.map { it.blockKey } ?: structure.blocks
             }
         val editableBlocks =
             when (mode) {
@@ -76,11 +91,10 @@ class FlowViewResolutionService(
                 }
 
                 ViewMode.TASK -> {
-                    if (ref.assignee == null) {
+                    if (ref.actor == null) {
                         emptyList()
                     } else {
-                        bound
-                            ?.blocks
+                        boundBlocks
                             ?.filter { it.editable }
                             ?.map { it.blockKey }
                             .orEmpty()
@@ -96,12 +110,20 @@ class FlowViewResolutionService(
             rowOperationFlags = emptyList(),
             displayBlocks = displayBlocks,
             editableBlocks = editableBlocks,
+            // 档位显式化：TASK 且无可用块集（三臂全空 / 块载体不可用）= 无绑定基线（存量实例 /
+            // 独立表单——合法形态，呈现整表单、零可编辑）；START / HISTORY 与命中绑定同为常态
+            baseline =
+                if (mode == ViewMode.TASK && boundBlocks == null) {
+                    ViewBaseline.UNBOUND
+                } else {
+                    ViewBaseline.BOUND
+                },
         )
     }
 
     /**
-     * 节点块绑定降级链——臂命中即返（携该来源的结构版本）；
-     * 全臂落空 = null（调用侧整表单展示退化，维持存量只读语义）。
+     * 节点块绑定降级链——臂命中即返（携该来源的结构版本）；全臂落空 = null。
+     * 命中臂的块集仍可能为空（块列缺失 / 非数组 / 空数组）——调用侧按「空集 = 无可用基线」判档。
      */
     private fun boundOf(
         snapshot: InstanceSnapshot?,

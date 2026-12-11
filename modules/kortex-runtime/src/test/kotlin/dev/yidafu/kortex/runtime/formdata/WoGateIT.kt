@@ -76,7 +76,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * 中后置审批闸 IT（P0-1 门禁）：真 PG（Testcontainers）V3+V4+V24
+ * 中后置审批闸 IT（P0-1 门禁）：真 PG（Testcontainers）V1+V2+V3
  * 迁移真身；闸位生命周期 = 办结/终止/转派/报备/前置五闸 改道开闸 → 结论路由映射总表 → ABANDON 兜底
  * + 裁定④互斥 + 不变式 1/3/4。审批实例面以 RecordingGateApprovalPort 替身承载（流程域联调见
  * kortex-app WoGateCountersignIT——真实引擎会签支路），结论经 onGateConcluded 直调模拟网桥回传。
@@ -207,19 +207,16 @@ class WoGateIT {
             }
     }
 
-    /** 建表 = V2+V3+V4+V24 迁移真身 + 业务动态表主表（建模声明列形态） */
+    /** 建表 = V1+V2+V3 迁移真身 + 业务动态表主表（建模声明列形态） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val migrations =
                 listOf(
-                    "V2__design_modeling_form.sql",
-                    "V3__platform_core.sql",
-                    "V4__runtime_work_order.sql",
-                    "V24__runtime_wo_gate.sql",
-                    "V28__runtime_wo_handle_record.sql",
-                    "V31__runtime_work_order_dispatch_pin.sql",
+                    "V1__design_modeling.sql",
+                    "V2__platform_core.sql",
+                    "V3__runtime_work_order.sql",
                 ).joinToString("\n") {
                     SchemaBoot::class.java.classLoader
                         .getResource(it)!!
@@ -268,8 +265,20 @@ class WoGateIT {
         val starts = mutableListOf<GateStartApproval>()
         val withdraws = mutableListOf<Pair<String, String>>()
 
+        /** 建单期钉版解析替身（返回值可设；解析入参留痕供断言——缺省 null = 无联合发布基线） */
+        var pinnedReleaseId: String? = null
+        val pinLookups = mutableListOf<Pair<String, String?>>()
+
         override fun start(request: GateStartApproval) {
             starts += request
+        }
+
+        override fun releaseIdForNewOrder(
+            formKey: String,
+            defKey: String?,
+        ): String? {
+            pinLookups += formKey to defKey
+            return pinnedReleaseId
         }
 
         override fun withdrawGate(
@@ -377,6 +386,8 @@ class WoGateIT {
         orgPort.inactiveActors = emptySet()
         approvalPort.starts.clear()
         approvalPort.withdraws.clear()
+        approvalPort.pinnedReleaseId = null
+        approvalPort.pinLookups.clear()
         outbox.events.clear()
         // 表单注册幂等覆写（上下文缓存跨测试共享——补臂批的即撤即复由本处统一兜底）
         snapshots.register("gate-form", fullGates)
@@ -480,6 +491,8 @@ class WoGateIT {
         // 审批实例发起（defKey 固化 + initiator = 提交人 + closeReason 原参暂存）
         val start = approvalPort.starts.single()
         assertEquals(gate.approvalInstanceId, start.engineKey)
+        // 中后置档引擎键是合成键（G::{gateId}），回指工单只靠业务号——联合发布钉版就靠它取锚
+        assertEquals(bk, start.businessKey)
         assertEquals("COMPLETION", start.gate)
         assertEquals("cs-def", start.defKey)
         assertEquals("bob", start.initiator)
@@ -640,13 +653,18 @@ class WoGateIT {
 
     @Test
     fun `PRE 闸位行——建单即插行（引擎键 = businessKey），APPROVED 驱动 APPROVE + 自动派单，WITHDRAW 闭环`() {
+        // 建单期钉版解析：一单一定案（工单行落 flow_release_id，后续所有闸位共读这一版）
+        approvalPort.pinnedReleaseId = "rel-pre-1"
         val created = submitService.create(cmd("gate-form-pre"))
         assertEquals("PENDING_APPROVAL", statusOf(created.businessKey))
+        assertEquals(listOf("gate-form-pre" to "pre-def"), approvalPort.pinLookups, "钉版解析入参 = 表单键 + 声明键")
+        assertEquals("rel-pre-1", inTx { orderRepo.requireByBusinessKey(created.businessKey) }.flowReleaseId, "建单钉版落列")
         val gate = gateService.listGates(created.businessKey).single()
         assertEquals("PRE", gate.gate.name)
         assertEquals("pre-def", gate.defKey)
         assertEquals(created.businessKey, gate.approvalInstanceId)
         assertEquals(created.businessKey, approvalPort.starts.single().engineKey)
+        assertEquals(created.businessKey, approvalPort.starts.single().businessKey, "工单轴随载体参透传（中后置档靠它回指工单）")
         // APPROVED → APPROVE 迁移 + 自动派单（bob 命中）
         gateService.onGateConcluded(created.businessKey, WoGateStatus.APPROVED, "approver-6", null)
         assertEquals("PENDING_ACCEPT", statusOf(created.businessKey))

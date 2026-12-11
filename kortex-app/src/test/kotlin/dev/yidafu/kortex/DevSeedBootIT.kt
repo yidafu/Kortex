@@ -21,8 +21,8 @@ import org.testcontainers.junit.jupiter.Testcontainers
 /*
  * dev 门控种子 + actor 主数据解析 IT（W4 门禁：dev 种子迁移门控断言「开 = 最小集在库」；
  * X-Actor-Id 拦截器矩阵——缺省匿名放行 / 未知 40102 / 离职 40103 / 在册解析通过回填规范快照）。
- * 独立 Spring 上下文（dev-seed=true 门控开——ScaffoldBootIT 恒关面互补；V13 种子 SQL 真身列对齐
- * 同证——V13 由 C3 代理盲写，真 PG 应用即列集校验）。
+ * 独立 Spring 上下文（dev-seed=true 门控开——ScaffoldBootIT 恒关面互补；V900/V901 种子 SQL 真身列对齐
+ * 同证——种子列集由代理盲写，真 PG 应用即列集校验）。
  */
 @Testcontainers
 @SpringBootTest(
@@ -75,27 +75,14 @@ class DevSeedBootIT {
             assertEquals(1, count("kx_crew_tree"))
             assertEquals(3, count("kx_person"))
             assertEquals(2, count("kx_role"))
-            // 门控开的上下文 V13 已入历史表（关时零记录——ScaffoldBootIT 面互补；V6 号位空缺；
-            // V14 SLA 三表 + V15 工单草稿 + V16 首响钟随 C4/C8/C9 入链——实有 15 文件；
-            // V17 流程域核心 11 表随切片 D 入链——16 文件；
-            // V18 流程表单三表 + execution 增列随 R15-1 入链——17 文件；
-            // V19 流程定义草稿轴两列随 R15-3 入链——18 文件；
-            // V20 列类型 wire 值小写归一随枚举转写批入链——19 文件；
-            // V21 流程变量面 kx_flow_variable（D2 写回真实化）入链——20 文件；
-            // V22 消息域 N2 规则/模板/渠道三表 + 预置种子 17+17 入链——21 文件；
-            // V23 消息域 N3/N4 投递五表（outbox_message/dead_letter/send_log/notification/health_log）
-            // 入链——22 文件；
-            // V24 中后置审批闸 kx_wo_gate_instance（P0-1 批）入链——23 文件；
-            // V25 SLA 8b 三表（kx_urge_record / kx_escalation_execution / kx_task_deadline）
-            // + kx_wo_deadline.response_breached_at 入链——24 文件；
-            // V26 远传表报警（小表 90600）流程表单演示种子入链——25 文件；
-            // V27 异常上报（10100 族代表码 101000）流程表单演示种子入链——26 文件；
-            // V28 人员办理台账 kx_wo_handle_record（我经手历史 + 人员统计）入链——27 文件；
-            // V29–V31 工单族分派三域列/表入链——30 文件；
-            // V32 dev 种子表单发布配置固化 + V33 顺序会签冻结名单入链——32 文件（V6 号位空缺）；
-            // 本仓为 Kortex 核心侧，不含 UWOC 迁移段（V200+）⇒ 历史表 32 行
-            // （dev_seed 段不记历史，行数与文件数不同源，以 runner 记账为准）
-            assertEquals(32, count("kx_migration_history"))
+            // 门控开的上下文 = 合并链 12 个文件全入历史表（门控关只记 10 行——V900/V901 两段 dev_seed
+            // 不记历史、不应用，ScaffoldBootIT 面互补）。合并链账目：V1 设计域（表建模 + 表单 + dict +
+            // 表组草稿）、V2 平台横切（幂等 / 出箱事件 + N1 匹配列 / 表单数据变更）、V3 运行态工单
+            // （主表族 + 草稿 + 审批闸 + 办理台账 + 两个钉版列）、V4 分派、V5 审计、V6 接入、
+            // V7 人员组织、V8 SLA、V9 流程（引擎 11 表 + 联合发布两表 + 变量面 + 草稿轴）、V10 消息
+            // （N2 三表 + 预置种子 + N3/N4 五表）；本仓为 Kortex 核心侧，不含 UWOC 段（V200–V202）
+            // ⇒ 历史表 12 行；dev 种子段 V900 人员演示、V901 两份流程表单演示种子 + 发布配置固化
+            assertEquals(12, count("kx_migration_history"))
         }
     }
 
@@ -179,7 +166,7 @@ class DevSeedBootIT {
     }
 
     @Test
-    fun `R15-1 V18 三表入链——新表在库 + execution release_id 列在场`() {
+    fun `R15-1 联合发布三表入链——新表在库 + execution release_id 列在场`() {
         dataSource.connection.use { conn ->
             fun count(table: String): Int =
                 conn
@@ -190,7 +177,7 @@ class DevSeedBootIT {
                             rs.getInt(1)
                         }
                     }
-            // 表组 = 演示种子 2 行（V26 wo_remote_meter_alarm / V27 wo_abnormal_report，均 MAIN）；
+            // 表组 = 演示种子 2 行（V901 内 wo_remote_meter_alarm / wo_abnormal_report，均 MAIN）；
             // 节点绑定/发布台账仍空——二者由真实联合发布管线产生，SQL 不可伪造
             // （种子停在「草稿就绪、待⑦发布」态）
             assertEquals(2, count("kx_form_table_group"))
@@ -214,8 +201,8 @@ class DevSeedBootIT {
     }
 
     @Test
-    fun `V26 演示种子——远传表报警（小表）流程表单设计资产与流程草稿在库`() {
-        //  类型树 → 表 → 表单 → 表组 → 流程草稿五组资产一次读证（V26 单文件自足：
+    fun `V901 演示种子——远传表报警（小表）流程表单设计资产与流程草稿在库`() {
+        //  类型树 → 表 → 表单 → 表组 → 流程草稿五组资产一次读证（V901 内该表单自足：
         // 空库门控开即得「READY 待⑦发布」演示态；IR/台账不可 SQL 伪造，故此面只证设计态）
         dataSource.connection.use { conn ->
             fun scalar(sql: String): String? =
@@ -284,8 +271,8 @@ class DevSeedBootIT {
     }
 
     @Test
-    fun `V27 演示种子——异常上报流程表单设计资产与流程草稿在库`() {
-        //  类型树 → 表 → 表单 → 表组 → 流程草稿五组资产一次读证（V27 单文件自足：
+    fun `V901 演示种子——异常上报流程表单设计资产与流程草稿在库`() {
+        //  类型树 → 表 → 表单 → 表组 → 流程草稿五组资产一次读证（V901 内该表单自足：
         // 空库门控开即得「READY 待⑦发布」演示态；IR/台账不可 SQL 伪造，故此面只证设计态）
         dataSource.connection.use { conn ->
             fun scalar(sql: String): String? =

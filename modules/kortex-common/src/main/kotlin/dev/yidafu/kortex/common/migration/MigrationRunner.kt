@@ -150,7 +150,7 @@ class MigrationRunner(
 /** 文件名版本号提取（V12__x.sql → 12；无 V 前缀版本段 → Long.MAX 保底字典序殿后） */
 internal fun versionNumberOf(filename: String): Long = filename.substringBefore("__").removePrefix("V").toLongOrNull() ?: Long.MAX_VALUE
 
-/** dev 种子脚本判定：描述段以 `dev_seed_` 起头（V13__dev_seed_demo.sql；尾段文件名约定）*/
+/** dev 种子脚本判定：描述段以 `dev_seed_` 起头（V900__dev_seed_demo.sql；尾段文件名约定）*/
 internal fun isDevSeedScript(filename: String): Boolean = filename.substringAfter("__", "").startsWith(DEV_SEED_MARKER)
 
 /** dev 种子文件名描述段标记（门控跳过判定，MigrationProperties.devSeed 注记） */

@@ -2,9 +2,10 @@
 // 与 bpmn-js 数百 KB 同 chunk，不得进首包）。数据链收口：外部 XML 进（draftXml → importXML）、
 // 变更回调出（commandStack.changed → dirty）、保存/发布走注入的 FlowCanvasApi 端口——
 // 本包不感知端点路径、幂等头与查询缓存（宿主侧适配器 = apps/web/src/lib/flow-canvas-api.ts）。
-// 属性面板（FlowPropertiesPanel——选中节点 kortex 扩展三卡）双宿主形态：缺省内置右轨（建模会话页签）；
-// externalProperties = 宿主自渲染（流程表单工作台步④ 左右布局——属性归右栏侧栏）：内置轨不渲染，
-// 会话态经 onSessionChange 上抛，宿主以 FlowNodeProperties 渲染。两形态同 chunk 同载。
+// 属性面板（FlowPropertiesPanel——基本属性 + 节点族 kortex 扩展卡；无选中 = process 流程配置）双宿主形态：
+// 缺省内置右轨（建模会话页签）；externalProperties = 宿主自渲染（流程表单工作台步④ 左右布局——
+// 属性归右栏侧栏）：内置轨不渲染，会话态经 onSessionChange 上抛，宿主以 FlowNodeProperties 渲染。
+// 两形态同 chunk 同载。
 import {
   blankProcessXml,
   BpmnModeler,
@@ -276,9 +277,9 @@ export function FlowCanvas({
         </div>
         {!externalProperties && (
           <div {...stylex.props(styles.properties)}>
-            {modeler !== null && selected !== null ? (
+            {modeler !== null ? (
               <FlowPropertiesPanel
-                key={selected.id}
+                key={selected?.id ?? "process"}
                 modeler={modeler}
                 element={selected}
                 defKey={defKey}
@@ -296,6 +297,8 @@ export function FlowCanvas({
 
 /**
  * 画布属性面板外置形态（externalProperties 宿主的右栏渲染位——会话取自 onSessionChange）。
+ * element = null 表示无选中 = process 根元素（流程配置卡）；modeler 在 import 完成前
+ * 由内层面板自行降级为装载提示。
  * 与 FlowCanvas 同一 lazy chunk：宿主惰性引本包即得，@kortex/bpmn 运行时不进宿主首包。
  * key = 选中元素 id（宿主侧滚动容器随选中复位）由调用方承载。
  */
@@ -306,7 +309,7 @@ export function FlowNodeProperties({
   api,
 }: {
   modeler: Modeler;
-  element: SelectedShape;
+  element: SelectedShape | null;
   /** 定义键（连线卡服务端 V4 dry-run 用；宿主传绑定态，未绑定 = null → 只留本地校验） */
   defKey?: string | null;
   /** 条件校验端口（缺省 = 只留本地 `${…}` 形态校验） */

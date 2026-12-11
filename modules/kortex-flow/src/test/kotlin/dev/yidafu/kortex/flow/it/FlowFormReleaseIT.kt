@@ -17,9 +17,9 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 /*
- * R15-1 V18 表 IT（真 PG——kx_flow_form_release 台账 latest 语义 / kx_node_binding 行 /
+ * R15-1 联合发布两表 IT（真 PG——kx_flow_form_release 台账 latest 语义 / kx_node_binding 行 /
  * kx_flow_execution.release_id 增列读写；写面正式落位随 R15-3/4 批，本批仅仓储读投影 +
- * 列集真库应用证明）。IT 容器共享 FlowPgInfra（V17+V18 迁移真身应用）。
+ * 列集真库应用证明）。IT 容器共享 FlowPgInfra（V9 迁移真身应用）。
  */
 
 class FlowFormReleaseIT :
@@ -91,7 +91,7 @@ class FlowFormReleaseIT :
                 row[NodeBindingTable.formKey] shouldBe "ff_it_rel"
                 NodeBindingTable.deleteWhere { nodeKey eq "task_it_r15" }
 
-                // execution 增列：V18 ALTER 后读写回证（实例头行 id = kx_flow_row_seq 序号源）
+                // execution 增列：V9 ALTER 后读写回证（实例头行 id = kx_flow_row_seq 序号源）
                 val execId = SeqRowIds.next()
                 FlowExecutionTable.insert {
                     it[id] = execId

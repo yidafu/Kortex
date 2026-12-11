@@ -130,7 +130,7 @@ import org.testcontainers.utility.DockerImageName
 
 /*
  * 8b 批全链 IT（S3 人工催办 / S4 升级链执行 / S6 TTO 任务时钟 + ⑤ 首响越限段——逐步测试要点；
- * 真 PG Testcontainers 执行 V14+V16+V25 迁移真身）。时钟钉 fixed（2026-11-13T10:00Z 周五，
+ * 真 PG Testcontainers 执行 V8 迁移真身）。时钟钉 fixed（2026-11-13T10:00Z 周五，
  * 窗口 09:00-18:00 内——扫描与判定确定性）。
  */
 @Testcontainers
@@ -360,16 +360,14 @@ class SlaUrgeEscalationTaskIT {
         override fun batchByUsername(usernames: Collection<String>): List<PersonSummaryView> = emptyList()
     }
 
-    /** 建表 = V14+V16+V25 迁移真身（SchemaBoot SlaCoreIT 同款口径） */
+    /** 建表 = V8 迁移真身（SchemaBoot SlaCoreIT 同款口径） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
                 listOf(
-                    "V14__sla_policy_clock.sql",
-                    "V16__sla_wo_first_response.sql",
-                    "V25__sla_urge_escalation_task.sql",
+                    "V8__sla.sql",
                 ).joinToString("\n") { file ->
                     SchemaBoot::class.java.classLoader
                         .getResource(file)!!

@@ -8,7 +8,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
  * kx_form_table_group 表组草稿（R15 载体；
- * V18__flow_form_release.sql 逐列人工对照一致——Exposed Migrations diff 工具挂账基建批，
+ * V1__design_modeling.sql 逐列人工对照一致——Exposed Migrations diff 工具挂账基建批，
  * 手写 SQL 人工审核即权威——规则 7 Table 对象 = schema 唯一权威源，迁移 SQL 为其投影）。
  *
  * 可变草稿面：version_no CAS（表组全量替换保存面，R15-2 批落写通道——本批只读投影）；

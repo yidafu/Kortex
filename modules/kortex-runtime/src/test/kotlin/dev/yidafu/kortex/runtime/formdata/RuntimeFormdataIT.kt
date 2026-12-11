@@ -84,7 +84,7 @@ import org.testcontainers.utility.DockerImageName
 
 /*
  * A4 运行态写面全链 IT（R11-b/c/d/e 门禁 = 迁移矩阵/幂等/派单落位/SLA 接线/可见域 + 提交管线
- * + 接管双载体 + 延期）：真 PG（Testcontainers）执行 V3+V4 迁移真身 + 业务动态表建表；
+ * + 接管双载体 + 延期）：真 PG（Testcontainers）执行 V2+V3 迁移真身 + 业务动态表建表；
  * 行为基线 = （R11 新增能力——非原仓对齐）。
  */
 @SpringBootTest(classes = [RuntimeFormdataIT.Cfg::class])
@@ -197,19 +197,16 @@ class RuntimeFormdataIT {
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = V3+V4 迁移真身 + 业务动态表（主表 wo_it_record + 子表 wo_it_item——建模声明列形态） */
+    /** 建表 = V2+V3 迁移真身 + 业务动态表（主表 wo_it_record + 子表 wo_it_item——建模声明列形态） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val migrations =
                 listOf(
-                    "V2__design_modeling_form.sql",
-                    "V3__platform_core.sql",
-                    "V4__runtime_work_order.sql",
-                    "V24__runtime_wo_gate.sql",
-                    "V28__runtime_wo_handle_record.sql",
-                    "V31__runtime_work_order_dispatch_pin.sql",
+                    "V1__design_modeling.sql",
+                    "V2__platform_core.sql",
+                    "V3__runtime_work_order.sql",
                 ).joinToString("\n") {
                     SchemaBoot::class.java.classLoader
                         .getResource(it)!!

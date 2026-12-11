@@ -65,7 +65,7 @@ import org.testcontainers.utility.DockerImageName
  * 表结构子域全链 IT（Testcontainers 真 PG；审核流验证面 = P6.2 收口门禁）：
  * 建模（草稿/白名单）→ 方案生成（diff/短接/查重）→ 审核（批准/驳回重提）→ 执行（逐条/登记三件套/
  * checksum 防御）→ drift。建表走 Table 对象同源 SchemaUtils（生产通道 = app MigrationRunner
- * 应用 V1__design_modeling_table.sql；双源一致性由 app 侧 TableMigrationIT validateTableScheme 校验）。
+ * 应用 V1__design_modeling.sql；双源一致性由 app 侧 TableMigrationIT validateTableScheme 校验）。
  */
 
 @SpringBootTest(classes = [TableModelingIT.Cfg::class])
@@ -150,7 +150,7 @@ class TableModelingIT {
 
         private fun readV1(): String =
             SchemaBoot::class.java.classLoader
-                .getResource("V1__design_modeling_table.sql")!!
+                .getResource("V1__design_modeling.sql")!!
                 .readText()
     }
 

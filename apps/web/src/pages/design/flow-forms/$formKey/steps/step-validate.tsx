@@ -186,6 +186,11 @@ export function StepValidate({ formKey, detail }: { formKey: string; detail: Flo
           <div {...stylex.props(styles.banner)}>
             {t("flowForms.stepNotReady", { reason: step7.reason })}
           </div>
+        ) : step7.note ? (
+          // 就绪 ≠ 终态：已联合发布但表单草稿比发布态更新（判据在服务端，前端只如实投影）
+          <div {...stylex.props(styles.banner)}>
+            {t("flowForms.stepReadyNote", { note: step7.note })}
+          </div>
         ) : undefined
       }
       center={

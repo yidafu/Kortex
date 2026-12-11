@@ -107,7 +107,7 @@ object WorkOrderHandleRecordTable : LongIdTable("kx_wo_handle_record"), AuditCol
 
     init {
         uniqueIndex(customIndexName = "uk_wo_handle_event", eventId)
-        // 人员历史主索引（清单序 occurred_at DESC, id DESC——V28 迁移 SQL 为 DESC 人工对照权威）
+        // 人员历史主索引（清单序 occurred_at DESC, id DESC——V3 迁移 SQL 为 DESC 人工对照权威）
         index(customIndexName = "idx_wo_handle_actor_time", isUnique = false, actorKey, occurredAt)
         index(customIndexName = "idx_wo_handle_business_time", isUnique = false, businessKey, occurredAt)
     }
@@ -223,7 +223,7 @@ object ExtensionTable : LongIdTable("kx_wo_extension"), AuditColumns {
     override val updateTime = timestampWithTimeZone("update_time")
 
     // 部分唯一索引 uq_wo_extension_pending (business_key) WHERE status='PENDING' 超出 Exposed DSL
-    // 表达面——实体在 V4 迁移 SQL（PG 原生约束迁移口径，人工对照纪律）；此处不声明防双源漂移
+    // 表达面——实体在 V3 迁移 SQL（PG 原生约束迁移口径，人工对照纪律）；此处不声明防双源漂移
 }
 
 data class ExtensionRow(
@@ -323,7 +323,7 @@ object WorkOrderDraftTable : LongIdTable("kx_wo_draft"), AuditColumns {
 
     init {
         uniqueIndex(customIndexName = "uk_wo_draft_id", draftId)
-        // 清单序 = update_time DESC（V15 迁移 SQL 为 DESC 人工对照权威——Exposed index DSL 无方向位）
+        // 清单序 = update_time DESC（V3 迁移 SQL 为 DESC 人工对照权威——Exposed index DSL 无方向位）
         index(customIndexName = "idx_wo_draft_actor_time", isUnique = false, createBy, updateTime)
     }
 }

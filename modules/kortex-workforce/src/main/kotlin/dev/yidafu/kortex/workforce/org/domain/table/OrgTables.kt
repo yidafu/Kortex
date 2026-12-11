@@ -12,7 +12,7 @@ import org.jetbrains.exposed.v1.json.jsonb
 /*
  * 人员组织域「组织/人员」W1/W2 面五表（列集对齐原仓 OrgTables.kt，
  * 行为基线冻结取材）：kx_org_unit / kx_crew_tree / kx_person / kx_person_org / kx_person_skill。
- * Table 对象仅运行时映射声明（D21 禁 SchemaUtils）；结构唯一权威 = 迁移 V10__workforce_core.sql。
+ * Table 对象仅运行时映射声明（D21 禁 SchemaUtils）；结构唯一权威 = 迁移 V7__workforce.sql。
  * 枚举列 varchar 无 CHECK（加值免 DDL），值域权威 = 就近 enum、与契约生成枚举同源；
  * 四枚举（OrgType/OrgStatus/PersonStatus/PersonOrgRelType）挂各自首表声明。
  * kx_role/kx_person_role/kx_proxy_config/kx_workload_snapshot 随 W3/W4 批（文件树空位即裁剪声明）。

@@ -43,8 +43,8 @@ Playwright E2E——落位 spec 两档：
 ### 前置（相对主链路的增量）
 
 1. **webServer bootRun 环境位**（playwright.config.ts 已配）：
-   - `KORTEX_MIGRATION_DEVSEED=true`——开 dev 种子门控（`kortex.migration.dev-seed`）：V13 人员
-     组织种子（demo-alice 审批 / demo-bob 处置主体）+ BE-FLOW 审批种子模板（V17 dev_seed 段）；
+   - `KORTEX_MIGRATION_DEVSEED=true`——开 dev 种子门控（`kortex.migration.dev-seed`）：组织/人员演示种子在 V900（demo-alice
+     审批 / demo-bob 处置主体）+ 流程表单演示种子在 V901（BE-FLOW 审批种子模板）；
    - `KORTEX_SLA_SCAN_DEADLINECRON='0/10 * * * * ?'`——超期扫描 cron 60s → 10s（tier-2 断言免长等；
      无 SLA 单据扫描空转，主链路不受扰）。
    - `KORTEX_CRYPTO_KEY`（2026-11-15 审查修复，经 `webServer.env` 注入）——**S5 空密钥 fail-fast 约束**：
@@ -200,7 +200,7 @@ CI（`.github/workflows/gate.yml`）把 `pnpm gate`、`./gradlew clean build --n
   聚合页（WB5）为前端挂账批，前端当前只有详情占位页——节点差异/在途隔离以 `GET /form-data/{bk}`
   的 `renderPackage.visibleBlocks / editableBlocks / editablePaths / form / data` 为断言对象。
   前端面落地后应补「任务详情页按块渲染 + 字段只读态」的 UI 断言。
-- **全链 spec 依赖 dev 种子人名**（demo-alice/demo-bob）：V13 种子重命名需同步
+- **全链 spec 依赖 dev 种子人名**（demo-alice/demo-bob）：V900 种子重命名需同步
   helpers/flow-api.ts 常量（或 E2E_SEED_APPROVER / E2E_SEED_HANDLER 环境变量覆写）。
 - gradle 冷启动首次编译较慢；webServer 超时 600s 兜底。
 

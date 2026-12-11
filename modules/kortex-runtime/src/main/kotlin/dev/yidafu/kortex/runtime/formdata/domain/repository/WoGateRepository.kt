@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component
 
 /*
  * 闸位行仓（闸位行状态机承载；append + CAS 两类写面）：
- * - 不变式 1 同闸位在途唯一 = 部分唯一索引 uk_wo_gate_inflight（V24）——并发重复发起 23505 由
+ * - 不变式 1 同闸位在途唯一 = 部分唯一索引 uk_wo_gate_inflight（V3）——并发重复发起 23505 由
  *   Spring 转 DuplicateKeyException，服务层 rethrowMapped 40929（与 approval_instance_id uk
  *   双保险——后者理论不可达（id 随机），仅作数据完整性锚）；
  * - 不变式 2 闸位行不可复活 = 本仓只提供 IN_FLIGHT 起点出边的 CAS 方法（终态出边零，历史只增）；

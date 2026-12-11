@@ -125,7 +125,7 @@ IT 面钉约束真身与值保真），不改生产代码。并入后实测：�
 **主要挂账**：
 
 - 二期：WB6 home；无分页参数读端点的前端分页降级；api-client message 导出面；Flowable 8 差分 oracle 未立项（当前证据 = 单测 + Testcontainers IT + E2E）。
-- 流程域兼容：存量 `carrier=HTTP` 服务任务与无发布配置快照的历史表单版本均被 fail-closed 拒绝，需人工核验后改配置/补录；V32 仅为 dev 种子固化（2026-12-07 复审批次）。
+- 流程域兼容：存量 `carrier=HTTP` 服务任务与无发布配置快照的历史表单版本均被 fail-closed 拒绝，需人工核验后改配置/补录；dev 种子固化（现随 V901；2026-12-07 复审批次）。
 - 流程域：`flow.task.created` 未发射 + `claimed/completed` 载荷缺 taskId（TTO 时钟暂降级仅 TTR）；`kx_sla_node_binding` CRUD 与节点停留段；`receiveTask` 未收编；`failureMode=ROUTE` + 错误边界事件；`BpmnParser` 按节点族拆分（现 569 行，唯一行数例外）。
 - 分派（2026-12-06 S1 批 + 同日补批）：已绑定 BPMN 的表单可在步骤⑥配置工单族派单；步骤⑦固化 `wo_dispatch_ref`，建单钉 `dispatch_release_id`，在途单不读新版本；无流程表单作者面仍待补；`dispatch_refs` 四项已全接（ruleKey/ruleVersion 钉版 + `fallbackChain` 声明序 + 条目级 `multiPersonStrategy`），节点表单投影按 `form` 段**扁平**直带（DSL 变量 = 裸字段键；整段 `{form,task,env}` 直传是恒假条件事故根因）；candidateOnly 决策行同事务**直插**——写失败如实上抛（PG 语句错即事务中止，吞掉会在 commit 期变 UnexpectedRollbackException），非 candidate 路径仍 shortTx 隔离；决策行完整出箱化留 S2；RR 计数器仍 REQUIRES_NEW（RR 策略规则在任务族命令事务内仍取第二连接）；`kortex.flow.assignment.mode` 三态闭集启动期校验；`WO_TRANSFER` 无生产触发方（G7 后半）；`KORTEX_HIKARI_MAX_POOL` 须 ≥ 2× 峰值命令并发（部署口径，README 待标注）。
 - **IT 稳定性（2026-12-08 首次跑通 podman 全量 IT 暴露，均为存量问题）**：① `AdminCodeGeoMatcher.matchByAdminCode` 在区划码**等长并列**时的裁决 = 仓查询返回序（`listAdminCodeRegions` 无 `ORDER BY`）→ 跨列表同码命中哪一行不确定，`DispatchDomainIT`「geo 三资产…」在多模块并发容器负载下翻（单 worker 稳定绿）；修法候选 = 等长时按 `priority DESC, region_key ASC` 显式定序（**core change**，改分派裁决语义）。② `FlowConcurrencyIT` fork-join 用例计时敏感，同场景翻。③ **容器启动本身**在并发下超时（2026-12-10 全量 `build` 实测）：`AuditRecorderIT` 12 条整类 `ExceptionInInitializerError` ← `ContainerLaunchException: Container startup failed for image postgres:19-alpine` ← `RetryCountExceededException`，即静态块里的 `GenericContainer.start()` 争不过同机并发的其它容器——**整类一条没跑**，不是用例断言问题（`--max-workers=1` 复跑口径可豁免，但不得据此冒称该批真库行为已验）。④ **IT 清场期的 PG 死锁**（2026-12-10 全量并发 `build` 实测）：`FlowGateArmsIT`「调度器生命周期——禁用门与重复启动与停止幂等」红在 **`@AfterEach` 清场**——`PSQLException: deadlock detected`（一方等 `AccessExclusiveLock`、另一方等 `AccessShareLock`，两个关系互等）⇒ 用例体已跑完，红的是清场期跨类争锁；同轮日志伴 `Failed on expanding args for SELECT/UPDATE`（连接池/容器争抢的连带症状）。四条都不得靠重跑碰运气当绿灯，也不得算到当期批次头上（根因与被测模块均早于本批）。
@@ -188,20 +188,20 @@ IT 面钉约束真身与值保真），不改生产代码。并入后实测：�
   `UwocRepairSiteLonlatPairwiseMigrationIT` 1 条全绿，两模块 kover 随真实覆盖上调；首跑按真库校准了 5 处
   夹具自证错误（grid_id 唯一性用例插的是全新 id、差集保存第二次提交不带 gridId 被正确判为新增而撞同名键、
   直调仓未包事务、裸 INSERT 漏审计四列），并查出**一个真缺陷**：经纬度「成对」CHECK 因三值逻辑不成立
-  ⇒ V205 重定义该约束并归一存量半对行（根因与验收见 `specs/architecture/architecture-review.md` TD-13）；
+  ⇒ V205 重定义该约束并归一存量半对行（根因与验收见 `specs/architecture/architecture-review.md` TD-13）；迁移已按空库重建口径合并（V204 名单列并 V201、V205 的 NULL-safe 约束并 V202 建表段）；
   uwoc-config 的**仓 SQL 语句面**（`applyOverwrite` 整行覆盖、CAS 谓词、三档匹配 SQL）本批无 IT，仍挂账待容器机补写；编排面单测走内存替身仓（`FakeGridRepositories` 等，真仓类标 `open`
   = 无容器宿主的测试缝），替身不复刻数据库约束，不得冒称真库行为已验；
   参考仓的 Excel 导入面以 JSON `POST …/batch?dryRun=` 替代（本仓无文件上传面）；租户维度未建模（`tenant_id` 仅预留）、
   平台操作审计面未移植；`uwoc_*` 表无删除端点故**无逻辑删除位**（读面无 `data_status` 过滤）；
   `:uwoc-config` 不依赖 `:uwoc-grid`（GRID 档范围解析经 `uwoc-common` 的 `UwocGridDirectory` 端口，装配根注入）；
   两域**前端页面未落**（`apps/web` 无 uwoc 网格/站点/审核人配置页面，契约已进 `openapi/uwoc-*.yaml`）。
-- UWOC 网格人员面（2026-12-08 批次1 续批）：`uwoc_grid` 补四张名单列（迁移 V204：`grid_admins`/`grid_members`/`meter_readers`/`other_members`，
+- UWOC 网格人员面（2026-12-08 批次1 续批）：`uwoc_grid` 补四张名单列（现并 V201 建表段：`grid_admins`/`grid_members`/`meter_readers`/`other_members`，
   承参考仓 `tb_grid_maintain` 的网格长 / 网格员 / 抄表员 / 其他人员）⇒ **角色即列**，条目 `{username,name}`：`username` 是唯一匹配 / 派单 /
   反查轴，`name` 是写入快照（同 `dept_name`）；参考仓条目上的 `id`/`userId`/`jobNumber` 与旧版 `humanType` 不迁移。写面两条路同口径 =
   **整组替换**（整版保存随 `GridUpsert` 全量覆盖；`PUT /uwoc/grids/{gridId}/rosters` 只换名单，均走 `version_no` CAS，
   形状违例一律公共 42201，不占网格段位）；读面 `GET /uwoc/grid-memberships?username=` 按人反查所属网格 + 档位。**挂账**：
   账号存在性本批不校验（人力上游真身受第二道闸 `kortex.base-service.enabled` + profile `nacos` 门控，缺省态与上游故障同样只能报「查不到」，据此判「账号不存在」= 把运维问题指到人身上，同 uwoc-config 42289 两条文案防的错）；按人反查 = 应用侧扫单版本
-  全量名单，**未建 jsonb GIN / `@>` 索引**（单版本网格数远超千级再补）；名单变更无操作审计面；`GridPersistenceIT` 的 V204 真 SQL 面（四张名单列的 `DEFAULT '[]'::jsonb`、数组形态 CHECK、保序保名往返）2026-12-10 已随该 IT 首跑。
+  全量名单，**未建 jsonb GIN / `@>` 索引**（单版本网格数远超千级再补）；名单变更无操作审计面；`GridPersistenceIT` 的 V201 名单列真 SQL 面（四张名单列的 `DEFAULT '[]'::jsonb`、数组形态 CHECK、保序保名往返）2026-12-10 已随该 IT 首跑。
 - 批次历史与逐批门禁数据：`docs/design/archive/AGENTS-批次历史.md`。
 
 ## 关键裁定（长期有效）
@@ -216,7 +216,7 @@ IT 面钉约束真身与值保真），不改生产代码。并入后实测：�
 ## 代码地图
 
 ```
-kortex-app/            # 装配根：Boot 启动类 + application.yaml + migrations/（V1–V33，含 dev_seed 段）
+kortex-app/            # 装配根：Boot 启动类 + application.yaml + migrations/（本检出 12 个合并脚本：Kortex 段 V1–V10 + dev 种子段 V900/V901；上游同步包的 UWOC 段 V200–V202 不在本检出）
 modules/
   kortex-bom           # java-platform 版本约束（exposed 全家 / kotlinx-serialization / kotlinx-datetime）
   kortex-common        # 横切内核：KJson / ApiEnvelope + ErrorCodes / 信封 converter / 全局异常 / ActorFilter /
@@ -248,10 +248,10 @@ modules/
                       #   索引，JTS 以 api 出口）+ contract（UWOC 域间端口 UwocGridDirectory 三态解析）；零 Spring 零业务类型
   uwoc-grid           # UWOC 网格模块：版本化网格（版本 = 一次划分的整体快照，至多一行生效）+ 坐标点命中 +
                       #   网格人员名册（网格长/网格员/抄表员/其他人员，四张 jsonb 列，角色即列）；
-                      #   无 PostGIS 裁定 ⇒ 几何 GeoJSON jsonb + 应用侧 JTS；唯一开关 uwoc.grid.enabled；迁移 V201 + V204
+                      #   无 PostGIS 裁定 ⇒ 几何 GeoJSON jsonb + 应用侧 JTS；唯一开关 uwoc.grid.enabled；迁移 V201
   uwoc-config         # UWOC 运营配置模块：抢修站点（site_code 唯一匹配轴）+ 工单处置人/A+1~A+3 审核人配置
                       #   （(工单类型, 档位, 范围键) 唯一轴，EXACT→DEFAULT 兜底→无 三级匹配）；
-                      #   唯一开关 uwoc.config.enabled；迁移 V202/V203；不依赖 uwoc-grid（走 uwoc-common 端口）
+                      #   唯一开关 uwoc.config.enabled；迁移 V202；不依赖 uwoc-grid（走 uwoc-common 端口）
   uwoc-<域>            # 待落：其余大工单中心业务域（热线 / 抄表 / 巡检 / 计漏 / 一网统管…，按 grid-service 域切分；
                        #   网格与运营配置两域已落；无业务模块依赖 Spring Cloud / 公司 SDK）
 openapi/               # Kortex：design / dispatch / runtime / audit / intake / workforce / sla / message / common
@@ -443,7 +443,7 @@ pnpm docs:serve       # 跨构建须重启进程
 **契约与序列化**
 
 - openapi-generator kotlin-spring 7.25 **无视** `serializationLibrary=kotlinx_serialization`：落地 = `additionalModelTypeAnnotations=@kotlinx.serialization.Serializable`（值须带 `@`）+ jackson-annotations compileOnly；`typeMappings` / `importMappings` 值必须短名，否则生成畸形类名（如 `KotlinxdatetimeInstant`）。
-- **枚举 wire 值**：生成器只出 Jackson 注解，kotlinx 按**常量名**收发；契约值小写（`varchar`）而常量名大写（`VARCHAR`）会 40001 / 前端静默失效。落地 = 生成后统一补 `@Serializable` + 常量级 `@SerialName(<@JsonValue 值>)`（`annotateEnumWireValues`，形态不匹配即构建失败），存量迁移 `V20__normalize_column_type_wire.sql`。`@RequestParam`/`@PathVariable` 枚举走 Spring `StringToEnum`（按常量名，不经 kotlinx）。
+- **枚举 wire 值**：生成器只出 Jackson 注解，kotlinx 按**常量名**收发；契约值小写（`varchar`）而常量名大写（`VARCHAR`）会 40001 / 前端静默失效。落地 = 生成后统一补 `@Serializable` + 常量级 `@SerialName(<@JsonValue 值>)`（`annotateEnumWireValues`，形态不匹配即构建失败），存量已在合并迁移中按终态出数。`@RequestParam`/`@PathVariable` 枚举走 Spring `StringToEnum`（按常量名，不经 kotlinx）。
 - **时间载体** = `kotlinx.datetime.Instant`（无 java.time 内置 serializer；0.7+ 无 java 互转，走 `Instant.fromEpochMilliseconds`）。
 - **信封不能走 `ResponseEnvelopeAdvice`**：Spring 按方法声明返回类型选 serializer，advice 换体会 CCE；落地 = 自研 converter + `ServerHttpMessageConvertersCustomizer`。Spring 7 泛型 converter 构造器须显式传媒体类型，否则启动炸。
 - **Jackson 可彻底移除**（app 全配置面排除 starter-jackson / spring-boot-jackson）；但 **actuator 无 Jackson 不可用**（HealthComponent 非 `@Serializable` → 500），观测面用自研 `/api/health`。
@@ -462,7 +462,7 @@ pnpm docs:serve       # 跨构建须重启进程
 - **`isTransitive = false` 会让公司 Feign 接口连代理都建不出来**（同批实证，报错误导性极强）：`DepartmentClient.page(@SpringQueryMap DepartmentQuery)` 的参数经公司 `BaseQuery` 在**方法签名**里引用 MyBatis-Flex `QueryChain` / `QueryWrapper`，切断传递面后 `SpringMvcContract` 解析该接口即抛 `NoClassDefFoundError: com/mybatisflex/core/query/QueryChain`——发生在**建 bean 期**（`FactoryBean threw exception on object creation`），堆栈不指向缺失的依赖，只指向被注册的那个类。接入任何公司 client 前先读它**全部方法参数类型**的传递面；带 ORM 查询基类的接口一律自写窄接口（本仓 = `UwocDepartmentTreeClient`，只声明要用的那一面、不挂 `fallbackFactory`、CRUD 面在编译面上就不存在）。
 - **公司工具类靠静态自举实例工作，禁扫描下必须显式 `@Bean` 登记**：`EnvironmentUtils` 是 `@Component` + `@PostConstruct` 把 `instance` 赋给自己，`getActive()` 读它——不登记 bean 就 NPE，而这个 NPE 恰被公司自己的 try/catch 吞成「未登录」→ **全站静默匿名、零日志**。同类坑：`UserUtils` / `HeaderUtils` / `HttpServletUtils` 从 Spring `RequestContextHolder` 取请求，**不看过滤器入参**；我们的身份过滤器 order 在 Boot `RequestContextFilter`（-105）之前，调公司 API 前必须自己 bind/restore `ServletRequestAttributes`（`CompanyLoginUserResolver.withRequestContext`）。
 - **公司 `EnvironmentUtils.getActive()` 缺省值是 `dev`**（`@Value("${spring.profiles.active:dev}")`）：`dev` profile 下公司走令牌路线（问 base-service），非 dev 才走网关头 SM4 路线。本仓不另造 mode 开关（承 grid-service 口径），故 **profile 名本身就是路线开关**——起服选错 profile = 走错路线，启动自检 `AuthRuntimeReadinessCheck` 会把「dev 但没有 UserClient bean」这类错配直接变成启动失败。
-- **MigrationRunner** 版本号按**数值**排序（字典序 `V10 < V2` 实测坑）；`devSeed` 缺省 false，`dev_seed_` 段整体跳过不记历史。
+- **MigrationRunner** 版本号按**数值**排序（字典序 `V10 < V2` 实测坑）；`devSeed` 缺省 false，`dev_seed_` 段（现居 V900+ 保留段）整体跳过不记历史。迁移链已按**空库重建口径**合并（2026-12-11 上游同步批）：旧 V1–V33 收起为 V1–V10 + V900/V901 共 12 个脚本，产物内零非注释 ALTER；**旧库不能直接升**——`kx_migration_history` 记的是旧文件名，runner 按 checksum 校验且无 down 脚本 ⇒ 已应用过旧链的库必须 **drop 重建**（不会静默重放、也不会自动迁移）；版本历史表行数断言随之为 12（`DevSeedBootIT`）。
 
 **前端与门禁**
 

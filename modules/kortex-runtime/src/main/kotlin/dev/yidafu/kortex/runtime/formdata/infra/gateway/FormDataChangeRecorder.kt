@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component
 
 /*
  * 审计壳记录器（平台壳：列级前后值 diff → kx_form_data_change——与默认通道同管道同口径）。
- * 平台表无 create_by 列（V3 表定义），操作人经 outbox 事件与迁移日志承载；changeType =
+ * 平台表无 create_by 列（V2 表定义），操作人经 outbox 事件与迁移日志承载；changeType =
  * INSERT/UPDATE/DELETE；masked 位随掩码策略接通（E14 mask 规则批），本批恒 false。
  */
 

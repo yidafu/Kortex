@@ -2,6 +2,7 @@ package dev.yidafu.kortex.flow.it
 
 import dev.yidafu.kortex.flow.api.SubmitView
 import dev.yidafu.kortex.flow.api.TaskViewRef
+import dev.yidafu.kortex.flow.api.ViewBaseline
 import dev.yidafu.kortex.flow.core.FIXED_CLOCK
 import dev.yidafu.kortex.flow.core.FakeAssignment
 import dev.yidafu.kortex.flow.core.FakeDefinitions
@@ -36,7 +37,7 @@ import kotlinx.serialization.json.put
 /*
  * R15-6 验收门禁 IT：release_id 发起钉版（命令 → 绑定 → 根执行行 → 重载快照四层穿透）+
  * 节点视图解析三级降级链（release manifest → kx_node_binding 行 → IR 内嵌 formBinding）+ viewMode
- * 词表（START/HISTORY 不查绑定）。真 PG（V17+V18+V19 迁移真身）；rel 与表单目录桩供给结构面。
+ * 词表（START/HISTORY 不查绑定）。真 PG（V9 迁移真身）；rel 与表单目录桩供给结构面。
  */
 
 private const val PIN_FORM = "ff_pin_it"
@@ -230,7 +231,7 @@ class FlowViewPinIT :
             dispatcherOf(approvalChainIr()).dispatch(FlowCommand.Start("BK-VP-DIRTY", PIN_PROC, "alice", releaseId = "rel-dirty"))
             val directory = directoryOf(version = 1)
             val service = FlowViewResolutionService(store, relStub("BK-VP-DIRTY"), directory, rels)
-            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-DIRTY", nodeKey = "t1", assignee = "alice")) }!!
+            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-DIRTY", nodeKey = "t1", actor = "alice")) }!!
             // release 臂无块 → 回落第二/三臂（节点绑定行 / IR 内嵌）或整表单退化，不抛
             view.displayBlocks.isNotEmpty() shouldBe true
         }
@@ -241,14 +242,14 @@ class FlowViewPinIT :
             val service = FlowViewResolutionService(store, relStub("BK-VP-1"), directory, rels)
             dispatcherOf(approvalChainIr()).dispatch(FlowCommand.Start("BK-VP-1", PIN_PROC, "alice", releaseId = "rel-pin-1"))
 
-            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-1", nodeKey = "t1", assignee = "alice")) }!!
+            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-1", nodeKey = "t1", actor = "alice")) }!!
             view.displayBlocks shouldBe listOf("apply-info", "approval-opinion")
             withClue("VIEW 块不入可编辑集") { view.editableBlocks shouldBe listOf("approval-opinion") }
             view.displayFieldKeys shouldBe listOf("apply-title", "approval-opinion")
             view.editableFieldKeys shouldBe listOf("approval-opinion")
             withClue("结构版本随 release 快照（在途隔离）") { view.formVersion shouldBe 2 }
 
-            // 只读视角（assignee 缺席）——块集不变、可编辑空
+            // 只读视角（actor 缺席）——块集不变、可编辑空
             val readOnly = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-1", nodeKey = "t1")) }!!
             readOnly.displayBlocks shouldBe listOf("apply-info", "approval-opinion")
             readOnly.editableBlocks.isEmpty() shouldBe true
@@ -259,11 +260,11 @@ class FlowViewPinIT :
             val service = FlowViewResolutionService(store, relStub("BK-VP-2"), directoryOf(), rels)
             dispatcherOf(approvalChainIr()).dispatch(FlowCommand.Start("BK-VP-2", PIN_PROC, "alice", releaseId = "rel-pin-1"))
 
-            val start = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-2", assignee = "alice", viewMode = "START")) }!!
+            val start = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-2", actor = "alice", viewMode = "START")) }!!
             start.displayBlocks shouldBe listOf("apply-info", "approval-opinion")
             withClue("发起面全块全编辑") { start.editableBlocks shouldBe listOf("apply-info", "approval-opinion") }
 
-            val history = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-2", assignee = "alice", viewMode = "HISTORY")) }!!
+            val history = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-2", actor = "alice", viewMode = "HISTORY")) }!!
             history.displayBlocks shouldBe listOf("apply-info", "approval-opinion")
             withClue("历史面恒只读") { history.editableBlocks.isEmpty() shouldBe true }
         }
@@ -292,7 +293,7 @@ class FlowViewPinIT :
             }
             val service = FlowViewResolutionService(store, relStub("BK-VP-3"), directoryOf(), rels)
             dispatcherOf(approvalChainIr()).dispatch(FlowCommand.Start("BK-VP-3", PIN_PROC, "alice", releaseId = "rel-pin-1"))
-            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-3", nodeKey = "t1", assignee = "alice")) }!!
+            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-3", nodeKey = "t1", actor = "alice")) }!!
             withClue("第二臂命中（绑定行块集）") { view.displayBlocks shouldBe listOf("approval-opinion") }
             view.editableBlocks shouldBe listOf("approval-opinion")
         }
@@ -302,9 +303,10 @@ class FlowViewPinIT :
             val service = FlowViewResolutionService(store, relStub("BK-VP-4"), directoryOf(), rels)
             dispatcherOf(approvalChainIr()).dispatch(FlowCommand.Start("BK-VP-4", PIN_PROC, "alice", releaseId = "rel-pin-1"))
             val taskId = inTx { store.loadInstance("BK-VP-4") }!!.tasks.single().id
-            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-4", taskId = taskId, assignee = "alice")) }!!
+            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-4", taskId = taskId, actor = "alice")) }!!
             view.displayBlocks shouldBe listOf("apply-info", "approval-opinion")
             view.editableBlocks shouldBe listOf("approval-opinion")
+            withClue("taskId 反查到节点且绑定命中 = 常态档") { view.baseline shouldBe ViewBaseline.BOUND }
         }
 
         test("视图解析第三臂 IR 回落——无 release 无绑定行按发布版 IR 扩展") {
@@ -319,7 +321,7 @@ class FlowViewPinIT :
             inTx { rels.insertRelease(releaseRow(nodeBindings = JsonArray(emptyList())).copy(nodeBindings = JsonObject(emptyMap()))) }
             val service = FlowViewResolutionService(store, relStub("BK-VP-7"), directoryOf(), rels)
             dispatcherOf(approvalChainIr()).dispatch(FlowCommand.Start("BK-VP-7", PIN_PROC, "alice", releaseId = "rel-pin-1"))
-            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-7", nodeKey = "t1", assignee = "alice")) }!!
+            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-7", nodeKey = "t1", actor = "alice")) }!!
             withClue("非数组 manifest → IR 臂") { view.displayBlocks shouldBe listOf("apply-info", "approval-opinion") }
         }
 
@@ -354,7 +356,7 @@ class FlowViewPinIT :
             inTx { rels.insertRelease(releaseRow(nodeBindings = dirty)) }
             val service = FlowViewResolutionService(store, relStub("BK-VP-9"), directoryOf(), rels)
             dispatcherOf(approvalChainIr()).dispatch(FlowCommand.Start("BK-VP-9", PIN_PROC, "alice", releaseId = "rel-pin-1"))
-            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-9", nodeKey = "t1", assignee = "alice")) }!!
+            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-9", nodeKey = "t1", actor = "alice")) }!!
             withClue("脏元素跳过，仅合法块留下") { view.displayBlocks shouldBe listOf("apply-info") }
             withClue("缺 mode 的元素按只读（非 EDIT）") { view.editableBlocks.isEmpty() shouldBe true }
         }
@@ -373,16 +375,34 @@ class FlowViewPinIT :
             }
             val service = FlowViewResolutionService(store, relStub("BK-VP-10"), directoryOf(), rels)
             dispatcherOf(approvalChainIr()).dispatch(FlowCommand.Start("BK-VP-10", PIN_PROC, "alice"))
-            // 绑定行命中但块列非数组 → 空块集（display 回落结构块目录，editable 空）
-            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-10", nodeKey = "t1", assignee = "alice")) }!!
+            // 绑定行命中但块列非数组 → 空块集 = 没给出可用基线（display 回落结构块目录、editable 空，
+            // 档位如实标 UNBOUND——消费侧能区分「绑定说的」与「无从判定」）
+            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-10", nodeKey = "t1", actor = "alice")) }!!
             withClue("空块集 → 结构块目录兜底") { view.displayBlocks shouldBe listOf("apply-info", "approval-opinion") }
             view.editableBlocks.isEmpty() shouldBe true
+            withClue("脏块列不构成绑定基线") { view.baseline shouldBe ViewBaseline.UNBOUND }
+        }
+
+        test("结构版本行查无——UNRESOLVABLE 档零呈现（异常不冒充整表单展示）") {
+            // 钉版指向 formVersion=3 而目录只注册 v1 → structureOf 落空 = 数据异常档
+            inTx { rels.insertRelease(releaseRow(formVersion = 3)) }
+            val service = FlowViewResolutionService(store, relStub("BK-VP-12"), directoryOf(), rels)
+            dispatcherOf(approvalChainIr())
+                .dispatch(FlowCommand.Start("BK-VP-12", PIN_PROC, "alice", releaseId = "rel-pin-1"))
+            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-12", nodeKey = "t1", actor = "alice")) }!!
+            view.baseline shouldBe ViewBaseline.UNRESOLVABLE
+            view.formVersion shouldBe 3
+            withClue("异常档不给出块集也不给出字段集（呈现面据档保原样，写入面据档收紧）") {
+                view.displayBlocks.isEmpty() shouldBe true
+                view.editableBlocks.isEmpty() shouldBe true
+                view.displayFieldKeys.isEmpty() shouldBe true
+            }
         }
 
         test("taskId 查无任务——节点缺席退化只读整表") {
             val service = FlowViewResolutionService(store, relStub("BK-VP-11"), directoryOf(), rels)
             dispatcherOf(approvalChainIr()).dispatch(FlowCommand.Start("BK-VP-11", PIN_PROC, "alice"))
-            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-11", taskId = 999_999L, assignee = "alice")) }!!
+            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-11", taskId = 999_999L, actor = "alice")) }!!
             view.displayBlocks shouldBe listOf("apply-info", "approval-opinion")
             withClue("节点缺席 = 只读（不放开编辑）") { view.editableBlocks.isEmpty() shouldBe true }
         }
@@ -401,7 +421,7 @@ class FlowViewPinIT :
             inTx { rels.insertRelease(releaseRow(nodeBindings = dirty)) }
             val service = FlowViewResolutionService(store, relStub("BK-VP-8"), directoryOf(), rels)
             dispatcherOf(approvalChainIr()).dispatch(FlowCommand.Start("BK-VP-8", PIN_PROC, "alice", releaseId = "rel-pin-1"))
-            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-8", nodeKey = "t1", assignee = "alice")) }!!
+            val view = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-8", nodeKey = "t1", actor = "alice")) }!!
             withClue("脏元素全跳 → IR 臂") { view.displayBlocks shouldBe listOf("apply-info", "approval-opinion") }
         }
 
@@ -410,10 +430,10 @@ class FlowViewPinIT :
             val service = FlowViewResolutionService(store, relStub("BK-VP-6"), directoryOf(), rels)
             dispatcherOf(approvalChainIr()).dispatch(FlowCommand.Start("BK-VP-6", PIN_PROC, "alice", releaseId = "rel-pin-1"))
             // 未知词归一 TASK（nodeKey 缺席 → 绑定缺席 → 整表单展示退化只读）
-            val unknown = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-6", assignee = "alice", viewMode = "WHATEVER")) }!!
+            val unknown = inTx { service.resolve(TaskViewRef(businessKey = "BK-VP-6", actor = "alice", viewMode = "WHATEVER")) }!!
             unknown.displayBlocks shouldBe listOf("apply-info", "approval-opinion")
             unknown.editableBlocks.isEmpty() shouldBe true
             // rel 缺位 → null（单据不存在语义）
-            inTx { service.resolve(TaskViewRef(businessKey = "BK-NO-SUCH", nodeKey = "t1", assignee = "alice")) }.shouldBeNull()
+            inTx { service.resolve(TaskViewRef(businessKey = "BK-NO-SUCH", nodeKey = "t1", actor = "alice")) }.shouldBeNull()
         }
     })

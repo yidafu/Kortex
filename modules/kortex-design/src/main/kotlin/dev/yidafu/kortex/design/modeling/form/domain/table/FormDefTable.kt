@@ -14,7 +14,7 @@ import org.jetbrains.exposed.v1.json.jsonb
  * kx_form_def 表单定义主表（行为对齐原仓 FormChangelog 0030-form-030；K2 裁剪：tenant_id 预留不建列）。
  * wo_type_code UQ = 一类型至多被一表单绑定兜底（PG NULLS DISTINCT 放行多 NULL，R10 单值绑定）；
  * 主锁 CAS = version_no（裁决 M3），状态持久化 = status 列 + status+version_no 双条件 CAS。
- * publish_config 列（V4 增列，C9 起映射）= 表单组级发布配置声明（接管/SLA/延期键——随发布锁定进
+ * publish_config 列（V3 增列，C9 起映射）= 表单组级发布配置声明（接管/SLA/延期键——随发布锁定进
  * 快照消费面）；编辑器写面随元数据管理批，映射先行供桥接适配器与发布校验 Check14 消费。
  */
 

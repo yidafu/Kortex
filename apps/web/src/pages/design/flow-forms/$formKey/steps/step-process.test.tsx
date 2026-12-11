@@ -29,9 +29,10 @@ vi.mock("@kortex/flow-canvas", async () => {
       }, [onSessionChange]);
       return createElement("div", { "data-testid": "flow-canvas-stub" });
     },
-    // 外置属性面板桩：按选中元素 id 出标记（宿主把会话里的 modeler/selected 递到面板即过）
-    FlowNodeProperties: (props: { element: { id: string } }) =>
-      createElement("div", null, `PROPERTIES:${props.element.id}`),
+    // 外置属性面板桩：按选中元素 id 出标记（宿主把会话里的 modeler/selected 递到面板即过；
+    // element = null = 无选中 → 宿主传 process 配置态）
+    FlowNodeProperties: (props: { element: { id: string } | null }) =>
+      createElement("div", null, `PROPERTIES:${props.element?.id ?? "process"}`),
   };
 });
 
@@ -39,8 +40,6 @@ const envelope = (data: unknown) => ({
   status: 200,
   body: { code: 0, message: "OK", data, traceId: "test" },
 });
-
-const NO_SELECTION = "在左侧画布点击节点，或在下方「节点大纲」中选取，属性在此编辑";
 
 const node = (nodeKey: string, nodeName: string, blocks: string[] = []) => ({
   nodeKey,
@@ -121,10 +120,11 @@ function railOf(): HTMLElement {
   return rail;
 }
 
-/** 属性卡包装位（栏首子节点——「选中必见」滚动联动的测量锚） */
+/** 属性卡包装位（栏首子节点——「选中必见」滚动联动的测量锚；无选中 = 流程配置标题） */
 function propsWrapperOf(rail: HTMLElement): HTMLElement {
   const wrapper = rail.firstElementChild as HTMLElement | null;
-  if (wrapper === null || wrapper.querySelector("h3")?.textContent !== "节点属性") {
+  const title = wrapper?.querySelector("h3")?.textContent;
+  if (wrapper === null || (title !== "节点属性" && title !== "流程配置")) {
     throw new Error("属性卡不在栏首");
   }
   return wrapper;
@@ -154,16 +154,17 @@ afterEach(() => {
 });
 
 describe("StepProcess（步④ 流程图——左右双栏）", () => {
-  it("左右双栏：画布在中区、右栏单侧栏自上而下 = 节点属性 → 节点大纲 → 流程绑定 → 本步达标；动作条常驻", async () => {
+  it("左右双栏：画布在中区、右栏单侧栏自上而下 = 属性卡（无选中 = 流程配置）→ 节点大纲 → 流程绑定 → 本步达标；动作条常驻", async () => {
+    canvasHub.modeler = {};
     mount(detail(), () => {});
     const canvas = await screen.findByTestId("flow-canvas-stub");
     const rail = railOf();
     // 右栏四卡同栏、次序即信息架构；画布不在栏内且 DOM 序先于栏（左画布 / 右侧栏）
-    expect(headingsOf(rail)).toEqual(["节点属性", "节点大纲", "流程绑定", "本步达标"]);
+    expect(headingsOf(rail)).toEqual(["流程配置", "节点大纲", "流程绑定", "本步达标"]);
     expect(rail.contains(canvas)).toBe(false);
     expect(canvas.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // 未选中：属性卡空态引导；大纲行 = 类型标签（中文化）+ 名称 / 键 + 块数；底部动作条
-    expect(within(rail).getByText(NO_SELECTION)).toBeTruthy();
+    // 未选中：属性卡 = process 级配置（宿主把 null 元素递给外置面板；lazy chunk 异步装载）
+    expect(await within(rail).findByText("PROPERTIES:process")).toBeTruthy();
     const applyRow = within(rail).getByRole("button", { name: /task-apply/ });
     expect(applyRow.textContent).toContain("填写申请");
     expect(applyRow.textContent).toContain("用户任务");
@@ -203,12 +204,10 @@ describe("StepProcess（步④ 流程图——左右双栏）", () => {
       "false",
     );
 
-    // 取消选中 → 属性面板卸载，回空态引导
+    // 取消选中 → 属性面板回 process 级配置（不再卸载成空态）
     emit({ modeler, selected: null });
-    await waitFor(() => {
-      expect(screen.queryByText(/^PROPERTIES:/)).toBeNull();
-    });
-    expect(screen.getByText(NO_SELECTION)).toBeTruthy();
+    expect(await screen.findByText("PROPERTIES:process")).toBeTruthy();
+    expect(propsWrapperOf(railOf()).textContent).toContain("流程配置");
   });
 
   it("点大纲行 = 画布选中并滚入视口（nodeKey = 元素 id）；节点已不在画布〔投影陈旧〕静默 no-op", async () => {

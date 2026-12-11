@@ -10,7 +10,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /*
- * kx_msg_channel 渠道配置（列集 1:1——建表 = kortex-app V22；
+ * kx_msg_channel 渠道配置（列集 1:1——建表 = kortex-app V10；
  * N2 只落数据面承载 C-36 渲染失败回退链 default_template_key 与投递守卫启停，渠道管理端点族随 N4）。
  * config_ciphertext 列保留（一期无消费方——站内信零凭证，CryptoBox 加密面随外发渠道批）；
  * config_schema 为 JSON Schema 自由载荷（D12 插件声明契约——JsonPayloadCarrier 同款自由载体边界）。

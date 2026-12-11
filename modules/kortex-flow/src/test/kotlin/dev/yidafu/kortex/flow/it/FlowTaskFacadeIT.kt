@@ -1,6 +1,7 @@
 package dev.yidafu.kortex.flow.it
 
 import dev.yidafu.kortex.common.api.KortexException
+import dev.yidafu.kortex.flow.api.ViewBaseline
 import dev.yidafu.kortex.flow.core.FIXED_CLOCK
 import dev.yidafu.kortex.flow.core.FakeAssignment
 import dev.yidafu.kortex.flow.core.FakeDefinitions
@@ -349,8 +350,10 @@ class FlowTaskFacadeIT :
             // 绑定块 ∅ → 展示退化 = 结构块集（亦 ∅）→ display 空列表合法
             val view = inTx { viewSvc.resolve("BK-NB", "t1", "alice") }.shouldNotBeNull()
             view.displayFieldKeys.shouldBeEmpty()
-            // 结构缺席（未注册版本）= null
-            inTx { viewSvc.resolve("BK-GHOSTV", "t1", "alice") }.shouldBeNull()
+            // 结构缺席（未注册版本）= UNRESOLVABLE 档（空块集，消费侧据档处置；不再以 null 冒充「无视图」）
+            val ghost = checkNotNull(inTx { viewSvc.resolve("BK-GHOSTV", "t1", "alice") })
+            ghost.baseline shouldBe ViewBaseline.UNRESOLVABLE
+            ghost.displayBlocks.shouldBeEmpty()
         }
 
         // ------------------------------------------------------------ 写面门面（发起 / 强终变体 / 实例运维）

@@ -1,5 +1,5 @@
 // 步④ 流程图（R15 一期档——左右双栏：左 = BPMN 画布满幅〔属性轨外置，2026-12-05 用户裁定〕·
-// 右 = 侧栏〔节点属性 → 节点大纲 → 流程绑定 → 本步达标〕+ 绑定/创建流程双模式表单
+// 右 = 侧栏〔属性卡（有选中 = 节点属性；无选中 = 流程配置）→ 节点大纲 → 流程绑定 → 本步达标〕+ 绑定/创建流程双模式表单
 // （PUT /flow-forms/{formKey}/process 真端点；绑定 = 下拉选既有定义 createIfAbsent=false，
 // 创建 = 键/名称输入 createIfAbsent=true——2026-11-25 用户裁定拆分；键格式与后端 ensureDefinition 同门 kebab-case）。
 // 画布 / 外置属性面板 = packages/bpmn mount 边界的同族惰性 chunk（bpmn-js 不进首包）；画布会话
@@ -409,12 +409,16 @@ export function StepProcess({
             <>
               <div ref={propsPanelRef}>
                 <Panel
-                  title={t("flowForms.s4NodeProps")}
+                  title={
+                    selected !== null
+                      ? t("flowForms.s4NodeProps")
+                      : t("flowForms.panelProcessConfig")
+                  }
                   hint={selected !== null ? elementLabel(selected) : undefined}
                   flush
                 >
-                  <div key={selected?.id ?? "none"} {...stylex.props(styles.propsScroll)}>
-                    {session.modeler !== null && selected !== null ? (
+                  <div key={selected?.id ?? "process"} {...stylex.props(styles.propsScroll)}>
+                    {session.modeler !== null ? (
                       <Suspense fallback={<RailEmpty text={t("flowForms.s4CanvasLoading")} />}>
                         <FlowNodeProperties
                           modeler={session.modeler}
@@ -424,7 +428,7 @@ export function StepProcess({
                         />
                       </Suspense>
                     ) : (
-                      <RailEmpty text={t("flowForms.s4NoSelection")} />
+                      <RailEmpty text={t("flowForms.s4CanvasLoading")} />
                     )}
                   </div>
                 </Panel>

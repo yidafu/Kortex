@@ -62,7 +62,8 @@ interface FlowFormReleasePort {
 
     /**
      * 发布前校验 flow 侧臂（流程可编译段——发布档编译 V1–V6 + V2 跨域族 + IR 生成只读，
-     * 零落行；草稿缺位 = 空集〔流程未配置由表单侧 readiness 报〕）。[CompileIssueValue.severity]
+     * 零落行。流程键锚 = 表单绑定声明优先、发布后台账最新行兜底，故**首次发布同样出诊断**；
+     * 两锚皆缺位 = 空集〔流程未配置由表单侧 readiness 报〕）。[CompileIssueValue.severity]
      * = ERROR/WARN（发布档 WARN 放行）。
      */
     fun validateForRelease(formKey: String): List<CompileIssueValue>

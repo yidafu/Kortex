@@ -36,7 +36,7 @@ import org.testcontainers.junit.jupiter.Testcontainers
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
         "kortex.crypto.key=it-crypto-key-0123456789abcdef",
-        // dev 种子开门（V13——demo-alice/demo-bob ACTIVE 画像供给分派目标）
+        // dev 种子开门（V900——demo-alice/demo-bob ACTIVE 画像供给分派目标）
         "kortex.migration.devSeed=true",
     ],
 )

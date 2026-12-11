@@ -50,7 +50,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * runtime.api 端口桥接适配器 IT（切片 C9——桥接适配器直测；真 PG 执行 V1+V2+V5 迁移真身）：
+ * runtime.api 端口桥接适配器 IT（切片 C9——桥接适配器直测；真 PG 执行 V1 迁移真身）：
  * WoTypeApiBridge 前缀读面（绑定/无前缀/未绑/缺席四臂）+ FormSnapshotApiBridge
  * （publishedSnapshot 发布/未发布两臂 + snapshotOf rel 钉版 + snapshotForTable 表名反查 + snapshotsOf
  * 批量富化）。rel 链接 = fake 注入（真身 = runtime DocumentRelAdapter，app 装配层汇入）。
@@ -102,18 +102,15 @@ class FormRuntimeBridgeIT {
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = 执行 V1+V2+V5 迁移 SQL 真身（kx_form_field_binding 在 V1——FormModelingIT 同款口径） */
+    /** 建表 = 执行 V1 迁移 SQL 真身（kx_form_field_binding 在 V1——FormModelingIT 同款口径） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
                 listOf(
-                    "V1__design_modeling_table.sql",
-                    "V2__design_modeling_form.sql",
-                    "V4__runtime_work_order.sql",
-                    "V5__design_dict_wotype.sql",
-                    "V29__design_work_order_dispatch.sql",
+                    "V1__design_modeling.sql",
+                    "V3__runtime_work_order.sql",
                 ).joinToString("\n") {
                     SchemaBoot::class.java.classLoader
                         .getResource(it)!!

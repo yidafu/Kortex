@@ -7,7 +7,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
  * kx_dispatch_dispatcher_state 分派器类型级启停（D25）：无行 = 启用缺省语义；
- * 单行 upsert 无更新竞争——无 version_no。Kortex 起步行集 = CAPACITY 停用行（V7 seed）。
+ * 单行 upsert 无更新竞争——无 version_no。Kortex 起步行集 = CAPACITY 停用行（V4 seed）。
  */
 
 object DispatcherStateTable : LongIdTable("kx_dispatch_dispatcher_state"), AuditColumns {

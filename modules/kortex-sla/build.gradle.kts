@@ -43,7 +43,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-// IT 建表直接执行 kortex-app 迁移 SQL 真身（V14 同源引用——零双源；workforce 批同款口径）
+// IT 建表直接执行 kortex-app 迁移 SQL 真身（V8 同源引用——零双源；workforce 批同款口径）
 kotlin {
     sourceSets {
         getByName("test") {

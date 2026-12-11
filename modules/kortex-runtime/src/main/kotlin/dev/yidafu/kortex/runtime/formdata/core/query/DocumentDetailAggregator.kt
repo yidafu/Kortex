@@ -4,6 +4,7 @@ import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.flow.api.FlowViewResolutionApi
 import dev.yidafu.kortex.flow.api.TaskViewRef
+import dev.yidafu.kortex.flow.api.ViewBaseline
 import dev.yidafu.kortex.runtime.api.FlowExecutionApi
 import dev.yidafu.kortex.runtime.api.FormSnapshotApi
 import dev.yidafu.kortex.runtime.api.SlaDocumentProjection
@@ -196,7 +197,8 @@ class DocumentDetailAggregator(
 
     /**
      * 块级投影（R15-6 ——流程域节点视图解析；端口缺位 / 解析异常 / 无 rel = null 裁剪零执行，
-     * 详情端点不因流程域缺席而失败）。
+     * 详情端点不因流程域缺席而失败。结构版本行查无的 UNRESOLVABLE 档同样不裁剪——
+     * 空块集在这里意味着「无从判定」，不是「什么都不给看」，据其裁剪会把详情裁成空表单）。
      */
     private fun projectionOf(
         businessKey: String,
@@ -212,12 +214,21 @@ class DocumentDetailAggregator(
                     TaskViewRef(
                         businessKey = businessKey,
                         taskId = taskId,
-                        assignee = actor,
+                        actor = actor,
                         viewMode = viewMode,
                     ),
                 )
             }.onFailure { log.warn("节点视图解析失败降级不裁剪 businessKey={}", businessKey, it) }
                 .getOrNull() ?: return null
+        if (view.baseline == ViewBaseline.UNRESOLVABLE) {
+            log.warn(
+                "节点视图结构不可解析（表单版本快照行查无）降级不裁剪 businessKey={} formKey={} formVersion={}",
+                businessKey,
+                view.formKey,
+                view.formVersion,
+            )
+            return null
+        }
         return RenderDataSegmentBuilder.BlockProjection(view.displayBlocks, view.editableBlocks)
     }
 

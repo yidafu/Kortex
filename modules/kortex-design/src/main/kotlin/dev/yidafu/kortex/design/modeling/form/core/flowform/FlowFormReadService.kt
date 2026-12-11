@@ -3,6 +3,7 @@ package dev.yidafu.kortex.design.modeling.form.core.flowform
 import dev.yidafu.kortex.common.api.ErrorCodes
 import dev.yidafu.kortex.common.api.KortexException
 import dev.yidafu.kortex.design.api.model.NodeBindingView
+import dev.yidafu.kortex.design.modeling.form.core.FormPublishService
 import dev.yidafu.kortex.design.modeling.form.core.LayoutBlocks
 import dev.yidafu.kortex.design.modeling.form.core.port.TableRegistryReadPort
 import dev.yidafu.kortex.design.modeling.form.core.snapshot.SnapshotBlock
@@ -35,6 +36,8 @@ import org.springframework.transaction.annotation.Transactional
  *   空数组诚实降级）；
  * - readiness：① ACTIVE 表 ≥1 / ② 表组主表恰 1 / ③ 块目录非空 / ④ 流程已绑 ∧ 草稿图在场 /
  *   ⑤ 每用户任务 ≥1 块 / ⑥ 每用户任务 ≥1 分派配置 / ⑦ 已联合发布（台账 latest 非空，R15-4 落地后换真）。
+ *   ⑦ 就绪 ≠ 终态：表单草稿相对最新发布版本又有改动时经 note 提醒「需重新联合发布」——
+ *   判据取发布服务的同一脏判据（防「⑦ 绿着但重新发布被幂等防呆拒」的自相矛盾呈现）。
  */
 
 /** 表组成员投影（草稿行 + 注册中心现状富化——registry 查无 = 悬空引用，发布 #16 拦） */
@@ -48,6 +51,8 @@ data class ReadinessStep(
     val step: Int,
     val ready: Boolean,
     val reason: String,
+    /** 就绪态补充提醒（就绪 ≠ 终态时用，如 ⑦ 已发布但草稿又有未发布改动；与 reason 互斥语义） */
+    val note: String = "",
 )
 
 /** 聚合详情载体（web mapper 收口 Wire 映射；readiness 已推导——mapper 纯投影） */
@@ -81,6 +86,22 @@ fun requireFlowForm(
     assets.findDef(formKey)
         ?: throw KortexException(ErrorCodes.FLOW_FORM_NOT_FOUND, "流程表单不存在：$formKey")
 
+/**
+ * 表单草稿脏位窄面（⑦ 提醒判据的替换缝——发布服务是 final 类不可仿冒，读面经此窄口取脏位）。
+ * 口径 = 草稿现态相对**最新发布表单版本**快照有改动（与发布幂等防呆同一判据源，不另造指纹算法）。
+ */
+fun interface FormDraftDirtySource {
+    fun isDirty(formKey: String): Boolean
+}
+
+/** 脏位适配器（委派发布服务的既有脏判据——同判据源保证「⑦ 提醒」与「重复发布被防呆拒」说的是同一件事） */
+@Component
+class FormDraftDirtySourceAdapter(
+    private val publishService: FormPublishService,
+) : FormDraftDirtySource {
+    override fun isDirty(formKey: String): Boolean = publishService.hasDraftChanges(formKey)
+}
+
 /** 表组投影装配（registry 富化 + 悬空 null 投影——读面与表组写保存返回共用，R15-2 抽公共） */
 fun projectGroupEntries(
     rows: List<FormTableGroupRow>,
@@ -112,6 +133,7 @@ class FlowFormReadService(
     private val nodeDispatchers: NodeDispatchService,
     /** 流程域模块缺位（独立 design 运行面）= null：latestRelease/processDraft/versionNo 空防降级 */
     @Autowired(required = false) private val flowAssets: FlowFormAssetReadPort?,
+    private val draftDirty: FormDraftDirtySource,
 ) {
     /** 聚合详情（40439 = formKey 权威查无此行——FLOW_FORM_NOT_FOUND） */
     @Transactional(readOnly = true)
@@ -141,6 +163,7 @@ class FlowFormReadService(
                 unboundNodes = taskKeys.filter { it !in boundKeys },
                 undispatchedNodes = taskKeys.filter { it !in dispatchedKeys },
                 latestReleaseVersion = latestReleaseVersion,
+                formDraftDirty = draftDirty.isDirty(formKey),
             )
         return FlowFormAggregate(
             def = def,
@@ -178,6 +201,9 @@ class FlowFormReadService(
         const val REASON_STEP6 = "流程未就绪（先在④完成流程绑定，再配节点分派）"
         const val REASON_STEP7 = "尚未联合发布（在⑦完成发布）"
 
+        /** ⑦ 就绪态提醒：已发版但表单草稿此后又有改动（草稿轴 = 最新发布表单版本快照，非流程草稿轴） */
+        const val NOTE_STEP7_DRAFT_AHEAD = "表单草稿在上次联合发布后又有改动——重新联合发布后，新单才用得到这批改动"
+
         /** summary.status（READY 需 ⑦ 联合发布链——本批不可达，DRAFT/PUBLISHED 两态诚实投影） */
         fun statusOf(latestReleaseVersion: Int?): String = if (latestReleaseVersion != null) "PUBLISHED" else "DRAFT"
 
@@ -187,6 +213,7 @@ class FlowFormReadService(
         /**
          * 七步就绪态推导（纯函数；① ACTIVE 表 ≥1 / ② 主表恰 1 / ③ 块目录非空 / ④ 流程已绑 ∧ 草稿图
          * 在场 / ⑤ 每用户任务 ≥1 块 / ⑥ 每用户任务 ≥1 分派配置 / ⑦ 已联合发布（台账 latest 非空））。
+         * ⑦ 就绪后仍可能带 note（草稿比已发布版本更新）——「已发布」不等于「发布的就是当前草稿」。
          */
         @Suppress("LongParameterList") // 七步判据输入平铺 = 纯函数参数面（步骤④⑤⑥ 真判据扩展后 8 参；打包参数对象只加解包噪音，表组保存仓缝同款口径）
         fun readinessOf(
@@ -199,6 +226,7 @@ class FlowFormReadService(
             unboundNodes: List<String>,
             undispatchedNodes: List<String>,
             latestReleaseVersion: Int? = null,
+            formDraftDirty: Boolean = false,
         ): List<ReadinessStep> {
             val step1Ready = activeTables >= 1
             val step2Ready = mainCount == 1
@@ -257,7 +285,17 @@ class FlowFormReadService(
                         else -> "用户任务未配分派：${undispatchedNodes.take(3).joinToString("、")}"
                     },
                 ),
-                ReadinessStep(7, step7Ready, if (step7Ready) "" else REASON_STEP7),
+                ReadinessStep(
+                    7,
+                    step7Ready,
+                    if (step7Ready) "" else REASON_STEP7,
+                    // 已发版 ∧ 草稿更新 = 提醒；未发布不给 note（没有「已发布」可落后，语义由 reason 承载）
+                    if (step7Ready && formDraftDirty) {
+                        NOTE_STEP7_DRAFT_AHEAD
+                    } else {
+                        ""
+                    },
+                ),
             )
         }
     }

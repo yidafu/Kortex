@@ -58,7 +58,7 @@ import org.springframework.transaction.support.TransactionTemplate
  * 切片 D 流程域装配（F1+F2+R11-f——app 组装层，域间零编译依赖经 kortex-api 契约接口）：
  * 内核端口束（store/definitions/clock/evaluator/assignment/snapshot/publisher/ids/idempotency/tx）
  * + 定义资产发布管线（compiler = kortex-flow-compiler BpmnCompiler，仅发布路径）+ 任务面 + 调度器。
- * V17 迁移链随 kortex-app migrations 目录自动纳入；V18 审批种子见 FlowApprovalSeed。
+ * V9 迁移段随 kortex-app migrations 目录自动纳入；审批种子见 FlowApprovalSeed。
  */
 
 /** kortex.flow.* 配置键（调度器 + 内核重试纵深 + 候选直取开关；低频配置重启生效）*/
@@ -96,7 +96,7 @@ data class FlowProperties(
         val defKey: String = "std-approval",
         /** 会签种子模板键（并行 MI + kortex:approval ALL 双审批人；P0-1 批）*/
         val countersignKey: String = "countersign-approval",
-        /** 审批人固定候选（V13 dev 种子 onDuty 人员） */
+        /** 审批人固定候选（V900 dev 种子 onDuty 人员） */
         val approver: String = "demo-alice",
     )
 

@@ -93,7 +93,8 @@ class FieldBindingService(
         repo.deleteByFormKey(formKey)
         cmds.forEach { repo.insert(formKey, it.fieldKey, it.tableName, it.columnName, actor, now) }
 
-        // owner 首绑锁定 / 解绑释放
+        // owner 首绑先占声明 / 解绑释放（早告警面——独占的权威定案点在联合发布事务 CAS，
+        // 见 TableGroupOwnerLocker；本处锁随绑定存续，解绑即释放）
         val newTables = tableNames
         for (tableName in newTables) {
             // 校验段已保证注册（getValue 不二判）；owner==formKey 已持有 = 全量替换幂等跳过

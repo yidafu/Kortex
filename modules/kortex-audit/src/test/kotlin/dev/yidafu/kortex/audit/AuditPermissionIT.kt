@@ -15,7 +15,7 @@ import org.testcontainers.utility.DockerImageName
 
 /*
  * A1 双账号权限 IT（测试要点 A1 行——原仓验收 2 权威执行方式承接）：
- * owner（迁移执行账号 = 表 owner）建表 + V8 REVOKE/GRANT 后，以应用角色（LOGIN 运行账号）直连验证——
+ * owner（迁移执行账号 = 表 owner）建表 + V5 REVOKE/GRANT 后，以应用角色（LOGIN 运行账号）直连验证——
  * INSERT / SELECT 必成功，UPDATE / DELETE / TRUNCATE 必抛权限异常；单账号开发态（角色缺席 →
  * DO 块建 NOLOGIN 占位）迁移不报错、owner 权限不受 REVOKE 影响（REVOKE 对 owner 不生效——声明位）。
  * 逐用例独立容器（角色生命周期互不污染）。
@@ -102,7 +102,7 @@ private fun appConnection(pg: PostgreSQLContainer<*>): Connection = DriverManage
 
 /** 迁移真身执行（与 MigrationRunner 同形：整文件单次 execute 多语句——DO $$ 块原样通过） */
 private fun runMigrations(owner: Connection) {
-    listOf("V3__platform_core.sql", "V8__audit.sql").forEach { name ->
+    listOf("V2__platform_core.sql", "V5__audit.sql").forEach { name ->
         val sql =
             AuditPermissionIT::class.java.classLoader
                 .getResource(name)!!

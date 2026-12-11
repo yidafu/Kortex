@@ -38,7 +38,7 @@ import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 
 /*
- * 节点绑定/分派写链 IT（R15-3——真 PG + V1/V2/V4/V17/V18 迁移 SQL 真身；design 侧仓读链真走查 +
+ * 节点绑定/分派写链 IT（R15-3——真 PG + V1+V3+V9 迁移 SQL 真身；design 侧仓读链真走查 +
  * 端口契约 fake 承载草稿轴）。flow 桥真身（XML 级）归 kortex-flow 自测 + kortex-app IT/E2E 承载
  * （模块边界——design 测试不可依赖 flow 本体），本 IT 钉 design↔port 契约面：绑定/分派全量替换
  * CAS 推进 + 读回投影 + 40439/40980 + 聚合详情 readiness ④⑤⑥ 真判据 + 分派族跨保存零扰动。
@@ -85,6 +85,10 @@ class FlowFormNodeIT {
         @Bean
         fun auditRecorder(): AuditRecorder = NoOpAuditRecorder
 
+        /** ⑦ 提醒脏位替身（恒干净 = 既有就绪断言零扰动；真适配器委派发布服务脏判据，归 FormModelingIT 装配面） */
+        @Bean
+        fun formDraftDirtySource(): FormDraftDirtySource = FormDraftDirtySource { false }
+
         /** 草稿轴端口契约 fake（内存态族替换 + CAS——桥真身归 app 侧 IT/E2E） */
         @Bean
         fun flowFormAssetReadPort(): FakeFlowFormPort = FakeFlowFormPort()
@@ -93,19 +97,16 @@ class FlowFormNodeIT {
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = 执行 V1+V2+V4+V17+V18 迁移 SQL 真身（FlowFormTableGroupIT 同款清单） */
+    /** 建表 = 执行 V1+V3+V9 迁移 SQL 真身（FlowFormTableGroupIT 同款清单） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
                 listOf(
-                    "V1__design_modeling_table.sql",
-                    "V2__design_modeling_form.sql",
-                    "V4__runtime_work_order.sql",
-                    "V17__flow_core_tables.sql",
-                    "V18__flow_form_release.sql",
-                    "V29__design_work_order_dispatch.sql",
+                    "V1__design_modeling.sql",
+                    "V3__runtime_work_order.sql",
+                    "V9__flow.sql",
                 ).joinToString("\n") {
                     SchemaBoot::class.java.classLoader
                         .getResource(it)!!

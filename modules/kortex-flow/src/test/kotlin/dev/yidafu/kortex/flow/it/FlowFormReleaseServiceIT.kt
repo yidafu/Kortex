@@ -56,7 +56,7 @@ import org.junit.jupiter.params.provider.ValueSource
 
 /*
  * 联合发布编排 IT（R15-4 验收门禁——单事务原子性〔失败零行〕/ 幂等回放 / 草稿置发布基线 /
- * 无脏稿复用 process_version / 台账只增 / validateForRelease 编译臂；真 PG + V17+V18+V19 迁移真身，
+ * 无脏稿复用 process_version / 台账只增 / validateForRelease 编译臂；真 PG + V9 迁移真身，
  * FormReleasePort/DispatchRuleCompilePort 契约 fake（design/dispatch 真身归各自模块自测 + app 装配
  * IT/E2E 承载——模块边界同 FlowFormNodeIT 口径））。
  */
@@ -71,7 +71,12 @@ private val IT_NOW: OffsetDateTime = OffsetDateTime.parse("2026-11-15T00:00:00Z"
 private class FakeFormReleasePort : FormReleasePort {
     var artifact: FormReleaseArtifact? = null
     var failure: KortexException? = null
+
+    /** 绑定声明注入（null = 未绑流程 / 端口无声明——validate 臂回落台账锚） */
+    var boundDefKey: String? = null
     val calls = mutableListOf<String>()
+
+    override fun boundProcessDefKey(formKey: String): String? = boundDefKey
 
     override fun publishForRelease(
         formKey: String,
@@ -389,6 +394,8 @@ class FlowFormReleaseServiceIT {
             FlowFormReleaseService(releaseRepo, defRepo, draftService, definitionService, null, dispatchPort, outbox, audit, ExposedTx)
         val bareForm = assertFailsWith<KortexException> { bare.release(IT_FORM, null, "it") }
         assertEquals(50101, bareForm.errorCode.code)
+        // 端口缺位下的校验臂：声明锚缺位 → 回落台账锚 → 皆空 = 空集（缺位不等于炸）
+        assertTrue(bare.validateForRelease(IT_FORM).isEmpty())
         val bareDispatch =
             FlowFormReleaseService(releaseRepo, defRepo, draftService, definitionService, formPort, null, outbox, audit, ExposedTx)
         assertEquals(50101, assertFailsWith<KortexException> { bareDispatch.release(IT_FORM, null, "it") }.errorCode.code)
@@ -409,7 +416,7 @@ class FlowFormReleaseServiceIT {
     fun `validateForRelease——草稿编译臂投影与无台账空集降级`() {
         FlowPgInfra.db()
         truncateFlowTables()
-        // 无台账 = 空集（resolve 源缺位——flow 臂诚实降级）
+        // 无台账 + 无绑定声明 = 空集（两锚皆缺位——flow 臂诚实降级）
         assertTrue(service.validateForRelease(IT_FORM).isEmpty())
         transaction { insertDefRow(IT_PROC) }
         draftService.saveDraft(IT_PROC, bpmnOf(IT_PROC), 0, "it")
@@ -418,6 +425,26 @@ class FlowFormReleaseServiceIT {
         service.release(IT_FORM, "idem-validate", "it-actor")
         // 草稿已置基线 → 读回落已发布版本编译 → 零 issue
         assertTrue(service.validateForRelease(IT_FORM).isEmpty())
+    }
+
+    @Test
+    fun `validateForRelease——首发无台账按绑定声明锚做编译校验`() {
+        FlowPgInfra.db()
+        truncateFlowTables()
+        transaction { insertDefRow(IT_PROC) }
+        // 草稿流程键与声明键不一致：V1_PROCESS_KEY 保存档放行、发布档 ERROR
+        draftService.saveDraft(IT_PROC, bpmnOf("proc-some-other-key"), 0, "it")
+        assertTrue(transaction { releaseRepo.latestProcessDefKey(IT_FORM) } == null, "首发前台账零行")
+
+        // 声明缺位 → 回落台账锚 → 仍空集（存量形态零回归）
+        assertTrue(service.validateForRelease(IT_FORM).isEmpty())
+
+        // 绑定声明在场（publishConfig.approvalKey 投影）→ 无台账也走编译臂：首发即见编译错误
+        formPort.boundDefKey = IT_PROC
+        val issues = service.validateForRelease(IT_FORM)
+        assertEquals(listOf("V1_PROCESS_KEY"), issues.map { it.checkId }, "首发校验锚 = 表单绑定声明：$issues")
+        assertEquals("ERROR", issues.single().severity)
+        formPort.boundDefKey = null
     }
 
     @Test
@@ -519,7 +546,7 @@ class FlowFormReleaseServiceIT {
     }
 }
 
-/** 测试侧插行（kx_process_def 最小列集——草稿两列随 V19 缺省填充；ProcessDraftIT 同形） */
+/** 测试侧插行（kx_process_def 最小列集——草稿两列随 V9 缺省填充；ProcessDraftIT 同形） */
 private fun insertDefRow(defKey: String) {
     ProcessDefTable.insert {
         it[processDefKey] = defKey

@@ -219,12 +219,9 @@ describe("FlowCanvas（流程画布面板——数据链）", () => {
 
     mount({ api, draftXml: null, draftVersionNo: null });
     await waitForCanvas();
-    // 无选中态：属性轨空态提示
-    expect(
-      screen.getByText(
-        "选中画布节点或连线后在此编辑属性（表单绑定 / 办理人 / 操作开关 / 连线条件）",
-      ),
-    ).toBeTruthy();
+    // 无选中态：属性轨落到 process 级配置（基本属性 + 流程级配置卡），不再是空态提示
+    expect(await screen.findByRole("switch", { name: "允许撤回" })).toBeTruthy();
+    expect(screen.getByText("基本属性")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
 
     await waitFor(() => {
@@ -320,13 +317,10 @@ describe("FlowCanvas（流程画布面板——数据链）", () => {
     await waitForCanvas();
     const modeler = modelers[0];
     if (modeler === undefined) throw new Error("建模器未就绪");
-    // 就绪：建模器上抛、无选中；内置轨（含空态提示）不出
+    // 就绪：建模器上抛、无选中；内置轨（基本属性 / 流程配置卡）不出
     expect(sessions).toEqual([{ modeler, selected: null }]);
-    expect(
-      screen.queryByText(
-        "选中画布节点或连线后在此编辑属性（表单绑定 / 办理人 / 操作开关 / 连线条件）",
-      ),
-    ).toBeNull();
+    expect(screen.queryByText("基本属性")).toBeNull();
+    expect(screen.queryByText("流程配置")).toBeNull();
 
     // 选中 userTask → 选中态上抛；内置属性卡不出（属性位归宿主）
     const shape = modeler.get<{ get(id: string): unknown }>("elementRegistry", true).get("approve");

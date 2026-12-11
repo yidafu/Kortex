@@ -9,7 +9,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.json.jsonb
 
 /**
- * kx_idempotency_record 幂等键记录（列集全承接；物理表 = V3__platform_core.sql，
+ * kx_idempotency_record 幂等键记录（列集全承接；物理表 = V2__platform_core.sql，
  * 本对象为 intake 域收编后的运行时映射声明——common PlatformTables 同表双 Table 对象临时并存，
  * 集线批物理迁移后 common 侧退役）。uq = (idem_key, actor_id) 复合唯一（幂等命中绑定操作人，
  * sys:* 主体与人工主体同键不串扰）；保留 24h，清理扫 expire_at。
@@ -22,7 +22,7 @@ object IntakeIdempotencyRecordTable : LongIdTable("kx_idempotency_record"), Audi
     val scope = varchar("scope", 32)
     val requestHash = varchar("request_hash", 64)
 
-    /** 首响应快照（PROCESSING 阶段 {} 占位；物理列 nullable = V3 迁移真身——写入侧恒落值） */
+    /** 首响应快照（PROCESSING 阶段 {} 占位；物理列 nullable = V2 迁移真身——写入侧恒落值） */
     val responseSnapshot =
         jsonb(
             "response_snapshot",

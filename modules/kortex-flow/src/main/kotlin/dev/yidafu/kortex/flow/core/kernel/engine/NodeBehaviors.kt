@@ -103,7 +103,7 @@ private fun assignmentQuery(
         releaseId = ctx.releaseId,
         defKey = ctx.ir.processKey,
         defVersion = ctx.defVersion,
-        // 根执行行命令上下文内必在（I7）；started_by 自 V17 建表即有且 START 恒写 actor——
+        // 根执行行命令上下文内必在（I7）；started_by 自 V9 建表即有且 START 恒写 actor——
         // orEmpty 仅为类型收口（String? → String），无数据面缺位臂
         initiator =
             ctx.aggregate

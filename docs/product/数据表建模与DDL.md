@@ -120,7 +120,7 @@
 - Given 执行第 2 条 DDL 失败，When 执行，Then 第 1 条逆序回滚，状态 FAILED，台账留痕，库与执行前一致。
 - Given checksum 被篡改，When 执行，Then 40963 拒执行。
 - Given live 库被手工改列，When drift-check，Then 标 drift + 报告；依赖表单联合发布 #16 拒发。
-- Given 表已被表单 F1 发布占用，When 表单 F2 选用并发布，Then 42249 拒绝（一表一次）。
+- Given 表已被表单 F1 发布占用，When 表单 F2 选用该表，Then 表组保存 42249 拒绝（一表一次；绕道直落表组行后发布由校验跨族闸拦成 42271）。
 - Given 平台表 kx_work_order，When 尝试编辑/删除，Then 40923 拒绝（只读）。
 
 ## 优先级与状态

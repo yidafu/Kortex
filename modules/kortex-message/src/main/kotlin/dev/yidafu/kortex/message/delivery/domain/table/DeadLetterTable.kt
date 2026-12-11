@@ -6,7 +6,7 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_msg_dead_letter 死信留痕（列集 1:1——建表 = kortex-app V23）。
+ * kx_msg_dead_letter 死信留痕（列集 1:1——建表 = kortex-app V10）。
  * 只追加 + 人工处理更新：uk_msg_dead_letter_message 一消息一行——再死亡 UPSERT 更新既有行
  * （fail_reason/retry_count/dead_at 刷新 + 处理面复位 UNHANDLED + 留痕清空，createTime 保持
  * 首次死亡；无条件 INSERT 撞唯一键 → DEAD 推进整体回滚 → 无限重复外发循环，U6 #1 critical）。

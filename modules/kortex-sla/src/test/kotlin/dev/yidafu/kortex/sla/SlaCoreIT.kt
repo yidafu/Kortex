@@ -84,7 +84,7 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.utility.DockerImageName
 
 /*
- * S1/S2 全链 IT（真 PG Testcontainers 执行 V14 迁移真身；逐步测试要点）：
+ * S1/S2 全链 IT（真 PG Testcontainers 执行 V8 迁移真身；逐步测试要点）：
  * 策略/链 CRUD 全链（同键 40993/40954、CAS 0 行 40994/40955、停用退化 resolveEnabled null、
  * 40492/40453、校验逐码 422/42278）、单据时钟全链（建行空值面/DURATION 反解落值/过去时刻 42264
  * 回滚提交/催办防重与延期重臂/超期一次 CAS/结论三值判定/单行复活清四标记/TTR 越限两分支含
@@ -176,16 +176,14 @@ class SlaCoreIT {
             dims.filterKeys { it in businessKeys }
     }
 
-    /** 建表 = V14+V16+V25 迁移真身（三表 + 六索引 + 首响列 + 8b 三表——SchemaBoot workforce 批同款口径） */
+    /** 建表 = V8 迁移真身（三表 + 六索引 + 首响列 + 8b 三表——SchemaBoot workforce 批同款口径） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
                 listOf(
-                    "V14__sla_policy_clock.sql",
-                    "V16__sla_wo_first_response.sql",
-                    "V25__sla_urge_escalation_task.sql",
+                    "V8__sla.sql",
                 ).joinToString("\n") { file ->
                     SchemaBoot::class.java.classLoader
                         .getResource(file)!!

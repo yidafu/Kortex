@@ -97,7 +97,7 @@ import org.testcontainers.utility.DockerImageName
  *   在途消息与 UNHANDLED 死信不清+ 分批循环；
  * ⑥ test-send 直投（渲染宽松 + 幂等锚旁路 + 渠道缺位 errorCode 诊断）。
  *
- * 建表 + 种子 = 迁移真身（V3 + V11 + V22 + V23）；管理面控制器直调（web 薄层映射 + CSV 渲染在测）。
+ * 建表 + 种子 = 迁移真身（V2+V10）；管理面控制器直调（web 薄层映射 + CSV 渲染在测）。
  */
 @SpringBootTest(classes = [N4AdminRetentionIT.Cfg::class])
 class N4AdminRetentionIT {
@@ -213,16 +213,14 @@ class N4AdminRetentionIT {
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { applyAll() }
     }
 
-    /** 建表 + 种子 = 迁移真身（V3/V11 单次 + V22/V23 幂等——N3 同款序） */
+    /** 建表 + 种子 = 迁移真身（V2 平台横切 + V10 消息域——N3 同款序） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun applyAll() {
             listOf(
-                "V3__platform_core.sql",
-                "V11__message_outbox_match.sql",
-                "V22__message_rule_template.sql",
-                "V23__message_delivery_notification.sql",
+                "V2__platform_core.sql",
+                "V10__message.sql",
             ).forEach { file ->
                 val sql =
                     SchemaBoot::class.java.classLoader

@@ -85,7 +85,7 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.utility.DockerImageName
 
 /*
- * W1/W2 全链 IT（真 PG Testcontainers 执行 V10 迁移真身；逐步测试要点）：
+ * W1/W2 全链 IT（真 PG Testcontainers 执行 V7 迁移真身；逐步测试要点）：
  * 组织树移动事务（子树 path 全量改写 / 自身与子孙守卫 42210 / 并发 CAS 40902）、停用清单 40910
  * （离职者不入清单、停用子组织不入启用清单）、班组树校验逐码（42211/40410/42212×2/40911）、
  * 树头例外、层级矩阵覆写生效；人员状态机（不可逆守卫 + 事件 payload 断言）、主属规则
@@ -167,13 +167,13 @@ class WorkforceCoreIT {
         }
     }
 
-    /** 建表 = V10 + V12 迁移真身（五表 + uk_person_org_primary raw 段 + W3 三表 + btree_gist 排他段） */
+    /** 建表 = V7 迁移真身（五表 + uk_person_org_primary raw 段 + W3 三表 + btree_gist 排他段） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
-                listOf("V10__workforce_core.sql", "V12__workforce_role_proxy.sql")
+                listOf("V7__workforce.sql")
                     .joinToString("\n") { file ->
                         SchemaBoot::class.java.classLoader
                             .getResource(file)!!

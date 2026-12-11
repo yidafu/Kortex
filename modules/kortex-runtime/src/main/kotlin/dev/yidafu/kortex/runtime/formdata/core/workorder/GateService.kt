@@ -128,6 +128,7 @@ class GateService(
         approvalPort.start(
             GateStartApproval(
                 engineKey = order.businessKey,
+                businessKey = order.businessKey,
                 gate = WoGate.PRE.name,
                 defKey = defKey,
                 initiator = initiator.username,
@@ -361,6 +362,7 @@ class GateService(
         approvalPort.start(
             GateStartApproval(
                 engineKey = engineKey(gateId),
+                businessKey = order.businessKey,
                 gate = gate.name,
                 defKey = defKey,
                 initiator = initiator.username,

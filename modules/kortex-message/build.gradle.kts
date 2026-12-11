@@ -1,10 +1,10 @@
 // 消息通知域模块（平台事件栈底座——出箱 + 匹配 + 投递 + 渠道 + 通知中心）：
 // 包基 dev.yidafu.kortex.message，outbox/rule/template/channel/delivery/notification 子域 + core + infra。
 // 切片 C2 范围 = N1 发件箱底座（OutboxPublisher 契约 + KEvent 载体落 kortex-api message.api 手写包、
-// kx_outbox_event Table 对象收编本域 outbox/domain〔建表 V3 + 匹配状态机列 V11——零新表 ALTER〕、
+// kx_outbox_event Table 对象收编本域 outbox/domain〔建表 + 匹配状态机列 = V2 段——零新表 ALTER」、
 // 入箱 MANDATORY + insertIgnore 幂等 + MessageScanScheduler 补偿退避 + afterCommit wakeUp）。
 // N2 批（2026-11-17）= rule/template 子域 + channel 数据面：kx_msg_rule/kx_msg_template/kx_msg_channel
-// （建表 + 种子 = kortex-app V22）、RuleService CRUD/发布锁版本/启停（version_no CAS）+ TemplateService
+// （建表 + 种子 = kortex-app V10）、RuleService CRUD/发布锁版本/启停（version_no CAS）+ TemplateService
 // 版本资产 + TemplateRenderer render/renderStrict（C-36 三级回退链）+ RouteKernel/RuleMatcher 决策内核
 // （QuickJS 100ms fail-closed）+ RecipientResolver 六类（七分支）+ 活跃规则 TTL 缓存 + 种子 17+17 对账。
 // N3 投递管道 / N4 管理端与留存 / N5 前端一期顺延。
@@ -57,7 +57,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-// IT 建表直接执行 kortex-app 迁移 SQL 真身（出箱表 V3 + V11 同源引用——零双源；runtime/design 批同款口径）
+// IT 建表直接执行 kortex-app 迁移 SQL 真身（出箱表随 V2、消息域随 V10 同源引用——零双源；runtime/design 批同款口径）
 sourceSets {
     test {
         resources.srcDir(rootProject.file("kortex-app/src/main/resources/migrations"))

@@ -105,6 +105,8 @@ class FlowFormReleaseService(
             val dispatchRefs =
                 dispatchPort.compileForRelease(
                     formKey,
+                    // nodeName 位在联合发布链上无供给（草稿扩展只带 nodeKey）——编译端口的人读名
+                    // 因而恒回落 nodeKey（"流程表单 {formKey} / {nodeKey}"），键唯一性不受影响
                     draftDispatches.map { NodeDispatchSpec(it.nodeKey, null, it.specJson) },
                 )
             val woDispatchRef =
@@ -180,10 +182,13 @@ class FlowFormReleaseService(
 
     override fun validateForRelease(formKey: String): List<CompileIssueValue> =
         tx.inTransaction {
+            // 流程键锚 = 表单绑定声明优先（publishConfig.approvalKey 经端口读）：首发前台账无行，
+            // 而首发恰是编译错误最该被看见的时点——只读台账会让首发校验恒空集。
+            // 声明缺位才回落台账最新行（存量表单 publishConfig 未回填的兼容臂）。
             val processDefKey =
-                releaseRepo.latestProcessDefKey(formKey)
-                    // 无发布台账 = 回读表单绑定面不可达（design 权威）——flow 侧只对已绑定键做编译校验，
-                    // 未绑定场景由表单侧 readiness/#4 报（flow 臂空集诚实降级）
+                formRelease?.boundProcessDefKey(formKey)
+                    ?: releaseRepo.latestProcessDefKey(formKey)
+                    // 两锚皆空 = 表单未绑流程（design 侧 readiness ④ / #20 报，flow 臂空集诚实降级）
                     ?: return@inTransaction emptyList()
             val xml = draftService.draftXmlOf(processDefKey) ?: return@inTransaction emptyList()
             definitionService.validateCompile(processDefKey, xml)

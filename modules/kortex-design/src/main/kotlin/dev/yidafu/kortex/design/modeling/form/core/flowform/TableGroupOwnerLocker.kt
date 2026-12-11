@@ -13,7 +13,9 @@ import org.springframework.stereotype.Component
  *
  * lockOwners = CAS UPDATE owner_form_key WHERE 空（claimOwnerForForm 仓层既有 CAS）；
  * 已持锁同 form = 幂等重锁成功；CAS 0 行 / 读侧已见他族占用 = 他族抢先 → 42249（聚合报告全部竞得失败表）。
- * 调用方 = R15-4 联合发布事务（FlowFormReleaseService）——本批只交付组件 + 单测，不接发布事务。
+ * 调用方 = 联合发布事务内的表单发布端口适配（FormReleasePortAdapter.publishForRelease 两臂各一次，
+ * 均在校验闸之后——已提交的他族占用先由 #16 报成 42271 明细，本器的 42249 只余并发抢先一种形态）。
+ * 与字段绑定写面（FieldBindingService 首绑先占）的分工：绑定期 = 早告警、随解绑释放；本器 = 发布期定案。
  */
 
 /** 注册中心 owner 锁窄端口（单测替换缝——TableRegistryService 为 final 类） */
@@ -70,18 +72,18 @@ class TableGroupOwnerLocker(
                 }
 
                 owners[tableName] == formKey -> {
-                    Unit
+                    Unit // 幂等重锁：同 form 已持锁 = 成功跳过
                 }
 
-                // 幂等重锁：同 form 已持锁成功跳过
+                // 读侧已见他族占用（已提交占用通常先由 #16 校验拦成 42271——此臂是校验与锁定之间的窗口）
                 owners[tableName] != null -> {
                     raced += tableName
                 }
 
-                // 读侧已见他族占用
+                // CAS 0 行 = 并发抢先
                 !registryPort.claimIfAbsent(tableName, formKey, actor, now) -> {
                     raced += tableName
-                } // CAS 0 行 = 并发抢先
+                }
             }
         }
         if (raced.isNotEmpty()) {

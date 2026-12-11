@@ -27,10 +27,10 @@ object WoDeadlineTable : LongIdTable("kx_wo_deadline"), AuditColumns {
     val escalatedAt = timestampWithTimeZone("escalated_at").nullable()
     val nextDueAt = timestampWithTimeZone("next_due_at").nullable()
 
-    /** 首响钟武装位兼预期响应时刻（R11-e——arm 落值 / disarm 清位 / INVALID 复活清位；V16 增列） */
+    /** 首响钟武装位兼预期响应时刻（R11-e——arm 落值 / disarm 清位 / INVALID 复活清位；V8 增列） */
     val expectedResponseAt = timestampWithTimeZone("expected_response_at").nullable()
 
-    /** 首响越限一次落标（R11-e ⑤ 段 CAS 承载——V25 增列；提案形态补全）*/
+    /** 首响越限一次落标（R11-e ⑤ 段 CAS 承载——V8 增列；提案形态补全）*/
     val responseBreachedAt = timestampWithTimeZone("response_breached_at").nullable()
     val versionNo = long("version_no").default(0)
     override val createBy = varchar("create_by", 64)

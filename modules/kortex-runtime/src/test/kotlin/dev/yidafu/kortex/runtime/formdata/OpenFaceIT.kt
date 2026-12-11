@@ -178,20 +178,17 @@ class OpenFaceIT {
         fun schemaBoot(ds: DataSource): OpenSchemaBoot = OpenSchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = V2/V3/V4/V9 迁移真身 + 业务动态表（主表 wo_it_record——建模声明列形态） */
+    /** 建表 = V1+V2+V3+V6 迁移真身 + 业务动态表（主表 wo_it_record——建模声明列形态） */
     class OpenSchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val migrations =
                 listOf(
-                    "V2__design_modeling_form.sql",
-                    "V3__platform_core.sql",
-                    "V4__runtime_work_order.sql",
-                    "V24__runtime_wo_gate.sql",
-                    "V28__runtime_wo_handle_record.sql",
-                    "V31__runtime_work_order_dispatch_pin.sql",
-                    "V9__intake.sql",
+                    "V1__design_modeling.sql",
+                    "V2__platform_core.sql",
+                    "V3__runtime_work_order.sql",
+                    "V6__intake.sql",
                 ).joinToString("\n") {
                     OpenSchemaBoot::class.java.classLoader
                         .getResource(it)!!

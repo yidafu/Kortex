@@ -7,7 +7,7 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_msg_template 模板资产（列集 1:1——建表 = kortex-app V22）。
+ * kx_msg_template 模板资产（列集 1:1——建表 = kortex-app V10）。
  * template_key + version 复合唯一（同键新草稿版本形态）；发布后版本不可变（F-M10-03——
  * 仅 DRAFT 可编辑，PUBLISHED 40971）；渠道差异化各建各的（渠道列区分）。
  * 无乐观锁 version_no（通用纪律③——并发安全由「仅 DRAFT 可编辑 + 发布不可变」承载）。

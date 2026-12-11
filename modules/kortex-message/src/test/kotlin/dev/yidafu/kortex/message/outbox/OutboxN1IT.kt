@@ -71,7 +71,7 @@ import org.testcontainers.utility.DockerImageName
  * ⑤ 上限 8 保持 FAILED + failed Gauge 计数
  * ⑥ afterCommit wakeUp 信号丢失无损失（禁唤醒仅靠周期 tick 兜底）+ 唤醒即时生效臂。
  *
- * 建表 = V3（出箱最小面）+ V11（匹配状态机列）迁移真身；调度 @Scheduled 不启用（未导入
+ * 建表 = V2（平台横切三表）+ V10（出箱消息 + 匹配状态机列 + 渠道 / 模板 / 规则预置 + 投递五表）迁移真身；调度 @Scheduled 不启用（未导入
  * common SchedulingConfiguration）——tick 由直调 scan() 驱动，测试确定性优先。
  */
 @SpringBootTest(classes = [OutboxN1IT.Cfg::class])
@@ -132,17 +132,15 @@ class OutboxN1IT {
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = V3 + V11 + V22（渠道目录数据面）+ V23（投递五表）迁移真身（序即文件序——ALTER 依赖前置） */
+    /** 建表 = V2 + V10 迁移真身（序即文件序；原 ALTER 与渠道目录数据面已折进各自建表段，同文件在链） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val migrations =
                 listOf(
-                    "V3__platform_core.sql",
-                    "V11__message_outbox_match.sql",
-                    "V22__message_rule_template.sql",
-                    "V23__message_delivery_notification.sql",
+                    "V2__platform_core.sql",
+                    "V10__message.sql",
                 ).joinToString("\n") {
                     SchemaBoot::class.java.classLoader
                         .getResource(it)!!

@@ -6,7 +6,7 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
- * kx_notification 站内信（列集 1:1——建表 = kortex-app V23）。
+ * kx_notification 站内信（列集 1:1——建表 = kortex-app V10）。
  * 通知中心数据权威；写面唯一入口 = InSiteChannelAdapter（防旁路造数——通知行只由投递管道
  * 落库）。idempotent_id UQ = kx_outbox_message.unique_id（M-7 三层幂等第三层；
  * UQ 冲突按幂等成功跳过）。已读回执 = 原子条件 UPDATE（id + recipient_id + UNREAD 前置），

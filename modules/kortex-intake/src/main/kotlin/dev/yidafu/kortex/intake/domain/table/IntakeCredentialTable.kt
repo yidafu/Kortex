@@ -9,7 +9,7 @@ import org.jetbrains.exposed.v1.json.jsonb
 
 /**
  * kx_intake_credential 接入凭证（列集 = 原仓 kx_open_credential 承接列 +
- * R5 新增列；结构唯一权威 = V9__intake.sql 迁移，本定义仅为运行时映射声明——D21 禁 SchemaUtils）。
+ * R5 新增列；结构唯一权威 = V6__intake.sql 迁移，本定义仅为运行时映射声明——D21 禁 SchemaUtils）。
  *
  * secret 存 AES-GCM 密文（enc:v1: 前缀）而非单向哈希：HMAC-SHA256 服务端验签须持有密钥原文；
  * system_key 非唯一（一系统多通道 = 多凭证共用 system_key）；channel 单值（一凭证一通道）。

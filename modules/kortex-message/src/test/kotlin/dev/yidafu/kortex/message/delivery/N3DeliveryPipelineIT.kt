@@ -105,7 +105,7 @@ import org.testcontainers.utility.DockerImageName
  * batch-read / read-all / jump-target（通知中心验收）；⑩ 不阻塞流程（发布侧零渠道 IO，验收 5）；
  * 附：事件行缺位站内信降级 unknown 不阻断。
  *
- * 建表 + 种子 = 迁移真身（V3 + V11 + V22 + V23）；决策段经 RouteKernel 真链（N2 同款），
+ * 建表 + 种子 = 迁移真身（V2+V10）；决策段经 RouteKernel 真链（N2 同款），
  * 投递段经 DeliveryPipelineService 真链（认领 SKIP LOCKED → 渠道扇出 VT → 回写 CAS → 死信）。
  * 心跳切片钉 1s（MessageProperties.heartbeatSliceSeconds——测试注入缝，生产恒缺省 10）。
  * 夹具时刻纪律：凡与 JVM 判定谓词（认领到期 / 悬挂回收截止）交互的 raw SQL 推进时刻一律
@@ -246,18 +246,16 @@ class N3DeliveryPipelineIT {
     }
 
     /**
-     * 建表 + 种子 = 迁移真身（V3/V11 非幂等每 JVM 一次伴生守卫；V22 全量幂等 + V23 幂等——序即文件序）。
-     * N2 边界解除：消息行随 matchOne 落库（V23 五表在链），消费面 NotificationService 真链在测。
+     * 建表 + 种子 = 迁移真身（V2 平台横切 + V10 消息域——序即文件序；V10 全量幂等 = CREATE IF NOT EXISTS + ON CONFLICT DO NOTHING）。
+     * N2 边界解除：消息行随 matchOne 落库（待发消息五表随 V10 在链），消费面 NotificationService 真链在测。
      */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun applyAll() {
             listOf(
-                "V3__platform_core.sql",
-                "V11__message_outbox_match.sql",
-                "V22__message_rule_template.sql",
-                "V23__message_delivery_notification.sql",
+                "V2__platform_core.sql",
+                "V10__message.sql",
             ).forEach { file ->
                 if (file !in appliedOnce) appliedOnce.add(file)
                 val sql =

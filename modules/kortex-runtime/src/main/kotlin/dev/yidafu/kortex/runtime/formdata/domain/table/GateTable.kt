@@ -16,9 +16,9 @@ import org.jetbrains.exposed.v1.json.jsonb
  * 流程域零新表零新概念）/ 不建通用场外审批聚合表（本表 = 工单侧域内表）。
  *
  * 状态机（与工单状态机解耦）：IN_FLIGHT → APPROVED / REJECTED / WITHDRAWN / ABANDONED；终态出边
- * 为零（不可复活，历史只增）。同闸位在途唯一 = 部分唯一索引 uk_wo_gate_inflight（迁移 V24 人工
+ * 为零（不可复活，历史只增）。同闸位在途唯一 = 部分唯一索引 uk_wo_gate_inflight（迁移 V3 人工
  * 对照权威——Exposed index DSL 无 WHERE 谓词位）。approval_instance_id = 流程域实例 id（
- * 补全一引擎键派生：PRE = businessKey；中后置 = {businessKey}::G::{gateId}——uk 唯一稳锚）。
+ * 补全一引擎键派生：PRE = businessKey；中后置 = G::{gateId}——uk 唯一稳锚）。
  */
 enum class WoGate {
     PRE,
@@ -49,7 +49,7 @@ enum class WoGateStatus {
 }
 
 object WoGateTable : Table("kx_wo_gate_instance"), AuditColumns {
-    /** 随机 hex 主键（V24 varchar(32)——UUID-hex 32 位，仓层生成；闸位面安全外露 + 引擎键合成段） */
+    /** 随机 hex 主键（V3 varchar(32)——UUID-hex 32 位，仓层生成；闸位面安全外露 + 引擎键合成段） */
     val id = varchar("id", 32)
 
     val businessKey = varchar("business_key", 64)
@@ -85,7 +85,7 @@ object WoGateTable : Table("kx_wo_gate_instance"), AuditColumns {
     override val primaryKey = PrimaryKey(id)
 
     init {
-        // 部分唯一索引 uk_wo_gate_inflight (business_key, gate) WHERE status='IN_FLIGHT'——V24 迁移 SQL
+        // 部分唯一索引 uk_wo_gate_inflight (business_key, gate) WHERE status='IN_FLIGHT'——V3 迁移 SQL
         // 为人工对照权威（Exposed index DSL 无 WHERE 谓词位，同 uk_flow_join_active 先例）
         uniqueIndex(customIndexName = "uk_wo_gate_approval_instance", approvalInstanceId)
         index(customIndexName = "idx_wo_gate_business", isUnique = false, businessKey, createTime)

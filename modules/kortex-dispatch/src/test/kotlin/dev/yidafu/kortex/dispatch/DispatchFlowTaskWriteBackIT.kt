@@ -220,12 +220,12 @@ class DispatchFlowTaskWriteBackIT {
         fun schemaBoot(ds: DataSource) = SchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = V7（分派）+ V17/V21（流程任务面 + 变量面）迁移 SQL 真身 */
+    /** 建表 = V4（分派）+ V9（流程任务面 + 变量面）迁移 SQL 真身 */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
-            listOf("V7__dispatch.sql", "V17__flow_core_tables.sql", "V21__flow_variable.sql").forEach { resource ->
+            listOf("V4__dispatch.sql", "V9__flow.sql").forEach { resource ->
                 val sql =
                     SchemaBoot::class.java.classLoader
                         .getResource(resource)!!

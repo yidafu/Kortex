@@ -52,7 +52,7 @@ import org.testcontainers.utility.DockerImageName
  * → 默认声明作用域重跑（改 dictStructure 强制 42239）→ 启停矩阵（DefaultDisableSpec 40921 /
  * 聚合面 ENABLED 过滤 = renderPackage 数据源写后即生效）→ 23505 竞态分流真闸
  * （空串作用域与 NULL 同桶——应用预检不可见，真库 uk_form_widget_default_* 23505 → 42239）。
- * 建表 = 执行 V2 迁移 SQL 真身（与生产 MigrationRunner 同文件）。
+ * 建表 = 执行 V1 迁移 SQL 真身（与生产 MigrationRunner 同文件）。
  */
 
 @SpringBootTest(classes = [FormWidgetRegistrationIT.Cfg::class])
@@ -93,14 +93,14 @@ class FormWidgetRegistrationIT {
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = 执行 V2 迁移 SQL 真身（kx_form_widget / kx_form_field 同文件；V2 无跨迁移外键可独立执行） */
+    /** 建表 = 执行 V1 迁移 SQL 真身（kx_form_widget / kx_form_field 同文件；V1 无跨迁移外键可独立执行） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
                 SchemaBoot::class.java.classLoader
-                    .getResource("V2__design_modeling_form.sql")!!
+                    .getResource("V1__design_modeling.sql")!!
                     .readText()
             val statements =
                 sql

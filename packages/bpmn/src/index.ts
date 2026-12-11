@@ -56,6 +56,16 @@ export {
   type KortexWritableElement,
 } from "./extension-write";
 export {
+  readElementDocumentation,
+  readElementId,
+  readElementName,
+  writeElementDocumentation,
+  writeElementName,
+  type BasicBusinessObject,
+  type BasicDocumentation,
+  type BasicElementLike,
+} from "./basic-properties";
+export {
   applyFlowBranchKind,
   declarationIndexOf,
   flowSource,

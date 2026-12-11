@@ -1,4 +1,7 @@
-// 画布属性面板（选中图元驱动）。节点侧 = kortex: 扩展三卡：表单绑定 / 办理人 / 操作开关；
+// 画布属性面板（选中图元驱动）。基本属性卡（名称 / 文档 / 只读 ID）对所有图元常挂；
+// 节点侧 = kortex: 扩展卡：表单绑定 / 办理人 / 会签 / 超时动作 / 消息规则 / 操作开关 / 分派参数
+// （后四族见 flow-canvas-advanced-properties.tsx，服务任务见 flow-canvas-service-task-properties.tsx，
+// 无选中 = process 根元素 → 流程配置卡见 flow-canvas-process-properties.tsx）；
 // 连线侧 = 条件卡 + 排他网关出线卡（见 flow-canvas-flow-properties.tsx，本文件只留分派）。
 // 扩展写通道统一走 writeKortexExtension（modeling.updateProperties——extension-write 注：
 // 不直改 businessObject）；文本输入本地草稿 + blur 提交（避免逐键命令污染撤销栈），
@@ -15,33 +18,26 @@ import {
 } from "@kortex/bpmn";
 import { Input, Segmented, Switch } from "@kortex/ui";
 import * as stylex from "@stylexjs/stylex";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FlowCanvasApi } from "./api";
 import { GatewayOutgoingCard, SequenceFlowCard } from "./flow-canvas-flow-properties";
+import { BasicPropertiesCard } from "./flow-canvas-basic-properties";
+import {
+  ApprovalCard,
+  DispatchCard,
+  MessageRuleKeysCard,
+  TimeoutActionCard,
+} from "./flow-canvas-advanced-properties";
+import { ServiceTaskCard } from "./flow-canvas-service-task-properties";
+import { FlowConfigCard } from "./flow-canvas-process-properties";
+import { attrOf, compact } from "./flow-canvas-panel-utils";
 
 /**
  * 选中图元最小面（diagram-js shape / connection / 外部 label 共用）：businessObject 同时承
  * kortex 扩展族与标准 BPMN 条件族，两套助手共读同一实例。
  */
 export type SelectedShape = FlowElementLike;
-
-/** moddle 扩展属性读取（字符串归一——数字属性如 fixedVersion / Boolean 属性转 string 回显） */
-function attrOf(ext: object | undefined, key: string): string {
-  const value = (ext as Record<string, unknown> | undefined)?.[key];
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  return "";
-}
-
-/** 仅保留非空属性（空串属性不落 XML——保持草稿面干净） */
-function compact(
-  attrs: Record<string, string | number | boolean>,
-): Record<string, string | number | boolean> {
-  return Object.fromEntries(
-    Object.entries(attrs).filter(([, v]) => v !== "" && v !== null && v !== undefined),
-  );
-}
 
 const styles = stylex.create({
   card: {
@@ -65,6 +61,21 @@ const styles = stylex.create({
 
 type ExtensionCarrier = Parameters<typeof readKortexExtension>[0];
 
+/** 画布服务最小面（import 完成前 getRootElement 可能是 implicit root——无 businessObject） */
+interface CanvasPort {
+  getRootElement(): SelectedShape | null | undefined;
+}
+
+/** 事件总线最小面（导入完成修订——process 级卡片随根元素整体替换重挂） */
+interface EventBusPort {
+  on(event: string, callback: () => void): void;
+  off(event: string, callback: () => void): void;
+}
+
+/**
+ * 选中图元驱动分派：基本属性卡（名称 / 文档 / 只读 ID）对所有图元常挂；节点侧再按族挂
+ * kortex: 扩展卡；无选中 = process 根元素 → 基本属性 + 流程配置卡（撤回 / 转办可见性）。
+ */
 export function FlowPropertiesPanel({
   modeler,
   element,
@@ -72,13 +83,37 @@ export function FlowPropertiesPanel({
   api,
 }: {
   modeler: Modeler;
-  element: SelectedShape;
+  element: SelectedShape | null;
   /** 定义键（连线卡服务端 V4 dry-run 用；缺省只留本地形态校验） */
   defKey?: string;
   /** 条件校验端口（缺省只留本地形态校验） */
   api?: FlowCanvasApi;
 }) {
   const { t } = useTranslation();
+  // import 前 canvas 无根元素，import 后根元素对象整体替换——订阅 import.done 驱动重取
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const eventBus = modeler.get<EventBusPort>("eventBus", true);
+    const bump = () => setRevision((prev) => prev + 1);
+    eventBus.on("import.done", bump);
+    return () => {
+      eventBus.off("import.done", bump);
+    };
+  }, [modeler]);
+
+  if (element === null) {
+    const root = modeler.get<CanvasPort>("canvas", true).getRootElement();
+    if (root?.businessObject === undefined) {
+      return <span {...stylex.props(styles.hint)}>{t("flowForms.s4CanvasLoading")}</span>;
+    }
+    return (
+      <div key={`process:${root.businessObject.id ?? "root"}:${revision}`}>
+        <BasicPropertiesCard modeler={modeler} element={root} />
+        <FlowConfigCard modeler={modeler} element={root} />
+      </div>
+    );
+  }
+
   // 点连线名选中的是外部标签图元（与连线共享 businessObject，但写属性只标脏标签）→ 先归一
   const target = resolveFlowTarget(element);
   const boType = target.businessObject.$type;
@@ -86,15 +121,15 @@ export function FlowPropertiesPanel({
   const isUserTask = boType === "bpmn:UserTask";
   const isFlow = boType === "bpmn:SequenceFlow";
   const isGateway = boType === "bpmn:ExclusiveGateway";
+  const isServiceTask = boType === "bpmn:ServiceTask";
   return (
     <div>
-      {!isStart && !isUserTask && !isFlow && !isGateway && (
-        <div {...stylex.props(styles.card)}>
-          <span {...stylex.props(styles.hint)}>
-            {t("flowForms.panelNoEditable", { type: boType })}
-          </span>
-        </div>
-      )}
+      <BasicPropertiesCard
+        key={`${target.id}:basic`}
+        modeler={modeler}
+        element={target}
+        nameEditable={!isFlow}
+      />
       {isFlow && (
         <SequenceFlowCard
           key={`${target.id}:cond`}
@@ -112,8 +147,15 @@ export function FlowPropertiesPanel({
         <>
           <FormBindingCard key={`${target.id}:fb`} modeler={modeler} element={target} />
           <AssigneeCard key={`${target.id}:as`} modeler={modeler} element={target} />
+          <ApprovalCard key={`${target.id}:ap`} modeler={modeler} element={target} />
+          <TimeoutActionCard key={`${target.id}:to`} modeler={modeler} element={target} />
+          <MessageRuleKeysCard key={`${target.id}:msg`} modeler={modeler} element={target} />
           <OperationsCard key={`${target.id}:op`} modeler={modeler} element={target} />
+          <DispatchCard key={`${target.id}:dp`} modeler={modeler} element={target} />
         </>
+      )}
+      {isServiceTask && (
+        <ServiceTaskCard key={`${target.id}:svc`} modeler={modeler} element={target} />
       )}
     </div>
   );

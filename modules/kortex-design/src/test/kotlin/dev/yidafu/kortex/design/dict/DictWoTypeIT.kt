@@ -57,7 +57,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 
 /*
- * dict + wotype 子域 IT（C1 收口验证面——Testcontainers 真 PG，V1+V2+V5 迁移真身建表）：
+ * dict + wotype 子域 IT（C1 收口验证面——Testcontainers 真 PG，V1 迁移真身建表）：
  * 类型生命周期（键形态/唯一/structure 不可改/CAS/停用引用清单）→ 项 CRUD（FLAT 拒父/树深/移动防环）
  * → 聚合四查法（flat/tree/children/batch）→ 工单类型（AABBCC/前缀/唯一三族/树三模式/级联停用/R10 绑定表单）。
  */
@@ -103,18 +103,15 @@ class DictWoTypeIT {
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = 执行 V1+V2+V5 迁移 SQL 真身（form 侧表供引用/绑定面） */
+    /** 建表 = 执行 V1 迁移 SQL 真身（form 侧表供引用/绑定面） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
                 listOf(
-                    "V1__design_modeling_table.sql",
-                    "V2__design_modeling_form.sql",
-                    "V4__runtime_work_order.sql",
-                    "V5__design_dict_wotype.sql",
-                    "V29__design_work_order_dispatch.sql",
+                    "V1__design_modeling.sql",
+                    "V3__runtime_work_order.sql",
                 ).joinToString("\n") {
                     SchemaBoot::class.java.classLoader
                         .getResource(it)!!

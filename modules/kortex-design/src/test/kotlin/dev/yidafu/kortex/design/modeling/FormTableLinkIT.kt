@@ -203,19 +203,16 @@ class FormTableLinkIT {
         fun schemaBoot(ds: DataSource): SchemaBoot = SchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = 执行 V1+V2 迁移 SQL 真身（与 FormModelingIT 同款；test resources 挂 app migrations 目录） */
+    /** 建表 = 执行 V1 迁移 SQL 真身（与 FormModelingIT 同款；test resources 挂 app migrations 目录） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
                 listOf(
-                    "V1__design_modeling_table.sql",
-                    "V2__design_modeling_form.sql",
-                    "V4__runtime_work_order.sql",
-                    "V17__flow_core_tables.sql",
-                    "V18__flow_form_release.sql",
-                    "V29__design_work_order_dispatch.sql",
+                    "V1__design_modeling.sql",
+                    "V3__runtime_work_order.sql",
+                    "V9__flow.sql",
                 ).joinToString("\n") {
                     SchemaBoot::class.java.classLoader
                         .getResource(it)!!

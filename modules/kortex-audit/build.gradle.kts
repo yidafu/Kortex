@@ -1,6 +1,6 @@
 // 审计域模块（审计日志三表只追加 + 数据视角双档 + 脱敏管道）：
 // 包基 dev.yidafu.kortex.audit，core（record 写入管线 / query 查询面）+ domain + infra 分层。
-// 切片 C2 范围 = A1（契约 audit.yaml + kx_op_log/kx_op_detail 双表首迁移——预分配 V8__audit.sql）
+// 切片 C2 范围 = A1（契约 audit.yaml + kx_op_log/kx_op_detail 双表首迁移——预分配 V5__audit.sql）
 // + A2（AuditRecorderImpl 写入管线 + 掩码内建三规则 + 明细上限）；A3 查询面端点实现一期顺延。
 // 依赖方向 audit → {kortex-api, kortex-common} 单向；kx_form_data_change 前置建表已在 V3（平台三表）。
 import kotlinx.kover.gradle.plugin.dsl.AggregationType

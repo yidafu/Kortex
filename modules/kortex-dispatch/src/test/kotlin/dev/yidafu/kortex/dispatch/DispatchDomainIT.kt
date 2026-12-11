@@ -285,14 +285,14 @@ class DispatchDomainIT {
         fun schemaBoot(ds: DataSource) = SchemaBoot(ds).apply { createAll() }
     }
 
-    /** 建表 = V7 迁移真身（含 ADMIN 列表 + CAPACITY 停用行 seed） */
+    /** 建表 = V4 迁移真身（含 ADMIN 列表 + CAPACITY 停用行 seed） */
     class SchemaBoot(
         private val ds: DataSource,
     ) {
         fun createAll() {
             val sql =
                 SchemaBoot::class.java.classLoader
-                    .getResource("V7__dispatch.sql")!!
+                    .getResource("V4__dispatch.sql")!!
                     .readText()
             val statements =
                 sql

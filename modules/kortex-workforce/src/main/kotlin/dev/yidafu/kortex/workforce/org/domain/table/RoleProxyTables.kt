@@ -8,7 +8,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
  * 人员组织域 W3 面三表：kx_role / kx_person_role / kx_proxy_config。
- * Table 对象仅运行时映射声明（D21）；结构唯一权威 = 迁移 V12__workforce_role_proxy.sql。
+ * Table 对象仅运行时映射声明（D21）；结构唯一权威 = 迁移 V7__workforce.sql。
  * kx_role 低频配置表无 version_no；kx_proxy_config 区间行整行更新无 version_no
  * 区间互斥双保险第二道 = btree_gist 排他约束 ex_proxy_config_person_period（迁移 raw SQL 补段）。
  */

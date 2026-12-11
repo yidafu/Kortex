@@ -1,8 +1,8 @@
--- V9 接入集成域（切片 C2 I1：kx_intake_credential 凭证表）：生成口径 = Table 对象人工对照
--- （diff 生成工具随基建批挂账）；列名/类型/索引与 modules/kortex-intake domain/table 逐列对照
--- （列集 = 原仓 kx_open_credential 承接列 + R5 新增列）；时间列一律
--- timestamptz（D42）；tenant_id 预留位仅 DEFAULT 值（运行规模假设裁定不建列维）；枚举列一律
--- varchar 无 CHECK（加值免 DDL，值域权威 = domain/table 就近 enum）。
+-- 接入集成域合并迁移（切片 C2 I1：kx_intake_credential 凭证表）= 原 V9 原样承继。
+-- 生成口径 = Table 对象人工对照（diff 生成工具随基建批挂账）；列名/类型/索引与 modules/kortex-intake
+-- domain/table 逐列对照（列集 = 原仓 kx_open_credential 承接列 + R5 新增列）；时间列一律 timestamptz（D42）；
+-- tenant_id 预留位仅 DEFAULT 值（运行规模假设裁定不建列维）；枚举列一律 varchar 无 CHECK
+-- （加值免 DDL，值域权威 = domain/table 就近 enum）。
 
 -- 接入凭证（承原仓 kx_open_credential + system_key/display_name/channel/payload_mapping/
 -- pull_config/dedup_window_seconds 新增列；secret 存 AES-GCM 密文不存单向哈希——HMAC 验签

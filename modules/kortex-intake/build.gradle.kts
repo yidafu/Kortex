@@ -1,6 +1,6 @@
 // 接入集成域模块（多源接入的凭证/验签/幂等/去重底座）：
 // 包基 dev.yidafu.kortex.intake，core（credential/idempotency/ingest/dedup/pull）+ domain + infra + web。
-// 切片 C2 范围 = I1（kx_intake_credential 表——预分配 V9__intake.sql + IntakeCredentialService 六操作
+// 切片 C2 范围 = I1（kx_intake_credential 表——预分配 V6__intake.sql + IntakeCredentialService 六操作
 // + OpenApiAuthFilter 验签链 + CryptoBox 密文落库）+ I2（IdempotencyPort 收编：契约 kortex-api intake.api
 // + IdempotencyPortImpl 本域实现）；I3 开放面/I4 推/I5 拉一期顺延。
 // 依赖方向 intake → {kortex-api, kortex-common} 单向；common 旧 idempotency 包的物理迁移由集线批统一执行。
